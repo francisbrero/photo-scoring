@@ -15,7 +15,10 @@ from photo_score.triage.local import CRITERIA, photo_scores, rating
 from photo_score.triage.reference import collection_id
 from photo_score.triage.selection import KEEPER_MODES, keeper_ratings, rank_photos
 
-BACKENDS = ("quick", "local", *KEEPER_MODES)
+from .variety import signature, spread
+
+KEEPER_BACKENDS = (*KEEPER_MODES, "variety")
+BACKENDS = ("quick", "local", *KEEPER_BACKENDS)
 Rankings = dict[str, list[str]]
 
 
@@ -28,20 +31,27 @@ def rank_collections(
 ) -> Rankings:
     if backend not in BACKENDS:
         raise ValueError("This benchmark runs offline.")
-    if backend in KEEPER_MODES and criteria != "keepers":
+    if backend in KEEPER_BACKENDS and criteria != "keepers":
         raise ValueError("This model ranks for keepers.")
-    if backend not in KEEPER_MODES and criteria not in CRITERIA:
+    if backend not in KEEPER_BACKENDS and criteria not in CRITERIA:
         raise ValueError("Choose a supported library criterion.")
+    if backend == "variety" and group_similar:
+        raise ValueError("Evaluate each diversity method separately.")
     rankings = {}
     cache = Cache(root / "eval.db")
-    curator = Curator() if backend in KEEPER_MODES else None
+    curator = Curator() if backend in KEEPER_BACKENDS else None
     with (
         nullcontext() if curator else create_inference_client(backend=backend)
     ) as client:
         pipeline = ScoringPipeline(get_default_config(), cache, client)
         for album, photos in collections:
             if curator:
-                ratings, _ = keeper_ratings(photos, cache, curator.assess, mode=backend)
+                mode = "apple-curator" if backend == "variety" else backend
+                ratings, _ = keeper_ratings(photos, cache, curator.assess, mode=mode)
+                if backend == "variety":
+                    keys = {k: signature(cache, k) for k in ratings}
+                    rankings[album] = spread(ratings, keys)
+                    continue
             else:
                 scored = photo_scores(photos, pipeline)
                 ratings = {r.image_id: rating(r, criteria) for r in scored}

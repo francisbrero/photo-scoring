@@ -4,9 +4,8 @@ import argparse
 import json
 from pathlib import Path
 
-from evals.selection.ranking import BACKENDS, rank_opaque
+from evals.selection.ranking import BACKENDS, KEEPER_BACKENDS, rank_opaque
 from photo_score.triage.local import CRITERIA
-from photo_score.triage.selection import KEEPER_MODES
 
 from .measure import measure
 from .prepare import manifest
@@ -27,7 +26,7 @@ if __name__ == "__main__":
     parser.add_argument("--group-similar", action="store_true")
     args = parser.parse_args()
     criterion = args.criteria or (
-        "keepers" if args.backend in KEEPER_MODES else "portfolio"
+        "keepers" if args.backend in KEEPER_BACKENDS else "portfolio"
     )
     print(
         json.dumps(

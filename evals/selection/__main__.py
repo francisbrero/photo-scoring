@@ -8,10 +8,9 @@ from statistics import correlation, mean
 from evals.triage.metrics import ranks
 from photo_score.triage.keepers import evaluate_keepers
 from photo_score.triage.local import CRITERIA
-from photo_score.triage.selection import KEEPER_MODES
 
 from .dataset import SPLITS, albums, records, references
-from .ranking import BACKENDS, Rankings, rank_collections
+from .ranking import BACKENDS, KEEPER_BACKENDS, Rankings, rank_collections
 
 
 def rank(
@@ -103,10 +102,10 @@ def main() -> None:
             print(path.name)
             print(report(args.data, args.split, saved))
         return
-    if args.backend in KEEPER_MODES and args.criteria:
+    if args.backend in KEEPER_BACKENDS and args.criteria:
         parser.error("This model ranks for keepers. Omit --criteria.")
     criterion = args.criteria or (
-        "keepers" if args.backend in KEEPER_MODES else "portfolio"
+        "keepers" if args.backend in KEEPER_BACKENDS else "portfolio"
     )
     result = rank(
         args.data, args.split, args.backend, criterion, group_similar=args.group_similar

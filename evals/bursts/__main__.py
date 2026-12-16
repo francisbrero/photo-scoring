@@ -6,10 +6,9 @@ import json
 from itertools import combinations
 from pathlib import Path
 
-from evals.selection.ranking import BACKENDS, rank_opaque
+from evals.selection.ranking import BACKENDS, KEEPER_BACKENDS, rank_opaque
 from evals.selection.series import Series, measure_series
 from photo_score.triage.local import CRITERIA
-from photo_score.triage.selection import KEEPER_MODES
 
 SIZES = {"dev": 195, "test": 494}
 
@@ -75,7 +74,7 @@ if __name__ == "__main__":
     parser.add_argument("--group-similar", action="store_true")
     args = parser.parse_args()
     criterion = args.criteria or (
-        "keepers" if args.backend in KEEPER_MODES else "portfolio"
+        "keepers" if args.backend in KEEPER_BACKENDS else "portfolio"
     )
     print(
         json.dumps(
