@@ -199,6 +199,18 @@ The following is a screening experiment on public data. Use the same nearest-nei
 
 Before any comparison with the other shoots, require improvement over the Mac blend on both the number of development burst winners found in 58 slots and the number ranked first within their series (16 and 26 out of 60). If it passes, apply the same rule unchanged on the other eight known shoots, test bursts and seven remaining owners, with the original screening criteria. Treat the last four projects as an additional diagnostic. Report how often the model chooses the same photo after position reversal. No changed prompt or resolution can replace this primary check.
 
+**Outcome.** On 128 nearest pairs from the 60 development bursts, Qwen picked the same photo in both orders 61 times. Five pairs had at least one tied logit. Across the 256 presentations it preferred the first position 68.8% of the time. The order-corrected preference agreed with the crowd on 70/128, compared with 82/128 for the blend, breaking exact ties by hash. At 58 reviews, the new ranking found 17 winners versus 16, but it put only 24 first in their own series versus 26. It also fell to 16/42 from 20/42 on the first four shoots. Stop at development. Keep the existing Qwen reviews available for their critiques.
+
+### Can we tell when to use a different combination of scores?
+
+On the development collections we tried 304 combinations of ranks, including averages, reciprocal rank fusion, voting and grouping. None gained three picks on the first four shoots without sacrificing hits or increasing the total review length for 90% on those shoots or the owner albums, while retaining both burst measures. We then tried 30 variants that switch only on collections with frequent retakes. One met the development criteria. With the same inputs it found 24/42 in 226 reviews, down to 544 reviews for 90% from 611. It left the owner albums unchanged at 142/205, found 21/60 burst winners and put 27 first, and recovered 6/10 on the pilot. With this many trials, these are optimistic estimates.
+
+Freeze this candidate for the other twelve already inspected shoots, the remaining owners and the 152 test bursts.
+
+1. If median nearest similarity in the [neighbor study](../../evals/selection/NEIGHBORS.md) is at most 0.91, return the original Apple Vision + Curator ranking without grouping.
+2. Otherwise average the within-shoot percentiles of Apple Vision, Curator and Technical quality. Use (ascending midrank − 0.5) / N. Add the same nearest-neighbor adjustment from that study, then defer all but the first photo in each group detected by the app. Use content order to break ties throughout.
+3. To justify a new independent test, require at least 52/111 hits on the twelve shoots, more shoots improving than declining against the blend, and at most 1,635 reviews for 90%. Require at least 92/143 owner hits, 52/152 burst hits and 68 first in series. A pass here would still be retrospective.
+
 ## Can an earlier shoot teach us which ratings matter?
 
 We tested another use of history. An earlier album can suggest whether its owner tends to favor technical quality, a particular aesthetic score or a mixture. This differs from favoring images that look like the previous subject. We considered both approaches on the seven development albums with 35% simulated history, grouping related frames as in the [feedback study](../../evals/selection/PERSONALIZATION.md). The strongest mean owner recall across many variants was 71.5%, compared with 70.2% without history. That small gain came from a cubic kernel on Curator features. It lost a hit when transferred across two pairs of real shoots by returning photographers.
