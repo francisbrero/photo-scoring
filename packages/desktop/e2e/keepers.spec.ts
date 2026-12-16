@@ -131,6 +131,23 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await window.screenshot({ path: info.outputPath('decisions.png'), scale: 'css' });
     await dialog.getByRole('button', { name: 'Seal choices' }).click();
     await expect(dialog.getByText('Testing against 2 sealed keepers')).toBeVisible();
+    const copyKeepers = dialog.getByRole('button', { name: 'Copy my keepers' });
+    await copyKeepers.click();
+    await expect(dialog.getByRole('alert')).toContainText('separate');
+    async function checkExport(name: string) {
+      const target = info.outputPath(name);
+      await app.evaluate(({ dialog }, dir) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] });
+      }, target);
+      await copyKeepers.click();
+      await expect(dialog.getByText('Copied 2 keepers to ', { exact: false })).toBeVisible();
+      expect((await fs.readdir(target)).sort()).toEqual(['1a.webp', '1b.webp']);
+      for (const file of ['1a.webp', '1b.webp']) {
+        const original = await fs.readFile(path.join(folder, file));
+        expect(original.equals(await fs.readFile(path.join(target, file)))).toBe(true);
+      }
+    }
+    await checkExport('before-ranking');
     await dialog.getByLabel(/Show one per burst/).check();
     await dialog.getByRole('button', { name: 'Start Triage' }).click();
     const comparison = dialog.getByRole('region', { name: 'Keeper test' });
@@ -188,6 +205,7 @@ test('a blind pass survives reload and is checked against the initial shortlist'
       .last()
       .evaluate((img) => (img as HTMLImageElement).decode());
     await window.screenshot({ path: info.outputPath('compare.png'), scale: 'css' });
+    await checkExport('after-ranking');
     await dialog.getByRole('button', { name: 'New Triage' }).click();
     await dialog.getByTitle('Remove comparison').click();
     await dialog.getByText('Test against my picks').click();
@@ -200,6 +218,7 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await dialog.getByText('Test against my picks').click();
     await dialog.getByRole('button', { name: 'Choose keeper folder' }).click();
     await expect(dialog.getByText('Testing against previous-picks')).toBeVisible();
+    await expect(copyKeepers).toHaveCount(0);
     await dialog.getByRole('button', { name: 'Start Triage' }).click();
     await expect(comparison).toContainText(/of 1 keeper/);
     await expect(comparison).toContainText('Exploratory comparison');

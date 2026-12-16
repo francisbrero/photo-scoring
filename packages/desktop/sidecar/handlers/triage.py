@@ -153,6 +153,12 @@ class BlindReviewRequest(BaseModel):
     passed_ids: list[str]
 
 
+class CopyKeepersRequest(BaseModel):
+    directory: Path
+    collection_id: str
+    destination: Path
+
+
 @router.get("/reference")
 def blind_review(directory: Path):
     """Return all distinct photos in discovery order without scores or favorites."""
@@ -184,6 +190,21 @@ def seal_blind_review(request: BlindReviewRequest):
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     return {"saved_count": len(keepers)}
+
+
+@router.post("/reference/copy")
+def copy_keepers(request: CopyKeepersRequest):
+    """Export the photographer's sealed picks, independently of any ranking."""
+    records = _records(request.directory, strict=True)
+    if collection_id(records) != request.collection_id:
+        raise HTTPException(409, "The folder changed. Reopen the blind review.")
+    try:
+        check_separate_folders(request.directory, request.destination)
+        keepers = set(reference_for(records, Cache(), sealed=True))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    files = {r.file_path: r.image_id for r in records if r.image_id in keepers}
+    return copy_originals(files, request.destination)
 
 
 async def analyze_grid_via_cloud(

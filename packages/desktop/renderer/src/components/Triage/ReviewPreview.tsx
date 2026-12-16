@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, ExternalLink, ImageOff, X } from 'lucide-react';
 import { previewUrl, type TriagePhoto } from '../../services/sidecar';
-import { center, photoPoint, PhotoDetail, ZoomButton, type Point } from './PhotoDetail';
+import { PhotoDetail, ZoomButton } from './PhotoDetail';
+import { center, photoPoint, type Point } from './photoPoint';
 
 export function ReviewImage({
   base,

@@ -356,6 +356,21 @@ export async function sealChoices(
   }
 }
 
+export async function copyKeepers(
+  directory: string,
+  collection_id: string,
+  destination: string,
+): Promise<number> {
+  const response = await fetch(`${await getBaseUrl()}/api/triage/reference/copy`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ directory, collection_id, destination }),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || 'Could not copy your keepers.');
+  return data.copied;
+}
+
 export interface TriageJob {
   photo_count: number;
   job_id: string;

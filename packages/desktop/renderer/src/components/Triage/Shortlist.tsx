@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, ChevronDown, ChevronUp, ExternalLink, Layers, Maximize2 } from 'lucide-react';
 import { getBaseUrl, type TriagePhoto, type TriageResults } from '../../services/sidecar';
 import { ReviewImage, ReviewPreview } from './ReviewPreview';
@@ -9,11 +9,12 @@ interface Props {
   results: TriageResults;
   selected: ReadonlySet<string>;
   toggle: (id: string) => void;
+  keeperCopy: ReactNode;
 }
 
 const percent = (n: number) => (n * 100).toFixed(1).replace(/\.0$/, '') + '%';
 
-export function Shortlist({ results, selected, toggle }: Props) {
+export function Shortlist({ results, selected, toggle, keeperCopy }: Props) {
   const { alternatives, missed_keepers: missed, keeper_report: report } = results;
   const [base, setBase] = useState('');
   const [expanded, setExpanded] = useState('');
@@ -188,6 +189,7 @@ export function Shortlist({ results, selected, toggle }: Props) {
                 {missed.length === 1 ? 'keeper' : 'keepers'}
               </button>
             )}
+            {keeperCopy}
           </div>
           <SavedRankings jobId={results.job_id} report={report} total={results.total_input} />
         </section>

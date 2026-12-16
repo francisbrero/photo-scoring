@@ -12,7 +12,8 @@ import {
 import type { ImageRecord } from '../../types/photo';
 import { getBaseUrl, previewUrl } from '../../services/sidecar';
 import { ReviewImage } from './ReviewPreview';
-import { center, photoPoint, PhotoDetail, ZoomButton, type Point } from './PhotoDetail';
+import { PhotoDetail, ZoomButton } from './PhotoDetail';
+import { center, photoPoint, type Point } from './photoPoint';
 
 interface BlindReviewProps {
   photos: ImageRecord[];

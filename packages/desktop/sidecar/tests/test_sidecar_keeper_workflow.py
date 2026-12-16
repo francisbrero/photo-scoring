@@ -121,6 +121,46 @@ def test_blind_review_exposes_no_predictions_and_seals_one_content_set(client, a
     assert _reference(client, album)["saved_count"] is None
 
 
+def test_copy_blind_choices_before_scoring_and_after_renaming(client, album, tmp_path):
+    collection = _reference(client, album)
+    key = collection["collection_id"]
+    target = tmp_path / "blind"
+
+    def copy(folder):
+        body = {
+            "directory": str(album),
+            "collection_id": key,
+            "destination": str(folder),
+        }
+        return client.post(REFERENCE + "/copy", json=body)
+
+    assert copy(target).status_code == 400
+    assert not target.exists()
+    keepers = [
+        p for p in collection["photos"] if p["filename"] in {"a.png", "flat-3.png"}
+    ]
+    cache.Cache().save_keepers(key, [p["image_id"] for p in keepers])
+    assert copy(album / "answers").status_code == 400
+    assert copy(tmp_path).status_code == 400
+    assert not (album / "answers").exists()
+    (album / "flat-3.png").rename(album / "renamed.png")
+    assert copy(target).json()["copied"] == 2
+    assert {p.name for p in target.iterdir()} == {"a.png", "renamed.png"}
+    for path in target.iterdir():
+        assert path.read_bytes() == (album / path.name).read_bytes()
+    assert cache.Cache().get_stats()["total_entries"] == 0
+    result = _run(client, album, check_blind=True)
+    assert result["keeper_report"]["misses"] >= 1
+    assert not result["exploratory"]
+    assert copy(target).json()["copied"] == 2
+    assert (target / "renamed_1.png").read_bytes() == (
+        target / "renamed.png"
+    ).read_bytes()
+    (album / "flat-1.png").write_bytes(b"changed")
+    assert copy(tmp_path / "stale").status_code == 409
+    assert not (tmp_path / "stale").exists()
+
+
 def test_comparison_requires_a_completed_keeper_test_and_complete_cache(
     client, album, tmp_path
 ):

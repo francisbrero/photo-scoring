@@ -12,6 +12,7 @@ import {
   TriageConflict,
   cancelTriage,
   copySelectedPhotos,
+  copyKeepers,
   getBlindCollection,
   sealChoices,
   type BlindCollection,
@@ -22,7 +23,8 @@ import {
 } from '../../services/sidecar';
 
 type LocalMode = 'quick' | 'local';
-type Comparison = { kind: 'blind'; count: number } | { kind: 'folder'; path: string };
+type Comparison =
+  { kind: 'blind'; count: number; collectionId: string } | { kind: 'folder'; path: string };
 interface TriageViewProps {
   startTest: boolean;
   appleVision: boolean;
@@ -75,6 +77,7 @@ export function TriageView({
   const [job, setJob] = useState<TriageJob | null>(null);
   const [status, setStatus] = useState<TriageStatus | null>(null);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<TriageResults | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -188,6 +191,7 @@ export function TriageView({
     if (busy) return;
     setBusy(true);
     setError('');
+    setNotice('');
     try {
       await action();
     } catch (reason) {
@@ -214,7 +218,11 @@ export function TriageView({
     const collection = await getBlindCollection(directory);
     setCount(collection.photos.length);
     if (collection.saved_count !== null) {
-      setComparison({ kind: 'blind', count: collection.saved_count });
+      setComparison({
+        kind: 'blind',
+        count: collection.saved_count,
+        collectionId: collection.collection_id,
+      });
     } else {
       setBlind(collection);
     }
@@ -282,6 +290,26 @@ export function TriageView({
     alert(`Copied ${response.copied} photos to ${response.destination}`);
   }
 
+  async function copyBlindChoices() {
+    if (!directory || comparison?.kind !== 'blind') return;
+    const destination = await window.electron.dialog.openDirectory(true);
+    if (!destination) return;
+    const n = await copyKeepers(directory, comparison.collectionId, destination);
+    setNotice(`Copied ${n} ${n === 1 ? 'keeper' : 'keepers'} to ${destination}`);
+  }
+
+  const keeperCopy = comparison?.kind === 'blind' && (
+    <button
+      type="button"
+      title="Copy every original you kept in the blind review to a separate folder"
+      className="shrink-0 inline-flex items-center gap-1 text-violet-300 hover:underline"
+      disabled={busy}
+      onClick={() => run(copyBlindChoices)}
+    >
+      <Copy size={14} /> Copy my keepers
+    </button>
+  );
+
   return (
     <dialog
       ref={dialog}
@@ -300,7 +328,11 @@ export function TriageView({
           onBack={() => setBlind(null)}
           onFinish={async (keepers, passes) => {
             await sealChoices(directory, blind.collection_id, keepers, passes);
-            setComparison({ kind: 'blind', count: keepers.length });
+            setComparison({
+              kind: 'blind',
+              count: keepers.length,
+              collectionId: blind.collection_id,
+            });
             setBlind(null);
           }}
         />
@@ -322,6 +354,11 @@ export function TriageView({
               {error}
             </p>
           )}
+          {notice && (
+            <p role="status" className="px-6 pt-4 break-words text-emerald-300">
+              {notice}
+            </p>
+          )}
           {results ? (
             <>
               <div className="p-5">
@@ -334,7 +371,12 @@ export function TriageView({
                     ` · ${results.total_input - results.pass1_survivors} skipped`}
                   {onDevice && groupSimilar && ' · One per burst first'}
                 </p>
-                <Shortlist results={results} selected={selected} toggle={toggle} />
+                <Shortlist
+                  results={results}
+                  selected={selected}
+                  toggle={toggle}
+                  keeperCopy={keeperCopy}
+                />
               </div>
               <div className="sticky bottom-0 flex flex-wrap gap-3 items-center border-t border-gray-700 p-5 bg-gray-800">
                 {favoriteWarning && (
@@ -354,6 +396,7 @@ export function TriageView({
                     setJob(null);
                     setResults(null);
                     setError('');
+                    setNotice('');
                   }}
                 >
                   New Triage
@@ -537,11 +580,13 @@ export function TriageView({
                             ? `Testing against ${comparison.count} sealed ${comparison.count === 1 ? 'keeper' : 'keepers'}`
                             : `Testing against ${comparison.path.split(/[\\/]/).pop()}`}
                         </span>
+                        {keeperCopy}
                         <button
                           className="tool"
                           title="Remove comparison"
                           onClick={() => {
                             setComparison(null);
+                            setNotice('');
                             setTesting(false);
                           }}
                         >
