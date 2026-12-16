@@ -1,10 +1,14 @@
-"""Compare complete cached rankings, optionally filling built-in ratings first."""
+"""Compare complete cached rankings, optionally filling offline ratings first."""
 
 from collections.abc import Callable, Iterator
+from contextlib import nullcontext
+from pathlib import Path
 
 from pydantic import BaseModel
 
 from photo_score.config import get_default_config
+from photo_score.inference.base import ReviewClient
+from photo_score.inference.factory import create_inference_client
 from photo_score.inference.local import apple, curator
 from photo_score.inference.local.qwen_client import QwenLocalClient
 from photo_score.inference.quick import QuickClient
@@ -23,35 +27,70 @@ from photo_score.triage.selection import (
 )
 
 
-def builtin_methods(primary: str | None = None) -> list[str]:
-    """Only methods that need no setup. Skip the active shortlist's own work."""
+def comparison_methods(
+    primary: str | None = None,
+    *,
+    include_builtins: bool = False,
+    include_curator: bool = False,
+    include_qwen: bool = False,
+) -> list[str]:
+    """Skip the primary's own work. Neither optional model runs by default."""
     methods = []
-    if primary != "quick":
+    if include_builtins and primary != "quick":
         methods.append("Quick estimates")
-    if primary not in ("apple", "apple-curator") and apple.available():
+    if (
+        include_builtins
+        and primary not in ("apple", "apple-curator")
+        and apple.available()
+    ):
         methods.append("Apple Vision")
+    if include_curator and primary not in ("curator", "apple-curator"):
+        methods.append("Curator")
+    if include_qwen and primary != "local":
+        methods.append("Qwen")
     return methods
 
 
-def score_builtin(
+def score_comparison(
     method: str,
     records: list[ImageRecord],
     cache: Cache,
     *,
+    assess_curator: Callable[[Path], curator.Assessment] | None = None,
+    qwen: ReviewClient | None = None,
     progress: Callable[[int, int], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
-) -> None:
-    """Populate missing predictions independently of any keeper decisions."""
-    if method == "Quick estimates":
-        with QuickClient() as client:
+) -> int:
+    """Populate ratings without using answers. Return how many were skipped."""
+    if cancelled and cancelled():
+        return 0
+    if method in ("Quick estimates", "Qwen"):
+        if method == "Quick estimates":
+            context = QuickClient()
+        elif qwen is not None:
+            # The desktop owns the worker and manages its lifetime.
+            context = nullcontext(qwen)
+        elif cached_reviews(records, cache, QwenLocalClient) is not None:
+            return 0
+        else:
+            context = create_inference_client(backend="local")
+        with context as client:
             pipeline = ScoringPipeline(get_default_config(), cache, client)
-            photo_scores(records, pipeline, progress=progress, cancelled=cancelled)
-    elif method == "Apple Vision":
-        keeper_ratings(
-            records, cache, mode="apple", progress=progress, cancelled=cancelled
+            reviews = photo_scores(
+                records, pipeline, progress=progress, cancelled=cancelled
+            )
+            return len(records) - len(reviews)
+    if method in ("Apple Vision", "Curator"):
+        scores, _ = keeper_ratings(
+            records,
+            cache,
+            assess_curator,
+            mode="apple" if method == "Apple Vision" else "curator",
+            progress=progress,
+            cancelled=cancelled,
         )
-    else:
-        raise ValueError("Choose a built-in ranking.")
+        return len(records) - len(scores)
+    raise ValueError("Choose an offline ranking.")
 
 
 class ComparisonRow(BaseModel):

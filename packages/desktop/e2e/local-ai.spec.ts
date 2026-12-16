@@ -1,7 +1,7 @@
 import { test, expect, _electron as electron } from '@playwright/test';
 import * as path from 'path';
 import * as fs from 'fs/promises';
-import { packagedPath } from './packaged';
+import { compareInstalled, packagedPath } from './packaged';
 
 // Explicit opt-in. The complete test downloads several GB into a temporary profile.
 if (process.env.PHOTO_SCORE_TEST_LOCAL_AI === '1') {
@@ -70,6 +70,7 @@ if (process.env.PHOTO_SCORE_TEST_LOCAL_AI === '1') {
       await window.keyboard.press('Escape');
       await window.getByTitle('Triage Photos').click();
       await expect(window.getByLabel('Triage mode')).toHaveValue('local');
+      await compareInstalled(app, window, folder, 'Qwen');
       await window.getByLabel('Number or percentage to keep').fill('2');
       await window.getByRole('button', { name: /Portfolio/ }).click();
       await window.getByRole('button', { name: 'Start Triage' }).click();

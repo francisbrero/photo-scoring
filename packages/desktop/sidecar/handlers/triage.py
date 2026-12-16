@@ -16,6 +16,7 @@ from PIL import Image
 from pydantic import BaseModel, Field
 
 from photo_score.config import get_default_config
+from photo_score.inference.errors import LocalInferenceError
 from photo_score.inference.image_utils import (
     encode_image_base64,
     load_and_preprocess_image,
@@ -27,9 +28,9 @@ from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord
 from photo_score.triage.comparison import (
     ComparisonRow,
-    builtin_methods,
     compare_saved,
-    score_builtin,
+    comparison_methods,
+    score_comparison,
 )
 from photo_score.triage.grid import GridGenerator, create_fine_grid_generator
 from photo_score.triage.keepers import KeeperReport, evaluate_keepers
@@ -74,6 +75,8 @@ class TriageConfig(BaseModel):
     passes: int = Field(default=2, ge=1, le=2, description="Number of passes")
     group_similar: bool = False
     include_builtins: bool = False
+    include_curator: bool = False
+    include_qwen: bool = False
     keeper_folder: Path | None = None
     check_blind: bool = False
     blind_collection_id: str | None = None
@@ -137,6 +140,7 @@ class TriageResultsResponse(BaseModel):
     target: str
     criteria: str
     keeper_report: KeeperReport | None
+    comparison_notes: list[str]
     exploratory: bool
     missed_keepers: list[ImageRecord]
     unscored_photos: list[ImageRecord]
@@ -274,6 +278,7 @@ class Job:
     ratings: dict[str, float] = field(default_factory=dict)
     keeper_ids: list[str] | None = None
     keeper_report: KeeperReport | None = None
+    comparison_notes: list[str] = field(default_factory=list)
     unscored: list[ImageRecord] = field(default_factory=list)
     alternatives: dict[str, list[ImageRecord]] = field(default_factory=dict)
 
@@ -330,7 +335,9 @@ async def start_triage(config: TriageConfig, background_tasks: BackgroundTasks):
     if config.blind_collection_id is not None and not config.check_blind:
         raise HTTPException(400, "A sealed collection requires a blind check.")
     checking = config.keeper_folder is not None or config.check_blind
-    if config.include_builtins and not checking:
+    if (
+        config.include_builtins or config.include_curator or config.include_qwen
+    ) and not checking:
         raise HTTPException(400, "Choose your keepers before comparing rankings.")
     if not config.on_device and (config.group_similar or checking):
         raise HTTPException(400, "Grouping and keeper checks require a local mode.")
@@ -394,7 +401,12 @@ async def start_triage(config: TriageConfig, background_tasks: BackgroundTasks):
 
 
 async def _rank_local(job: Job) -> list[ImageRecord]:
-    extra = builtin_methods(job.config.mode) if job.config.include_builtins else []
+    extra = comparison_methods(
+        job.config.mode,
+        include_builtins=job.config.include_builtins,
+        include_curator=job.config.include_curator,
+        include_qwen=job.config.include_qwen,
+    )
 
     def progress(i: int, total: int, stage: int = 0) -> None:
         label = f"Comparing {extra[stage - 1]}" if stage else "Scoring photo"
@@ -435,14 +447,27 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
     for stage, method in enumerate(extra, 1):
         if cancelled():
             return []
-        await asyncio.to_thread(
-            score_builtin,
-            method,
-            job.records,
-            cache,
-            progress=lambda i, total, n=stage: progress(i, total, n),
-            cancelled=cancelled,
-        )
+        try:
+            skipped = await asyncio.to_thread(
+                score_comparison,
+                method,
+                job.records,
+                cache,
+                assess_curator=curator.assess,
+                qwen=local_ai,
+                progress=lambda i, total, n=stage: progress(i, total, n),
+                cancelled=cancelled,
+            )
+        except LocalInferenceError:
+            # A secondary model failing must not invalidate the primary order.
+            job.comparison_notes.append(
+                f"{method} unavailable. Check the model and retry."
+            )
+        else:
+            if skipped:
+                job.comparison_notes.append(
+                    f"{method} incomplete. Missing {skipped} of {len(job.records)} reviews."
+                )
     selection = await asyncio.to_thread(
         rank_photos,
         job.records,
@@ -637,6 +662,7 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
         target=job.config.target,
         criteria=job.config.criteria,
         keeper_report=job.keeper_report,
+        comparison_notes=job.comparison_notes,
         exploratory=exploratory,
         missed_keepers=[records[key] for key in missed],
         unscored_photos=job.unscored,

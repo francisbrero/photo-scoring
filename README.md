@@ -121,9 +121,12 @@ After running one or more modes, choose **Compare saved rankings** in a keeper t
 
 On a first test, the desktop can run Quick estimates and Apple Vision alongside your chosen method. On the CLI, add `--include-builtins` to `compare` to fill any missing scores from these built-in methods. This works even before you've created a shortlist. Apple Vision runs only on supported Macs. No weights are downloaded and the answer key stays out of the scoring process.
 
+To compare installed models in the same pass, check **Compare with Curator** or **Compare with Qwen** in the desktop test. The CLI equivalents are `--include-curator` and `--include-qwen`. Both are opt-in. The first Qwen pass can take hours. Each method reads existing scores first. Incomplete rankings stay out of the comparison table.
+
 ```sh
 uv run --frozen --offline photo-score compare -i ./photos --check-blind
 uv run --frozen --offline photo-score compare -i ./photos --keepers ./my-original-picks --include-builtins
+uv run --frozen --offline --extra curator --extra local photo-score compare -i ./photos --check-blind --include-builtins --include-curator --include-qwen
 uv run --frozen --offline photo-score compare -i ./photos --check-blind --group-similar --csv > comparison.csv
 ```
 

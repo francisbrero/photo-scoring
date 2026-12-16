@@ -937,6 +937,20 @@ def compare(
             help="Fill missing Quick and supported Apple Vision ratings offline first.",
         ),
     ] = False,
+    include_curator: Annotated[
+        bool,
+        typer.Option(
+            "--include-curator",
+            help="Fill missing ratings with an installed Curator model.",
+        ),
+    ] = False,
+    include_qwen: Annotated[
+        bool,
+        typer.Option(
+            "--include-qwen",
+            help="Fill missing reviews with an installed Qwen model. Can take hours.",
+        ),
+    ] = False,
     group_similar: Annotated[
         bool,
         typer.Option(
@@ -952,9 +966,9 @@ def compare(
 ) -> None:
     """Compare saved rankings against the same picks. Uses only cache by default."""
     from photo_score.triage.comparison import (
-        builtin_methods,
         compare_saved,
-        score_builtin,
+        comparison_methods,
+        score_comparison,
     )
     from photo_score.triage.local import unique_photos
     from photo_score.triage.reference import (
@@ -970,10 +984,18 @@ def compare(
         records = unique_photos(discover_images(input_dir, strict=True))
         cache = Cache()
         reference = reference_for(records, cache, folder=keepers, sealed=check_blind)
-        if include_builtins:
-            for method in builtin_methods():
-                typer.echo(f"Checking {method} offline…", err=True)
-                score_builtin(method, records, cache)
+        for method in comparison_methods(
+            include_builtins=include_builtins,
+            include_curator=include_curator,
+            include_qwen=include_qwen,
+        ):
+            typer.echo(f"Checking {method} offline…", err=True)
+            skipped = score_comparison(method, records, cache)
+            if skipped:
+                typer.echo(
+                    f"{method} incomplete. Missing {skipped} of {len(records)} reviews.",
+                    err=True,
+                )
         rows = compare_saved(records, reference, cache, group_similar=group_similar)
     except (OSError, ValueError, PhotoChangedError, InferenceError) as exc:
         raise typer.BadParameter(str(exc)) from exc

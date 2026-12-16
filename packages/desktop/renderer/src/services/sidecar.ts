@@ -307,6 +307,8 @@ export interface TriageConfig {
   passes: 1 | 2;
   group_similar?: boolean;
   include_builtins?: boolean;
+  include_curator?: boolean;
+  include_qwen?: boolean;
   check_blind?: boolean;
   blind_collection_id?: string;
   keeper_folder?: string;
@@ -411,6 +413,7 @@ export interface TriageResults {
   selected_photos: TriagePhoto[];
   remaining_photos: TriagePhoto[];
   keeper_report: KeeperReport | null;
+  comparison_notes: string[];
   exploratory: boolean;
   missed_keepers: ImageRecord[];
   unscored_photos: ImageRecord[];

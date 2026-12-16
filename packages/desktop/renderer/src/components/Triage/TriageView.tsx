@@ -70,6 +70,8 @@ export function TriageView({
   const [criteria, setCriteria] = useState('standout');
   const [groupSimilar, setGroupSimilar] = useState(false);
   const [includeBuiltins, setIncludeBuiltins] = useState(true);
+  const [includeCurator, setIncludeCurator] = useState(false);
+  const [includeQwen, setIncludeQwen] = useState(false);
   const [testing, setTesting] = useState(startTest);
   const [comparison, setComparison] = useState<Comparison | null>(null);
   const [blind, setBlind] = useState<BlindCollection | null>(null);
@@ -94,6 +96,8 @@ export function TriageView({
     .filter(Boolean)
     .join(' and ');
   const needsReference = testing && !comparison;
+  const offerCurator = curator.available && mode !== 'curator' && mode !== 'apple-curator';
+  const offerQwen = setup.available && mode !== 'local';
   const model =
     mode === 'curator' || mode === 'apple-curator' ? curator : mode === 'local' ? setup : null;
   const target = chosenTarget ?? (onDevice ? '30%' : '10%');
@@ -220,6 +224,8 @@ export function TriageView({
     if (!folder) return;
     setDirectory(folder);
     setComparison(null);
+    setIncludeCurator(false);
+    setIncludeQwen(false);
     setCount(0);
     const photos = await discoverPhotos(folder);
     const total = new Set(photos.map((p) => p.image_id)).size;
@@ -259,6 +265,8 @@ export function TriageView({
       passes,
       group_similar: onDevice && groupSimilar,
       include_builtins: onDevice && !!comparison && !!extraMethods && includeBuiltins,
+      include_curator: onDevice && !!comparison && offerCurator && includeCurator,
+      include_qwen: onDevice && !!comparison && offerQwen && includeQwen,
       check_blind: onDevice && comparison?.kind === 'blind',
       blind_collection_id:
         onDevice && comparison?.kind === 'blind' ? comparison.collectionId : undefined,
@@ -615,6 +623,36 @@ export function TriageView({
                         </span>
                       </label>
                     )}
+                    {comparison && (offerCurator || offerQwen) && (
+                      <div className="flex flex-wrap gap-x-5 gap-y-1">
+                        {offerCurator && (
+                          <label className="flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              className="accent-violet-300"
+                              checked={includeCurator}
+                              onChange={(e) => setIncludeCurator(e.target.checked)}
+                            />
+                            Compare with Curator
+                          </label>
+                        )}
+                        {offerQwen && (
+                          <label className="flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              className="accent-violet-300"
+                              checked={includeQwen}
+                              onChange={(e) => setIncludeQwen(e.target.checked)}
+                            />
+                            Compare with Qwen
+                          </label>
+                        )}
+                        <p className="w-full text-xs text-gray-400">
+                          Uses installed models for missing reviews only.
+                          {offerQwen && ' Qwen can take minutes or hours.'}
+                        </p>
+                      </div>
+                    )}
                     {comparison ? (
                       <div className="flex items-center gap-3 rounded-lg bg-violet-300/10 px-3 py-2">
                         <span className="mr-auto text-violet-200 truncate">
@@ -628,6 +666,8 @@ export function TriageView({
                           title="Remove comparison"
                           onClick={() => {
                             setComparison(null);
+                            setIncludeCurator(false);
+                            setIncludeQwen(false);
                             setNotice('');
                             setTesting(false);
                           }}

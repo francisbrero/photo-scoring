@@ -6,7 +6,9 @@ from fastapi.testclient import TestClient
 from PIL import Image, ImageEnhance
 
 from handlers import triage
-from photo_score.inference.local import apple
+from photo_score.inference.errors import InvalidReview, ModelNotAvailableError
+from photo_score.inference.local import apple, curator
+from photo_score.inference.local.qwen_client import QwenLocalClient
 from photo_score.storage import cache
 from server import app
 
@@ -243,6 +245,60 @@ def test_comparison_requires_a_completed_keeper_test_and_complete_cache(
         assert not {"image_id", "missed_ids", "file_path"}.intersection(row)
     (album / "b.png").unlink()
     assert client.get(checked).status_code == 409
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_optional_comparisons_keep_the_same_shortlist_and_report_failures(
+    client, album, monkeypatch, fail
+):
+    (album / "bad.jpg").unlink()
+    task = _reference(client, album)
+    cache.Cache().save_keepers(task["collection_id"], [task["photos"][0]["image_id"]])
+    calls = []
+
+    def assess(path):
+        calls.append("curator")
+        if fail and path.name == "a.png":
+            raise InvalidReview("missing review")
+        return curator.Assessment(score=0.25, embedding="A" * 4096)
+
+    class FakeQwen(triage.QuickClient):
+        model_name = QwenLocalClient.model_name
+        model_version = QwenLocalClient.model_version
+
+        def analyze_image(self, *args):
+            calls.append("qwen")
+            if fail:
+                raise ModelNotAvailableError("runtime unavailable")
+            return super().analyze_image(*args)
+
+    monkeypatch.setattr(triage.curator, "assess", assess)
+    monkeypatch.setattr(triage, "local_ai", FakeQwen())
+    options = {"include_curator": True, "include_qwen": True}
+    assert (
+        client.post(
+            BASE + "/start", json={"directory": str(album), **options}
+        ).status_code
+        == 400
+    )
+    before = _run(client, album, check_blind=True)
+    assert not calls
+    after = _run(client, album, check_blind=True, **options)
+    assert before["selected_photos"] == after["selected_photos"]
+    assert before["keeper_report"] == after["keeper_report"]
+    rows = client.get(f"{BASE}/{after['job_id']}/comparison").json()
+    names = {row["method"] for row in rows}
+    if fail:
+        assert after["comparison_notes"] == [
+            "Curator incomplete. Missing 1 of 6 reviews.",
+            "Qwen unavailable. Check the model and retry.",
+        ]
+        assert names == {"Quick · Standout", "Quick · Portfolio", "Technical quality"}
+    else:
+        assert after["comparison_notes"] == []
+        assert {"Curator", "Qwen · Standout", "Qwen · Portfolio"} <= names
+        _run(client, album, check_blind=True, **options)
+        assert calls == ["curator"] * 6 + ["qwen"] * 6
 
 
 def test_builtins_fill_a_fresh_comparison_without_changing_picks(
@@ -537,6 +593,8 @@ def test_keeper_features_never_permit_a_cloud_job(client, album, tmp_path, mode)
     config = {"directory": str(album), "mode": mode}
     for options in (
         {"include_builtins": True},
+        {"include_qwen": True, "keeper_folder": str(keepers)},
+        {"include_curator": True, "check_blind": True},
         {"include_builtins": True, "keeper_folder": str(keepers)},
         {"keeper_folder": str(keepers)},
         {"check_blind": True},

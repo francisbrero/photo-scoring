@@ -238,6 +238,11 @@ export function Shortlist({ results, selected, toggle, keeperCopy, groupSimilar 
             )}
             {keeperCopy}
           </div>
+          {results.comparison_notes?.map((message) => (
+            <p key={message} className="mt-2 text-sm text-amber-200">
+              {message}
+            </p>
+          ))}
           <SavedRankings
             jobId={results.job_id}
             report={report}

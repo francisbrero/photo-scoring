@@ -9,12 +9,13 @@ from PIL import Image, ImageEnhance
 from typer.testing import CliRunner
 
 from photo_score import cli
-from photo_score.inference.local import apple
+from photo_score.inference.local import apple, curator
+from photo_score.inference.local.qwen_client import QwenLocalClient
 from photo_score.ingestion.discover import discover_images
 from photo_score.storage import cache
 from photo_score.storage.models import PhotoChangedError
-from photo_score.triage import selection
-from photo_score.triage.comparison import builtin_methods, score_builtin
+from photo_score.triage import comparison, selection
+from photo_score.triage.comparison import comparison_methods, score_comparison
 from photo_score.triage.reference import collection_id, reference_for
 
 
@@ -150,31 +151,79 @@ def test_compare_can_fill_builtins_after_validating_picks(
         assert assess.call_count == (6 if vision else 0)
 
 
-def test_builtin_comparisons_skip_the_primary_and_honor_cancellation(
-    album, monkeypatch
+def test_compare_runs_only_requested_models_once_and_preserves_csv(
+    album, tmp_path, monkeypatch
 ):
+    (album / "bad.jpg").unlink()
+    picked = tmp_path / "picks"
+    picked.mkdir()
+    args = ["compare", "-i", str(album), "--keepers", str(picked), "--csv"]
+    fill = [*args, "--include-builtins", "--include-curator", "--include-qwen"]
+    runner = CliRunner()
     monkeypatch.setattr(apple, "available", lambda: True)
-    assert (
-        builtin_methods("apple-curator")
-        == builtin_methods("apple")
-        == ["Quick estimates"]
+    monkeypatch.setattr(
+        apple, "assess", lambda _: apple.VisionRating(score=0.4, utility=False)
     )
-    assert builtin_methods("quick") == ["Apple Vision"]
-    assert (
-        builtin_methods("curator")
-        == builtin_methods("local")
-        == [
-            "Quick estimates",
-            "Apple Vision",
-        ]
-    )
+    with (
+        patch.object(
+            curator.Curator,
+            "assess",
+            return_value=curator.Assessment(score=0.5, embedding="A" * 4096),
+        ) as assess,
+        patch.object(
+            comparison,
+            "create_inference_client",
+            return_value=QwenLocalClient(tmp_path, "cpu"),
+        ) as create,
+        patch.object(
+            QwenLocalClient,
+            "_run_inference",
+            return_value=(
+                '{"composition": 45, "subject_strength": 75, "visual_appeal": 57, '
+                '"description":"Test photo", "critique":"Strong shape", "tip":"Reframe"}'
+            ),
+        ) as infer,
+    ):
+        assert runner.invoke(cli.app, fill).exit_code != 0
+        create.assert_not_called()
+        assess.assert_not_called()
+        (picked / "saved.png").write_bytes((album / "a.png").read_bytes())
+        first = runner.invoke(cli.app, fill)
+        assert first.exit_code == 0, first.output
+        assert len(first.stdout.splitlines()) == 9
+        assert (
+            "Qwen · Standout" in first.stdout
+            and "Apple Vision + Curator" in first.stdout
+        )
+        assert runner.invoke(cli.app, args).stdout == first.stdout
+        assert runner.invoke(cli.app, fill).stdout == first.stdout
+        assert assess.call_count == 6 and infer.call_count == 2
+        create.assert_called_once_with(backend="local")
+
+
+def test_comparisons_skip_the_primary_and_honor_cancellation(album, monkeypatch):
+    monkeypatch.setattr(apple, "available", lambda: True)
+    assert comparison_methods() == []
+    assert comparison_methods("quick", include_builtins=True) == ["Apple Vision"]
+    extras = {"include_builtins": True, "include_curator": True, "include_qwen": True}
+    assert comparison_methods("apple-curator", **extras) == ["Quick estimates", "Qwen"]
+    assert comparison_methods("local", **extras) == [
+        "Quick estimates",
+        "Apple Vision",
+        "Curator",
+    ]
+    assert comparison_methods("curator", **extras) == [
+        "Quick estimates",
+        "Apple Vision",
+        "Qwen",
+    ]
     records = discover_images(album)
     db = cache.Cache()
-    for mode in builtin_methods():
-        score_builtin(mode, records, db, cancelled=lambda: True)
+    for mode in comparison_methods(**extras):
+        score_comparison(mode, records, db, cancelled=lambda: True)
     assert db.get_stats()["total_entries"] == 0
-    with pytest.raises(ValueError, match="built-in"):
-        score_builtin("cloud", records, db)
+    with pytest.raises(ValueError, match="offline"):
+        score_comparison("cloud", records, db)
 
 
 @pytest.mark.parametrize("command", ["run", "rescore"])

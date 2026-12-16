@@ -1,7 +1,7 @@
 import { test, expect, _electron as electron } from '@playwright/test';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { packagedPath } from './packaged';
+import { compareInstalled, packagedPath } from './packaged';
 
 // Real network setup is opt-in. All runtime, model and removal operations are
 // confined to a disposable profile. Use the same CLI weights to test reuse.
@@ -84,6 +84,7 @@ if (process.env.PHOTO_SCORE_TEST_CURATOR === '1') {
       await expect(ready.or(issue)).toBeVisible({ timeout: 15 * 60 * 1000 });
       await expect(ready).toBeVisible();
       await window.screenshot({ path: info.outputPath('ready.png'), scale: 'css' });
+      await compareInstalled(app, window, folder, 'Curator');
       await start.click();
       await expect(dialog.getByText('3 of 3 selected')).toBeVisible({ timeout: 120000 });
       const selections = 'button[aria-pressed="true"]';
