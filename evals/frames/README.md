@@ -11,9 +11,28 @@ The manifest was frozen on 2026-12-16 before scoring. Its SHA-256 is `9ca998f92a
 
 Use a fixed input order by ascending opaque filename for score ties. Preserve the final display order if the method also groups visually similar frames. Record model and grouping settings before seeing the results. Supply every failed image as explicitly unscored and keep it in the denominator. A scene with no scored images misses. Freeze the same tests for every reported method and disclose any later tuning. Once results are inspected, treat these cases as regression examples for future changes.
 
+## Results
+
+All eight offline rankings scored all 86 photographs. No method reached nine exact hits in 25 reviews. Curator and Qwen Portfolio each placed the chosen frame first in four of eight eligible scenes, but spent the pooled review budget on just three and four scenes respectively. The highest exact hit count here came from Quick Portfolio with the optional **Show one per burst first** setting. It recovered six of ten. A random order would average 2.9 hits.
+
+The first four metrics use the ordinary order. “To 90%” is the first position with nine hits. The last two columns use visual grouping. The grouping option has no access to the actual scene boundaries.
+
+| Offline ranking | Hits /10 | Scenes /9 | First /8 | To 90% | Grouped hits | Grouped to 90% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple Vision + Curator | 2 | 4 | 1 | 74 | 3 | 67 |
+| Apple Vision | 4 | 5 | 0 | 76 | 4 | 68 |
+| Curator | 2 | 3 | 4 | 74 | 3 | 64 |
+| Qwen · Portfolio | 3 | 4 | 4 | 55 | 3 | 49 |
+| Qwen · Standout | 5 | 8 | 3 | 61 | 5 | 54 |
+| Quick · Portfolio | 4 | 4 | 3 | 56 | 6 | 49 |
+| Quick · Standout | 5 | 7 | 3 | 68 | 5 | 60 |
+| Technical quality | 1 | 2 | 2 | 54 | 3 | 47 |
+
+In the ordinary order both Quick variants and Qwen Standout won scenes 01, 04 and 08. Qwen Portfolio also won 03. Curator won 01, 02, 03 and 08. Technical quality won 02 and 04. The blend won 01. Vision alone won none. See the [scene list](#evidence-and-exclusions) below. Later Qwen and technical-only comparisons reuse the known cases. Treat this small set as a regression check.
+
 ## Reproduction
 
-Use Python 3.11 or later with the project's `httpx` and Pillow. Keep all downloads and derived files in a private folder outside the checkout. The first command downloads 123,760,981 bytes of individual JPEGs directly from the author's public HTTPS site. No account, external inference, annotations download or image archive is required. Later runs can use the separate cached originals.
+Use Python 3.11 with the project's `httpx` and Pillow. Keep all downloads and derived files in a private folder outside the checkout. The first command downloads 123,760,981 bytes of individual JPEGs directly from the author's public HTTPS site. No account, external inference, annotations download or image archive is required. Later runs can use the separate cached originals.
 
 ```sh
 WORK="$(mktemp -d)"

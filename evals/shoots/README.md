@@ -22,6 +22,25 @@ Case selection required complete unmarked published sheets, a clear gallery with
 
 No redistribution grant was verified. Keep sheets, extracted images, links to local files, individual predictions and caches outside version control. The preparation step downloads about 82 MB of public contact sheets. It does not retrieve the final gallery files. All inference is local.
 
+## Results on four shoots
+
+The [primary comparison](../../docs/plans/keeper-recall.md#four-shoot-comparison) used Apple Vision + Curator. It recovered **20 of 42 submissions** in 226 reviews, against an expectation of 12.4 for random order. Quick and Qwen Portfolio each recovered 11, with different strengths across projects. The blend needed at least 102, 269, 41 and 199 reviews respectively to recover 90% on each project. No method met the goal on any of the four.
+
+Each cell under a project counts the exact choices in its individual budget. “To 90%” adds the four shortest prefixes needed to cross 90% in each project. The last two columns repeat the test with **Show one per burst first**. These photos were already known when we ran the additional Qwen and technical-only checks.
+
+| Offline ranking | Bicycles /9 | Pavement /8 | Lully /11 | Gallery /14 | Hits /42 | To 90% | Grouped hits | Grouped to 90% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple Vision + Curator | 6 | 5 | 3 | 6 | 20 | 611 | 16 | 594 |
+| Apple Vision | 6 | 5 | 3 | 5 | 19 | 603 | 18 | 608 |
+| Curator | 5 | 5 | 4 | 5 | 19 | 548 | 22 | 488 |
+| Qwen · Portfolio | 3 | 1 | 4 | 3 | 11 | 667 | 13 | 596 |
+| Qwen · Standout | 2 | 0 | 5 | 3 | 10 | 690 | 12 | 656 |
+| Quick · Portfolio | 4 | 0 | 4 | 3 | 11 | 670 | 10 | 603 |
+| Quick · Standout | 3 | 0 | 4 | 3 | 10 | 690 | 11 | 657 |
+| Technical quality | 5 | 4 | 3 | 3 | 15 | 630 | 16 | 580 |
+
+Qwen returned an invalid review for frame 106 of Gallery in ascending content order on all three inference attempts. It remained unscored and all 237 frames counted toward the budget. The photographer did not choose that exposure. The other models scored every photo. The separate [variety experiment](../selection/variety.py) recovered 18 of 42, two fewer than its starting ranking.
+
 ## Reproduce
 
 Run from the checkout using the locked dependencies. The input and answer digests detect changes in the source files or pixel decoding. The verified build used Pillow 12.0.0.
