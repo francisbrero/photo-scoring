@@ -67,11 +67,22 @@ def test_blind_review_exposes_no_predictions_and_seals_one_content_set(client, a
     body = {"directory": str(album), "collection_id": reference["collection_id"]}
 
     def seal(keepers):
-        return client.post(REFERENCE, json={**body, "keeper_ids": keepers})
+        return client.post(
+            REFERENCE,
+            json={
+                **body,
+                "keeper_ids": keepers,
+                "passed_ids": [key for key in ids.values() if key not in keepers],
+            },
+        )
 
     a, b = ids["a.png"], ids["b.png"]
     for invalid in ([], [a, a], [b, "unknown"]):
         assert seal(invalid).status_code == 400
+    assert client.post(REFERENCE, json={**body, "keeper_ids": [a]}).status_code == 422
+    for passes in ([], [a], [b] * 6, [a, *list(ids.values())[2:]]):
+        incomplete = {**body, "keeper_ids": [a], "passed_ids": passes}
+        assert client.post(REFERENCE, json=incomplete).status_code == 400
     assert seal([a, b]).json()["saved_count"] == 2
     assert seal([b, a]).status_code == 200
     assert seal([a]).status_code == 400
@@ -116,6 +127,43 @@ def test_comparison_requires_a_completed_keeper_test_and_complete_cache(
         assert not {"image_id", "missed_ids", "file_path"}.intersection(row)
     (album / "b.png").unlink()
     assert client.get(checked).status_code == 409
+
+
+def test_prior_suggestions_make_a_late_review_exploratory(client, album):
+    assert not _reference(client, album)["previously_ranked"]
+    prior = _run(client, album)
+    review = _reference(client, album)
+    assert review["previously_ranked"]
+    keepers = [p["image_id"] for p in prior["selected_photos"]]
+    saved = client.post(
+        REFERENCE,
+        json={
+            "directory": str(album),
+            "collection_id": review["collection_id"],
+            "keeper_ids": keepers,
+            "passed_ids": [
+                p["image_id"] for p in review["photos"] if p["image_id"] not in keepers
+            ],
+        },
+    )
+    assert saved.status_code == 200
+    result = _run(client, album, check_blind=True)
+    assert result["exploratory"] and result["keeper_report"]["recall"] == 1
+
+
+def test_zero_usable_photos_still_reports_every_missed_keeper(client, tmp_path):
+    album, keepers = tmp_path / "broken", tmp_path / "chosen"
+    album.mkdir()
+    keepers.mkdir()
+    for i in range(5):
+        (album / f"{i}.jpg").write_bytes(bytes([i]))
+    (keepers / "selected.jpg").write_bytes(bytes([0]))
+    result = _run(client, album, keeper_folder=str(keepers))
+    report = result["keeper_report"]
+    assert not result["selected_photos"]
+    assert report["hits"] == 0 and report["unscored"] == 5
+    assert report["precision"] is None and report["recall"] == 0
+    assert report["passed"] is False
 
 
 def test_blind_and_imported_reviews_reject_incomplete_folders(client, album, tmp_path):
@@ -179,6 +227,7 @@ def test_references_change_only_the_report_and_extra_copies_are_explicit(
             "directory": str(album),
             "collection_id": reference["collection_id"],
             "keeper_ids": missed,
+            "passed_ids": [key for key in ids.values() if key not in missed],
         },
     )
     assert saved.status_code == 200
@@ -191,6 +240,7 @@ def test_references_change_only_the_report_and_extra_copies_are_explicit(
     blind = _run(client, album, check_blind=True)
     assert plain["keeper_report"] is None and plain["missed_keepers"] == []
     assert imported["keeper_report"]["passed"]
+    assert imported["exploratory"] and not blind["exploratory"]
     for result in (imported, blind):
         assert result["selected_photos"] == plain["selected_photos"]
     report = blind["keeper_report"]

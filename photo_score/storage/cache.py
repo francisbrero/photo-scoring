@@ -1,5 +1,6 @@
 """SQLite cache for inference results and attributes."""
 
+import hashlib
 import json
 import os
 import sqlite3
@@ -20,6 +21,12 @@ DEFAULT_CACHE_DB = DEFAULT_CACHE_DIR / "cache.db"
 # reviews to a newer model or sync them as newly generated reviews.
 _LEGACY_MODEL_NAME = "anthropic/claude-3.5-sonnet"
 _LEGACY_MODEL_VERSION = "cloud-v1"
+
+
+def _reference_hash(keeper_ids: list[str] | None) -> str | None:
+    if not keeper_ids:
+        return None
+    return hashlib.sha256("\n".join(sorted(keeper_ids)).encode()).hexdigest()
 
 
 class Cache:
@@ -61,6 +68,12 @@ class Cache:
             ).fetchone()
             if row[0] != encoded:
                 raise ValueError("This collection already has a sealed keeper test.")
+            # A reference sealed before any suggestions remains independent even
+            # when the first run doesn't ask to see its test results.
+            conn.execute(
+                "INSERT OR IGNORE INTO keeper_baselines VALUES (?, ?)",
+                (collection_id, _reference_hash(keeper_ids)),
+            )
 
     def get_keepers(self, collection_id: str) -> list[str] | None:
         with sqlite3.connect(self.db_path) as conn:
@@ -69,6 +82,37 @@ class Cache:
                 (collection_id,),
             ).fetchone()
         return json.loads(row[0]) if row else None
+
+    def has_baseline(self, collection_id: str) -> bool:
+        with sqlite3.connect(self.db_path) as conn:
+            return (
+                conn.execute(
+                    "SELECT 1 FROM keeper_baselines WHERE collection_id = ?",
+                    (collection_id,),
+                ).fetchone()
+                is not None
+            )
+
+    def record_shortlist(
+        self, collection_id: str, keeper_ids: list[str] | None
+    ) -> bool:
+        """Return whether these picks arrived after an earlier shortlist.
+
+        Store only a one-way digest of the first reference, or NULL if there
+        was none. No filenames or suggestions are retained. The scorer never
+        reads this table.
+        """
+        digest = _reference_hash(keeper_ids)
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO keeper_baselines VALUES (?, ?)",
+                (collection_id, digest),
+            )
+            previous = conn.execute(
+                "SELECT reference_hash FROM keeper_baselines WHERE collection_id = ?",
+                (collection_id,),
+            ).fetchone()
+        return digest is not None and previous[0] != digest
 
     def _ensure_dir(self) -> None:
         """Keep the app's private choices, features and credentials owner-only."""
@@ -99,6 +143,12 @@ class Cache:
                 CREATE TABLE IF NOT EXISTS keeper_tests (
                     collection_id TEXT PRIMARY KEY,
                     keeper_ids TEXT NOT NULL
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS keeper_baselines (
+                    collection_id TEXT PRIMARY KEY,
+                    reference_hash TEXT
                 )
             """)
             conn.execute("""

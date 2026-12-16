@@ -66,6 +66,8 @@ The [goal](../../docs/plans/keeper-recall.md) is to see at least 90% of the phot
 3. Keep the budget at **30%**, then choose **Start Triage**. The report counts exact matches, shows misses and estimates how far down the ranking you would have to look to find 90% of your keepers. Opening more frames adds to the review count. Try another mode against the same choices. An answer key never trains or steers a ranking.
 4. Choose **Compare saved rankings** to see how many keepers each method would find with 10%, 20% and 30% of the folder. The table uses complete cached reviews, with grouping off. It shows the minimum number of photos needed to find 90% even if that exceeds the budget. Run another method on this folder to add its results. Use the same method on a fresh collection to test whether it generalizes.
 
+The app and CLI remember whether this exact set had an answer key when you first reviewed it. A different answer key or a new one supplied after a shortlist is marked **Exploratory comparison**. This check is local. It cannot detect exposure to suggestions elsewhere. For an independent test, use a fresh collection and decide before looking at scores. A qualifying result also requires working previews. Opening all photos leaves the budgeted shortlist.
+
 The [owner-rated album benchmark](../../evals/selection/README.md) tests other photographers’ preferences. The [contact sheet test](../../evals/frames/README.md) measures exact frame choices in closely related series. No method has established 90% recall for your own photos. Keep checking originals before discarding anything.
 
 ## Storage

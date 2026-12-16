@@ -293,6 +293,7 @@ export interface BlindCollection {
   collection_id: string;
   photos: ImageRecord[];
   saved_count: number | null;
+  previously_ranked: boolean;
 }
 
 export interface KeeperReport {
@@ -303,7 +304,7 @@ export interface KeeperReport {
   keeper_count: number;
   review_fraction: number;
   recall: number;
-  precision: number;
+  precision: number | null;
   min_review_for_90: number | null;
   feasible: boolean;
   passed: boolean;
@@ -317,11 +318,16 @@ export async function getBlindCollection(directory: string): Promise<BlindCollec
   return data;
 }
 
-export async function sealChoices(directory: string, collection_id: string, keeper_ids: string[]) {
+export async function sealChoices(
+  directory: string,
+  collection_id: string,
+  keeper_ids: string[],
+  passed_ids: string[],
+) {
   const response = await fetch(`${await getBaseUrl()}/api/triage/reference`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ directory, collection_id, keeper_ids }),
+    body: JSON.stringify({ directory, collection_id, keeper_ids, passed_ids }),
   });
   if (!response.ok) {
     const data = await response.json();
@@ -365,6 +371,7 @@ export interface TriageResults {
   pass1_survivors: number;
   selected_photos: TriagePhoto[];
   keeper_report: KeeperReport | null;
+  exploratory: boolean;
   missed_keepers: ImageRecord[];
   alternatives: Record<string, ImageRecord[]>;
 }

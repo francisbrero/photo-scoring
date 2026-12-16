@@ -18,7 +18,7 @@ from photo_score.output.csv_writer import write_csv
 from photo_score.scoring.composite import CompositeResult
 from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.storage.cache import Cache
-from photo_score.storage.models import ScoringResult
+from photo_score.storage.models import PhotoChangedError, ScoringResult
 
 app = typer.Typer(
     name="photo-score",
@@ -661,9 +661,10 @@ def triage(
         rating,
         unique_photos,
     )
-    from photo_score.triage.output import create_selection_folder
+    from photo_score.triage.output import check_test_output, create_selection_folder
     from photo_score.triage.reference import (
         check_separate_folders,
+        collection_id,
         contains_directory,
         reference_for,
     )
@@ -712,6 +713,8 @@ def triage(
     # its links as the source for replacement when refreshing a nested output.
     nested = output_dir.is_dir() and contains_directory(input_dir, output_dir)
     try:
+        if keepers is not None or check_blind:
+            check_test_output(output_dir)
         discovered = discover_images(
             input_dir,
             DEFAULT_EXTENSIONS,
@@ -751,6 +754,8 @@ def triage(
     typer.echo(f"Criteria: {criteria}")
     typer.echo(f"Backend: {backend}")
     report = None
+    reference = None
+    cache = Cache()
     try:
         if backend == "cloud":
             coarse = (len(images) + 399) // 400
@@ -770,7 +775,6 @@ def triage(
                     passes=passes,
                 )
         else:
-            cache = Cache()
             reference = reference_for(images, cache, folder=keepers, sealed=check_blind)
 
             def progress(i: int, n: int) -> None:
@@ -799,7 +803,7 @@ def triage(
                 ratings = {row.image_id: rating(row, criteria) for row in scored}
             selection = rank_photos(images, ratings, cache, group_similar=group_similar)
             chosen = selection.ordered[:target_count]
-            if not chosen:
+            if not chosen and reference is None:
                 raise InferenceError("No photos could be reviewed.")
             typer.echo(f"Cached reviews: {hits}")
             if group_similar:
@@ -827,10 +831,14 @@ def triage(
     # Create output
     if result.selected_paths:
         try:
+            if report is not None:
+                check_test_output(output_dir)
+            for record in images:
+                record.require_current()
             created = create_selection_folder(
                 result.selected_paths, output_dir, overwrite=overwrite
             )
-        except OSError as exc:
+        except (OSError, ValueError, PhotoChangedError) as exc:
             typer.echo(f"Could not export the complete shortlist: {exc}", err=True)
             raise typer.Exit(1) from exc
         typer.echo("")
@@ -839,34 +847,46 @@ def triage(
         if backend == "cloud":
             typer.echo(f"  Pass 1 survivors: {result.pass1_survivors}")
         else:
-            typer.echo(f"  Reviewed: {result.pass1_survivors}")
+            typer.echo(f"  Scored: {result.pass1_survivors}")
         typer.echo(f"  Final selected: {result.final_selected}")
         typer.echo(f"  Grids processed: {result.grids_processed}")
         typer.echo(f"  API calls: {result.api_calls}")
         typer.echo(f"  Output: {output_dir} ({created} symlinks)")
-        if report is not None:
-            typer.echo(
-                f"Keeper recall: {report.hits}/{report.keeper_count} "
-                f"({report.recall:.1%}) in {report.reviewed}/{report.total_input} "
-                f"photos ({report.review_fraction:.1%})."
-            )
-            verdict = "met" if report.passed else "missed"
-            if not report.feasible:
-                verdict = "infeasible at this keeper count"
-            elif report.reviewed > report.budget:
-                verdict = "over budget"
-            typer.echo(
-                f"90% recall within 30% review: {verdict}. "
-                f"Photos needed for 90%: {report.min_review_for_90 or 'unreachable'}. "
-                f"Unscored: {report.unscored}."
-            )
-            missed = set(report.missed_ids)
-            for record in images:
-                if record.image_id in missed:
-                    typer.echo(f"Missed keeper: {record.relative_path}")
     else:
-        typer.echo("No photos selected.")
-        raise typer.Exit(code=0)
+        typer.echo("No photos selected. No output was written.")
+
+    exploratory = cache.record_shortlist(collection_id(images), reference)
+    if report is not None:
+        if exploratory:
+            typer.echo(_LATE_REFERENCE)
+        precision = f"{report.precision:.1%}" if report.precision is not None else "n/a"
+        typer.echo(
+            f"Keeper recall: {report.hits}/{report.keeper_count} "
+            f"({report.recall:.1%}) in {report.reviewed}/{report.total_input} "
+            f"photos ({report.review_fraction:.1%}). Precision: {precision}."
+        )
+        verdict = "met" if report.passed else "missed"
+        if exploratory:
+            verdict = "exploratory"
+        elif not report.feasible:
+            verdict = "infeasible at this keeper count"
+        elif report.reviewed > report.budget:
+            verdict = "over budget"
+        typer.echo(
+            f"90% recall within 30% review: {verdict}. "
+            f"Photos needed for 90%: {report.min_review_for_90 or 'unreachable'}. "
+            f"Unscored: {report.unscored}."
+        )
+        missed = set(report.missed_ids)
+        for record in images:
+            if record.image_id in missed:
+                typer.echo(f"Missed keeper: {record.relative_path}")
+
+
+_LATE_REFERENCE = (
+    "Exploratory comparison. These picks differ from the first test or arrived "
+    "after a shortlist. For an independent test, choose keepers before ranking."
+)
 
 
 @app.command()
@@ -883,10 +903,13 @@ def compare(
     ] = False,
 ) -> None:
     """Compare complete offline rankings against the same picks without scoring."""
-    from photo_score.storage.models import PhotoChangedError
     from photo_score.triage.comparison import compare_saved
     from photo_score.triage.local import unique_photos
-    from photo_score.triage.reference import check_separate_folders, reference_for
+    from photo_score.triage.reference import (
+        check_separate_folders,
+        collection_id,
+        reference_for,
+    )
 
     if bool(keepers) == check_blind:
         raise typer.BadParameter("Choose either --keepers or --check-blind.")
@@ -906,6 +929,8 @@ def compare(
         raise typer.Exit(1)
     total = len(records)
     n = len(reference)
+    if cache.record_shortlist(collection_id(records), reference):
+        typer.echo(_LATE_REFERENCE)
     typer.echo(
         f"{total} distinct photos, {n} keepers. Complete saved reviews only. Grouping off."
     )

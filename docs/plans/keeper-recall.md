@@ -23,6 +23,8 @@ Report hits, misses, size of K, actual review fraction, precision, recall and th
 - Use explicit past decisions for personalization only on separate collections. Never select using labels from the collection being evaluated. Report individual collection results so a large easy album cannot conceal a poor small one.
 - Distinguish exact keeper recovery from helpful diagnostics such as rank correlation, exposure failure detection, group coverage, and time saved. Keep prior public results reproducible. Record unsuccessful experiments as well as improvements.
 - Use ascending content hash for tied scores and for building groups. This preserves the order of the public benchmarks with opaque photo names. A renamed file or an earlier duplicate can no longer change the ranking when replaying the same personal test.
+- On the first sealed review or shortlist for an exact set, store only the digest of the starting reference in the local test history, or a marker if there was no reference. Later references that differ are exploratory. This can catch a recycled shortlist. It cannot prove how someone chose a folder, detect suggestions made on another device or account for earlier exposure in another app. Always use independently chosen originals.
+- A sealed review must cover the whole set with disjoint keep and pass decisions. If decoding fails on every photo, report all the misses. Treat a preview failure as a reason to check the original. A CLI test cannot write to a folder containing other photos. Ordinary CLI exports still preserve regular files on refresh.
 
 ## Experiment log
 

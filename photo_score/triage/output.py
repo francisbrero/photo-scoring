@@ -13,6 +13,26 @@ from photo_score.ingestion.discover import DEFAULT_EXTENSIONS
 logger = logging.getLogger(__name__)
 
 
+def check_test_output(directory: Path) -> None:
+    """Only links that will be replaced may share a test's output folder."""
+
+    def failed(error: OSError) -> None:
+        raise error
+
+    if not directory.exists():
+        return
+    for folder, _, names in os.walk(directory, onerror=failed):
+        for name in names:
+            photo = Path(folder) / name
+            if photo.suffix.lower() not in DEFAULT_EXTENSIONS:
+                continue
+            if photo.parent != directory or not photo.is_symlink():
+                raise ValueError(
+                    "The output contains other photos. Use a separate output "
+                    "folder so the keeper test counts every photo shown."
+                )
+
+
 def create_selection_folder(
     selected_paths: list[Path],
     output_dir: Path,

@@ -188,7 +188,7 @@ def test_local_triage_uses_one_review_per_content_and_skips_a_bad_first_photo(
             )
             assert result.exit_code == 0, result.output
             assert "Found 4 images." in result.output
-            assert "Reviewed: 3" in result.output
+            assert "Scored: 3" in result.output
             assert f"Cached reviews: {3 if index else 0}" in result.output
             files = list((tmp_path / "picks").iterdir())
             assert len(files) == 1 and files[0].is_symlink()

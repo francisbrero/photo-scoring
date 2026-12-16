@@ -6,10 +6,12 @@ export function ReviewImage({
   base,
   photo,
   large = false,
+  onPreview,
 }: {
   base: string;
   photo: TriagePhoto;
   large?: boolean;
+  onPreview?: (ready: boolean) => void;
 }) {
   const [failed, setFailed] = useState(false);
   const size = large ? 'h-full' : 'aspect-[4/3] max-h-[44vh]';
@@ -28,7 +30,11 @@ export function ReviewImage({
             loading={large ? 'eager' : 'lazy'}
             decoding="async"
             className="w-full h-full object-contain"
-            onError={() => setFailed(true)}
+            onLoad={() => onPreview?.(true)}
+            onError={() => {
+              setFailed(true);
+              onPreview?.(false);
+            }}
           />
         )
       )}

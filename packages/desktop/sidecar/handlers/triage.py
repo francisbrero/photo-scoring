@@ -129,6 +129,7 @@ class TriageResultsResponse(BaseModel):
     target: str
     criteria: str
     keeper_report: KeeperReport | None
+    exploratory: bool
     missed_keepers: list[ImageRecord]
     alternatives: dict[str, list[ImageRecord]]
 
@@ -149,6 +150,7 @@ class BlindReviewRequest(BaseModel):
     directory: Path
     collection_id: str
     keeper_ids: list[str]
+    passed_ids: list[str]
 
 
 @router.get("/reference")
@@ -156,11 +158,13 @@ def blind_review(directory: Path):
     """Return all distinct photos in discovery order without scores or favorites."""
     records = _records(directory, strict=True)
     key = collection_id(records)
-    saved = Cache().get_keepers(key)
+    cache = Cache()
+    saved = cache.get_keepers(key)
     return {
         "collection_id": key,
         "photos": records,
         "saved_count": len(saved) if saved is not None else None,
+        "previously_ranked": saved is None and cache.has_baseline(key),
     }
 
 
@@ -171,6 +175,11 @@ def seal_blind_review(request: BlindReviewRequest):
         raise HTTPException(409, "The folder changed. Reopen the blind review.")
     try:
         keepers = validate_keepers(records, request.keeper_ids)
+        choices = keepers + request.passed_ids
+        if len(choices) != len(records) or set(choices) != {
+            r.image_id for r in records
+        }:
+            raise ValueError("Choose keep or pass exactly once for every photo.")
         Cache().save_keepers(request.collection_id, keepers)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
@@ -482,7 +491,7 @@ async def run_triage_background(job: Job):
                 paths = await _grid_pass(job, paths, True, selector)
             picks = [records[path] for path in paths[: job.target]]
         if job.status != "cancelled":
-            if not picks:
+            if not picks and job.keeper_report is None:
                 raise RuntimeError("No usable photos were scored.")
             job.picks = picks
             job.status = "completed"
@@ -536,6 +545,7 @@ def get_triage_results(job_id: str, thumbnails: bool = True):
                 rating=job.ratings.get(record.image_id),
             )
         )
+    exploratory = Cache().record_shortlist(collection_id(job.records), job.keeper_ids)
     return TriageResultsResponse(
         job_id=job_id,
         status=job.status,
@@ -546,6 +556,7 @@ def get_triage_results(job_id: str, thumbnails: bool = True):
         target=job.config.target,
         criteria=job.config.criteria,
         keeper_report=job.keeper_report,
+        exploratory=exploratory,
         missed_keepers=[r for r in job.records if r.image_id in missed],
         alternatives=job.alternatives,
     )

@@ -19,12 +19,36 @@ export function Shortlist({ results, selected, toggle }: Props) {
   const [expanded, setExpanded] = useState('');
   const [seen, setSeen] = useState<Set<string>>(new Set());
   const [previewError, setPreviewError] = useState(false);
+  const verified = useRef(new Set<string>());
+  const [allLoaded, setAllLoaded] = useState(false);
   const [detail, setDetail] = useState<{ photos: TriagePhoto[]; initial: number } | null>(null);
   const extraPanel = useRef<HTMLElement>(null);
   const reviewCount = results.final_selected + seen.size;
   const extra = expanded === 'missed' ? missed : (alternatives[expanded] ?? []);
   const winner = results.selected_photos.find((p) => p.image_id === expanded);
   const comparison = winner ? [winner, ...extra] : extra;
+  const overBudget = report && reviewCount > report.budget;
+  const met = report?.passed && !overBudget && !results.exploratory && allLoaded && !previewError;
+
+  function verdict() {
+    if (!report) return null;
+    if (results.exploratory) return 'Exploratory comparison';
+    if (previewError) return 'Previews unavailable';
+    if (!report.feasible) return 'Too many keepers for this budget';
+    if (overBudget) return 'Over 30% budget';
+    if (!report.passed) return 'Below 90% recall';
+    return allLoaded ? 'Target met' : 'Check all previews to confirm';
+  }
+
+  function verifyPreview(id: string, ready: boolean) {
+    if (!ready) {
+      setPreviewError(true);
+      return;
+    }
+    if (!report?.passed) return;
+    verified.current.add(id);
+    if (verified.current.size === results.final_selected) setAllLoaded(true);
+  }
 
   useEffect(() => {
     void getBaseUrl()
@@ -52,7 +76,11 @@ export function Shortlist({ results, selected, toggle }: Props) {
           aria-label={photo.filename}
           onClick={() => toggle(photo.image_id)}
         >
-          <ReviewImage base={base} photo={photo} />
+          <ReviewImage
+            base={base}
+            photo={photo}
+            onPreview={initial ? (ready) => verifyPreview(photo.image_id, ready) : undefined}
+          />
           {checked && (
             <Check
               size={21}
@@ -102,7 +130,11 @@ export function Shortlist({ results, selected, toggle }: Props) {
 
   return (
     <>
-      {previewError && <p role="alert">Could not load previews. Reopen triage to try again.</p>}
+      {previewError && (
+        <p role="alert" className="text-amber-200 mb-3">
+          Some previews failed. Verify the originals and rerun triage before relying on this list.
+        </p>
+      )}
       {detail && (
         <ReviewPreview
           {...detail}
@@ -125,19 +157,23 @@ export function Shortlist({ results, selected, toggle }: Props) {
                 {report.keeper_count === 1 ? 'keeper' : 'keepers'} found · {percent(report.recall)}
               </h3>
             </div>
-            <span className={report.passed ? 'text-emerald-300' : 'text-amber-200'}>
-              {!report.feasible
-                ? 'Too many keepers for this budget'
-                : report.reviewed > report.budget
-                  ? 'Over 30% budget'
-                  : report.passed
-                    ? 'Target met'
-                    : 'Below 90% recall'}
+            <span className={met ? 'text-emerald-300' : 'text-amber-200'}>
+              {verdict()}
             </span>
           </div>
+          {results.exploratory && (
+            <p className="mt-2 text-sm text-amber-200">
+              These picks differ from the first test or arrived after a shortlist. For an
+              independent test, choose keepers before ranking a new collection.
+            </p>
+          )}
           <div className="flex items-center flex-wrap gap-x-5 gap-y-2 text-sm text-gray-300 mt-2">
             <span>{percent(report.review_fraction)} to review</span>
-            <span>{percent(report.precision)} of picks were keepers</span>
+            <span>
+              {report.precision == null
+                ? 'No photos could be scored'
+                : `${percent(report.precision)} of picks were keepers`}
+            </span>
             <span>
               {report.min_review_for_90 == null
                 ? 'Some keepers could not be scored'

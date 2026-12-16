@@ -292,9 +292,10 @@ export function TriageView({
         <BlindReview
           photos={blind.photos}
           collectionId={blind.collection_id}
+          previouslyRanked={blind.previously_ranked}
           onBack={() => setBlind(null)}
-          onFinish={async (keepers) => {
-            await sealChoices(directory, blind.collection_id, keepers);
+          onFinish={async (keepers, passes) => {
+            await sealChoices(directory, blind.collection_id, keepers, passes);
             setComparison({ kind: 'blind', count: keepers.length });
             setBlind(null);
           }}
@@ -363,9 +364,14 @@ export function TriageView({
                   <Heart size={16} fill={saved ? 'currentColor' : 'none'} />
                   {saved ? 'In favorites' : 'Favorite picks'}
                 </button>
-                {hasScores && (
-                  <button disabled={busy} className="control" onClick={() => close(true)}>
-                    Review scores
+                {hasScores && results.pass1_survivors > 0 && (
+                  <button
+                    disabled={busy}
+                    className="control"
+                    title="Leave the shortlist and open all photos outside the review budget"
+                    onClick={() => close(true)}
+                  >
+                    {results.keeper_report ? 'Open all photos' : 'Review scores'}
                   </button>
                 )}
                 <button

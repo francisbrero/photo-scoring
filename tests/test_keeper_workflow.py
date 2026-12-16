@@ -80,6 +80,46 @@ def test_incomplete_keeper_scans_fail_before_ranking(album, tmp_path):
         assert discover_images(album) == []
 
 
+@pytest.mark.parametrize("nested", [False, True])
+def test_keeper_test_cannot_undercount_an_existing_output(album, tmp_path, nested):
+    output = tmp_path / "shortlist"
+    folder = output / "subfolder" if nested else output
+    folder.mkdir(parents=True)
+    original = folder / "existing.png"
+    original.write_bytes((album / "a.png").read_bytes())
+    old_link = output / "pick.png"
+    old_link.symlink_to(album / "flat-0.png")
+    records = discover_images(album)
+    cache.Cache().save_keepers(collection_id(records), [records[0].image_id])
+    result = _triage(album, output, "--overwrite", "--check-blind")
+    assert result.exit_code != 0 and "other photos" in result.output
+    assert original.read_bytes() == (album / "a.png").read_bytes()
+    assert old_link.resolve() == (album / "flat-0.png").resolve()
+    assert cache.Cache().get_stats()["total_entries"] == 0
+
+
+def test_recycling_an_app_shortlist_cannot_claim_success(album, tmp_path):
+    generated = tmp_path / "suggestions"
+    assert _triage(album, generated).exit_code == 0
+    result = _triage(album, tmp_path / "rerun", "--keepers", str(generated))
+    assert result.exit_code == 0
+    assert "2/2 (100.0%)" in result.output
+    assert "Exploratory comparison" in result.output
+    assert "90% recall within 30% review: met" not in result.output
+
+
+def test_all_unscored_keeps_reference_and_writes_no_output(tmp_path):
+    folder = tmp_path / "broken"
+    folder.mkdir()
+    for i in range(5):
+        (folder / f"{i}.jpg").write_bytes(bytes([i]))
+    records = discover_images(folder)
+    cache.Cache().save_keepers(collection_id(records), [records[0].image_id])
+    result = _triage(folder, tmp_path / "out", "--check-blind")
+    assert result.exit_code == 0 and "0/1 (0.0%) in 0/5" in result.output
+    assert "Unscored: 5" in result.output and not (tmp_path / "out").exists()
+
+
 def test_replacing_a_nested_output_ignores_broken_links_in_that_output(album, tmp_path):
     keepers = tmp_path / "chosen"
     keepers.mkdir()

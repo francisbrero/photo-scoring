@@ -170,6 +170,39 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await expect(dialog.getByText('Testing against previous-picks')).toBeVisible();
     await dialog.getByRole('button', { name: 'Start Triage' }).click();
     await expect(comparison).toContainText(/of 1 keeper/);
+    await expect(comparison).toContainText('Exploratory comparison');
+    await expect(comparison).not.toContainText('Target met');
+    // On a fresh collection the only decodable photo is the keeper. Even a
+    // mathematically perfect shortlist requires a working preview.
+    const fresh = info.outputPath('fresh');
+    await fs.mkdir(fresh);
+    await fs.copyFile(path.join(keepers, 'renamed.webp'), path.join(fresh, 'scene.webp'));
+    for (let i = 0; i < 3; i++) {
+      await fs.writeFile(path.join(fresh, i + '.webp'), Buffer.from([i]));
+    }
+    await dialog.getByRole('button', { name: 'New Triage' }).click();
+    await app.evaluate(({ dialog }, dir) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] });
+    }, fresh);
+    await dialog.getByRole('button', { name: 'Browse' }).click();
+    await expect(dialog.getByText('4 distinct photos')).toBeVisible();
+    await app.evaluate(({ dialog }, dir) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] });
+    }, keepers);
+    await dialog.getByText('Test against my picks').click();
+    await dialog.getByRole('button', { name: 'Choose keeper folder' }).click();
+    await expect(dialog.getByText('Testing against previous-picks')).toBeVisible();
+    await window.route('**/api/photos/preview?**', (route) => route.fulfill({ status: 409 }), {
+      times: 1,
+    });
+    await dialog.getByRole('button', { name: 'Start Triage' }).click();
+    await expect(comparison).toContainText('Previews unavailable');
+    await expect(comparison).not.toContainText('Target met');
+    await dialog.getByRole('button', { name: 'New Triage' }).click();
+    await dialog.getByRole('button', { name: 'Start Triage' }).click();
+    await expect(comparison).toContainText('Target met');
+    await expect(comparison).toContainText('1 of 1 keeper found');
+    await expect(dialog.getByText(/3 skipped/)).toBeVisible();
     expect(errors).toEqual([]);
     expect(loggedPhotoRequest).toBe(false);
   } finally {

@@ -16,7 +16,8 @@ import { ReviewImage } from './ReviewPreview';
 interface BlindReviewProps {
   photos: ImageRecord[];
   collectionId: string;
-  onFinish: (keepers: string[]) => Promise<void>;
+  previouslyRanked: boolean;
+  onFinish: (keepers: string[], passes: string[]) => Promise<void>;
   onBack: () => void;
 }
 
@@ -43,7 +44,13 @@ export function BlindReview(props: BlindReviewProps) {
   return <ReviewSession key={props.collectionId} {...props} />;
 }
 
-function ReviewSession({ photos, collectionId, onBack, onFinish }: BlindReviewProps) {
+function ReviewSession({
+  photos,
+  collectionId,
+  previouslyRanked,
+  onBack,
+  onFinish,
+}: BlindReviewProps) {
   const key = `photoscore:blind:v1:${collectionId}`;
   const [choices, setChoices] = useState(() => readDraft(key, photos));
   const [index, setIndex] = useState(() => {
@@ -109,7 +116,8 @@ function ReviewSession({ photos, collectionId, onBack, onFinish }: BlindReviewPr
     setSaving(true);
     setError('');
     try {
-      await onFinish(keepers);
+      const passes = photos.filter((p) => choices[p.image_id] === false).map((p) => p.image_id);
+      await onFinish(keepers, passes);
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : 'Could not save your choices. Try again.',
@@ -158,7 +166,15 @@ function ReviewSession({ photos, collectionId, onBack, onFinish }: BlindReviewPr
         </button>
         <div className="mr-auto">
           <h2 className="font-semibold text-lg">Blind review</h2>
-          <p className="text-gray-400 text-xs">Choose your keepers before seeing the shortlist.</p>
+          {previouslyRanked ? (
+            <p className="text-amber-200 text-xs">
+              Previously ranked on this device. These results will be exploratory.
+            </p>
+          ) : (
+            <p className="text-gray-400 text-xs">
+              Choose your keepers before seeing the shortlist.
+            </p>
+          )}
         </div>
         <p aria-live="polite" className="flex items-center gap-4 tabular-nums">
           <span className="text-gray-300">
