@@ -291,6 +291,18 @@ class TestOutput:
         assert notes.read_text() == "keep these notes"
         assert (output_dir / "photo_0_1.jpg").resolve() == source_images[0]
 
+    def test_overwrite_handles_case_changes_and_preserves_non_photo_links(
+        self, tmp_path: Path, source_images: list[Path]
+    ) -> None:
+        output = tmp_path / "previous"
+        output.mkdir()
+        (output / "PHOTO_0.JPG").symlink_to(source_images[1])
+        notes = output / "notes"
+        notes.symlink_to(tmp_path / "keeping-this")
+        assert create_selection_folder(source_images[:1], output, overwrite=True) == 1
+        assert len(list(output.iterdir())) == 2 and notes.is_symlink()
+        assert (output / "photo_0.jpg").resolve() == source_images[0]
+
     def test_create_selection_folder_exists_error(
         self, tmp_path: Path, source_images: list[Path]
     ) -> None:

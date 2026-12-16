@@ -748,6 +748,7 @@ def triage(
     typer.echo(f"Target: {target_count} photos ({min(target_pct, 100):.1f}%)")
     typer.echo(f"Criteria: {criteria}")
     typer.echo(f"Backend: {backend}")
+    report = None
     try:
         if backend == "cloud":
             coarse = (len(images) + 399) // 400
@@ -799,25 +800,6 @@ def triage(
                     [r.image_id for r in selection.ordered],
                     reviewed=len(chosen),
                 )
-                typer.echo(
-                    f"Keeper recall: {report.hits}/{report.keeper_count} "
-                    f"({report.recall:.1%}) in {report.reviewed}/{report.total_input} "
-                    f"photos ({report.review_fraction:.1%})."
-                )
-                verdict = "met" if report.passed else "missed"
-                if not report.feasible:
-                    verdict = "infeasible at this keeper count"
-                elif report.reviewed > report.budget:
-                    verdict = "over budget"
-                typer.echo(
-                    f"90% recall within 30% review: {verdict}. "
-                    f"Photos needed for 90%: {report.min_review_for_90 or 'unreachable'}. "
-                    f"Unscored: {report.unscored}."
-                )
-                missed = set(report.missed_ids)
-                for record in images:
-                    if record.image_id in missed:
-                        typer.echo(f"Missed keeper: {record.relative_path}")
             result = TriageResult(
                 total_input=len(images),
                 pass1_survivors=len(ratings),
@@ -833,9 +815,13 @@ def triage(
 
     # Create output
     if result.selected_paths:
-        created = create_selection_folder(
-            result.selected_paths, output_dir, overwrite=overwrite
-        )
+        try:
+            created = create_selection_folder(
+                result.selected_paths, output_dir, overwrite=overwrite
+            )
+        except OSError as exc:
+            typer.echo(f"Could not export the complete shortlist: {exc}", err=True)
+            raise typer.Exit(1) from exc
         typer.echo("")
         typer.echo("Triage complete!")
         typer.echo(f"  Input photos: {result.total_input}")
@@ -847,6 +833,26 @@ def triage(
         typer.echo(f"  Grids processed: {result.grids_processed}")
         typer.echo(f"  API calls: {result.api_calls}")
         typer.echo(f"  Output: {output_dir} ({created} symlinks)")
+        if report is not None:
+            typer.echo(
+                f"Keeper recall: {report.hits}/{report.keeper_count} "
+                f"({report.recall:.1%}) in {report.reviewed}/{report.total_input} "
+                f"photos ({report.review_fraction:.1%})."
+            )
+            verdict = "met" if report.passed else "missed"
+            if not report.feasible:
+                verdict = "infeasible at this keeper count"
+            elif report.reviewed > report.budget:
+                verdict = "over budget"
+            typer.echo(
+                f"90% recall within 30% review: {verdict}. "
+                f"Photos needed for 90%: {report.min_review_for_90 or 'unreachable'}. "
+                f"Unscored: {report.unscored}."
+            )
+            missed = set(report.missed_ids)
+            for record in images:
+                if record.image_id in missed:
+                    typer.echo(f"Missed keeper: {record.relative_path}")
     else:
         typer.echo("No photos selected.")
         raise typer.Exit(code=0)

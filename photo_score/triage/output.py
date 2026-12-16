@@ -6,6 +6,9 @@ Creates symlink folders containing selected photos.
 import logging
 import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from photo_score.ingestion.discover import DEFAULT_EXTENSIONS
 
 logger = logging.getLogger(__name__)
 
@@ -28,46 +31,45 @@ def create_selection_folder(
     Raises:
         FileExistsError: If output_dir exists and overwrite is False.
     """
-    if output_dir.exists():
-        if overwrite:
-            # Remove existing symlinks but preserve the directory
-            for item in output_dir.iterdir():
-                if item.is_symlink():
+    existing = output_dir.exists()
+    if existing and not overwrite:
+        raise FileExistsError(
+            f"Output directory already exists: {output_dir}. Use --overwrite to replace."
+        )
+    output_dir.mkdir(parents=True, exist_ok=overwrite)
+    try:
+        previous = {
+            p: p.lstat()
+            for p in output_dir.iterdir()
+            if p.is_symlink() and p.suffix.lower() in DEFAULT_EXTENSIONS
+        }
+        used = {p.name.casefold() for p in output_dir.iterdir() if p not in previous}
+        # A filesystem may deny symlink creation or run out of space. Build the
+        # entire new set before touching any existing selection.
+        with TemporaryDirectory(dir=output_dir) as temp:
+            for src in selected_paths:
+                name = src.name
+                suffix = 0
+                while name.casefold() in used:
+                    suffix += 1
+                    name = f"{src.stem}_{suffix}{src.suffix}"
+                used.add(name.casefold())
+                os.symlink(src.resolve(strict=True), Path(temp) / name)
+            for staged in Path(temp).iterdir():
+                dest = output_dir / staged.name
+                if dest.exists() and not dest.is_symlink():
+                    raise FileExistsError(f"Destination changed: {dest}")
+                staged.replace(dest)
+            for item, original in previous.items():
+                if item.is_symlink() and item.lstat() == original:
                     item.unlink()
+    except OSError:
+        if not existing and not any(output_dir.iterdir()):
+            output_dir.rmdir()
+        raise
 
-            logger.info(f"Cleared existing symlinks in {output_dir}")
-        else:
-            raise FileExistsError(
-                f"Output directory already exists: {output_dir}. "
-                "Use --overwrite to replace."
-            )
-    else:
-        output_dir.mkdir(parents=True, exist_ok=True)
-        logger.info(f"Created output directory: {output_dir}")
-
-    created = 0
-    used_names = {item.name.casefold() for item in output_dir.iterdir()}
-
-    for source_path in selected_paths:
-        link_name = source_path.name
-        suffix = 0
-        while link_name.casefold() in used_names:
-            suffix += 1
-            link_name = f"{source_path.stem}_{suffix}{source_path.suffix}"
-        used_names.add(link_name.casefold())
-
-        link_path = output_dir / link_name
-
-        try:
-            # Create symlink (use absolute path for source)
-            os.symlink(source_path.resolve(), link_path)
-            created += 1
-            logger.debug(f"Created symlink: {link_name} -> {source_path}")
-        except OSError as e:
-            logger.warning(f"Failed to create symlink for {source_path}: {e}")
-
-    logger.info(f"Created {created} symlinks in {output_dir}")
-    return created
+    logger.info("Created %d symlinks in %s", len(selected_paths), output_dir)
+    return len(selected_paths)
 
 
 def create_selection_manifest(
