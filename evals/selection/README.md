@@ -1,0 +1,45 @@
+# Owner-rated album selection
+
+Can a 30% shortlist recover an album owner’s highest-rated photographs? In [REAL-CUR, Ren et al., ICCV 2017, section 3](https://openaccess.thecvf.com/content_ICCV_2017/papers/Ren_Personalized_Image_Aesthetics_ICCV_2017_paper.pdf#page=3), 14 people rated their own albums on a 1–5 scale. We use **every 5/5 photo** as a proxy keeper. The owners supplied aesthetic ratings. They may keep a lower-rated photograph for personal reasons. The [product goal](../../docs/plans/keeper-recall.md) still requires independent keep and pass decisions from the intended photographer.
+
+**Research use only.** The [authors’ distribution page](https://github.com/alanspike/personalizedImageAesthetics) describes Creative Commons images and restricts the datasets to research. Keep these photos, labels and rankings outside the repository and app packages. Run inference locally. The preparation command downloads the authors’ [REAL-CUR ZIP](https://drive.google.com/drive/folders/1LR6trJhN4XbgTtqZo1zfe272cAkXqA7e) and verifies its SHA-256 before reading any image. If the download is unavailable, save that file as `realcur.zip` in the data directory and run preparation again.
+
+## Frozen protocol
+
+We fixed the split and the 5/5 threshold before running predictions. The input archive contains 2,871 images, all 256 × 256 pixels. Fourteen byte-identical groups carry inconsistent owner scores. We exclude all 29 entries belonging to those groups before calculating budgets. This leaves 2,842 unambiguous inputs. Each owner stays in a single split. A visual overlap check before scoring put albums 3 and 6 together, and albums 2 and 11 together. The check cannot rule out every near-duplicate.
+
+| Split | Album numbers | Distinct images | Rated 5/5 | Review slots |
+| --- | --- | ---: | ---: | ---: |
+| Development | 1, 3, 5, 6, 7, 9, 13 | 1,376 | 205 | 410 |
+| Holdout | 2, 4, 8, 10, 11, 12, 14 | 1,466 | 143 | 438 |
+
+- Rank **one album at a time**. Use floor(0.30 × album size) slots, with no transfer between owners. Count exact content IDs. A missed 5/5 remains a miss if the scoring method fails to read it.
+- Original folder names reveal the ratings. The [preparation code](dataset.py) writes each album to a flat directory with content hashes as filenames. The scorer sees the images in hash order. A separate verified label file is read during evaluation. Score ties preserve input order.
+- Report each album, overall recall and the unweighted mean of owner recalls. `To 90%` gives the shortest prefix that contains at least 90% of the owner’s five-star photos. The random baseline sums the number of five-star images times the reviewed fraction within each album. ρ is Spearman correlation between displayed order and all five rating levels with average ranks for tied labels. Incomplete rankings omit ρ and show the unscored count.
+- Freeze methods using development albums only. Open the holdout once for a final comparison. Once inspected, those owners serve as regression cases. Future independent claims need new albums. These small, resized photographs cannot establish full-resolution focus detection or performance on an unseen personal collection.
+
+## Reproduce
+
+From the repository root, prepare the data once and run offline. A clean preparation requires about 85 MB including the archive.
+
+```sh
+data="$HOME/.cache/photo-score-realcur"
+uv run --frozen python -m evals.selection.dataset "$data"
+uv run --frozen --offline python -m evals.selection --data "$data" \
+  --split dev --backend quick --criteria portfolio --save "$data/quick-dev.json"
+```
+
+For the optional Qwen run, first follow the [local model setup](../../README.md). This uses a separate `eval.db` under the data directory. Each `--save` requires a new output file.
+
+```sh
+uv run --frozen --offline --extra local python -m evals.selection --data "$data" \
+  --split dev --backend local --criteria portfolio --save "$data/qwen-dev.json"
+uv run --frozen --offline python -m evals.selection --data "$data" \
+  --split dev --rankings "$data/quick-dev.json" "$data/qwen-dev.json"
+```
+
+To evaluate a different method, save a JSON object with exactly one key per album in the split, e.g. `album_01`. Each value is the full ordered list of SHA-256 IDs, strongest first. Use `albums(split)` and `records(root, album)` from `evals.selection.dataset` for label-free inputs. Every omitted photo is counted as unscored. Foreign or duplicate IDs fail validation. Replay with `--rankings` to compare methods without loading weights.
+
+## Development baseline
+
+The `quick-v3` Portfolio ranking recovered **50 of 205 (24.4%)** five-star photos while showing 410 of 1,376 (29.8%). Mean owner recall was 24.7%. A random selection at the same per-album budgets would recover 61.1 on average. No development album reached 90%. These numbers describe these seven owners and this particular method.
