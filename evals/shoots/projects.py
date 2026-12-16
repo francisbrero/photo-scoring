@@ -61,7 +61,7 @@ CONFIRMATION = Study(
 
 NEIGHBORS = Study(
     "neighbors",
-    "f06f940debc4f6e385ab9f8c768e98b8bac9047dc086e5df1ddda6fe6fa8a5cc",
+    "c9c98203d0aea870a4efae0a62186ffcd7576fee6ad2fb8ed504a31d0f8205a2",
     "",
 )
 
