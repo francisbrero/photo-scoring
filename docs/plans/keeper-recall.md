@@ -334,3 +334,15 @@ An [earlier feedback experiment](../../evals/selection/PERSONALIZATION.md) made 
 1. Follow the ungrouped Apple Vision + Curator ranking. Charge a slot before revealing the next decision. Once a frame is kept, defer later frames with mean [visual similarity](../../evals/selection/NEIGHBORS.md) of at least 0.85 to any earlier keep. A deferred frame is unseen and supplies no feedback. Put deferred frames at the end in their original order. Test one alternative threshold, 0.80.
 2. Compare with the original ranking and with deferring similar photos after **any** displayed frame at the same threshold. Neither control reads any decisions. Test that hidden labels cannot change the decisions made before they are revealed. Count the same integer 30% budget and complete order for all three policies.
 3. Use only the first four projects and seven owner development albums to screen. Require at least 23/42 submissions, 142/205 five-star photos and no increase from 611 reviews to reach 90% on the four projects. Require more submissions than the matching feedback-free control. Only a qualifier warrants testing on the remaining twelve already inspected projects. The four newest projects stay out.
+
+**Outcome.** Neither variant from `cc6e40f` qualified. Telling the system to move on after a keep can hide other keepers. With the broader threshold, the interactive rule found one more submission in the first four shoots but lost 23 five-star photos across seven albums. Twelve of those net losses came from album 9 alone.
+
+| Deferral rule | Submissions in 226 reviews | Reviews for 90% | Five-star photos in 410 reviews | Reviews for 90% |
+| --- | ---: | ---: | ---: | ---: |
+| None | 20/42 | 611 | 142/205 | 851 |
+| After any frame, 0.85 | 16/42 | 636 | 125/205 | 1,104 |
+| After a keep, 0.85 | 16/42 | 636 | 126/205 | 1,101 |
+| After any frame, 0.80 | 18/42 | 626 | 115/205 | 1,053 |
+| After a keep, 0.80 | 21/42 | 609 | 119/205 | 1,190 |
+
+We checked the simulator by enumerating every possible answer sequence for sample rankings of two through six frames. Identical histories always produced the same next frame. We also replayed each interactive order using only earlier keeps and checked each next choice independently. The matching totals at 0.85 hide different submissions. For example, on Bicycles, deferring after every frame found six and deferring after a keep found two.
