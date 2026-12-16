@@ -45,15 +45,29 @@ For each aesthetic attribute, Local AI averages the Qwen judgment and the pixel 
 
 ## Triage a folder
 
-Choose a folder, a mode, a count or percentage and a criterion. Identical files count once. **Standout** ranks visual impact. **Technical quality** uses the same focus, exposure and noise measurements in both local modes, so Local estimates is faster for this purpose. **Portfolio** applies the default 60/40 mix and penalties for severe technical problems. Both local modes reuse saved reviews. **Review scores** opens all reviewed photos, including those outside the shortlist. Only checked picks are copied to the destination.
+Choose **Triage Photos** and browse to a folder. Identical files count once. Offline triage starts with a 30% shortlist. Enter a different percentage or a count to change the review budget.
+
+- **Local AI · Curator** ranks whole photographs for visual appeal with CLIP ViT-L/14 and an aesthetic predictor. Choose **Download Curator** here or in **Settings**. The app installs its CPU runtime and verifies about 310 MB of weights. **Set up Curator** reuses CLI weights. You can cancel, resume or remove this model separately from Qwen. Once installed it runs offline, caches its predictions and leaves library scores unchanged.
+- **Local estimates** and **Local AI · Qwen** reuse library reviews. **Standout** ranks visual impact. **Technical quality** uses the same focus, exposure and noise measurements with either, so Local estimates is faster. **Portfolio** applies the default 60/40 mix and penalties for severe technical problems. **Review scores** opens all reviewed photos, including those outside the shortlist.
+- **Show one per burst first** puts the highest-rated frame from each similar group ahead of alternatives. Turn this on when you want variety. The first frame can differ from the one you would keep. You can inspect the rest of a group and select another frame.
 
 Use **Favorite picks** to save checked selections without copying files. This adds to existing favorites. The selection dialog is temporary. Cached scores and favorites persist across launches.
 
 The two paid modes send contact sheets via account credits or an OpenRouter key. They support one or two passes and a custom selection instruction. See [the local triage evaluation](../../evals/triage/README.md) for ratings, rankings and known limitations.
 
+### Check a shortlist against your picks
+
+The [goal](../../docs/plans/keeper-recall.md) is to see at least 90% of the photos you would keep in the first 30% you review. Run this optional check before looking at the app’s suggestions. Choose an offline mode and open **Test against my picks**.
+
+1. If you have marked keepers before, **Choose keeper folder** and select a separate folder containing exact copies of those originals. Renames work. Edits or new exports change the file contents and cannot be matched reliably.
+2. Otherwise, choose **Blind review**. Press **K** to keep, **P** to pass or **Backspace** to reconsider the previous frame. A draft saves on this computer so you can resume. Finish with **Seal choices**. These decisions are fixed for the exact set of photos. Adding or editing an image creates a new set. This full pass gives you an answer key for testing. It is separate from everyday shortlisting.
+3. Keep the budget at **30%**, then choose **Start Triage**. The report counts exact matches, shows misses and estimates how far down the ranking you would have to look to find 90% of your keepers. Opening more frames adds to the review count. Try another mode against the same choices. An answer key never trains or steers a ranking.
+
+The [owner-rated album benchmark](../../evals/selection/README.md) tests other photographers’ preferences. Keep checking originals before discarding anything.
+
 ## Storage
 
-The sidecar stores cached scores and settings in `~/.photo_score`. Saved desktop credentials are local files in that directory. Keep it private. The Electron profile stores recent folders, weights and favorites by content hash. Identical images share favorites across folders. The browser workspace is separate.
+The sidecar stores cached scores, Curator features, sealed choices and settings in `~/.photo_score`. Saved desktop credentials are local files in that directory. Keep it private. The Electron profile stores recent folders, weights, blind review drafts and favorites by content hash. Identical images share favorites across folders. The browser workspace is separate.
 
 Electron launches the sidecar on a dynamic loopback port and restricts API calls to its own window with a per-launch token. The health endpoint is public on loopback. A manually started server without a session token has no equivalent protection.
 
@@ -70,6 +84,8 @@ npm run test:e2e
 The Electron test uses an isolated profile, the ten bundled samples and temporary folders. For live editing run `npm run dev` and then `NODE_ENV=development npm start` in another terminal. Vite serves the renderer on port 5174.
 
 To exercise the real optional install, resume, scoring, triage and restart in a temporary profile, run `PHOTO_SCORE_TEST_PACKAGED=1 PHOTO_SCORE_TEST_LOCAL_AI=1 npm run test:e2e -- e2e/local-ai.spec.ts`. This downloads several GB. Set `PHOTO_SCORE_TEST_QWEN_DIR` to an existing Qwen model directory to test setup from a private copy of CLI weights instead.
+
+For Curator, run `PHOTO_SCORE_TEST_PACKAGED=1 PHOTO_SCORE_TEST_CURATOR=1 npm run test:e2e -- e2e/curator.spec.ts`. To exercise reuse of a private copy, point `PHOTO_SCORE_TEST_CURATOR_DIR` at an existing `curator-v1` weights directory.
 
 ## Local Apple Silicon package
 
