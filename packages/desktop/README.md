@@ -2,6 +2,8 @@
 
 Work directly with folders, review a shortlist and copy full-resolution originals. The renderer uses Electron and React. Its bundled Python sidecar shares the CLI's image hashing, scoring and SQLite cache.
 
+With a [local Mac package](#local-apple-silicon-package), open `packages/release/Photo Scorer.app`. For a first pass, choose [Create shortlist](#triage-a-folder). For a test, choose [Check my picks](#check-a-shortlist-against-your-picks) **before** scoring. On macOS 15+ you can try Apple Vision at 30% with no model download. Keep the rest of the shoot. [Public tests](../../evals/selection/REPORT.md) show that every ranking can miss important frames.
+
 ## Start from source
 
 Use Node.js 22.12+, npm, uv and Python 3.11. From `packages/desktop` run

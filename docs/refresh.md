@@ -37,6 +37,14 @@ The first local trials produced many ties. The model also assigned low noise-con
 - **Keep the rest accessible.** Published photographer choices often fall below the initial cutoff. Offer another 10% of the offline ranking at a time, stopping at the review budget before crossing it. Require an explicit action to see additional frames. Count each extra frame once, keep the initial result fixed and exclude any session over budget from a passing verdict.
 - **Separate delivery from experiments.** The refreshed app and conflict resolution belong to the existing pull request. The selection work builds on that branch. Keep experiments that fail their predeclared checks in the evaluation tools and documentation. No paid calls, public distribution, automatic training or changes to original photos are needed to run a keeper test.
 
+### Desktop 0.5 verification
+
+The Apple Silicon ZIP was unpacked and its signature verified locally. Eight packaged workflow tests passed, followed by separate tests with real Curator and Qwen weights. These exercised reuse of CLI downloads, local ranking, restarts, interruption, removal and reuse of saved reviews. The local build has an ad hoc signature and has not been notarized.
+
+We replayed [29 public collections](../evals/selection/REPORT.md#recompute-from-the-source-material) in an isolated profile using cached reviews. The packaged app completed 58 jobs across 5,972 photos, with grouping off and on. Its comparison rows matched all 460 complete orders at 10%, 20% and 30%, including the number of reviews required to reach 90%. All 7,880 individual keeper positions matched. The CLI reproduced the counts in 58 CSV exports and created the expected 28,180 working links across the separate shortlists. Both excluded the four incomplete Qwen orders on Gallery. The offline report retains the original missed review in its denominator.
+
+On the public 52-frame project we also entered all decisions through the keyboard, resumed the blind review after restarting the engine and checked a separate folder of renamed originals. Each route found 3 of 11 picks in 15 Apple Vision reviews. We checked per-photo ranks, additional reviews and original file copies. These are workflow checks. The [keeper recovery goal](plans/keeper-recall.md) remains open.
+
 ### Memory use on Apple Silicon
 
 A long public Qwen run caused memory pressure on a 24 GB Mac. The local client now releases unused Metal buffers after processing the prompt, every four generated tokens and after each review. The callback returns the original score tensor unchanged. The model stays loaded. CPU and CUDA generation are unchanged.
