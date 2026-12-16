@@ -1,6 +1,7 @@
 """Curator installation and offline selection without network or model dependencies."""
 
 import hashlib
+import sqlite3
 from pathlib import Path
 from unittest.mock import patch
 
@@ -146,6 +147,27 @@ def test_source_replaced_mid_review_cannot_poison_cache(photos):
     fresh = discover_images(photos)[1]
     assert fresh.image_id == row.image_id
     assert keeper_ratings([fresh], database, _assess) == ({row.image_id: 10}, 0)
+
+
+def test_recompute_only_a_damaged_prediction_and_keep_personal_choices(photos):
+    rows = discover_images(photos)[1:]
+    database = cache.Cache()
+    database.save_keepers("saved", [rows[0].image_id])
+    expected, _ = keeper_ratings(rows, database, _assess)
+    database.store_inference(
+        rows[1].image_id, curator.MODEL, curator.REVISION, {"score": 0.9}
+    )
+    with patch.object(curator.Curator, "assess", side_effect=_assess) as recover:
+        assert keeper_ratings(rows, database) == (expected, 3)
+        recover.assert_called_once_with(rows[1].file_path)
+        assert keeper_ratings(rows, database) == (expected, 4)
+        assert recover.call_count == 1
+    assert database.get_keepers("saved") == [rows[0].image_id]
+    with (
+        patch.object(database, "get_inference", side_effect=sqlite3.OperationalError),
+        pytest.raises(sqlite3.OperationalError),
+    ):
+        keeper_ratings(rows, database, _assess)
 
 
 def test_cli_curator_with_matching_keepers_never_uses_cloud(photos, tmp_path):

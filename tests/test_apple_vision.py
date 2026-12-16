@@ -35,6 +35,26 @@ def test_unsupported_vision_never_falls_back_to_other_models(tmp_path):
         apple.assess(tmp_path / "test.jpg")
 
 
+@pytest.mark.skipif(not apple.available(), reason="Requires native Vision on macOS 15+")
+@pytest.mark.parametrize("fmt", ["JPEG", "HEIF"])
+def test_native_orientation_honors_rotation_even_after_pillow_resets_exif(
+    tmp_path, fmt
+):
+    import pillow_heif
+
+    pillow_heif.register_heif_opener()
+    photo = tmp_path / f"rotated.{fmt.lower()}"
+    exif = Image.Exif()
+    exif[274] = 6
+    image = Image.effect_mandelbrot((112, 80), (-2, -1, 1, 1), 100).convert("RGB")
+    image.save(photo, format=fmt, exif=exif.tobytes())
+    if fmt == "HEIF":
+        with Image.open(photo) as normalized:
+            assert normalized.getexif().get(274) == 1
+    assert apple._orientation(photo) == 6
+    assert 0 <= apple.assess(photo).score <= 1
+
+
 def test_independent_cache_keys_and_comparable_inputs(tmp_path):
     for number in range(1, 5):
         Image.new("RGB", (20, 20), (10, 0, number)).save(tmp_path / f"{number}.png")

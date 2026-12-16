@@ -50,11 +50,16 @@ def saved_rating(
     key: tuple[str, str],
 ) -> float | None:
     """Read one existing keeper rating. This never loads or runs a model."""
-    previous = cache.get_inference(image_id, *key)
-    if previous is not None:
+    try:
+        previous = cache.get_inference(image_id, *key)
+        if previous is None:
+            return None
         schema = apple.VisionRating if key[0] == apple.MODEL else curator.Assessment
         return 100 * schema.model_validate(previous.raw_response).score
-    return None
+    except (ValueError, TypeError):
+        # A bad cached payload invalidates this prediction only. Never discard
+        # the user's sealed choices or convert database I/O errors to misses.
+        return None
 
 
 def _rating(
@@ -128,10 +133,13 @@ class Selection:
 def _fingerprint(record: ImageRecord, cache: Cache) -> Fingerprint | None:
     record.require_current()
     key = (record.image_id, FINGERPRINT_MODEL, FINGERPRINT_VERSION)
-    saved = cache.get_inference(*key)
-    if saved is not None:
-        data = saved.raw_response.get("fingerprint")
-        return Fingerprint.model_validate(data) if data else None
+    try:
+        saved = cache.get_inference(*key)
+        if saved is not None and "fingerprint" in saved.raw_response:
+            data = saved.raw_response["fingerprint"]
+            return Fingerprint.model_validate(data) if data is not None else None
+    except (ValueError, TypeError):
+        pass  # Recompute only the malformed fingerprint.
     visual = fingerprint(record.file_path)
     record.require_current()
     cache.store_inference(

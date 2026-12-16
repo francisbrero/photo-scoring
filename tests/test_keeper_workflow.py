@@ -252,6 +252,15 @@ def test_visual_groups_rerank_from_cache_without_dropping_alternates(album):
         assert rank(True) == ([a, f, *ties, e, b], [[a, b]])
         assert extract.call_count == len(ratings)
 
+        cache.Cache().store_inference(
+            b,
+            selection.FINGERPRINT_MODEL,
+            selection.FINGERPRINT_VERSION,
+            {"fingerprint": {"aspect": 5}},
+        )
+        assert rank(True) == ([a, f, *ties, e, b], [[a, b]])
+        assert extract.call_count == len(ratings) + 1
+
 
 @pytest.mark.parametrize("grouped", [False, True])
 def test_tied_shortlist_survives_earlier_duplicate_and_rename(album, grouped):

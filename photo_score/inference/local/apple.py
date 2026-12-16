@@ -23,12 +23,36 @@ def available() -> bool:
 def revision() -> str:
     # Apple's model is supplied by the OS. Different runtimes, including
     # translated Intel processes, can return different scores for the same file.
-    return f"vision-v1-{platform.mac_ver()[0]}-{platform.machine()}"
+    return f"vision-v1b-{platform.mac_ver()[0]}-{platform.machine()}"
 
 
 class VisionRating(BaseModel):
     score: float = Field(ge=0, le=1)
     utility: bool
+
+
+def _orientation(path: Path) -> int:
+    with Image.open(path) as image:
+        orientation = image.getexif().get(274, 1)
+        if image.format == "HEIF":
+            # pillow-heif normalizes EXIF after transforming its own pixels.
+            # Vision decodes the original URL, including HEIF container rotation.
+            import Quartz
+            from Foundation import NSURL
+
+            source = Quartz.CGImageSourceCreateWithURL(
+                NSURL.fileURLWithPath_(str(path)), None
+            )
+            properties = (
+                Quartz.CGImageSourceCopyPropertiesAtIndex(source, 0, None)
+                if source
+                else None
+            )
+            fallback = image.info.get("original_orientation") or orientation
+            orientation = (properties or {}).get(
+                Quartz.kCGImagePropertyOrientation, fallback
+            )
+    return int(orientation) if orientation in range(1, 9) else 1
 
 
 def assess(path: Path) -> VisionRating:
@@ -43,13 +67,8 @@ def assess(path: Path) -> VisionRating:
     from Foundation import NSURL
 
     try:
-        # Keep the native image decoder, passing through the same EXIF orientation
-        # as the other rankers. Scope native objects to one photo on worker threads.
-        with Image.open(path) as image:
-            orientation = image.getexif().get(274, 1)
-        if orientation not in range(1, 9):
-            orientation = 1
         with objc.autorelease_pool():
+            orientation = _orientation(path)
             request = Vision.VNCalculateImageAestheticsScoresRequest.alloc().init()
             request.setRevision_(1)
             handler = (

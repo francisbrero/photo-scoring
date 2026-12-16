@@ -129,7 +129,9 @@ class Assessment(BaseModel):
     """Normalized aesthetic score and one reusable 768-dimensional CLIP vector."""
 
     score: float = Field(ge=0, le=1)
-    embedding: str = Field(min_length=4096, max_length=4096)
+    embedding: str = Field(
+        min_length=4096, max_length=4096, pattern=r"^[a-zA-Z0-9+/]+$"
+    )
 
 
 class Curator:
