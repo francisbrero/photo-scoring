@@ -19,6 +19,23 @@ Curator alone rose from 11/27 to 13/27. The secondary Mac method went from 15/27
 
 The cottage was unusually amenable to technical selection. When we later checked the app's Technical quality order, it recovered **10/10** there, including nine in the first 24, but only 2/9 in Les Junies and 2/8 on the river walk. Choosing a ranking after seeing which method won a particular shoot would overstate what it can do on a new collection.
 
+### How the app ranks the same 449 photos
+
+These are retrospective checks without a description. Quick and Qwen Portfolio agreed on 121 of 133 photos, including exactly the same ten picks. Neither recovered any of the eight selections on the river walk. Apple Vision + Curator found five picks missed by Curator and lost one that Curator found.
+
+The first three columns count exact submissions at the same 55, 33 and 45 slots. “To 90%” sums the shortest qualifying prefixes for the three projects. The last two columns repeat the test with **Show one per burst first**. All 449 Qwen reviews completed.
+
+| Offline ranking | Les Junies /9 | River /8 | Cottage /10 | Hits /27 | To 90% | Grouped hits | Grouped to 90% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple Vision + Curator | 2 | 5 | 8 | 15 | 275 | 15 | 300 |
+| Apple Vision | 2 | 5 | 7 | 14 | 288 | 15 | 301 |
+| Curator | 3 | 3 | 5 | 11 | 301 | 11 | 258 |
+| Qwen · Portfolio | 2 | 0 | 8 | 10 | 333 | 12 | 313 |
+| Qwen · Standout | 2 | 0 | 5 | 7 | 385 | 7 | 369 |
+| Quick · Portfolio | 2 | 0 | 8 | 10 | 337 | 10 | 318 |
+| Quick · Standout | 2 | 0 | 6 | 8 | 369 | 7 | 358 |
+| Technical quality | 2 | 2 | 10 | 14 | 293 | 15 | 279 |
+
 ## How we separated the inputs from the answers
 
 A separate reviewer identified unmarked sheets, checked all published selections and supplied a summary of the intent. The ranking evaluator chose one short description per photographer from that summary without inspecting the gallery. No final image, title, caption, timestamp, file path or camera number reached the models. The authors’ accounts are retrospective and could reflect their final choices. In particular, we cannot establish what each author would have written before editing.
@@ -68,6 +85,21 @@ For the app's other methods without a description, use the standard [shoot compa
 | Curator | Malvern Hills | 19 | 10 | 6 | 6 | 5 | 35 → 55 |
 
 With the same 77 reviews, the primary Mac method missed 16/26 in both conditions. Curator missed 11 unguided and 12 with the brief. A random order would recover 7.69 on average. Reaching 90% on each project required 227 reviews in total with the Mac blend and 202 after adding the brief. These totals use the retrospective minimum for each project. None met the target. On the same photos without a brief, Apple Vision found 9 and Quick Portfolio found 7. The earlier improvement did not generalize. The app has no new text model to install.
+
+### Offline rankings on the 260 confirmation photos
+
+These comparisons use the existing app methods with no brief. All Qwen reviews completed. Curator found 15 of 26 submissions across the three shoots. At the same budgets of 38, 20 and 19 photos, Quick Portfolio found seven and Qwen Portfolio six. They shared five of the photographer picks. Neither Qwen method found a portrait submission in the first 38 photos.
+
+| Offline ranking | Portraits /8 | Places /8 | Hills /10 | Hits /26 | To 90% | Grouped hits | Grouped to 90% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple Vision + Curator | 4 | 3 | 3 | 10 | 227 | 11 | 187 |
+| Apple Vision | 4 | 3 | 2 | 9 | 239 | 9 | 191 |
+| Curator | 4 | 5 | 6 | 15 | 187 | 13 | 169 |
+| Qwen · Portfolio | 0 | 2 | 4 | 6 | 238 | 7 | 226 |
+| Qwen · Standout | 0 | 2 | 3 | 5 | 236 | 7 | 227 |
+| Quick · Portfolio | 2 | 2 | 3 | 7 | 241 | 6 | 245 |
+| Quick · Standout | 2 | 2 | 3 | 7 | 243 | 6 | 243 |
+| Technical quality | 3 | 2 | 3 | 8 | 240 | 5 | 213 |
 
 ### Input and identity checks
 
