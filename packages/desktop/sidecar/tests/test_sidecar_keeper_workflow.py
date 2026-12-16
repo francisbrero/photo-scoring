@@ -88,6 +88,36 @@ def test_blind_review_exposes_no_predictions_and_seals_one_content_set(client, a
     assert _reference(client, album)["saved_count"] is None
 
 
+def test_comparison_requires_a_completed_keeper_test_and_complete_cache(
+    client, album, tmp_path
+):
+    keepers = tmp_path / "picks"
+    keepers.mkdir()
+    (keepers / "a.png").write_bytes((album / "a.png").read_bytes())
+
+    def compare(**options):
+        run = _run(client, album, **options)
+        return f"{BASE}/{run['job_id']}/comparison"
+
+    assert client.get(compare()).status_code == 400
+    skipped = compare(keeper_folder=str(keepers))
+    assert client.get(skipped).json() == []
+    (album / "bad.jpg").unlink()
+    checked = compare(keeper_folder=str(keepers))
+    rows = client.get(checked).json()
+    assert {r["method"] for r in rows} == {
+        "Quick · Standout",
+        "Quick · Portfolio",
+        "Technical quality",
+    }
+    for row in rows:
+        assert row["hits_at_10"] == 0
+        assert row["hits_at_30"] == int(row["min_review_for_90"] == 1)
+        assert not {"image_id", "missed_ids", "file_path"}.intersection(row)
+    (album / "b.png").unlink()
+    assert client.get(checked).status_code == 409
+
+
 def test_blind_and_imported_reviews_reject_incomplete_folders(client, album, tmp_path):
     keepers = tmp_path / "previous"
     keepers.mkdir()

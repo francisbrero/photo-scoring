@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronUp, ExternalLink, Layers, Maximize2 } from 'lucide-react';
 import { getBaseUrl, type TriagePhoto, type TriageResults } from '../../services/sidecar';
 import { ReviewImage, ReviewPreview } from './ReviewPreview';
+import { SavedRankings } from './SavedRankings';
 import type { ImageRecord } from '../../types/photo';
 
 interface Props {
@@ -154,6 +155,7 @@ export function Shortlist({ results, selected, toggle }: Props) {
               </button>
             )}
           </div>
+          <SavedRankings jobId={results.job_id} report={report} total={results.total_input} />
         </section>
       )}
       {seen.size > 0 && (

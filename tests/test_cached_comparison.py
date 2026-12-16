@@ -1,0 +1,135 @@
+"""Verify the comparison uses exact scores, fixed budgets and no inference."""
+
+from unittest.mock import patch
+
+import httpx
+import pytest
+from PIL import Image
+from typer.testing import CliRunner
+
+from photo_score import cli
+from photo_score.inference.local import apple, curator
+from photo_score.inference.local.qwen_client import QwenLocalClient
+from photo_score.inference.quick import QuickClient
+from photo_score.ingestion.discover import discover_images
+from photo_score.storage import cache
+from photo_score.storage.models import NormalizedAttributes, PhotoChangedError
+from photo_score.triage.comparison import compare_saved
+from photo_score.triage.reference import collection_id
+
+
+@pytest.fixture
+def saved(tmp_path, monkeypatch):
+    def forbidden(*args, **kwargs):
+        pytest.fail("No network or inference is allowed during cache replay.")
+
+    monkeypatch.setattr(cache, "DEFAULT_CACHE_DB", tmp_path / "cache.db")
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", forbidden)
+    monkeypatch.setattr(QuickClient, "analyze_image", forbidden)
+    monkeypatch.setattr(curator.Curator, "assess", forbidden)
+    monkeypatch.setattr(apple, "assess", forbidden)
+    monkeypatch.setattr(cli, "create_inference_client", forbidden)
+    folder = tmp_path / "photos"
+    folder.mkdir()
+    for i in range(10):
+        Image.new("RGB", (10, 10), (i, 0, 0)).save(folder / f"{i}.png")
+    records = discover_images(folder)
+    db = cache.Cache()
+    for i, record in enumerate(records):
+        key = record.image_id
+        db.store_inference(
+            key, apple.MODEL, apple.revision(), {"score": i / 10, "utility": False}
+        )
+        db.store_inference(
+            key,
+            curator.MODEL,
+            curator.REVISION,
+            {"score": 1 - i / 10, "embedding": "A" * 4096},
+        )
+        for model in (QwenLocalClient, QuickClient):
+            db.store_attributes(
+                NormalizedAttributes(
+                    image_id=key,
+                    model_name=model.model_name,
+                    model_version=model.model_version,
+                    composition=i / 10,
+                    subject_strength=i / 10,
+                    visual_appeal=i / 10,
+                    exposure_balance=0.6,
+                    sharpness=0.9,
+                    noise_level=0.6,
+                )
+            )
+    picks = [records[7].image_id, records[9].image_id]
+    db.save_keepers(collection_id(records), picks)
+    return db, folder, records, picks
+
+
+def test_all_saved_orders_have_identical_denominators_and_stable_ties(saved):
+    db, _, records, picks = saved
+    rows = compare_saved(records, picks, db)
+    assert len(rows) == 8
+    for row in rows:
+        if row.method in ("Curator", "Technical quality"):
+            assert (row.hits_at_10, row.hits_at_20, row.hits_at_30) == (0, 0, 0)
+            assert row.min_review_for_90 == 10
+        else:
+            assert (row.hits_at_10, row.hits_at_20, row.hits_at_30) == (1, 1, 2)
+            assert row.min_review_for_90 == 3
+        assert all(pick not in row.model_dump_json() for pick in picks)
+
+
+def test_comparison_rejects_stale_input_and_omits_incomplete_models(saved):
+    db, folder, records, picks = saved
+    with patch.object(apple, "revision", return_value="future"):
+        methods = [r.method for r in compare_saved(records, picks, db)]
+        assert "Apple Vision" not in methods and "Apple Vision + Curator" not in methods
+        assert "Curator" in methods
+    Image.new("RGB", (11, 11), "blue").save(folder / "new.png")
+    assert compare_saved(discover_images(folder), picks, db) == []
+    (folder / "new.png").replace(folder / "0.png")
+    with pytest.raises(PhotoChangedError):
+        compare_saved(records, picks, db)
+
+
+def test_comparison_cli_and_qwen_replay_after_weights_removal(saved, tmp_path):
+    _, folder, records, _ = saved
+    runner = CliRunner()
+    keepers = tmp_path / "picks"
+    keepers.mkdir()
+    (keepers / "img.png").write_bytes(records[0].file_path.read_bytes())
+    base = ["compare", "-i", str(folder)]
+    sealed = runner.invoke(cli.app, [*base, "--check-blind"])
+    assert sealed.exit_code == 0, sealed.output
+    assert "10 distinct photos, 2 keepers" in sealed.output
+    assert "Apple Vision + Curator" in sealed.output and "100.0%" in sealed.output
+    assert "Qwen · Standout" in sealed.output
+    imported = runner.invoke(cli.app, [*base, "--keepers", str(keepers)])
+    assert imported.exit_code == 0 and "10 distinct photos, 1 keeper" in imported.output
+    for flags in (
+        [],
+        ["--keepers", str(folder)],
+        ["--keepers", str(keepers), "--check-blind"],
+    ):
+        assert runner.invoke(cli.app, [*base, *flags]).exit_code != 0
+    out = tmp_path / "out"
+    result = runner.invoke(
+        cli.app,
+        [
+            "triage",
+            "-i",
+            str(folder),
+            "-o",
+            str(out),
+            "--backend",
+            "local",
+            "--check-blind",
+            "--top",
+            "30%",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert (
+        "Cached reviews: 10" in result.output and "Keeper recall: 2/2" in result.output
+    )
+    assert {p.resolve() for p in out.iterdir()} == {r.file_path for r in records[7:]}

@@ -84,6 +84,17 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await expect(comparison).toContainText('30% to review', { timeout: 15000 });
     await expect(comparison).toContainText('Below 90% recall');
     await expect(dialog.getByText('3 of 3 selected')).toBeVisible();
+    const saved = comparison.getByRole('button', { name: 'Compare saved rankings' });
+    await saved.click();
+    const table = comparison.getByRole('table', { name: 'Saved rankings' });
+    await expect(table.getByRole('row')).toHaveCount(4);
+    await expect(table).toContainText('Quick · Portfolio');
+    await expect(table).toContainText('Technical quality');
+    await expect(table).not.toContainText('Qwen');
+    await window.screenshot({ path: info.outputPath('rankings.png'), scale: 'css' });
+    await comparison.getByRole('button', { name: 'Hide saved rankings' }).click();
+    await expect(table).toHaveCount(0);
+    await expect(dialog.getByRole('status')).toHaveCount(0);
     const inspect = dialog.getByTitle(/^Inspect /);
     await expect(inspect).toHaveCount(3);
     await inspect.first().click();

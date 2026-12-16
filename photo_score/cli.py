@@ -781,11 +781,22 @@ def triage(
                     images, cache, mode=backend, progress=progress
                 )
             else:
-                with create_inference_client(backend=backend) as client:
-                    pipeline = ScoringPipeline(get_default_config(), cache, client)
-                    scored = photo_scores(images, pipeline, progress=progress)
+                from photo_score.inference.local.qwen_client import QwenLocalClient
+                from photo_score.triage.comparison import cached_reviews
+
+                scored = (
+                    cached_reviews(images, cache, QwenLocalClient)
+                    if backend == "local"
+                    else None
+                )
+                if scored is None:
+                    with create_inference_client(backend=backend) as client:
+                        pipeline = ScoringPipeline(get_default_config(), cache, client)
+                        scored = photo_scores(images, pipeline, progress=progress)
+                    hits = pipeline.hits
+                else:
+                    hits = len(scored)
                 ratings = {row.image_id: rating(row, criteria) for row in scored}
-                hits = pipeline.hits
             selection = rank_photos(images, ratings, cache, group_similar=group_similar)
             chosen = selection.ordered[:target_count]
             if not chosen:
@@ -856,6 +867,59 @@ def triage(
     else:
         typer.echo("No photos selected.")
         raise typer.Exit(code=0)
+
+
+@app.command()
+def compare(
+    input_dir: Annotated[
+        Path, typer.Option("--input", "-i", exists=True, file_okay=False)
+    ],
+    keepers: Annotated[
+        Path | None,
+        typer.Option("--keepers", file_okay=False, help="Folder of original picks."),
+    ] = None,
+    check_blind: Annotated[
+        bool, typer.Option("--check-blind", help="Use the sealed desktop review.")
+    ] = False,
+) -> None:
+    """Compare complete offline rankings against the same picks without scoring."""
+    from photo_score.storage.models import PhotoChangedError
+    from photo_score.triage.comparison import compare_saved
+    from photo_score.triage.local import unique_photos
+    from photo_score.triage.reference import check_separate_folders, reference_for
+
+    if bool(keepers) == check_blind:
+        raise typer.BadParameter("Choose either --keepers or --check-blind.")
+    try:
+        if keepers:
+            check_separate_folders(input_dir, keepers)
+        records = unique_photos(discover_images(input_dir, strict=True))
+        cache = Cache()
+        reference = reference_for(records, cache, folder=keepers, sealed=check_blind)
+        rows = compare_saved(records, reference, cache)
+    except (OSError, ValueError, PhotoChangedError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    if not rows:
+        typer.echo(
+            "No complete saved reviews. Run offline triage on this folder first."
+        )
+        raise typer.Exit(1)
+    total = len(records)
+    n = len(reference)
+    typer.echo(
+        f"{total} distinct photos, {n} keepers. Complete saved reviews only. Grouping off."
+    )
+    typer.echo(
+        f"Keepers found in first {total // 10}, {total // 5} and {total * 3 // 10} photos."
+    )
+    typer.echo(
+        f"{'Ranking':26} {'10%':>6} {'20%':>6} {'30%':>6} {'Recall at 30%':>15} {'To 90%':>8}"
+    )
+    for r in rows:
+        typer.echo(
+            f"{r.method:26} {r.hits_at_10:6} {r.hits_at_20:6} {r.hits_at_30:6}"
+            f" {r.hits_at_30 / n:15.1%} {r.min_review_for_90:8}"
+        )
 
 
 @app.command()

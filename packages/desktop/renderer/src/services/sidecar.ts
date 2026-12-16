@@ -399,6 +399,21 @@ export async function getTriageStatus(jobId: string): Promise<TriageStatus> {
 
 export class TriageConflict extends Error {}
 
+export interface ComparisonRow {
+  method: string;
+  hits_at_10: number;
+  hits_at_20: number;
+  hits_at_30: number;
+  min_review_for_90: number;
+}
+
+export async function compareSavedRankings(jobId: string): Promise<ComparisonRow[]> {
+  const response = await fetch(`${await getBaseUrl()}/api/triage/${jobId}/comparison`);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || 'Could not compare saved rankings.');
+  return data;
+}
+
 export async function getTriageResults(jobId: string): Promise<TriageResults> {
   const baseUrl = await getBaseUrl();
   const response = await fetch(`${baseUrl}/api/triage/${jobId}/results?thumbnails=false`);

@@ -321,11 +321,13 @@ export function TriageView({
             <>
               <div className="p-5">
                 <p className="text-gray-300 mb-4 break-words">
+                  {mode === 'quick' && 'Quick · '}
+                  {mode === 'local' && 'Qwen · '}
                   {criteriaLabel} · {results.final_selected} of {results.total_input} shortlisted
                   {onDevice &&
                     results.pass1_survivors < results.total_input &&
                     ` · ${results.total_input - results.pass1_survivors} skipped`}
-                  {mode === 'local' && ' · Local AI'}
+                  {onDevice && groupSimilar && ' · One per burst first'}
                 </p>
                 <Shortlist results={results} selected={selected} toggle={toggle} />
               </div>

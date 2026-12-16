@@ -44,16 +44,28 @@ def blend(vision: dict[str, float], aesthetic: dict[str, float]) -> dict[str, fl
     }
 
 
+def saved_rating(
+    image_id: str,
+    cache: Cache,
+    key: tuple[str, str],
+) -> float | None:
+    """Read one existing keeper rating. This never loads or runs a model."""
+    previous = cache.get_inference(image_id, *key)
+    if previous is not None:
+        schema = apple.VisionRating if key[0] == apple.MODEL else curator.Assessment
+        return 100 * schema.model_validate(previous.raw_response).score
+    return None
+
+
 def _rating(
     record: ImageRecord,
     cache: Cache,
     key: tuple[str, str],
     predictor: Callable[[Path], apple.VisionRating | curator.Assessment],
 ) -> tuple[float, bool]:
-    previous = cache.get_inference(record.image_id, *key)
+    previous = saved_rating(record.image_id, cache, key)
     if previous is not None:
-        schema = apple.VisionRating if key[0] == apple.MODEL else curator.Assessment
-        return 100 * schema.model_validate(previous.raw_response).score, True
+        return previous, True
     result = predictor(record.file_path)
     record.require_current()
     cache.store_inference(record.image_id, *key, result.model_dump())

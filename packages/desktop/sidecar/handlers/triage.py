@@ -25,6 +25,7 @@ from photo_score.ingestion.discover import discover_images
 from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord
+from photo_score.triage.comparison import ComparisonRow, compare_saved
 from photo_score.triage.grid import GridGenerator, create_fine_grid_generator
 from photo_score.triage.keepers import KeeperReport, evaluate_keepers
 from photo_score.triage.local import (
@@ -548,6 +549,15 @@ def get_triage_results(job_id: str, thumbnails: bool = True):
         missed_keepers=[r for r in job.records if r.image_id in missed],
         alternatives=job.alternatives,
     )
+
+
+@router.get("/{job_id}/comparison", response_model=list[ComparisonRow])
+def compare_triage(job_id: str):
+    """Only show aggregate comparisons after a completed, requested keeper test."""
+    job = _get_job(job_id, completed=True)
+    if not job.keeper_ids or not job.keeper_report:
+        raise HTTPException(400, "Run a keeper test first.")
+    return compare_saved(job.records, job.keeper_ids, Cache())
 
 
 @router.delete("/{job_id}")
