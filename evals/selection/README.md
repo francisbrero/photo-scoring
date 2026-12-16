@@ -46,6 +46,45 @@ uv run --frozen --offline python -m evals.selection --data "$data" \
 
 To evaluate a different method, save a JSON object with exactly one key per album in the split, e.g. `album_01`. Each value is the full ordered list of SHA-256 IDs, strongest first. Use `albums(split)` and `records(root, album)` from `evals.selection.dataset` for label-free inputs. Every omitted photo is counted as unscored. Foreign or duplicate IDs fail validation. Replay with `--rankings` to compare methods without loading weights.
 
-## Development baseline
+## Results
 
-The `quick-v3` Portfolio ranking recovered **50 of 205 (24.4%)** five-star photos while showing 410 of 1,376 (29.8%). Mean owner recall was 24.7%. A random selection at the same per-album budgets would recover 61.1 on average. No development album reached 90%. These numbers describe these seven owners and this particular method.
+All eight orders covered every distinct photo. We used 410 reviews on development and 438 on holdout. Uniform random orders would find 61.1 and 42.7 five-star photos respectively. No method in this table reached 90% on any owner’s album. The last column adds up the shortest review prefixes required to reach 90% **within each** of the seven holdout albums.
+
+| Offline ranking | Development hits | Mean owner recall | Holdout hits | Holdout recall | Mean owner recall | Reviews to 90% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Quick · Portfolio | 50/205 | 24.7% | 43/143 | 30.1% | 28.6% | 1,191 |
+| Quick · Standout | 47/205 | 23.5% | 38/143 | 26.6% | 25.9% | 1,258 |
+| Technical quality | 64/205 | 31.7% | 54/143 | 37.8% | 36.1% | 1,195 |
+| Qwen · Portfolio | 74/205 | 37.4% | 54/143 | 37.8% | 37.9% | 1,151 |
+| Qwen · Standout | 70/205 | 35.5% | 52/143 | 36.4% | 36.4% | 1,192 |
+| Curator | 126/205 | 64.7% | 81/143 | 56.6% | 57.6% | 1,006 |
+| Apple Vision | 134/205 | 67.7% | 88/143 | 61.5% | 62.6% | 955 |
+| Apple Vision + Curator | 142/205 | 71.8% | 92/143 | 64.3% | 65.4% | 927 |
+
+Quick Portfolio, Qwen Portfolio and Curator were the original primary comparison. The Apple methods and technical-only analysis are follow-ups on already inspected albums. Apple Vision uses the system aesthetics request. The blend uses 75% Vision rank and 25% Curator rank. Vision results below used the native arm64 build on macOS 26.7.3. We also [tested personalization](PERSONALIZATION.md) and [nearest-neighbor comparisons](NEIGHBORS.md).
+
+### Results by owner at the same review budget
+
+Quick and Qwen here use Portfolio. Entries are counts of the original five-star photos found. The blend lost to Vision alone on two albums and to Curator on one. No choice suits every owner.
+
+| Album | Review | 5/5 | Quick | Qwen | Curator | Vision | Blend | Missed by blend |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 60/200 | 11 | 0 | 2 | 8 | 7 | 8 | 3 |
+| 4 | 60/200 | 22 | 3 | 5 | 8 | 17 | 14 | 8 |
+| 8 | 64/214 | 15 | 8 | 11 | 6 | 11 | 10 | 5 |
+| 10 | 66/222 | 23 | 7 | 7 | 17 | 14 | 17 | 6 |
+| 11 | 65/217 | 22 | 7 | 8 | 18 | 12 | 14 | 8 |
+| 12 | 63/213 | 27 | 11 | 11 | 9 | 14 | 14 | 13 |
+| 14 | 60/200 | 23 | 7 | 10 | 15 | 13 | 15 | 8 |
+
+Even combining all eight 30% lists, counting a photo once per album, required **1,049 of 1,466** reviews to find 127 of 143 five-star photos. This exceeds the review allowance by 611 and still misses 16. Picking the highest-scoring method after seeing the answers or joining shortlists is insufficient evidence of keeper recovery for another owner.
+
+### Qwen model contribution
+
+The local review client mixes the model's three whole-number aesthetic ratings equally with three pixel estimates. Using the original Qwen ratings alone in the Standout ranking increased development hits from 70 to 101 and holdout hits from 52 to 69. The shortest prefixes for 90% summed to 1,016 and 1,056 reviews. All 2,842 sets of scores passed the [recovery checks](../triage/unblended.py). The smaller Curator download still recovered more keepers on each split.
+
+Run Quick, Curator and Qwen for the same split first. The following diagnostic reads the precise paired attributes, never rounded CSV scores. It reports missing or non-recoverable model ratings separately. Use `--study dev` to repeat it on development.
+
+```sh
+uv run --frozen --offline python -m evals.selection.qwen --study holdout --data "$data"
+```
