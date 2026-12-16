@@ -1,0 +1,192 @@
+"""Verify offline triage against independent content IDs and real output links."""
+
+from unittest.mock import patch
+
+import httpx
+import pytest
+from PIL import Image, ImageEnhance
+from typer.testing import CliRunner
+
+from photo_score import cli
+from photo_score.ingestion.discover import discover_images
+from photo_score.storage import cache
+from photo_score.triage import selection
+from photo_score.triage.reference import collection_id, reference_for
+
+
+def test_output_alias_on_case_insensitive_volumes(tmp_path):
+    from photo_score.triage.reference import check_separate_folders
+
+    folder = tmp_path / "Keepers"
+    alias = tmp_path / "keepers"
+    folder.mkdir()
+    if not alias.exists():
+        alias.symlink_to(folder, target_is_directory=True)
+    with pytest.raises(ValueError):
+        check_separate_folders(tmp_path / "album", folder, alias)
+    with pytest.raises(ValueError):
+        check_separate_folders(alias / "more", folder)
+
+
+@pytest.fixture(autouse=True)
+def offline(tmp_path, monkeypatch):
+    def forbidden(*args, **kwargs):
+        pytest.fail("A keeper test attempted a network request")
+
+    monkeypatch.setattr(cache, "DEFAULT_CACHE_DB", tmp_path / "cache.db")
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", forbidden)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", forbidden)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "never-used")
+
+
+@pytest.fixture
+def album(tmp_path):
+    folder = tmp_path / "album"
+    folder.mkdir()
+    scene = Image.effect_mandelbrot((192, 128), (-2, -1, 1, 1), 100).convert("RGB")
+    scene.save(folder / "a.png")
+    ImageEnhance.Brightness(scene).enhance(0.85).save(folder / "b.png")
+    for i in range(4):
+        Image.new("RGB", (24, 24), (25 * i, 60, 130)).save(folder / f"flat-{i}.png")
+    (folder / "bad.jpg").write_bytes(b"damaged")
+    return folder
+
+
+def _triage(album, output, *options, top="30%"):
+    return CliRunner().invoke(
+        cli.app,
+        ["triage", "-i", str(album), "-o", str(output), "--top", top, *options],
+    )
+
+
+def test_cli_sealed_and_folder_references_change_metrics_only(album, tmp_path):
+    records = discover_images(album)
+    ids = {r.filename: r.image_id for r in records}
+    cache.Cache().save_keepers(collection_id(records), [ids["flat-3.png"]])
+    keepers = tmp_path / "keepers"
+    keepers.mkdir()
+    for name in ("renamed.png", "copy.png"):
+        (keepers / name).write_bytes((album / "flat-0.png").read_bytes())
+    (keepers / "broken.jpg").write_bytes((album / "bad.jpg").read_bytes())
+
+    def check(name, *options):
+        output = tmp_path / name
+        result = _triage(album, output, "--group-similar", *options)
+        assert result.exit_code == 0, result.output
+        picks = {p.resolve().name for p in output.iterdir() if p.is_symlink()}
+        assert len(picks) == 2 and "flat-0.png" in picks
+        return picks, result.output
+
+    # Even an existing blind reference must stay out of an ordinary run.
+    with patch.object(cache.Cache, "get_keepers", side_effect=AssertionError):
+        baseline, plain = check("baseline")
+        from_folder, imported = check("imported", "--keepers", str(keepers))
+    from_blind, sealed = check("sealed", "--check-blind")
+    assert baseline == from_folder == from_blind
+    assert "Keeper recall" not in plain
+    assert "1/2 (50.0%) in 2/7" in imported and "Unscored: 1" in imported
+    assert "Missed keeper: bad.jpg" in imported and "unreachable" in imported
+    assert "0/1 (0.0%) in 2/7" in sealed and "Missed keeper: flat-3.png" in sealed
+
+
+def test_seal_survives_rename_and_duplicate_but_rejects_replacement(album):
+    records = discover_images(album)
+    key = collection_id(records)
+    keepers = [r.image_id for r in records[:2]]
+    cache.Cache().save_keepers(key, keepers)
+    cache.Cache().save_keepers(key, keepers[::-1])
+    with pytest.raises(ValueError):
+        cache.Cache().save_keepers(key, keepers[:1])
+
+    moved = (album / "a.png").rename(album / "z.png")
+    (album / "copy.png").write_bytes(moved.read_bytes())
+    renamed = discover_images(album)
+    assert collection_id(renamed) == key
+    assert set(reference_for(renamed, cache.Cache(), sealed=True)) == set(keepers)
+    (album / "b.png").write_bytes(b"replaced")
+    with pytest.raises(ValueError):
+        reference_for(discover_images(album), cache.Cache(), sealed=True)
+
+
+def test_visual_groups_rerank_from_cache_without_dropping_alternates(album):
+    records = discover_images(album)
+    a, b, bad, c, d, e, f = [r.image_id for r in records]
+    ratings = {a: 85, b: 90, c: 75, d: 75, e: 60, f: 80}
+
+    def rank(grouped):
+        ranking = selection.rank_photos(
+            records, ratings, cache.Cache(), group_similar=grouped
+        )
+        assert ranking.ratings == ratings
+        assert bad not in ranking.ratings
+        return [r.image_id for r in ranking.ordered], ranking.groups
+
+    with patch.object(selection, "fingerprint", wraps=selection.fingerprint) as extract:
+        assert rank(False) == ([b, a, f, c, d, e], [])
+        extract.assert_not_called()
+        assert rank(True) == ([b, f, c, d, e, a], [[b, a]])
+        assert extract.call_count == len(ratings)
+        ratings[a] = 92
+        assert rank(True) == ([a, f, c, d, e, b], [[a, b]])
+        assert extract.call_count == len(ratings)
+
+
+def test_cli_minimum_one_never_claims_the_goal_on_a_tiny_folder(tmp_path):
+    album = tmp_path / "one"
+    album.mkdir()
+    Image.new("RGB", (30, 30)).save(album / "one.png")
+    records = discover_images(album)
+    cache.Cache().save_keepers(collection_id(records), [records[0].image_id])
+    result = _triage(album, tmp_path / "pick", "--check-blind")
+    assert result.exit_code == 0, result.output
+    assert "1/1 (100.0%)" in result.output and "infeasible" in result.output
+
+
+def test_cli_invalid_references_and_paid_modes_fail_before_inference(album, tmp_path):
+    output = tmp_path / "output"
+    wrong = tmp_path / "wrong"
+    wrong.mkdir()
+    (wrong / "a.png").write_bytes(b"different bytes with the same name")
+    for options in (
+        ["--check-blind"],
+        ["--keepers", str(wrong)],
+        ["--keepers", str(wrong), "--check-blind"],
+        ["--backend", "cloud", "--check-blind"],
+        ["--backend", "cloud", "--group-similar"],
+        ["--backend", "cloud", "--keepers", str(wrong)],
+    ):
+        result = _triage(album, output, *options)
+        assert result.exit_code != 0 and not output.exists()
+    for top in ("0", "0%", "nan%", "101%"):
+        assert _triage(album, output, top=top).exit_code != 0
+    assert cache.Cache().get_stats()["total_entries"] == 0
+
+
+def test_reference_cannot_enter_discovery_or_be_replaced_by_output(album, tmp_path):
+    keepers = tmp_path / "keepers"
+    keepers.mkdir()
+    link = keepers / "original.png"
+    link.symlink_to(album / "flat-3.png")
+    conflict = _triage(album, keepers, "--keepers", str(keepers), "--overwrite")
+    assert conflict.exit_code != 0
+    assert link.is_symlink() and link.resolve() == (album / "flat-3.png").resolve()
+
+    nested = keepers.rename(album / "answers")
+    output = tmp_path / "out"
+    result = _triage(album, output, "--keepers", str(nested))
+    assert result.exit_code != 0 and not output.exists()
+
+
+def test_refresh_nested_output_cannot_select_its_own_links(album):
+    output = album / "00-picked"  # Discovered before the originals on the next run.
+    for _ in range(2):
+        result = _triage(album, output, "--overwrite")
+        assert result.exit_code == 0, result.output
+        links = list(output.iterdir())
+        assert len(links) == 2
+        for link in links:
+            assert (
+                link.is_symlink()
+                and link.resolve(strict=True).parent == album.resolve()
+            )
+    assert _triage(album, album, "--overwrite").exit_code != 0

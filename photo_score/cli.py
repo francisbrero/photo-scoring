@@ -588,6 +588,30 @@ def triage(
             help="Use quick pixel estimates, local Qwen, or paid cloud grids.",
         ),
     ] = "quick",
+    group_similar: Annotated[
+        bool,
+        typer.Option(
+            "--group-similar",
+            help="Show the highest-rated photo from each similar group first.",
+        ),
+    ] = False,
+    keepers: Annotated[
+        Path | None,
+        typer.Option(
+            "--keepers",
+            help="Check the shortlist against an independent folder of original keepers.",
+            exists=True,
+            file_okay=False,
+            resolve_path=True,
+        ),
+    ] = None,
+    check_blind: Annotated[
+        bool,
+        typer.Option(
+            "--check-blind",
+            help="Compare against the sealed blind review from the desktop app.",
+        ),
+    ] = False,
     passes: Annotated[
         int,
         typer.Option(
@@ -627,13 +651,20 @@ def triage(
         # Use custom criteria
         photo-score triage -i ./vacation -o ./best --top 10% --backend cloud -c "dramatic skies"
     """
+    from photo_score.triage.keepers import evaluate_keepers
     from photo_score.triage.local import (
         CRITERIA,
         photo_scores,
-        shortlist,
+        rating,
         unique_photos,
     )
     from photo_score.triage.output import create_selection_folder
+    from photo_score.triage.reference import (
+        check_separate_folders,
+        contains_directory,
+        reference_for,
+    )
+    from photo_score.triage.selection import rank_photos
     from photo_score.triage.selector import TriageResult, TriageSelector
 
     setup_logging(verbose)
@@ -641,6 +672,17 @@ def triage(
 
     if backend not in ("quick", "local", "cloud"):
         raise typer.BadParameter("--backend must be quick, local, or cloud.")
+    if backend == "cloud" and (group_similar or keepers or check_blind):
+        raise typer.BadParameter("Grouping and keeper checks require a local mode.")
+    if keepers and check_blind:
+        raise typer.BadParameter("Choose --keepers or --check-blind.")
+    if contains_directory(output_dir, input_dir):
+        raise typer.BadParameter("Output cannot be the input folder or its parent.")
+    if keepers:
+        try:
+            check_separate_folders(input_dir, keepers, output_dir)
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc)) from exc
     if backend != "cloud" and criteria not in CRITERIA:
         raise typer.BadParameter(
             "Choose standout, quality or portfolio for local triage."
@@ -658,7 +700,17 @@ def triage(
 
     # Discover images
     typer.echo(f"Scanning {input_dir} for images...")
-    images = unique_photos(discover_images(input_dir, DEFAULT_EXTENSIONS))
+    # A previous shortlist may sort ahead of the originals. Never select one of
+    # its links as the source for replacement when refreshing a nested output.
+    discovered = discover_images(input_dir, DEFAULT_EXTENSIONS)
+    if output_dir.exists() and contains_directory(input_dir, output_dir):
+        excluded = {
+            folder
+            for folder in {r.file_path.parent for r in discovered}
+            if contains_directory(output_dir, folder)
+        }
+        discovered = [r for r in discovered if r.file_path.parent not in excluded]
+    images = unique_photos(discovered)
 
     if not images:
         typer.echo("No images found.")
@@ -705,22 +757,58 @@ def triage(
                     passes=passes,
                 )
         else:
+            cache = Cache()
+            reference = reference_for(images, cache, folder=keepers, sealed=check_blind)
             with create_inference_client(backend=backend) as client:
-                pipeline = ScoringPipeline(get_default_config(), Cache(), client)
+                pipeline = ScoringPipeline(get_default_config(), cache, client)
                 scored = photo_scores(
                     images,
                     pipeline,
                     progress=lambda i, n: typer.echo(f"Reviewing {i + 1}/{n}"),
                 )
-            chosen = shortlist(scored, criteria, target_count)
+            selection = rank_photos(
+                images,
+                {row.image_id: rating(row, criteria) for row in scored},
+                cache,
+                group_similar=group_similar,
+            )
+            chosen = selection.ordered[:target_count]
             if not chosen:
                 raise InferenceError("No photos could be reviewed.")
             typer.echo(f"Cached reviews: {pipeline.hits}")
+            if group_similar:
+                typer.echo(f"Groups of similar photos: {len(selection.groups)}")
+            if reference is not None:
+                report = evaluate_keepers(
+                    [r.image_id for r in images],
+                    reference,
+                    [r.image_id for r in selection.ordered],
+                    reviewed=len(chosen),
+                )
+                typer.echo(
+                    f"Keeper recall: {report.hits}/{report.keeper_count} "
+                    f"({report.recall:.1%}) in {report.reviewed}/{report.total_input} "
+                    f"photos ({report.review_fraction:.1%})."
+                )
+                verdict = "met" if report.passed else "missed"
+                if not report.feasible:
+                    verdict = "infeasible at this keeper count"
+                elif report.reviewed > report.budget:
+                    verdict = "over budget"
+                typer.echo(
+                    f"90% recall within 30% review: {verdict}. "
+                    f"Photos needed for 90%: {report.min_review_for_90 or 'unreachable'}. "
+                    f"Unscored: {report.unscored}."
+                )
+                missed = set(report.missed_ids)
+                for record in images:
+                    if record.image_id in missed:
+                        typer.echo(f"Missed keeper: {record.relative_path}")
             result = TriageResult(
                 total_input=len(images),
                 pass1_survivors=len(scored),
                 final_selected=len(chosen),
-                selected_paths=[input_dir / item.image_path for item in chosen],
+                selected_paths=[item.file_path for item in chosen],
                 grids_processed=0,
                 api_calls=0,
             )

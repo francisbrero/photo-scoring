@@ -1,0 +1,180 @@
+"""Exercise blind reviews and exact keeper comparisons through the desktop API."""
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image, ImageEnhance
+
+from handlers import triage
+from photo_score.storage import cache
+from server import app
+
+BASE = "/api/triage"
+REFERENCE = BASE + "/reference"
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    def forbidden(*args, **kwargs):
+        pytest.fail("A keeper test attempted a network request")
+
+    # The in-process TestClient uses its own transport.
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", forbidden)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", forbidden)
+    monkeypatch.setattr(cache, "DEFAULT_CACHE_DB", tmp_path / "cache.db")
+    monkeypatch.setattr(triage, "_triage_jobs", {})
+    monkeypatch.setattr(triage, "get_auth_token", lambda: "fixture")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "never-used")
+    return TestClient(app)
+
+
+@pytest.fixture
+def album(tmp_path):
+    folder = tmp_path / "album"
+    folder.mkdir()
+    scene = Image.effect_mandelbrot((192, 128), (-2, -1, 1, 1), 100).convert("RGB")
+    scene.save(folder / "a.png")
+    ImageEnhance.Brightness(scene).enhance(0.85).save(folder / "b.png")
+    for i in range(4):
+        Image.new("RGB", (24, 24), (25 * i, 60, 130)).save(folder / f"flat-{i}.png")
+    (folder / "bad.jpg").write_bytes(b"damaged")
+    (folder / "duplicate.png").write_bytes((folder / "a.png").read_bytes())
+    return folder
+
+
+def _reference(client, album):
+    response = client.get(REFERENCE, params={"directory": str(album)})
+    assert response.status_code == 200
+    return response.json()
+
+
+def _run(client, album, **options):
+    config = {"directory": str(album), "target": "30%", "group_similar": True}
+    start = client.post(BASE + "/start", json={**config, **options})
+    assert start.status_code == 200
+    assert start.json()["estimated_grids"] == 0
+    url = f"{BASE}/{start.json()['job_id']}"
+    assert client.get(url + "/status").json()["status"] == "completed"
+    return client.get(url + "/results").json()
+
+
+def test_blind_review_exposes_no_predictions_and_seals_one_content_set(client, album):
+    reference = _reference(client, album)
+    assert reference["saved_count"] is None and len(reference["photos"]) == 7
+    ids = {p["filename"]: p["image_id"] for p in reference["photos"]}
+    assert list(ids) == sorted(ids) and "duplicate.png" not in ids
+    assert cache.Cache().get_stats()["total_entries"] == 0
+    body = {"directory": str(album), "collection_id": reference["collection_id"]}
+
+    def seal(keepers):
+        return client.post(REFERENCE, json={**body, "keeper_ids": keepers})
+
+    a, b = ids["a.png"], ids["b.png"]
+    for invalid in ([], [a, a], [b, "unknown"]):
+        assert seal(invalid).status_code == 400
+    assert seal([a, b]).json()["saved_count"] == 2
+    assert seal([b, a]).status_code == 200
+    assert seal([a]).status_code == 400
+    _run(client, album)
+    (album / "b.png").rename(album / "renamed.png")
+    saved = _reference(client, album)
+    assert saved["collection_id"] == body["collection_id"] and saved["saved_count"] == 2
+    assert "keeper_ids" not in saved
+    for photo in saved["photos"]:
+        assert not {"rating", "score", "favorite", "keeper"}.intersection(photo)
+
+    (album / "renamed.png").write_bytes(b"changed")
+    assert seal([a, b]).status_code == 409
+    assert _reference(client, album)["saved_count"] is None
+
+
+def test_references_change_only_the_report_and_extra_copies_are_explicit(
+    client, album, tmp_path
+):
+    reference = _reference(client, album)
+    ids = {p["filename"]: p["image_id"] for p in reference["photos"]}
+    missed = [ids["bad.jpg"], ids["flat-3.png"]]
+    saved = client.post(
+        REFERENCE,
+        json={
+            "directory": str(album),
+            "collection_id": reference["collection_id"],
+            "keeper_ids": missed,
+        },
+    )
+    assert saved.status_code == 200
+    keepers = tmp_path / "previous"
+    keepers.mkdir()
+    (keepers / "renamed.png").write_bytes((album / "flat-0.png").read_bytes())
+
+    plain = _run(client, album)
+    imported = _run(client, album, keeper_folder=str(keepers))
+    blind = _run(client, album, check_blind=True)
+    assert plain["keeper_report"] is None and plain["missed_keepers"] == []
+    assert imported["keeper_report"]["passed"]
+    for result in (imported, blind):
+        assert result["selected_photos"] == plain["selected_photos"]
+    report = blind["keeper_report"]
+    assert report["total_input"] == 7 and report["reviewed"] == report["budget"] == 2
+    assert not report["passed"] and report["hits"] == 0
+    assert report["unscored_ids"] == [ids["bad.jpg"]]
+    assert report["min_review_for_90"] is None
+    assert {p["image_id"] for p in blind["missed_keepers"]} == set(missed)
+
+    first, second = blind["selected_photos"]
+    assert second["image_id"] == ids["flat-0.png"]
+    (alternate,) = blind["alternatives"][first["image_id"]]
+    assert {first["image_id"], alternate["image_id"]} == {ids["a.png"], ids["b.png"]}
+    copy = f"{BASE}/{blind['job_id']}/copy-selected"
+    dest = tmp_path / "picks"
+    assert client.post(copy, params={"destination": str(dest)}).json()["copied"] == 2
+    assert {p.name for p in dest.iterdir()} == {first["filename"], second["filename"]}
+    extras = tmp_path / "extras"
+    requested = [alternate["image_id"], ids["flat-3.png"]]
+    result = client.post(copy, params={"destination": str(extras)}, json=requested)
+    assert result.json()["copied"] == 2
+    assert {p.name for p in extras.iterdir()} == {alternate["filename"], "flat-3.png"}
+    for photo in extras.iterdir():
+        assert photo.read_bytes() == (album / photo.name).read_bytes()
+    (album / alternate["filename"]).write_bytes(b"replaced after review")
+    stale = client.post(
+        copy, params={"destination": str(dest)}, json=[alternate["image_id"]]
+    )
+    assert stale.status_code == 409
+    assert not (dest / alternate["filename"]).exists()
+
+
+def test_invalid_or_overlapping_references_never_start_a_job(client, album, tmp_path):
+    nested = album / "answers"
+    nested.mkdir()
+    (nested / "copy.png").write_bytes((album / "a.png").read_bytes())
+    wrong = tmp_path / "wrong"
+    wrong.mkdir()
+    (wrong / "a.png").write_bytes(b"different")
+    for options in (
+        {"keeper_folder": str(nested)},
+        {"keeper_folder": str(wrong)},
+        {"check_blind": True},
+        {"keeper_folder": str(wrong), "check_blind": True},
+    ):
+        response = client.post(
+            BASE + "/start", json={"directory": str(album), **options}
+        )
+        assert response.status_code == 400
+    assert not triage._triage_jobs
+
+
+@pytest.mark.parametrize("mode", ["account", "openrouter"])
+def test_keeper_features_never_permit_a_cloud_job(client, album, tmp_path, mode):
+    keepers = tmp_path / "keepers"
+    keepers.mkdir()
+    (keepers / "a.png").write_bytes((album / "a.png").read_bytes())
+    config = {"directory": str(album), "mode": mode}
+    for options in (
+        {"keeper_folder": str(keepers)},
+        {"check_blind": True},
+        {"group_similar": True},
+    ):
+        response = client.post(BASE + "/start", json={**config, **options})
+        assert response.status_code == 400
+    assert not triage._triage_jobs

@@ -46,6 +46,29 @@ class Cache:
             ).fetchone()[0]
         return {"total_entries": count, "cache_size_bytes": self.db_path.stat().st_size}
 
+    def save_keepers(self, collection_id: str, keeper_ids: list[str]) -> None:
+        """Seal personal decisions locally. Retrying the same write is safe."""
+        encoded = json.dumps(sorted(keeper_ids))
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO keeper_tests VALUES (?, ?)",
+                (collection_id, encoded),
+            )
+            row = conn.execute(
+                "SELECT keeper_ids FROM keeper_tests WHERE collection_id = ?",
+                (collection_id,),
+            ).fetchone()
+            if row[0] != encoded:
+                raise ValueError("This collection already has a sealed keeper test.")
+
+    def get_keepers(self, collection_id: str) -> list[str] | None:
+        with sqlite3.connect(self.db_path) as conn:
+            row = conn.execute(
+                "SELECT keeper_ids FROM keeper_tests WHERE collection_id = ?",
+                (collection_id,),
+            ).fetchone()
+        return json.loads(row[0]) if row else None
+
     def _ensure_dir(self) -> None:
         """Ensure cache directory exists."""
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -53,6 +76,13 @@ class Cache:
     def _init_schema(self) -> None:
         """Initialize database schema."""
         with sqlite3.connect(self.db_path) as conn:
+            # Keep evaluation labels out of inference, score and sync queries.
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS keeper_tests (
+                    collection_id TEXT PRIMARY KEY,
+                    keeper_ids TEXT NOT NULL
+                )
+            """)
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS inference_results (
                     image_id TEXT NOT NULL,

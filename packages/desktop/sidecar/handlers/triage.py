@@ -26,11 +26,11 @@ from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord
 from photo_score.triage.grid import GridGenerator, create_fine_grid_generator
+from photo_score.triage.keepers import KeeperReport, evaluate_keepers
 from photo_score.triage.local import (
     CRITERIA,
     photo_scores,
     rating,
-    shortlist,
     unique_photos,
 )
 from photo_score.triage.prompts import (
@@ -38,6 +38,13 @@ from photo_score.triage.prompts import (
     build_fine_prompt,
     get_criteria_description,
 )
+from photo_score.triage.reference import (
+    check_separate_folders,
+    collection_id,
+    reference_for,
+    validate_keepers,
+)
+from photo_score.triage.selection import rank_photos
 from photo_score.triage.selector import TriageSelector, interleave
 
 from .auth import get_auth_token
@@ -57,6 +64,9 @@ class TriageConfig(BaseModel):
     )
     criteria: str = Field(default="standout", description="Selection criteria")
     passes: int = Field(default=2, ge=1, le=2, description="Number of passes")
+    group_similar: bool = False
+    keeper_folder: Path | None = None
+    check_blind: bool = False
 
     @property
     def on_device(self) -> bool:
@@ -115,6 +125,50 @@ class TriageResultsResponse(BaseModel):
     final_selected: int
     target: str
     criteria: str
+    keeper_report: KeeperReport | None
+    missed_keepers: list[ImageRecord]
+    alternatives: dict[str, list[ImageRecord]]
+
+
+def _records(directory: Path) -> list[ImageRecord]:
+    if not directory.is_dir():
+        raise HTTPException(400, "Select a photo directory")
+    records = unique_photos(discover_images(directory))
+    if not 1 <= len(records) <= 2000:
+        raise HTTPException(400, "Choose a folder with 1 to 2,000 distinct photos.")
+    return records
+
+
+class BlindReviewRequest(BaseModel):
+    directory: Path
+    collection_id: str
+    keeper_ids: list[str]
+
+
+@router.get("/reference")
+def blind_review(directory: Path):
+    """Return all distinct photos in discovery order without scores or favorites."""
+    records = _records(directory)
+    key = collection_id(records)
+    saved = Cache().get_keepers(key)
+    return {
+        "collection_id": key,
+        "photos": records,
+        "saved_count": len(saved) if saved is not None else None,
+    }
+
+
+@router.post("/reference")
+def seal_blind_review(request: BlindReviewRequest):
+    records = _records(request.directory)
+    if collection_id(records) != request.collection_id:
+        raise HTTPException(409, "The folder changed. Reopen the blind review.")
+    try:
+        keepers = validate_keepers(records, request.keeper_ids)
+        Cache().save_keepers(request.collection_id, keepers)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"saved_count": len(keepers)}
 
 
 async def analyze_grid_via_cloud(
@@ -172,11 +226,16 @@ class Job:
     survivors: int = 0
     picks: list[ImageRecord] = field(default_factory=list)
     ratings: dict[str, float] = field(default_factory=dict)
+    keeper_ids: list[str] | None = None
+    keeper_report: KeeperReport | None = None
+    alternatives: dict[str, list[ImageRecord]] = field(default_factory=dict)
 
     def advance(self, phase: str, done: int, total: int, message: str) -> None:
         percentage = done * 100 / total
         if not self.config.on_device and self.config.passes == 2:
             percentage = percentage / 2 + (50 if phase == "fine" else 0)
+        elif self.config.group_similar:
+            percentage = percentage / 2 + (50 if phase == "grouping" else 0)
         self.progress = TriageProgress(
             phase=phase,
             current_step=done,
@@ -214,8 +273,10 @@ def _parse_target(target: str, total: int) -> int:
 @router.post("/start", response_model=TriageStartResponse)
 async def start_triage(config: TriageConfig, background_tasks: BackgroundTasks):
     directory = Path(config.directory)
-    if not directory.is_dir():
-        raise HTTPException(400, "Select a photo directory")
+    if not config.on_device and (
+        config.group_similar or config.keeper_folder is not None or config.check_blind
+    ):
+        raise HTTPException(400, "Grouping and keeper checks require a local mode.")
     if config.mode == "account" and not get_auth_token():
         raise HTTPException(401, "Log in for account triage or choose local estimates.")
     if config.mode == "openrouter" and not os.getenv("OPENROUTER_API_KEY"):
@@ -225,10 +286,25 @@ async def start_triage(config: TriageConfig, background_tasks: BackgroundTasks):
 
     if config.on_device and config.criteria not in CRITERIA:
         raise HTTPException(400, "Choose Standout, Technical Quality or Portfolio.")
-    records = unique_photos(await asyncio.to_thread(discover_images, directory))
-    if not 1 <= len(records) <= 2000:
-        raise HTTPException(400, "Choose a folder with 1 to 2,000 distinct photos.")
+    if config.keeper_folder is not None:
+        try:
+            check_separate_folders(directory, config.keeper_folder)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+    records = await asyncio.to_thread(_records, directory)
     target = _parse_target(config.target, len(records))
+    keepers = None
+    if config.keeper_folder is not None or config.check_blind:
+        try:
+            keepers = await asyncio.to_thread(
+                reference_for,
+                records,
+                Cache(),
+                folder=config.keeper_folder,
+                sealed=config.check_blind,
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
     grids = 0
     if not config.on_device:
         grids = math.ceil(len(records) / 400)
@@ -240,7 +316,7 @@ async def start_triage(config: TriageConfig, background_tasks: BackgroundTasks):
         raise HTTPException(409, "Triage is already running")
     _triage_jobs.clear()
     job_id = str(uuid.uuid4())
-    job = Job(config, records, target)
+    job = Job(config, records, target, keeper_ids=keepers)
     _triage_jobs[job_id] = job
     background_tasks.add_task(run_triage_background, job)
     return TriageStartResponse(
@@ -264,10 +340,33 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
         cancelled=lambda: job.status == "cancelled",
     )
     job.survivors = len(scored)
-    records = {record.image_id: record for record in job.records}
-    picks = shortlist(scored, job.config.criteria, job.target)
-    job.ratings = {r.image_id: rating(r, job.config.criteria) for r in picks}
-    return [records[r.image_id] for r in picks]
+    selection = await asyncio.to_thread(
+        rank_photos,
+        job.records,
+        {r.image_id: rating(r, job.config.criteria) for r in scored},
+        pipeline.cache,
+        group_similar=job.config.group_similar,
+        progress=lambda i, total: job.advance(
+            "grouping", i, total, f"Comparing similar photos · {i + 1} of {total}"
+        ),
+        cancelled=lambda: job.status == "cancelled",
+    )
+    job.ratings = selection.ratings
+    picks = selection.ordered[: job.target]
+    records = {r.image_id: r for r in selection.ordered}
+    shown = {r.image_id for r in picks}
+    for group in selection.groups:
+        unseen = [records[key] for key in group if key not in shown]
+        if group[0] in shown and unseen:
+            job.alternatives[group[0]] = unseen
+    if job.keeper_ids is not None:
+        job.keeper_report = evaluate_keepers(
+            [r.image_id for r in job.records],
+            job.keeper_ids,
+            list(records),
+            reviewed=len(picks),
+        )
+    return picks
 
 
 async def _grid_pass(
@@ -386,6 +485,7 @@ def get_triage_status(job_id: str):
 def get_triage_results(job_id: str):
     job = _get_job(job_id, completed=True)
     photos = []
+    missed = set(job.keeper_report.missed_ids) if job.keeper_report else set()
     preview_size = 640 if len(job.picks) <= 3 else 240
     for record in job.picks:
         thumbnail = None
@@ -412,6 +512,9 @@ def get_triage_results(job_id: str):
         final_selected=len(photos),
         target=job.config.target,
         criteria=job.config.criteria,
+        keeper_report=job.keeper_report,
+        missed_keepers=[r for r in job.records if r.image_id in missed],
+        alternatives=job.alternatives,
     )
 
 
@@ -434,5 +537,14 @@ def copy_selected_photos(
         if selected_ids is not None
         else {p.image_id for p in job.picks}
     )
-    files = {r.file_path: r.image_id for r in job.picks if r.image_id in wanted}
+    available = {r.image_id for r in job.picks}
+    for alternatives in job.alternatives.values():
+        available.update(r.image_id for r in alternatives)
+    if job.keeper_report:
+        available.update(job.keeper_report.missed_ids)
+    files = {
+        r.file_path: r.image_id
+        for r in job.records
+        if r.image_id in wanted and r.image_id in available
+    }
     return copy_originals(files, Path(destination))
