@@ -78,7 +78,9 @@ export function TriageView({
   const [includeBuiltins, setIncludeBuiltins] = useState(previous?.include_builtins ?? true);
   const [includeCurator, setIncludeCurator] = useState(previous?.include_curator ?? false);
   const [includeQwen, setIncludeQwen] = useState(previous?.include_qwen ?? false);
-  const [testing, setTesting] = useState(startTest);
+  const [testOpen, setTesting] = useState(
+    startTest || !!(previous?.check_blind || previous?.keeper_folder),
+  );
   const [comparison, setComparison] = useState<Comparison | null>(() => {
     if (previous?.keeper_folder) return { kind: 'folder', path: previous.keeper_folder };
     if (previous?.check_blind && resumed) {
@@ -114,6 +116,7 @@ export function TriageView({
   ]
     .filter(Boolean)
     .join(' and ');
+  const testing = testOpen || comparison !== null;
   const needsReference = testing && !comparison;
   const offerCurator = curator.available && mode !== 'curator' && mode !== 'apple-curator';
   const offerQwen = setup.available && mode !== 'local';
@@ -278,7 +281,7 @@ export function TriageView({
   }
 
   async function start() {
-    if (!directory || needsReference) return;
+    if (!directory || needsReference || (testing && !onDevice)) return;
     ending.current = null;
     setStatus(null);
     const data = await startTriage({

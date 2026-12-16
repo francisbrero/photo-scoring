@@ -356,7 +356,11 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await expect(comparison).toContainText('30% to review');
     await checkExport('after-ranking');
     await dialog.getByRole('button', { name: 'New Triage' }).click();
+    // Resuming a test must preserve its offline-only choices until removed.
+    const paid = dialog.locator('optgroup[label="Paid cloud review"]');
+    await expect(paid).toHaveJSProperty('disabled', true);
     await dialog.getByTitle('Remove comparison').click();
+    await expect(paid).toHaveJSProperty('disabled', false);
     await dialog.getByText('Test against my picks').click();
     await dialog.getByRole('button', { name: 'Blind review' }).click();
     await expect(dialog.getByText('Testing against 2 sealed keepers')).toBeVisible();
