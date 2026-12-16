@@ -1,5 +1,6 @@
 """Conservative visual grouping for local triage. No photos leave the device."""
 
+import itertools
 from calendar import timegm
 from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime
@@ -59,7 +60,7 @@ def fingerprint_image(
 
     # 72 horizontal and 72 vertical comparisons. Require changes of both
     # signs in each direction so even a steep, smooth gradient stays single.
-    dx = [a - b for i, (a, b) in enumerate(zip(gray, gray[1:])) if i % 9 != 8]
+    dx = [a - b for i, (a, b) in enumerate(itertools.pairwise(gray)) if i % 9 != 8]
     dy = [a - b for a, b in zip(gray, gray[9:])]
     for axis in (dx, dy):
         if sum(d > 5 for d in axis) < 3 or sum(d < -5 for d in axis) < 3:

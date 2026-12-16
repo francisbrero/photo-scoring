@@ -1,5 +1,6 @@
 """Verify the frozen public index and synthetic inputs without downloading photos."""
 
+import itertools
 from collections import Counter
 from io import BytesIO
 from pathlib import Path
@@ -31,7 +32,7 @@ def test_frozen_ranges_are_disjoint_and_complete() -> None:
                 (row["part"], row["offset"], row["offset"] + row["length"])
             )
     intervals.sort()
-    for (prev, _, end), (part, start, _) in zip(intervals, intervals[1:]):
+    for (prev, _, end), (part, start, _) in itertools.pairwise(intervals):
         assert part != prev or start >= end
 
 
@@ -120,9 +121,11 @@ def test_no_fallback_to_full_archive(tmp_path: Path) -> None:
         lambda _: httpx.Response(200, content=b"whole archive")
     )
     path = tmp_path / "slice.bin"
-    with httpx.Client(transport=transport) as client:
-        with pytest.raises(ValueError, match="pinned byte range"):
-            prepare.fetch(
-                client, path, "https://example.test/part", "x", 3, 5, offline=False
-            )
+    with (
+        httpx.Client(transport=transport) as client,
+        pytest.raises(ValueError, match="pinned byte range"),
+    ):
+        prepare.fetch(
+            client, path, "https://example.test/part", "x", 3, 5, offline=False
+        )
     assert not path.exists()

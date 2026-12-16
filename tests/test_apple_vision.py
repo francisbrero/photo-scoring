@@ -28,9 +28,11 @@ def test_rank_blend_is_independent_of_scale_and_splits_ties_equally():
 
 
 def test_unsupported_vision_never_falls_back_to_other_models(tmp_path):
-    with patch.object(apple, "available", return_value=False):
-        with pytest.raises(ModelNotAvailableError, match="macOS 15"):
-            apple.assess(tmp_path / "test.jpg")
+    with (
+        patch.object(apple, "available", return_value=False),
+        pytest.raises(ModelNotAvailableError, match="macOS 15"),
+    ):
+        apple.assess(tmp_path / "test.jpg")
 
 
 def test_independent_cache_keys_and_comparable_inputs(tmp_path):

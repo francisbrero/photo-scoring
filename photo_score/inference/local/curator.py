@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+import itertools
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -164,7 +165,7 @@ class Curator:
         self.layers = []
         sizes = (768, 1024, 128, 64, 16, 1)
         with ZipFile(root / HEAD.filename) as archive:
-            for index, (width, height) in enumerate(zip(sizes, sizes[1:])):
+            for index, (width, height) in enumerate(itertools.pairwise(sizes)):
                 weight, bias = (
                     np.frombuffer(
                         archive.read(f"archive/data/{2 * index + i}"), dtype="<f4"

@@ -5,9 +5,9 @@ from contextlib import nullcontext
 from pathlib import Path
 
 from photo_score.config import get_default_config
-from photo_score.ingestion.discover import discover_images
 from photo_score.inference.factory import create_inference_client
 from photo_score.inference.local.curator import Curator
+from photo_score.ingestion.discover import discover_images
 from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord

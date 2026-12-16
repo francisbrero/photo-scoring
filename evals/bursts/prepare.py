@@ -1,12 +1,12 @@
 """Prepare the frozen FGAesthetics still-photo bursts for local evaluation."""
 
 import argparse
-from collections import Counter, defaultdict
-from io import BytesIO
 import json
-from pathlib import Path
 import shutil
 import subprocess
+from collections import Counter, defaultdict
+from io import BytesIO
+from pathlib import Path
 
 import httpx
 from PIL import Image, ImageChops

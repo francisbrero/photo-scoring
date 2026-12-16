@@ -1,7 +1,7 @@
 """Download and verify fixed public evaluation inputs outside the app library."""
 
-from hashlib import sha256
 import os
+from hashlib import sha256
 from pathlib import Path
 
 import httpx

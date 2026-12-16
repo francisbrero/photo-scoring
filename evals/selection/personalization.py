@@ -247,9 +247,11 @@ def study(root: Path, base: str = "curator") -> str:
         orders = {
             "base": np.argsort(-scores, kind="stable"),
             "binary": interactive(
-                sim, scores, lambda i: int(labels[i] == 5), binary=True
+                sim, scores, lambda i, y=labels: int(y[i] == 5), binary=True
             ),
-            "stars": interactive(sim, scores, lambda i: int(labels[i]), binary=False),
+            "stars": interactive(
+                sim, scores, lambda i, y=labels: int(y[i]), binary=False
+            ),
         }
         live.append(
             {method: _counts(labels, order) for method, order in orders.items()}

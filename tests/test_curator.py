@@ -61,11 +61,13 @@ def test_resume_verifies_before_publishing_and_reuses_weights(manager, supports_
 @pytest.mark.parametrize("body", [b"bad!!", b"too large", b"mo"])
 def test_bad_download_never_becomes_a_working_model(body, manager):
     weights = curator.ARTIFACTS[0]
-    with httpx.Client(
-        transport=httpx.MockTransport(lambda _: httpx.Response(200, content=body))
-    ) as client:
-        with pytest.raises(OSError):
-            curator._download(client, weights, manager.path)
+    with (
+        httpx.Client(
+            transport=httpx.MockTransport(lambda _: httpx.Response(200, content=body))
+        ) as client,
+        pytest.raises(OSError),
+    ):
+        curator._download(client, weights, manager.path)
     assert not manager.is_model_available()
     with pytest.raises(ModelNotAvailableError, match="Install"):
         curator.Curator(manager).load()
@@ -84,9 +86,11 @@ def test_wrong_range_preserves_partial_file(manager):
             206, headers={"content-range": "bytes 3-4/5"}, content=b"el"
         )
 
-    with httpx.Client(transport=httpx.MockTransport(wrong)) as client:
-        with pytest.raises(OSError, match="range"):
-            curator._download(client, item, manager.path)
+    with (
+        httpx.Client(transport=httpx.MockTransport(wrong)) as client,
+        pytest.raises(OSError, match="range"),
+    ):
+        curator._download(client, item, manager.path)
     assert partial.read_bytes() == b"mo"
 
 

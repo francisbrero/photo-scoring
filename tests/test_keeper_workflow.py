@@ -100,11 +100,13 @@ def test_changed_file_does_not_save_a_wrong_fingerprint(album):
     def changed(path):
         path.write_bytes(b"other photo")
 
-    with patch.object(selection, "fingerprint", side_effect=changed):
-        with pytest.raises(PhotoChangedError):
-            selection.rank_photos(
-                [photo], {photo.image_id: 70}, database, group_similar=True
-            )
+    with (
+        patch.object(selection, "fingerprint", side_effect=changed),
+        pytest.raises(PhotoChangedError),
+    ):
+        selection.rank_photos(
+            [photo], {photo.image_id: 70}, database, group_similar=True
+        )
     assert (
         database.get_inference(
             photo.image_id, selection.FINGERPRINT_MODEL, selection.FINGERPRINT_VERSION

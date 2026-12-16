@@ -40,9 +40,8 @@ class Pilot(unittest.TestCase):
     def test_obvious_failures(self) -> None:
         with self.assertRaises(ValueError):
             strip_metadata(b"invalid")
-        with TemporaryDirectory() as name:
-            with self.assertRaises(FileNotFoundError):
-                prepare(Path(name), offline=True)
+        with TemporaryDirectory() as name, self.assertRaises(FileNotFoundError):
+            prepare(Path(name), offline=True)
 
     def test_frozen_sources(self) -> None:
         scenes = manifest()["scenes"]

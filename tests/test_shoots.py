@@ -1,13 +1,13 @@
 """Verify the frozen public source list without retrieving any photographer data."""
 
 import csv
-from io import BytesIO
 import json
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
-from PIL import Image, ImageChops
 import pytest
+from PIL import Image, ImageChops
 
 from evals.shoots import prepare
 from evals.shoots.__main__ import run
@@ -33,7 +33,7 @@ def test_source_sheets_cover_all_prints_and_have_no_overlapping_bounds():
 
     text = prepare.verified(root / "prints.tsv", prepare.PRINTS)
     rows = list(csv.DictReader(text.decode().splitlines(), delimiter="\t"))
-    assert len(rows) == len(set(r["print_url"] for r in rows)) == 42
+    assert len(rows) == len({r["print_url"] for r in rows}) == 42
     expected = {"bicycles": 9, "pavement": 8, "lully": 11, "gallery": 14}
     for album, (_, count) in prepare.SHOOTS.items():
         chosen = {r["caption"] for r in rows if r["shoot"] == album}
@@ -58,9 +58,11 @@ def test_crop_excludes_borders_captions_and_metadata():
 def test_refuse_absent_or_tampered_shoot_before_ranking(tmp_path):
     with pytest.raises(FileNotFoundError):
         prepare.prepare(tmp_path, offline=True)
-    with patch("evals.shoots.__main__.rank_collections", side_effect=AssertionError):
-        with pytest.raises(ValueError):
-            run(tmp_path, "local", "portfolio", False)
+    with (
+        patch("evals.shoots.__main__.rank_collections", side_effect=AssertionError),
+        pytest.raises(ValueError),
+    ):
+        run(tmp_path, "local", "portfolio", False)
     bad = tmp_path / "altered.tsv"
     bad.write_text("invalid")
     with pytest.raises(ValueError):
