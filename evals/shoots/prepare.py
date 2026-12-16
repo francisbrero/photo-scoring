@@ -74,8 +74,8 @@ def sheet_image(data: bytes, page: dict) -> Image.Image:
     boxes = page["boxes"]
     sheet = Image.new("RGB", (max(b[3] for b in boxes), max(b[4] for b in boxes)))
     if "jpeg_strips" in page:
-        # A printed PDF splits each photograph into two contiguous vertical
-        # sections. Join those before taking the same inset as every crop.
+        # A stream may be one complete exposure or one of its vertical
+        # sections. Join the pieces before applying the two-pixel inset.
         for start, stop, x, y in page["jpeg_strips"]:
             sheet.paste(embedded_jpeg(data, start, stop), (x, y))
         return sheet

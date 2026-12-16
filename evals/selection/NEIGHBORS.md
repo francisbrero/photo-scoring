@@ -35,6 +35,44 @@ The comparison recovered 60 of 117 submissions across the twelve shoots. No indi
 
 Every owner album had a median nearest similarity at or below 0.91. With so few close matches, the rule leaves the order alone. Performance outside comparable collections remains unproven.
 
+## Independent check on four more photographers
+
+**Keep this method in the benchmark.** The comparison recovered 17 of 36 choices (47.2%). The existing blend found 16 (44.4%). The difference of 2.8 percentage points falls short of the [five-point threshold](../../docs/plans/keeper-recall.md#independent-check-of-nearest-neighbor-comparisons) set before the test. Only the promenade improved, and its prefix for 90% became 15 frames longer. Neither ranking met the goal on any project.
+
+| Published project | Frames | Slots | Choices | Blend | Comparison | Blend to 90% | Comparison to 90% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A · Decisive moment | 56 | 16 | 7 | 3 | 3 | 45 | 45 |
+| B · Promenades | 217 | 65 | 8 | 3 | 4 | 144 | 159 |
+| C · Square mile (Burns) | 109 | 32 | 9 | 5 | 5 | 98 | 89 |
+| E · Square mile (Virginia) | 62 | 18 | 12 | 5 | 5 | 46 | 46 |
+| **Total** | **444** | **131** | **36** | **16** | **17** | **333** | **339** |
+
+The [orders](../shoots/neighbors-orders.json) commit to all six rankings of every exposure. An independent AI editor working in a fresh context saw all 20 numbered grids in content-hash order. It received [one editing instruction](../shoots/editor.py) and the project sizes and budgets. It had no access to the photographer, brief, galleries, filenames, code, scores or any answers. The [editor's choices](../shoots/editor-picks.json) are one-based grid positions. We published both predictions at `7ed4564` before releasing the [36 photographer choices](../shoots/neighbors-picks.tsv). All 24 complete orders reproduced from a second download of the unmarked sources. No method skipped a frame.
+
+| Method | A | B | C | E | Found / 36 | Total to 90% | Shortlist shared with editor / 131 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple Vision + Curator | 3 | 3 | 5 | 5 | 16 | 333 | 47 |
+| Neighbor comparison | 3 | 4 | 5 | 5 | 17 | 339 | 43 |
+| Apple Vision | 3 | 2 | 4 | 5 | 14 | 367 | 48 |
+| Curator | 1 | 5 | 5 | 6 | 17 | 345 | 45 |
+| Quick Portfolio | 1 | 8 | 4 | 5 | 18 | 236 | 42 |
+| Technical quality | 3 | 7 | 6 | 3 | 19 | 266 | 46 |
+| Independent AI editor | 3 | 4 | 7 | 6 | 20 | — | — |
+
+The editor had no full ranking, so it has no prefix result. Quick Portfolio met the goal on B alone (8/8 by review 63). A uniform shuffle would recover 10.5 of the photographer picks and share 38.7 frames with the editor on average. For the blend, 10 of the 47 shared photos were actual submissions. Even the independent editor missed 16 submissions. One reviewer, a few small assignments and low-resolution sheets cannot establish the best model for a new photographer.
+
+### Input and reference checks
+
+The first four eligible projects came from coursework. The study includes every distinct exposure on the published sheets. Some authors processed images before publication or have gaps in camera numbering. We cannot confirm that every shutter press appears. Each target is the **same exposure** as the published print. Resolution, crop or processing may differ. The app uses the stricter byte-identity check for personal originals.
+
+- **A** · [Laura Caldwell’s photos](https://lauraslearninglog1.wordpress.com/2018/07/18/the-decisive-moment-photos/) and [unmarked PDF](https://lauraslearninglog1.wordpress.com/wp-content/uploads/2018/07/contact-sheet.pdf). Each frame uses two embedded JPEG sections with a clockwise turn. Four scales of whole-frame comparison agree. Two distinct scenes share camera number 0021. The marked choice corresponds to the second scene.
+- **B** · [Dawn Tomlin’s project](https://dawntomlincreativeartist.wordpress.com/2021/07/04/the-indecisive-moment-workflow/). Use the unmarked v1 sheets and the eight final gallery photos. Treat the adjacent JPEG and RAW renderings of P1088954 as one exposure, retaining the first. Printed camera IDs identify the choices. Four image scales confirm those correspondences after adjusting for gallery crops.
+- **C** · [John Burns’s original submission](https://eyvlearninglog.wordpress.com/2018/07/15/assignment-1-submission/) and [seven sheets](https://eyvlearninglog.wordpress.com/2018/07/15/assignment-1-contact-sheets/). Use the full row height even for very bright skies. Convert Adobe RGB to sRGB before stripping metadata. High-pass luminance registration confirms all nine choices at five resolutions.
+- **D** · Excluded [an earlier candidate](https://alanlarsenocablog1.wordpress.com/2017/06/04/assignment-5-photography-is-simple/) before ranking. The author had deliberately removed landscape-oriented photos.
+- **E** · [Virginia’s submission](https://virginiaocalearningblog.wordpress.com/2014/09/28/assignment-1/), [mixed PDF](https://virginiaocalearningblog.wordpress.com/wp-content/uploads/2014/09/contact-sheets1.pdf) and [12 prints on pages 2–13](https://virginiaocalearningblog.wordpress.com/wp-content/uploads/2017/02/virginia-513413-square-mile-20140922-assignment-1.pdf). The 89 renderings include 27 suffixed edits. Only the two uninterrupted sequences of 25 and 37 unsuffixed originals entered scoring. We received the 62 streams in isolation before predictions. Afterward we verified the exact byte ranges and the printed counter and date for each exposure against the PDF. Luminance and high-pass checks at 20, 24, 32 and 40 pixels agreed on the matching exposure for each exhibit. One comparison required accounting for rotation and cropping. The smallest candidate is only 151 × 98 after inset. These checks are specific to this source.
+
+The [source manifest](../shoots/neighbors-sheets.json) fixes the JPEG or PDF hashes, byte ranges, cell bounds and normalized collection digests. The answer file records the published rendering URL and its SHA-256, using the embedded JPEG for each gallery PDF page. The gallery alignment checks took place separately. No photographs are redistributed. Respect each photographer’s rights.
+
 ## Reproduce
 
 Use the [shoot instructions](../shoots/README.md), [owner albums](README.md), [burst instructions](../bursts/README.md) or [pilot](../frames/README.md). Run Quick and Apple Vision + Curator for the entire collection first. The command below uses the offline ratings and generates [Apple Vision feature prints](https://developer.apple.com/documentation/vision/vngenerateimagefeatureprintrequest) for the unmarked candidates, stored only in the benchmark cache. We used macOS 26.7.3 on arm64, feature print revision 2 with scale fill, and the same Curator vectors and technical ratings as the app.
@@ -44,3 +82,16 @@ uv run --frozen --offline --extra curator python -m evals.selection.neighbors --
 ```
 
 Choose `landscapes`, `assignments`, `confirmation`, `dev`, `holdout`, `burst-dev`, `bursts` or `frames` with the respective prepared directory to run the other checks. `--freeze` emits a digest of all complete orders before accessing any answer keys. All frames must have scores. No photo may be dropped to complete a run.
+
+For the new check, install the optional Curator runtime and weights first. The first command downloads 57,520,882 bytes of unmarked inputs and mixed source material into a separate directory. Subsequent commands can run offline. Use `--offline` on the first command to repeat verification from saved sheets.
+
+```sh
+data="$HOME/.cache/photo-score-neighbors"
+uv run --frozen --extra curator python -m evals.shoots.projects "$data" --study neighbors
+uv run --frozen --offline --extra curator python -m evals.selection.neighbors --study neighbors --data "$data" --score --freeze > "$data/orders.json"
+diff -u evals/shoots/neighbors-orders.json "$data/orders.json"
+uv run --frozen --offline --extra curator python -m evals.selection.neighbors --study neighbors --data "$data"
+uv run --frozen --offline --extra curator python -m evals.shoots.editor --data "$data"
+```
+
+To see precisely what the editor saw, append `--panels "$data/panels"` to the last command, choosing a new directory. That command reads candidates alone and prints the budgets and instruction. A new review can give a different result. Only the frozen selections above are part of this test.

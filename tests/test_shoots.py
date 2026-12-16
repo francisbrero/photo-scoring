@@ -14,6 +14,7 @@ from PIL import Image, ImageChops
 from evals.selection import views
 from evals.shoots import assignments, briefs, editor, landscapes, prepare, transfer
 from evals.shoots.__main__ import run
+from evals.shoots.projects import NEIGHBORS
 from photo_score.inference.local import apple, curator
 from photo_score.ingestion.discover import discover_images
 from photo_score.storage.cache import Cache
@@ -178,14 +179,18 @@ def test_editor_panels_and_choices_use_the_same_unmarked_content_order(tmp_path)
     [
         (assignments.FIRST, {"clarke": 9, "rainbird": 8, "wright": 10}),
         (assignments.CONFIRMATION, {"cromie": 8, "baskerville": 8, "davis": 10}),
+        (NEIGHBORS, {"case-a": 7, "case-b": 8, "case-c": 9, "case-e": 12}),
     ],
 )
-def test_assignment_inputs_pin_the_brief_and_all_candidates(study, counts):
+def test_published_inputs_pin_the_entire_set_and_orders(study, counts):
     projects = study.projects()
     captions = {}
     assert set(projects).isdisjoint(briefs.BRIEFS)
     for name, group in projects.items():
-        assert 4 < len(group["brief"].split()) < 20
+        if study is NEIGHBORS:
+            assert "brief" not in group
+        else:
+            assert 4 < len(group["brief"].split()) < 20
         used = set()
         for page in group["sources"]:
             assert page["url"].startswith("https://") and page["shoot"] == name
@@ -196,6 +201,12 @@ def test_assignment_inputs_pin_the_brief_and_all_candidates(study, counts):
                 assert len(page["jpeg_ranges"]) == len(cells)
                 for start, stop in [*page["jpeg_ranges"], page["icc_range"]]:
                     assert 0 <= start < stop <= page["size"]
+            if "jpeg_strips" in page:
+                strips = page["jpeg_strips"]
+                assert len(strips) == (2 if name == "case-a" else 1) * len(cells)
+                for start, stop, x, y in strips:
+                    assert 0 <= start < stop <= page["size"]
+                    assert x >= 0 and y >= 0
             used.update(cells)
         assert len(used) == group["count"]
         captions[name] = {caption: caption for caption in used}
@@ -203,7 +214,20 @@ def test_assignment_inputs_pin_the_brief_and_all_candidates(study, counts):
     assert {name: len(set(ids)) for name, ids in selections.items()} == counts
     assert sum(map(len, selections.values())) == sum(counts.values())
     committed = json.loads(study.file("orders.json").read_text())
-    assert set(committed) == {"curator", "apple-curator"}
+    if study is NEIGHBORS:
+        committed = {"all": committed}
+        choices = editor.saved_choices()
+        assert projects.keys() == choices.keys() == counts.keys()
+        assert sum(len(v) for v in choices.values()) == 131
+        for key, numbers in choices.items():
+            n = projects[key]["count"]
+            assert len(numbers) == 3 * n // 10
+            assert (
+                numbers == sorted(set(numbers))
+                and 1 <= min(numbers) <= max(numbers) <= n
+            )
+    else:
+        assert set(committed) == {"curator", "apple-curator"}
     for order in committed.values():
         assert order.keys() == counts.keys()
         assert all(len(bytes.fromhex(value)) == 32 for value in order.values())
@@ -263,7 +287,9 @@ def test_refuse_absent_or_tampered_shoot_before_ranking(tmp_path):
         prepare.verified(bad, prepare.PRINTS)
 
 
-@pytest.mark.parametrize("study", ["shoots", "landscapes", "assignments"])
+@pytest.mark.parametrize(
+    "study", ["shoots", "landscapes", "assignments", "confirmation", "neighbors"]
+)
 def test_unguided_shoot_order_precedes_access_to_answers(study, tmp_path):
     for i in range(10):
         Image.new("RGB", (25, 25), (i, 3, 7)).save(tmp_path / f"{i}.png")
