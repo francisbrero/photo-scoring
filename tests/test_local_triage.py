@@ -12,6 +12,7 @@ from PIL import Image
 from typer.testing import CliRunner
 
 from evals.triage.compare import paired_interval
+from evals.triage.curator import compare_saved
 from evals.triage.dataset import HERE, manifest, references, split_for, variant
 from evals.triage.metrics import compare, ranks, read_scores, summarize
 from evals.triage.report import build
@@ -84,8 +85,16 @@ def test_paired_resampling_preserves_photo_identity():
 
 def test_saved_ratings_reproduce_the_same_picks():
     for path in (HERE / "results").glob("*.tsv"):
-        ratings = read_scores(path)
         split = path.stem.rsplit("-", 1)[1]
+        if path.name.startswith("curator-v1-"):
+            result = compare_saved(path.parent, split)
+            assert (
+                len(result["picks"]) == {"dev": 40, "holdout": 60, "stress": 24}[split]
+            )
+            if split == "stress":
+                assert sum(result["original_wins"].values()) == 24
+            continue
+        ratings = read_scores(path)
         summary = summarize(ratings, split, 20)
         assert summary["k"] == summary["count"] // 5
         for key in CRITERIA:
