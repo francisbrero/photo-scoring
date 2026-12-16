@@ -55,16 +55,26 @@ test('a blind pass survives reload and is checked against the initial shortlist'
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] });
     }, folder);
     const dialog = window.getByRole('dialog', { name: 'Photo Triage' });
-    async function openReview() {
-      await window.getByTitle('Triage Photos').click();
+    async function openReview(fromWelcome = false) {
+      if (fromWelcome) await window.getByRole('button', { name: 'Check my picks' }).click();
+      else await window.getByTitle('Triage Photos').click();
       await dialog.getByLabel('Triage mode').selectOption('quick');
       await dialog.getByRole('button', { name: 'Browse' }).click();
       await expect(dialog.getByText('10 distinct photos')).toBeVisible();
+      const start = dialog.getByRole('button', { name: 'Start Triage' });
+      if (fromWelcome) {
+        await expect(start).toBeDisabled();
+        await expect(dialog.getByText('Add your picks before ranking.')).toBeVisible();
+        await window.screenshot({ path: info.outputPath('keeper-setup.png'), scale: 'css' });
+        await dialog.getByRole('button', { name: 'Skip test' }).click();
+      }
+      await expect(start).toBeEnabled();
       await dialog.getByText('Test against my picks').click();
+      await expect(start).toBeDisabled();
       await dialog.getByRole('button', { name: 'Blind review' }).click();
     }
     await expect(window.getByText('Library', { exact: true })).toBeVisible({ timeout: 20000 });
-    await openReview();
+    await openReview(true);
     const keep = dialog.getByRole('button', { name: 'Keep', exact: true });
     const pass = dialog.getByRole('button', { name: 'Pass', exact: true });
     await expect(keep).toBeEnabled();
@@ -189,7 +199,7 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await app.evaluate(({ dialog }, dir) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] });
     }, keepers);
-    await dialog.getByText('Test against my picks').click();
+    await expect(dialog.getByRole('button', { name: 'Start Triage' })).toBeDisabled();
     await dialog.getByRole('button', { name: 'Choose keeper folder' }).click();
     await expect(dialog.getByText('Testing against previous-picks')).toBeVisible();
     await window.route('**/api/photos/preview?**', (route) => route.fulfill({ status: 409 }), {

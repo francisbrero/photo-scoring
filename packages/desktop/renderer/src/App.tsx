@@ -1,5 +1,15 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Cloud, Cpu, FolderOpen, LoaderCircle, Monitor, RotateCw, Square } from 'lucide-react';
+import {
+  Cloud,
+  Cpu,
+  FolderOpen,
+  Images,
+  ListChecks,
+  LoaderCircle,
+  Monitor,
+  RotateCw,
+  Square,
+} from 'lucide-react';
 import welcomePhoto from '../../../webapp/public/samples/1.webp';
 import { Layout } from './components/Layout';
 import { PhotoGrid } from './components/PhotoBrowser';
@@ -21,7 +31,7 @@ import {
 function App() {
   const [ready, setReady] = useState<boolean | null>(null);
   const [appleVision, setAppleVision] = useState(false);
-  const [panel, setPanel] = useState<'settings' | 'triage' | null>(null);
+  const [panel, setPanel] = useState<'settings' | 'triage' | 'test' | null>(null);
   const [account, setAccount] = useState<AuthStatus | null>(null);
   const [hasKey, setHasKey] = useState<boolean | null>(null);
   const setup = useLocalAI(ready === true);
@@ -173,32 +183,42 @@ function App() {
                   <LoaderCircle className="animate-spin" size={18} /> Reading photos…
                 </div>
               ) : (
-                <div className="flex flex-1 items-center justify-center p-8">
-                  <section className="max-w-[740px] w-full">
+                <div className="flex flex-1 min-h-0 overflow-auto p-6">
+                  <section className="max-w-[740px] w-full m-auto">
                     <img
                       src={welcomePhoto}
                       alt=""
                       className="w-full aspect-[2.4] max-h-[39vh] object-cover object-[50%_42%] rounded-2xl mb-7"
                     />
-                    <div className="flex items-center justify-between gap-6">
-                      <div>
-                        <h2 className="text-2xl font-semibold tracking-tight">
-                          {currentDirectory ? 'No photos to display' : 'Choose a folder to review'}
-                        </h2>
-                        <p className="text-sm text-gray-400 mt-2 leading-6">
-                          {currentDirectory
-                            ? 'Try a folder with JPEG, PNG, HEIC, WebP or AVIF files.'
-                            : 'Rank photos on this device, inspect each score and copy your picks.'}
-                        </p>
-                      </div>
-                      <button className="control primary" onClick={openFolder}>
+                    <h2 className="text-2xl font-semibold tracking-tight">
+                      {currentDirectory
+                        ? 'No photos to display'
+                        : 'Find the photos you want to keep'}
+                    </h2>
+                    <p className="text-sm text-gray-400 mt-2 leading-6">
+                      {currentDirectory
+                        ? 'Try a folder with JPEG, PNG, HEIC, WebP or AVIF files.'
+                        : 'Review a 30% shortlist or add a folder to see every photo. To test the ranking, make your own picks first.'}
+                    </p>
+                    <div className="flex flex-wrap gap-3 mt-5">
+                      <button className="control primary" onClick={() => setPanel('triage')}>
+                        <Images size={17} />
+                        Create shortlist
+                      </button>
+                      <button className="control" onClick={() => setPanel('test')}>
+                        <ListChecks size={17} />
+                        Check my picks
+                      </button>
+                      <button className="control" onClick={openFolder}>
                         <FolderOpen size={18} />
                         Add folder
                       </button>
                     </div>
                     <div className="text-gray-400 mt-6 text-sm flex gap-2 items-center flex-wrap">
                       <Monitor size={16} />
-                      Local estimates work offline.
+                      {appleVision
+                        ? 'Apple Vision works offline.'
+                        : 'Local estimates work offline.'}
                       <button
                         className="text-violet-300 hover:underline"
                         onClick={() => setPanel('settings')}
@@ -329,8 +349,9 @@ function App() {
       {panel === 'settings' && (
         <Settings onClose={close} setup={setup} curator={curator} busy={scoring} />
       )}
-      {panel === 'triage' && (
+      {(panel === 'triage' || panel === 'test') && (
         <TriageView
+          startTest={panel === 'test'}
           appleVision={appleVision}
           setup={setup}
           curator={curator}

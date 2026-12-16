@@ -15,6 +15,14 @@ npm start
 
 The renderer imports the scoring defaults from [shared/review.ts](../shared/review.ts) and one welcome image from the web app. Keep the monorepo together. You only need to install JavaScript dependencies in this package for desktop use.
 
+On Apple silicon, an existing Intel sidecar environment can prevent Qwen setup and change Apple Vision scores. To use a separate native interpreter, run the following in `packages/desktop` before starting from source. Keep these variables in the same shell for `npm start` or `npm run dev`.
+
+```sh
+export UV_PROJECT_ENVIRONMENT="$PWD/sidecar/build/arm64-venv"
+export UV_PYTHON=cpython-3.11-macos-aarch64-none
+(cd sidecar && uv sync --frozen)
+```
+
 ## Review a folder
 
 1. **Add folder** opens a recursive photo library. Use **Refresh folder** after editing files or adding new ones.
@@ -49,7 +57,7 @@ For each aesthetic attribute, Local AI averages the Qwen judgment and the pixel 
 
 ## Triage a folder
 
-Choose **Triage Photos** and browse to a folder. Identical files count once. Offline triage starts with a 30% shortlist. Enter a different percentage or a count to change the review budget.
+Choose **Create shortlist** on the welcome screen or **Triage** in the toolbar, then browse to a folder. Identical files count once. Offline triage starts with a 30% shortlist. Enter a different percentage or a count to change the review budget.
 
 - **Apple Vision** is built into macOS 15 and later. This is the initial Triage choice on supported Macs when the library uses Local estimates. It ranks the folder on your Mac without an account or download. OS and processor architecture can affect the results.
 - **Local AI · Curator** ranks whole photographs for visual appeal with CLIP ViT-L/14 and an aesthetic predictor. Choose **Download Curator** here or in **Settings**. The app installs its CPU runtime and verifies about 310 MB of weights. **Set up Curator** reuses CLI weights. You can cancel, resume or remove this model separately from Qwen. Once installed it runs offline, caches its predictions and leaves library scores unchanged.
@@ -63,7 +71,7 @@ The two paid modes send contact sheets via account credits or an OpenRouter key.
 
 ### Check a shortlist against your picks
 
-The [goal](../../docs/plans/keeper-recall.md) is to see at least 90% of the photos you would keep in the first 30% you review. Run this optional check before looking at the app’s suggestions. Choose an offline mode and open **Test against my picks**.
+The [goal](../../docs/plans/keeper-recall.md) is to see at least 90% of the photos you would keep in the first 30% you review. Run this optional check before looking at the app’s suggestions. Choose **Check my picks** on the welcome screen, or open **Triage**, choose an offline mode and expand **Test against my picks**. Browse to the complete collection. Ranking waits for your choices unless you close the test or click **Skip test**.
 
 1. If you have marked keepers before, **Choose keeper folder** and select a separate folder containing exact copies of those originals. Renames work. Edits or new exports change the file contents and cannot be matched reliably.
 2. Otherwise, choose **Blind review**. Press **K** to keep, **P** to pass or **Backspace** to reconsider the previous frame. A draft saves on this computer so you can resume. At **Check your choices**, open any pick to change it or select **Include passed photos** to revisit the rest. Finish with **Seal choices**. These decisions are fixed for the exact set of photos. Adding or editing an image creates a new set. This full pass gives you an answer key for testing. It is separate from everyday shortlisting.

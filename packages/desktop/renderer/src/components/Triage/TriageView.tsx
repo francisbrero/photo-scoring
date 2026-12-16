@@ -24,6 +24,7 @@ import {
 type LocalMode = 'quick' | 'local';
 type Comparison = { kind: 'blind'; count: number } | { kind: 'folder'; path: string };
 interface TriageViewProps {
+  startTest: boolean;
   appleVision: boolean;
   setup: ModelSetup;
   curator: ModelSetup;
@@ -44,6 +45,7 @@ const criteriaOptions = [
 ];
 
 export function TriageView({
+  startTest,
   appleVision,
   setup,
   curator,
@@ -65,6 +67,7 @@ export function TriageView({
   const [chosenTarget, setTarget] = useState<string | null>(null);
   const [criteria, setCriteria] = useState('standout');
   const [groupSimilar, setGroupSimilar] = useState(false);
+  const [testing, setTesting] = useState(startTest);
   const [comparison, setComparison] = useState<Comparison | null>(null);
   const [blind, setBlind] = useState<BlindCollection | null>(null);
   const [customCriteria, setCustomCriteria] = useState('');
@@ -79,6 +82,7 @@ export function TriageView({
   const hasScores = mode === 'quick' || mode === 'local';
   const keeperMode = mode === 'curator' || mode === 'apple' || mode === 'apple-curator';
   const onDevice = hasScores || keeperMode;
+  const needsReference = testing && !comparison;
   const model =
     mode === 'curator' || mode === 'apple-curator' ? curator : mode === 'local' ? setup : null;
   const target = chosenTarget ?? (onDevice ? '30%' : '10%');
@@ -222,7 +226,7 @@ export function TriageView({
   }
 
   async function start() {
-    if (!directory) return;
+    if (!directory || needsReference) return;
     setStatus(null);
     const data = await startTriage({
       mode,
@@ -450,7 +454,7 @@ export function TriageView({
                       <option value="quick">Local estimates</option>
                       <option value="local">Local AI · Qwen</option>
                     </optgroup>
-                    <optgroup label="Paid cloud review">
+                    <optgroup label="Paid cloud review" disabled={testing}>
                       <option value="account">AI with account credits</option>
                       <option value="openrouter">AI with OpenRouter key</option>
                     </optgroup>
@@ -536,20 +540,27 @@ export function TriageView({
                         <button
                           className="tool"
                           title="Remove comparison"
-                          onClick={() => setComparison(null)}
+                          onClick={() => {
+                            setComparison(null);
+                            setTesting(false);
+                          }}
                         >
                           <X size={16} />
                         </button>
                       </div>
                     ) : (
-                      <details className="text-sm rounded-lg border border-gray-700 p-3">
+                      <details
+                        open={testing}
+                        onToggle={(event) => setTesting(event.currentTarget.open)}
+                        className="text-sm rounded-lg border border-gray-700 p-3"
+                      >
                         <summary className="cursor-pointer font-medium">
                           Test against my picks
                         </summary>
                         <p className="text-gray-400 mt-2 leading-5">
-                          See if you can find 90% of your keepers by reviewing at most 30% of the
-                          collection. Choose a separate folder of exact copies or mark every photo
-                          once without seeing scores. Your choices stay on this device.
+                          Can a 30% shortlist find 90% of your keepers? Choose a separate folder of
+                          original copies or mark every photo before seeing suggestions. Tests run
+                          offline. Your choices stay on this device.
                         </p>
                         <div className="flex gap-2 mt-3">
                           <button
@@ -565,6 +576,12 @@ export function TriageView({
                             onClick={() => run(useFolder)}
                           >
                             Choose keeper folder
+                          </button>
+                          <button
+                            className="text-violet-300 hover:underline px-2"
+                            onClick={() => setTesting(false)}
+                          >
+                            Skip test
                           </button>
                         </div>
                       </details>
@@ -609,15 +626,17 @@ export function TriageView({
                     ? 'Choose up to 2,000 distinct photos.'
                     : !count
                       ? 'Choose a photo folder.'
-                      : !keep
-                        ? 'Enter a positive count or a percentage up to 100%.'
-                        : `Review ${keep} of ${count}`}
+                      : needsReference
+                        ? 'Add your picks before ranking.'
+                        : !keep
+                          ? 'Enter a positive count or a percentage up to 100%.'
+                          : `Review ${keep} of ${count}`}
                 </span>
                 <div className="flex items-center gap-2">
                   {model?.status?.state === 'missing' && directory && keep > 0 && count <= 2000 && (
                     <button
                       className="control"
-                      disabled={busy || model.pending}
+                      disabled={busy || model.pending || needsReference}
                       title="Use existing reviews if every photo has been ranked before"
                       onClick={() => run(start)}
                     >
@@ -631,6 +650,7 @@ export function TriageView({
                       !count ||
                       count > 2000 ||
                       !keep ||
+                      needsReference ||
                       busy ||
                       (model !== null && !model.available)
                     }

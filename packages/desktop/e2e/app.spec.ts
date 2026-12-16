@@ -46,9 +46,25 @@ test('desktop opens a folder, scores locally and shows the full review', async (
       .first()
       .evaluate((img) => (img as HTMLImageElement).decode());
     await window.screenshot({ path: info.outputPath('welcome.png'), scale: 'css' });
+    await window.getByRole('button', { name: 'Create shortlist' }).click();
+    await expect(window.getByLabel('Number or percentage to keep')).toHaveValue('30%');
+    await expect(window.getByRole('button', { name: 'Blind review' })).toBeHidden();
+    await window.keyboard.press('Escape');
     await window.getByTitle('Settings').click();
     await expect(window.getByRole('dialog', { name: 'Settings' })).toBeVisible();
-    await expect(window.getByRole('button', { name: 'Download Local AI' })).toBeVisible();
+    // Development uv can run an Intel interpreter even on Apple silicon.
+    // A packaged app ships a sidecar of its own architecture.
+    const download = window.getByRole('button', { name: 'Download Local AI' });
+    const mac = process.platform === 'darwin';
+    const compatibleBuild =
+      !mac ||
+      (packaged &&
+        parseInt(release()) >= 23 &&
+        (await app.evaluate(() => process.arch)) === 'arm64');
+    const qwenSetup = compatibleBuild
+      ? download
+      : download.or(window.getByText(/^Qwen requires .*macOS 14 or later/));
+    await expect(qwenSetup).toBeVisible();
     await expect(window.getByLabel('OpenRouter API key')).toBeVisible();
     await window.keyboard.press('Escape');
     const port = await window.evaluate(() => window.electron.sidecar.getPort());
@@ -70,7 +86,7 @@ test('desktop opens a folder, scores locally and shows the full review', async (
     await window.screenshot({ path: info.outputPath('review.png'), scale: 'css' });
     await window.keyboard.press('Escape');
     await window.getByLabel('Scoring mode').selectOption('local');
-    await expect(window.getByRole('button', { name: 'Download Local AI' })).toBeVisible();
+    await expect(qwenSetup).toBeVisible();
     await expect(window.getByRole('button', { name: 'Score All (1)' })).toBeDisabled();
     await window.getByTitle('Triage Photos').click();
     await expect(window.getByLabel('Triage mode')).toHaveValue('local');
