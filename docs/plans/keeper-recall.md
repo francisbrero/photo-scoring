@@ -316,6 +316,8 @@ For each candidate, show the four highest-ranked **other** photos according to t
 
 Use the same development collections. The candidate score is the same 75/25 combination as above, with the contextual rating replacing the individual one. It must match or beat the original Mac blend on all three sets, beat the individual combination on at least two, and improve over both by five percentage points on at least one. Measure direct scores, probability mass and the nine-scene pilot separately. Only a qualifying combination warrants testing on the remaining regression cases.
 
+At these sample sizes, the five-point requirement means at least 25/42 submissions, 153/205 five-star photos or 23/60 burst winners. For any repeat, compare just the qualifying combination with the Mac blend on the remaining 12 shoots, seven owners and 152 series. Use the same [repeat criteria as for the specialist](#can-a-specialist-trained-on-several-kinds-of-ratings-do-better). Keep the four newest shoots excluded.
+
 ## Can a specialist trained on several kinds of ratings do better?
 
 The [ScoreLens study](https://arxiv.org/abs/2612.18041) conditions a visual encoder on the type of rating to predict. Try the [six-domain checkpoint](https://huggingface.co/Ray2627/ScoreLens/tree/797e07684909e9e00b0e1b55db56a8e7fb5dc978/ScoreLens) on public inputs here. This is a separate model. The [inference reference](https://github.com/Ray2627/ScoreLens/tree/d2244187d26ed0855c79f815e53618690137d541) adds a learned offset to the visual patch tokens before the first block. Use the expected score over 51 equally spaced values from 1 to 10.
