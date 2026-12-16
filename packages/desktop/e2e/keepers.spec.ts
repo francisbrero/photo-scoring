@@ -374,9 +374,15 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     }
     // On a fresh collection the only decodable photo is the keeper. Even a
     // mathematically perfect shortlist requires a working preview.
+    // Use a disjoint scene. Reusing the earlier keeper would correctly
+    // mark this comparison exploratory even with a different folder.
     const fresh = info.outputPath('fresh');
+    const freshPicks = info.outputPath('fresh-picks');
     await fs.mkdir(fresh);
-    await fs.copyFile(path.join(keepers, 'renamed.webp'), path.join(fresh, 'scene.webp'));
+    await fs.mkdir(freshPicks);
+    const scene = path.resolve('../webapp/public/samples/6.webp');
+    await fs.copyFile(scene, path.join(fresh, 'scene.webp'));
+    await fs.copyFile(scene, path.join(freshPicks, 'keeper.webp'));
     for (let i = 0; i < 3; i++) {
       await fs.writeFile(path.join(fresh, i + '.webp'), Buffer.from([i]));
     }
@@ -388,10 +394,10 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await expect(dialog.getByText('4 distinct photos')).toBeVisible();
     await app.evaluate(({ dialog }, dir) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] });
-    }, keepers);
+    }, freshPicks);
     await expect(dialog.getByRole('button', { name: 'Start Triage' })).toBeDisabled();
     await dialog.getByRole('button', { name: 'Choose keeper folder' }).click();
-    await expect(dialog.getByText('Testing against previous-picks')).toBeVisible();
+    await expect(dialog.getByText('Testing against fresh-picks')).toBeVisible();
     await window.route('**/api/photos/preview?**', (route) => route.fulfill({ status: 409 }), {
       times: 1,
     });
