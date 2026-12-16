@@ -1,0 +1,61 @@
+"""Check the frozen comparison using synthetic features and no Apple frameworks."""
+
+from unittest.mock import patch
+
+import pytest
+
+from evals.selection import neighbors
+
+
+@pytest.fixture
+def np():
+    return pytest.importorskip("numpy", reason="Run with --extra curator.")
+
+
+def test_one_neighbor_per_frame_and_stable_ties(np):
+    # All images have identical features. The first other ID wins each tie.
+    proximity = np.ones((3, 3))
+    ratings = [0.2, 0.3, 0.1]
+    result = neighbors.adjust([5, 5, 2], ratings, ratings[::-1], proximity)
+    assert result == pytest.approx([2 / 3 - 0.4, 2 / 3 + 0.4, 1 / 6 - 0.4 / 3])
+    assert np.all(proximity == 1)
+
+
+def test_sparse_collections_and_unrelated_frames_keep_their_percentiles(np):
+    values = [1, 2, 3]
+    assert neighbors.adjust(values, values, values, np.eye(3)) == pytest.approx(
+        [1 / 6, 1 / 2, 5 / 6]
+    )
+    pairs = np.ones((3, 3))
+    pairs[2, :2] = pairs[:2, 2] = 0.82
+    # The median is one. Half the adjustment applies to the isolated third photo.
+    assert neighbors.adjust(values, values, values, pairs)[2] == pytest.approx(
+        5 / 6 + 0.2
+    )
+    # Midway up the collection ramp, only half the vote counts.
+    pairs = np.full((3, 3), 0.935)
+    assert neighbors.adjust(values, values, values, pairs)[2] == pytest.approx(
+        5 / 6 + 0.2
+    )
+
+
+def test_feature_vectors_are_normalized_and_checked(np):
+    vectors = [np.array(x, dtype="<f4").tobytes() for x in ([4, 0], [1, 1], [0, 0])]
+    matrix = neighbors.similarity(vectors[:2])
+    assert np.allclose(matrix, [[1, 2**-0.5], [2**-0.5, 1]])
+    with pytest.raises(ValueError, match="valid feature"):
+        neighbors.similarity(vectors)
+    with pytest.raises(ValueError, match="complete comparison"):
+        neighbors.adjust([0, 1], [0, 1], [1], matrix)
+
+
+def test_order_commitment_does_not_consult_reference_ids(tmp_path):
+    (tmp_path / "eval.db").touch()
+    tables = {"method": ["b", "a"]}
+    with (
+        patch.object(neighbors, "inputs", return_value={"photos": []}),
+        patch.object(neighbors, "orders", return_value=tables),
+        patch.object(neighbors, "answers", side_effect=AssertionError),
+    ):
+        result = neighbors.run(tmp_path, "shoots", freeze=True)
+    assert result == {"photos": neighbors.commitment(tables)}

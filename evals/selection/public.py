@@ -16,13 +16,15 @@ BRIEF_STUDIES = {
     "assignments": assignments.FIRST,
     "confirmation": assignments.CONFIRMATION,
 }
+BURST_STUDIES = {"bursts": ("test", 494), "burst-dev": ("dev", 195)}
 
 
 def inputs(root: Path, study: str) -> dict[str, list[ImageRecord]]:
     if study in ("dev", "holdout"):
         return {name: records(root, name) for name in albums(study)}
-    if study == "bursts":
-        return {"series": opaque_photos(root, COLLECTION_IDS["test"], 494)}
+    if study in BURST_STUDIES:
+        split, size = BURST_STUDIES[study]
+        return {"series": opaque_photos(root, COLLECTION_IDS[split], size)}
 
     if study == "frames":
         return {"pilot": opaque_photos(root, COLLECTION, 86)}
@@ -41,8 +43,9 @@ def answers(root: Path, study: str) -> dict[str, list[str]]:
             name: [k for k, v in references(root, name).items() if v == 5]
             for name in albums(study)
         }
-    if study == "bursts":
-        data = verified(root / "private" / "reference.json", REFERENCE_SHA256["test"])
+    if study in BURST_STUDIES:
+        split, _ = BURST_STUDIES[study]
+        data = verified(root / "private" / "reference.json", REFERENCE_SHA256[split])
         return {
             "series": [
                 p["id"]
