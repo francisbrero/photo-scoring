@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from statistics import median
 
@@ -15,33 +16,55 @@ from photo_score.triage.keepers import evaluate_keepers
 from . import briefs
 from .prepare import extract_sheets, verified
 
-SHEETS = "97823a7cbb59fa3aaa1f746e0b15d1fbbb44c328cac921288f5cd80d062c41dd"
-PICKS = "60850c40b27c28025fe200be0f05e8925431613cf1178486491c6589674ac923"
+
+@dataclass(frozen=True)
+class Study:
+    """Keep distinct, pinned candidate sets and answer keys for each trial."""
+
+    prefix: str
+    sheets: str
+    picks: str
+
+    def file(self, suffix: str) -> Path:
+        return Path(__file__).with_name(f"{self.prefix}-{suffix}")
 
 
-def studies() -> dict:
-    file = Path(__file__).with_name("assignment-sheets.json")
-    return json.loads(verified(file, SHEETS))
+FIRST = Study(
+    "assignment",
+    "97823a7cbb59fa3aaa1f746e0b15d1fbbb44c328cac921288f5cd80d062c41dd",
+    "60850c40b27c28025fe200be0f05e8925431613cf1178486491c6589674ac923",
+)
+CONFIRMATION = Study(
+    "confirmation",
+    "0fffb8ad5a748e3f8b55fc095a7344e4688df425f24631a30833bf4d2c282a26",
+    "",
+)
 
 
-def prepare(root: Path, *, offline: bool) -> dict[str, dict[str, str]]:
-    projects = studies()
+def studies(study: Study = FIRST) -> dict:
+    return json.loads(verified(study.file("sheets.json"), study.sheets))
+
+
+def prepare(
+    root: Path, *, offline: bool, study: Study = FIRST
+) -> dict[str, dict[str, str]]:
+    projects = studies(study)
     pages = [page for group in projects.values() for page in group["sources"]]
     groups = {k: (v["collection"], v["count"]) for k, v in projects.items()}
     return extract_sheets(root, pages, groups, offline=offline)
 
 
-def inputs(root: Path) -> dict[str, list[ImageRecord]]:
+def inputs(root: Path, study: Study = FIRST) -> dict[str, list[ImageRecord]]:
     return {
         name: opaque_photos(root / name, group["collection"], group["count"])
-        for name, group in studies().items()
+        for name, group in studies(study).items()
     }
 
 
-def rank(root: Path, weights: Path, *, with_vision: bool) -> dict:
+def rank(root: Path, weights: Path, *, with_vision: bool, study: Study = FIRST) -> dict:
     """Rank the full inputs first and verify unguided orders against the app."""
-    projects = studies()
-    pool = inputs(root)
+    projects = studies(study)
+    pool = inputs(root, study)
     method = "apple-curator" if with_vision else "curator"
     baseline = rank_collections(root, pool.items(), method, "keepers")
     cache = Cache(root / "eval.db")
@@ -61,9 +84,10 @@ def commitment(orders: dict) -> str:
     return digest(json.dumps(orders, sort_keys=True, separators=(",", ":")).encode())
 
 
-def references(captions: dict[str, dict[str, str]]) -> dict[str, list[str]]:
-    file = Path(__file__).with_name("assignment-picks.tsv")
-    data = verified(file, PICKS).decode().splitlines()
+def references(
+    captions: dict[str, dict[str, str]], study: Study = FIRST
+) -> dict[str, list[str]]:
+    data = verified(study.file("picks.tsv"), study.picks).decode().splitlines()
     labels = {name: [] for name in captions}
     for row in csv.DictReader(data, delimiter="\t"):
         name = row["project"]
@@ -92,16 +116,23 @@ def measure(name: str, inputs: list[str], picks: list[str], orders: dict) -> dic
     }
 
 
-def run(root: Path, weights: Path, *, with_vision: bool, freeze: bool) -> dict:
-    orders = rank(root, weights, with_vision=with_vision)
+def run(
+    root: Path,
+    weights: Path,
+    *,
+    with_vision: bool,
+    freeze: bool,
+    study: Study = FIRST,
+) -> dict:
+    orders = rank(root, weights, with_vision=with_vision, study=study)
     hashes = {name: commitment(order) for name, order in orders.items()}
     if freeze:
         return hashes
-    expected = Path(__file__).with_name("assignment-orders.json")
+    expected = study.file("orders.json")
     method = "apple-curator" if with_vision else "curator"
     original = json.loads(expected.read_text())[method]
-    captions = prepare(root, offline=True)
-    labels = references(captions)
+    captions = prepare(root, offline=True, study=study)
+    labels = references(captions, study)
     return {
         "method": method,
         "reproduced": hashes == original,
@@ -117,6 +148,9 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path)
     parser.add_argument("--prepare", action="store_true")
     parser.add_argument(
+        "--confirmation", action="store_true", help="Use the second group of projects."
+    )
+    parser.add_argument(
         "--offline", action="store_true", help="Require previously downloaded sheets."
     )
     parser.add_argument("--weights", type=Path)
@@ -127,13 +161,18 @@ if __name__ == "__main__":
         help="Print order digests without opening the selections.",
     )
     args = parser.parse_args()
+    trial = CONFIRMATION if args.confirmation else FIRST
     if args.prepare:
-        captions = prepare(args.root, offline=args.offline)
+        captions = prepare(args.root, offline=args.offline, study=trial)
         print({name: len(ids) for name, ids in captions.items()})
     else:
         if not args.weights:
             parser.error("Provide --weights for the local text model.")
         results = run(
-            args.root, args.weights, with_vision=args.with_vision, freeze=args.freeze
+            args.root,
+            args.weights,
+            with_vision=args.with_vision,
+            freeze=args.freeze,
+            study=trial,
         )
         print(json.dumps(results, indent=2))

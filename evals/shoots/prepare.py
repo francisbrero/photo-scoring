@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+import zlib
 from io import BytesIO
 from pathlib import Path
 
@@ -59,6 +60,28 @@ def crop(page: Image.Image, box: list[int], clockwise: int = 0) -> bytes:
         return data.getvalue()
 
 
+def sheet_image(data: bytes, page: dict) -> Image.Image:
+    """Rebuild the four pinned PDF grids from their literal JPEG byte ranges."""
+    if "jpeg_ranges" not in page:
+        return Image.open(BytesIO(data))
+
+    # Poppler identified the embedded JPEGs in page order. Use the same cell
+    # size for every exposure, regardless of the embedded JPEG resolution.
+    boxes = page["boxes"]
+    sheet = Image.new("RGB", (max(b[3] for b in boxes), max(b[4] for b in boxes)))
+    for cell, span in zip(boxes, page["jpeg_ranges"], strict=True):
+        _, x, y, right, bottom = cell
+        start, stop = span
+        with Image.open(BytesIO(data[start:stop])) as source:
+            if source.format != "JPEG" or source.mode != "RGB":
+                raise ValueError("Unexpected embedded photograph.")
+            tile = source.resize((right - x, bottom - y), Image.Resampling.LANCZOS)
+            sheet.paste(tile, (x, y))
+    start, stop = page["icc_range"]
+    sheet.info["icc_profile"] = zlib.decompress(data[start:stop])
+    return sheet
+
+
 def extract_sheets(
     root: Path,
     pages: list[dict],
@@ -88,15 +111,16 @@ def extract_sheets(
             if target.is_symlink():
                 raise ValueError("Unexpected link for a scoring directory.")
             target.mkdir(mode=0o700, exist_ok=True)
+            suffix = ".pdf" if "jpeg_ranges" in page else ".jpg"
             data = fetch(
                 client,
-                raw / (page["sha256"] + ".jpg"),
+                raw / (page["sha256"] + suffix),
                 page["url"],
                 page["sha256"],
                 page["size"],
                 offline=offline,
             )
-            with Image.open(BytesIO(data)) as source:
+            with sheet_image(data, page) as source:
                 sheet = source
                 if page.get("profile"):
                     from PIL import ImageCms
