@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from evals.selection import history
 from evals.selection import personalization as study
 from photo_score.inference.local import curator
 from photo_score.storage.cache import Cache
@@ -13,6 +14,56 @@ from photo_score.storage.cache import Cache
 @pytest.fixture
 def np():
     return pytest.importorskip("numpy", reason="Run with --extra curator.")
+
+
+def test_history_cannot_see_the_later_choices_before_commitment(
+    np, tmp_path, monkeypatch
+):
+    def fake_cache(root, study_name, project, *, score):
+        prefix = {"old": "a", "new": "b"}[project]
+        # A constant column and several pairs of ties must remain finite.
+        return {
+            key: {
+                f"{prefix}{i}": (0 if key == history.BLEND else i // 2)
+                for i in range(10)
+            }
+            for key in (*history.RATINGS, history.BLEND)
+        }
+
+    calls = []
+
+    def labels(root, study_name):
+        calls.append(study_name)
+        if study_name == "prior":
+            return {"old": ["a8", "a9"]}
+        return {"new": ["b8"]}
+
+    monkeypatch.setattr(history, "cached", fake_cache)
+    monkeypatch.setattr(history, "answers", labels)
+    args = ("prior/old", tmp_path, "later/new", tmp_path)
+    frozen = history.run(*args, score=False, freeze=True)
+    assert calls == ["prior"]
+    measured = history.run(*args, score=False, freeze=False)
+    assert calls == ["prior", "prior", "later"]
+    assert frozen["commitment"] == measured["commitment"]
+    assert measured["History"]["budget"] == 3
+    assert measured["History"]["hits"] == 1
+    assert measured[history.BLEND]["hits"] == 0
+    assert sum(measured["shuffled"]["histogram"].values()) == 999
+    with pytest.raises(ValueError, match="separate"):
+        history.run(
+            "prior/old", tmp_path, "later/old", tmp_path, score=False, freeze=True
+        )
+
+
+def test_history_rejects_an_incomplete_prior_without_reducing_the_pool(
+    np, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(history, "inputs", lambda *args: {"old": [object()]})
+    monkeypatch.setattr(history, "saved_scores", lambda *args: [])
+    Cache(tmp_path / "eval.db")
+    with pytest.raises(ValueError, match="missing predictions"):
+        history.cached(tmp_path, "prior", "old")
 
 
 def test_rejects_unknown_owners_and_missing_cache_before_loading_inputs(tmp_path):

@@ -3,7 +3,9 @@
 import argparse
 import base64
 import json
+from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from evals.selection.public import answers, inputs
 from evals.selection.views import view_scores
@@ -11,14 +13,15 @@ from photo_score.inference.local import curator
 from photo_score.storage.cache import Cache
 from photo_score.triage.keepers import evaluate_keepers
 
+if TYPE_CHECKING:
+    from numpy import ndarray
+
 
 def transfer(
     cache: Cache, history: list[str], picks: list[str], base: dict[str, float]
 ) -> list[list[str]]:
     """One real order, then 999 controls. No target choices are an input."""
     import numpy as np
-
-    from evals.selection.personalization import WEIGHT, _z, ridge
 
     def features(ids):
         vectors = []
@@ -35,11 +38,33 @@ def transfer(
             raise ValueError("Invalid history features.")
         return x / norm
 
+    return history_orders(history, picks, base, features, features)
+
+
+def history_orders(
+    history: list[str],
+    picks: list[str],
+    base: dict[str, float],
+    prior_features: Callable[[list[str]], "ndarray"],
+    query_features: Callable[[list[str]], "ndarray"],
+) -> list[list[str]]:
+    """Keep earlier decisions isolated from the later feature computation."""
+    import numpy as np
+
+    from evals.selection.personalization import WEIGHT, _z, ridge
+
     selected = set(picks)
-    if selected.difference(history) or not selected or set(history).intersection(base):
+    if (
+        not selected < set(history)
+        or not selected
+        or len(selected) != len(picks)
+        or len(history) != len(set(history))
+        or not base
+        or set(history).intersection(base)
+    ):
         raise ValueError("History must be a separate, labeled project.")
     target = sorted(base)
-    x, y = features(history), features(target)
+    x, y = prior_features(history), query_features(target)
     binary = np.array([int(k in selected) for k in history])
     rng = np.random.default_rng(42)
     labels = np.column_stack([binary] + [rng.permutation(binary) for _ in range(999)])
