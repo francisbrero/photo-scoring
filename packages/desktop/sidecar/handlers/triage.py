@@ -115,7 +115,7 @@ class TriageStatusResponse(BaseModel):
 
 
 class TriagePhoto(BaseModel):
-    """A photo selected by triage."""
+    """A photo in the triage result."""
 
     image_id: str
     file_path: str
@@ -130,6 +130,7 @@ class TriageResultsResponse(BaseModel):
     job_id: str
     status: str
     selected_photos: list[TriagePhoto]
+    remaining_photos: list[TriagePhoto]
     total_input: int
     pass1_survivors: int
     final_selected: int
@@ -269,6 +270,7 @@ class Job:
     error: str | None = None
     survivors: int = 0
     picks: list[ImageRecord] = field(default_factory=list)
+    remaining: list[ImageRecord] = field(default_factory=list)
     ratings: dict[str, float] = field(default_factory=dict)
     keeper_ids: list[str] | None = None
     keeper_report: KeeperReport | None = None
@@ -455,6 +457,7 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
     job.ratings = selection.ratings
     job.unscored = [r for r in job.records if r.image_id not in ratings]
     picks = selection.ordered[: job.target]
+    job.remaining = selection.ordered[job.target :]
     records = {r.image_id: r for r in selection.ordered}
     shown = {r.image_id for r in picks}
     for group in selection.groups:
@@ -589,9 +592,11 @@ def _result_photos(job: Job, thumbnails: bool) -> list[TriagePhoto]:
         record.require_current()
     photos = []
     preview_size = 640 if len(job.picks) <= 3 else 240
-    for record in job.picks:
+    for index, record in enumerate(job.picks + job.remaining):
         thumbnail = None
-        if thumbnails:
+        # The offline continuation preserves the original ranking. Send
+        # metadata only until the reviewer asks to see more pictures.
+        if thumbnails and index < len(job.picks):
             try:
                 with load_and_preprocess_image(record.file_path, preview_size) as image:
                     thumbnail, _ = encode_image_base64(image, 80)
@@ -620,13 +625,15 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
     missed = job.keeper_report.missed_ids if job.keeper_report else []
     records = {r.image_id: r for r in job.records}
     exploratory = job.record_exposure()
+    cutoff = len(job.picks)
     return TriageResultsResponse(
         job_id=job_id,
         status=job.status,
-        selected_photos=photos,
+        selected_photos=photos[:cutoff],
+        remaining_photos=photos[cutoff:],
         total_input=len(job.records),
         pass1_survivors=job.survivors,
-        final_selected=len(photos),
+        final_selected=cutoff,
         target=job.config.target,
         criteria=job.config.criteria,
         keeper_report=job.keeper_report,
@@ -683,12 +690,9 @@ def copy_selected_photos(
         if selected_ids is not None
         else {p.image_id for p in job.picks}
     )
-    available = {r.image_id for r in job.picks}
-    available.update(r.image_id for r in job.unscored)
-    for alternatives in job.alternatives.values():
-        available.update(r.image_id for r in alternatives)
-    if job.keeper_report:
-        available.update(job.keeper_report.missed_ids)
+    # Local results can also open lower-ranked and skipped files. The grid
+    # providers return only picks and have no ranked continuation.
+    available = {r.image_id for r in job.picks + job.remaining + job.unscored}
     files = {
         r.file_path: r.image_id
         for r in job.records

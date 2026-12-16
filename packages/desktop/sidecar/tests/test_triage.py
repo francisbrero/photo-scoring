@@ -117,6 +117,7 @@ def test_match_sheet_labels_including_two_digit_columns_and_last_row(folder, mod
         cloud.assert_not_awaited()
         assert byok.call_count == 2
     response = client.get(f"{BASE}/{job['job_id']}/results").json()
+    assert response["remaining_photos"] == []
     assert [photo["filename"] for photo in response["selected_photos"]] == [
         "photo-09.png",
         "photo-21.png",

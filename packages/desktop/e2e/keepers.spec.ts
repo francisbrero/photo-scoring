@@ -267,6 +267,32 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await dialog.locator('button[aria-pressed="false"]').first().click();
     await expect(dialog.getByText('3 of 3 selected')).toBeVisible();
     await window.screenshot({ path: info.outputPath('tested.png'), scale: 'css' });
+    const more = dialog.getByRole('button', { name: 'Review 1 more photo' });
+    const continuation = dialog.getByRole('region', { name: 'Beyond the shortlist' });
+    await expect(continuation).toHaveCount(0);
+    await expect(dialog.getByText(/Extends review to 4 of 10/)).toContainText('Would exceed');
+    await more.click();
+    await expect(continuation.locator('img')).toHaveCount(1);
+    const fourth = continuation.locator('button[aria-pressed]').first();
+    await expect(fourth).toBeFocused();
+    await expect(fourth).toHaveAttribute('aria-pressed', 'false');
+    await expect(dialog.getByText('3 of 3 selected')).toBeVisible();
+    await expect(comparison).toContainText('30% to review');
+    await expect(comparison).toContainText('Over 30% budget');
+    await fourth.click();
+    await more.click();
+    await expect(continuation).toContainText('5 of 10 shown');
+    await expect(fourth).toHaveAttribute('aria-pressed', 'true');
+    await expect(dialog.getByText('4 selected · 1 extra')).toBeVisible();
+    await continuation
+      .getByTitle(/^Inspect /)
+      .first()
+      .click();
+    await expect(detail.getByText('1 of 2')).toBeVisible();
+    await window.keyboard.press('ArrowRight');
+    await expect(detail.getByText('2 of 2')).toBeVisible();
+    await window.keyboard.press('Escape');
+    await window.screenshot({ path: info.outputPath('more.png'), scale: 'css' });
     await dialog.getByRole('button', { name: /See .* missed/ }).click();
     await expect(dialog.getByRole('status')).toContainText('Over 30% budget');
     const extras = dialog.getByRole('region', { name: 'Extra photos' });
@@ -298,6 +324,11 @@ test('a blind pass survives reload and is checked against the initial shortlist'
       .last()
       .evaluate((img) => (img as HTMLImageElement).decode());
     await window.screenshot({ path: info.outputPath('compare.png'), scale: 'css' });
+    for (let i = 0; i < 5 && (await more.count()); i++) await more.click();
+    await expect(more).toHaveCount(0);
+    await expect(dialog.getByRole('status')).toContainText('10 of 10');
+    await expect(dialog.getByText('4 selected · 1 extra')).toBeVisible();
+    await expect(comparison).toContainText('30% to review');
     await checkExport('after-ranking');
     await dialog.getByRole('button', { name: 'New Triage' }).click();
     await dialog.getByTitle('Remove comparison').click();

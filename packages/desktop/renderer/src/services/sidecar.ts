@@ -409,6 +409,7 @@ export interface TriageResults {
   final_selected: number;
   pass1_survivors: number;
   selected_photos: TriagePhoto[];
+  remaining_photos: TriagePhoto[];
   keeper_report: KeeperReport | null;
   exploratory: boolean;
   missed_keepers: ImageRecord[];

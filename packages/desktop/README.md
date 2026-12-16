@@ -67,6 +67,8 @@ Choose **Create shortlist** on the welcome screen or **Triage** in the toolbar, 
 
 Open a preview to inspect a larger image. Use **←** and **→** to move between frames and **Space** to change your selection. Use **Favorite picks** to save checked selections without copying files. This adds to existing favorites. The selection dialog is temporary. Cached scores and favorites persist across launches. If you have removed a downloaded model, **Use saved reviews** can reopen a fully scored folder without reinstalling.
 
+To keep reviewing, scroll to the end of an offline shortlist. **Review more** opens the next 10% of the folder in the same ranking. It stops at the 30% limit first if there is less room. Before you continue, the app shows the new total and warns if it would exceed the budget. It skips any frames already opened in comparisons, keeps your current selections and leaves new photos unchecked. This runs no model. The keeper test still reports the initial shortlist, with extra reviews counted separately.
+
 If an offline model skips a file, choose **Inspect skipped photos** to check it. A failed model response can leave a perfectly readable photo unscored. You can still check the file for copying or reveal the original in Finder. Opening this section counts each additional photo once toward the review budget.
 
 Click any point in the large preview to inspect original detail, or press **Z** for the center. The app reads an upright crop from the original without resizing it. Use **←** and **→** to compare the same area in adjacent frames. Press **Z** or **Esc** to fit the full photo again. In a blind review, **K** and **P** return to the full view of the next frame. Zooming never adds a new photo to the review count.

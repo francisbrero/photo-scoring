@@ -3,7 +3,6 @@ import { Check, ChevronDown, ChevronUp, ExternalLink, Layers, Maximize2 } from '
 import { getBaseUrl, type TriagePhoto, type TriageResults } from '../../services/sidecar';
 import { KeeperPosition, ReviewImage, ReviewPreview } from './ReviewPreview';
 import { SavedRankings } from './SavedRankings';
-import type { ImageRecord } from '../../types/photo';
 
 interface Props {
   results: TriageResults;
@@ -26,12 +25,22 @@ export function Shortlist({ results, selected, toggle, keeperCopy, groupSimilar 
   const [base, setBase] = useState('');
   const [expanded, setExpanded] = useState('');
   const [seen, setSeen] = useState<Set<string>>(new Set());
+  const [more, setMore] = useState<TriagePhoto[]>([]);
+  const [batchStart, setBatchStart] = useState(0);
+  const nextCard = useRef<HTMLButtonElement | null>(null);
   const [previewError, setPreviewError] = useState(false);
   const verified = useRef(new Set<string>());
   const [allLoaded, setAllLoaded] = useState(false);
   const [detail, setDetail] = useState<{ photos: TriagePhoto[]; initial: number } | null>(null);
   const extraPanel = useRef<HTMLElement>(null);
   const reviewCount = results.final_selected + seen.size;
+  const budget = Math.floor((results.total_input * 3) / 10);
+  // Stop at the budget before offering an explicitly over-budget batch.
+  const step = Math.max(1, Math.floor(results.total_input / 10));
+  const next = results.remaining_photos
+    .filter((p) => !seen.has(p.image_id))
+    .slice(0, reviewCount < budget ? Math.min(step, budget - reviewCount) : step);
+  const after = reviewCount + next.length;
   const extra =
     expanded === 'missed'
       ? missed
@@ -73,17 +82,37 @@ export function Shortlist({ results, selected, toggle, keeperCopy, groupSimilar 
     if (expanded) extraPanel.current?.focus();
   }, [expanded]);
 
-  function reveal(id: string, photos: ImageRecord[]) {
-    setExpanded((previous) => (previous === id ? '' : id));
+  useEffect(() => {
+    if (more.length) {
+      nextCard.current?.focus({ preventScroll: true });
+      nextCard.current?.scrollIntoView({ block: 'center' });
+    }
+  }, [more]);
+
+  function countExtras(photos: TriagePhoto[]) {
     setSeen((existing) => new Set([...existing, ...photos.map((p) => p.image_id)]));
   }
 
-  function card(photo: TriagePhoto, index: number, initial = false) {
+  function reveal(id: string, photos: TriagePhoto[]) {
+    setExpanded((previous) => (previous === id ? '' : id));
+    countExtras(photos);
+  }
+
+  function showNext() {
+    setBatchStart(more.length);
+    setExpanded('');
+    setMore([...more, ...next]);
+    countExtras(next);
+  }
+
+  function card(photo: TriagePhoto, index: number, photos: TriagePhoto[]) {
+    const initial = photos === results.selected_photos;
     const checked = selected.has(photo.image_id);
     const siblings = initial && alternatives[photo.image_id];
     return (
       <div key={photo.image_id} className="group relative min-w-0">
         <button
+          ref={photos === more && index === batchStart ? nextCard : undefined}
           className={`relative overflow-hidden w-full rounded-lg border-2 ${checked ? 'border-violet-300' : 'border-transparent hover:border-gray-400'}`}
           aria-pressed={checked}
           aria-label={photo.filename}
@@ -120,9 +149,7 @@ export function Shortlist({ results, selected, toggle, keeperCopy, groupSimilar 
           <button
             className="tool bg-gray-900/90 opacity-80 group-hover:opacity-100"
             title={`Inspect ${photo.filename}`}
-            onClick={() =>
-              setDetail({ photos: initial ? results.selected_photos : comparison, initial: index })
-            }
+            onClick={() => setDetail({ photos, initial: index })}
           >
             <Maximize2 size={15} />
           </button>
@@ -275,15 +302,43 @@ export function Shortlist({ results, selected, toggle, keeperCopy, groupSimilar 
             </p>
           )}
           <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(210px,1fr))]">
-            {comparison.map((photo, i) => card(photo, i))}
+            {comparison.map(card)}
           </div>
         </section>
       )}
       <div
         className={`grid gap-3 grid-cols-[repeat(auto-fit,minmax(178px,1fr))] ${results.final_selected === 1 ? 'max-w-[460px] mx-auto' : ''}`}
       >
-        {results.selected_photos.map((photo, i) => card(photo, i, true))}
+        {results.selected_photos.map(card)}
       </div>
+      {more.length > 0 && (
+        <section aria-label="Beyond the shortlist" className="mt-5 border-t border-gray-700 pt-4">
+          <h3 className="font-medium">Beyond the shortlist</h3>
+          <p className="mb-3 text-xs text-gray-300 mt-1">
+            {reviewCount} of {results.total_input} shown ·{' '}
+            {percent(reviewCount / results.total_input)}
+            {reviewCount > budget && ' · Over 30% budget'}
+            {report && ' · The original test result stays fixed.'}
+          </p>
+          <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(178px,1fr))]">
+            {more.map(card)}
+          </div>
+        </section>
+      )}
+      {next.length > 0 && (
+        <div className="flex items-center justify-between flex-wrap gap-3 mt-4 border-t border-gray-700 pt-4">
+          <p className="text-xs text-gray-300">
+            Same ranking · Extends review to {after} of {results.total_input} (
+            {percent(after / results.total_input)})
+            {after > budget && (
+              <span className="text-amber-200"> · Would exceed the 30% budget</span>
+            )}
+          </p>
+          <button type="button" className="control" onClick={showNext}>
+            Review {next.length} more {next.length === 1 ? 'photo' : 'photos'}
+          </button>
+        </div>
+      )}
     </>
   );
 }

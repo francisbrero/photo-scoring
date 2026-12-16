@@ -209,6 +209,33 @@ test('desktop opens a folder, scores locally and shows the full review', async (
     expect(await fs.readFile(path.join(folder, 'test.webp'))).toEqual(
       await fs.readFile(path.join(destination, 'test.webp')),
     );
+    // At 5 of 22, stop after one more frame before offering a two-photo
+    // batch outside the budget. No new job or suggestion changes the picks.
+    const series = info.outputPath('series');
+    await fs.mkdir(series);
+    const original = await fs.readFile(path.join(folder, 'test.webp'));
+    for (let i = 0; i < 22; i++) {
+      await fs.writeFile(
+        path.join(series, i + '.webp'),
+        Buffer.concat([original, Buffer.from([i])]),
+      );
+    }
+    await app.evaluate(({ dialog }, selected) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] });
+    }, series);
+    await triage.getByRole('button', { name: 'New Triage' }).click();
+    await triage.getByLabel('Triage mode').selectOption('quick');
+    await triage.getByRole('button', { name: 'Browse' }).click();
+    await triage.getByLabel('Number or percentage to keep').fill('5');
+    await triage.getByRole('button', { name: 'Start Triage' }).click();
+    await expect(triage.getByText('5 of 5 selected')).toBeVisible({ timeout: 15000 });
+    await expect(triage.getByText(/Extends review to 6 of 22/)).not.toContainText('Would exceed');
+    await triage.getByRole('button', { name: 'Review 1 more photo' }).click();
+    await expect(triage.getByText(/Extends review to 8 of 22/)).toContainText('Would exceed');
+    await triage.getByRole('button', { name: 'Review 2 more photos' }).click();
+    await expect(triage.getByRole('status')).toContainText('8 of 22');
+    await expect(triage.getByText('5 of 5 selected')).toBeVisible();
+    await expect(triage.getByTitle(/^Inspect /)).toHaveCount(8);
     expect(rendererErrors).toEqual([]);
   } finally {
     await app.close();

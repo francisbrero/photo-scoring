@@ -59,6 +59,38 @@ def _run(client, album, **options):
     return client.get(url + "/results").json()
 
 
+@pytest.mark.parametrize("grouped", [False, True])
+def test_offline_continuation_keeps_original_order_and_cutoff(
+    client, album, tmp_path, grouped
+):
+    short = _run(client, album, group_similar=grouped)
+    remaining = short["remaining_photos"]
+    assert short["final_selected"] == len(short["selected_photos"]) == 2
+    assert len(remaining) == 4
+    assert all(p["thumbnail"] is None for p in remaining)
+    assert len(short["unscored_photos"]) == 1
+    route = f"{BASE}/{short['job_id']}/copy-selected"
+    initial = tmp_path / "initial"
+    assert (
+        client.post(route, params={"destination": str(initial)}).json()["copied"] == 2
+    )
+    assert {p.name for p in initial.iterdir()} == {
+        p["filename"] for p in short["selected_photos"]
+    }
+    checked = tmp_path / "extra"
+    ids = [remaining[0]["image_id"], "unknown"]
+    result = client.post(route, params={"destination": str(checked)}, json=ids)
+    assert result.json()["copied"] == 1
+    name = remaining[0]["filename"]
+    assert (checked / name).read_bytes() == (album / name).read_bytes()
+    full = _run(client, album, target="100%", group_similar=grouped)
+    assert full["remaining_photos"] == []
+    assert len(full["selected_photos"]) == 6
+    assert [{**r, "thumbnail": None} for r in short["selected_photos"] + remaining] == [
+        {**r, "thumbnail": None} for r in full["selected_photos"]
+    ]
+
+
 @pytest.mark.parametrize("cached", [True, False])
 def test_library_scores_mark_later_picks_exploratory(client, album, cached):
     before = _reference(client, album)
