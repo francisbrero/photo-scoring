@@ -64,7 +64,9 @@ def compare(root: Path, choices: dict[str, list[int]]) -> dict:
         raise ValueError("Supply the editor's choices for every project.")
     editor = {k: selected(images[k], ns) for k, ns in choices.items()}
     cache = Cache(root / "eval.db")
-    rankings = {name: orders(photos, cache) for name, photos in images.items()}
+    rankings = {}
+    for name, photos in images.items():
+        rankings[name], _ = orders(photos, cache)
     picks = answers(root, STUDY)
     return {
         name: {

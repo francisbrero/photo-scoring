@@ -157,6 +157,26 @@ def test_split_jpeg_tiles_are_joined_before_inset_and_rotation():
         assert cell.getpixel((10, 3))[1] < 5
 
 
+def test_editor_counts_agreement_from_ranked_prefix_without_switch_flag(tmp_path):
+    for n in range(10):
+        Image.new("RGB", (10, 10), (n, 64, 128)).save(tmp_path / f"{n}.png")
+    photos = discover_images(tmp_path)
+    ids = sorted(p.image_id for p in photos)
+    rows = {"first": ids, "last": ids[::-1]}
+    with (
+        patch.object(editor, "inputs", return_value={"shoot": photos}),
+        patch.object(editor, "orders", return_value=(rows, False)),
+        patch.object(editor, "answers", return_value={"shoot": ids[:2]}),
+    ):
+        results = editor.compare(tmp_path, {"shoot": [1, 3, 10]})
+    assert results["shoot"] == {
+        "budget": 3,
+        "photographer_picks": 2,
+        "editor_hits": 1,
+        "shared_with_editor": {"first": 2, "last": 1},
+    }
+
+
 def test_editor_panels_and_choices_use_the_same_unmarked_content_order(tmp_path):
     for n in range(26):
         Image.new("RGB", (10, 10), (n, 64, 128)).save(tmp_path / f"{n}.png")
