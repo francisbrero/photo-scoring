@@ -1,6 +1,6 @@
 # Owner-rated album selection
 
-The [offline selection report](REPORT.md) covers these seven held-out albums, sixteen published shoots and two separate tests of frame preferences. It can also read counts exported by the desktop and CLI.
+The [offline selection report](REPORT.md) covers these seven held-out albums, the first sixteen published shoots, four new shoots and two separate tests of frame preferences. It can also read counts exported by the desktop and CLI.
 
 Can a 30% shortlist recover an album owner’s highest-rated photographs? In [REAL-CUR, Ren et al., ICCV 2017, section 3](https://openaccess.thecvf.com/content_ICCV_2017/papers/Ren_Personalized_Image_Aesthetics_ICCV_2017_paper.pdf#page=3), 14 people rated their own albums on a 1–5 scale. We use **every 5/5 photo** as a proxy keeper. The owners supplied aesthetic ratings. They may keep a lower-rated photograph for personal reasons. The [product goal](../../docs/plans/keeper-recall.md) still requires independent keep and pass decisions from the intended photographer.
 
@@ -105,3 +105,15 @@ uv run --frozen --offline python -m evals.selection.levels --study dev --data "$
 The first command reports the digest of each order without opening the answer keys. The second requires complete scores and measures exact hits against the owners' choices. `mean_mass` is the average probability that the next token is one of the five rating words. It measures response format. Use `hits`, `budget` and `min_review_for_90` to assess selection.
 
 Use `--study holdout` for the second set of owners. The [other public studies](REPORT.md#recompute-from-the-source-material) use their corresponding input directory and study name. For the 60 development bursts, use `--study burst-dev` and the separately prepared development directory. The four newest shoots stay out of this experiment.
+
+### Input overlap
+
+We checked separation across three groups of [pinned public inputs](public.py). Only the first two enter the five-word experiment.
+
+| Group | Distinct images | Usable visual fingerprints |
+| --- | ---: | ---: |
+| Four initial shoots, development owners and bursts, nine-scene pilot | 2,417 | 2,383 |
+| Other twelve shoots, second owner split and test bursts | 4,124 | 3,991 |
+| Four new shoots | 1,002 | 983 |
+
+All 7,543 SHA256 values were unique. We compared every available pair of [burst fingerprints](../../photo_score/triage/groups.py) across groups. None of the 15,776,195 pairs met the app's similarity rule. This conservative check can miss related frames, especially after editing or rescaling. It cannot establish independence of the photographers or rule out training overlap.
