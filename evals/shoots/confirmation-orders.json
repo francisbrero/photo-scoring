@@ -1,0 +1,12 @@
+{
+  "apple-curator": {
+    "baskerville": "deb907cb8e330aae9eef9030fb05683540476e00a222b358e8fa1ff1de10acd7",
+    "cromie": "d72a4211f40dbce884119b82bde28469965cce60a46671d0f7c4609ad5e5a5cf",
+    "davis": "9c77c9a800589a7663e5b2139a64180e4ce64d6b0eed2daef6e25218844c0966"
+  },
+  "curator": {
+    "baskerville": "9e8f1e62b7900e4a5c7b9dc3d9e37bdb2de12c0d93c1d5894f340fea7b8d285c",
+    "cromie": "fb13e34bf340b1d589af2938385c7cfc6b64041fabe519b844d7a4121d01335a",
+    "davis": "cc00963ecbc93c714212bd997559cf3e0061579149f6332eee471a19881375db"
+  }
+}
