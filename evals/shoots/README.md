@@ -34,3 +34,28 @@ uv run --frozen --offline python -m evals.shoots --data "$work" --backend quick
 ```
 
 For other methods, choose `--backend apple` on macOS 15+ or [install a model](../../README.md#shortlist-a-folder) and use `uv run --frozen --offline --extra curator` with `--backend curator` or `--backend apple-curator`. Qwen uses `--extra local` with `--backend local`. The Quick and Qwen default in this benchmark is Portfolio. Specify `--criteria standout` for the visual score. Add `--group-similar` for the optional visual grouping pass.
+
+## Can a short description of the assignment help?
+
+This is an exploratory test on all four known shoots and [two later landscape projects](LANDSCAPES.md). We wrote a short description for each based on the published assignments. Some information, including the photographer’s chosen theme for [Pavement](https://chasbedfordocablog.wordpress.com/2016/10/17/assignment-4-whittling-them-down/), [Lully](https://darrylgodfrey.wordpress.com/2015/09/22/assignment-1-photos/) and [Gallery](https://holliwomble2.home.blog/2019/08/19/a1-2-revised-image-presentation/), came from writing published during or after selection. These descriptions have the benefit of hindsight.
+
+We tried six text encodings with weights of 0, 10, 25, 40, 60 and 100% on the Vision + Curator ranking. The strongest by total hits used the directional text similarity in [briefs.py](briefs.py) with 40% weight. Applying the same rule to Curator worked slightly better. Both methods increased the sum of the review counts needed to reach 90% on each project. No project reached the goal.
+
+| Method | Bicycles | Pavement | Lully | Gallery | At night | Six walks | Total | Sum of prefixes to 90% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Curator | 5 | 5 | 4 | 5 | 4 | 3 | 26/64 | 1,253 |
+| Curator with brief | 6 | 5 | 5 | 8 | 6 | 6 | 36/64 | 1,300 |
+| Vision + Curator | 6 | 5 | 3 | 6 | 2 | 3 | 25/64 | 1,411 |
+| Vision + Curator with brief | 7 | 7 | 4 | 8 | 4 | 4 | 34/64 | 1,431 |
+
+Reassigning the six phrases in all 720 possible ways, including the original pairing, found 30.0 picks on average for Curator and 27.7 for the blend. The matched assignment tied or lost to 8 other permutations for Curator and 13 for the blend. Allowing every permutation to choose its best blend configuration from the original sweep yielded 31 of 720 with at least 34 hits. The permutations reuse the same projects. They help check whether the wording matters. They cannot establish performance on an unseen shoot. The [next test](../../docs/plans/keeper-recall.md#can-an-editing-brief-help) fixes the rule before examining new work.
+
+To reproduce the chosen rule, first cache Curator scores for both datasets in `$work` and `$landscapes`. This study also needs a [separate CLIP text encoder and tokenizer](https://huggingface.co/Xenova/clip-vit-large-patch14/tree/c307790166907339eed5a9a53a249af534102536) of about 127 MB. The download step verifies both artifacts. The app does not download them. For the second comparison, cache Apple Vision too and repeat the final command with `--with-vision`.
+
+```sh
+text_weights="$(mktemp -d)"
+uv run --frozen --extra curator --with tokenizers==0.22.2 python -m evals.shoots.briefs \
+  --weights "$text_weights" --download
+uv run --frozen --offline --extra curator --with tokenizers==0.22.2 python -m evals.shoots.briefs \
+  --weights "$text_weights" --shoots "$work" --landscapes "$landscapes"
+```

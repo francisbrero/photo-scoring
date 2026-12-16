@@ -11,11 +11,37 @@ import pytest
 from PIL import Image, ImageChops
 
 from evals.selection import views
-from evals.shoots import landscapes, prepare, transfer
+from evals.shoots import briefs, landscapes, prepare, transfer
 from evals.shoots.__main__ import run
 from photo_score.inference.local import apple, curator
 from photo_score.ingestion.discover import discover_images
 from photo_score.storage.cache import Cache
+
+
+def test_brief_ranking_uses_average_ranks_and_content_order():
+    visual = {"d": 1, "b": 2, "c": 3, "a": 4, "e": 5}
+    topic = {"a": 1, "d": 2, "c": 3, "b": 4, "e": 5}
+    # b has two fewer visual ranks and three more relevance ranks than a.
+    assert briefs.order(visual, topic) == list("ecabd")
+    assert briefs.order(dict.fromkeys(visual, 1.0), topic) == list("ebcda")
+    with pytest.raises(ValueError, match="whole collection"):
+        briefs.order(visual, {"a": 3.0})
+
+
+def test_permutations_include_identity_and_never_reuse_a_brief():
+    ids = list("abcdefghij")
+    keys = list(briefs.BRIEFS)
+    orders = {
+        k: {
+            "unguided": ids[::-1],
+            **{name: ids if k == name else ids[::-1] for name in keys},
+        }
+        for k in keys
+    }
+    summary = briefs.measure(orders, {name: ["a"] for name in keys})
+    assert summary["matched"] == 6 and summary["unguided"] == 0
+    assert summary["permutations"] == 720 and summary["at_least_as_good"] == 1
+    assert summary["mean"] == 1
 
 
 def test_source_sheets_cover_all_prints_and_have_no_overlapping_bounds():
