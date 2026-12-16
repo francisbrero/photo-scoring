@@ -90,6 +90,13 @@ def discover_images(
                 if strict and known:
                     raise ValueError(f"Could not read {relative} for the keeper test.")
                 continue
+            # macOS can store metadata beside a photo as ._name.jpg. Require
+            # the AppleDouble signature (RFC 1740) so genuine photos and
+            # damaged originals with the same prefix still count.
+            if file_path.name.startswith("._"):
+                with file_path.open("rb") as header:
+                    if header.read(4) == b"\x00\x05\x16\x07":
+                        continue
             if not known and include_extra and not include_extra(file_path):
                 continue
             images.append(image_record(file_path, relative))

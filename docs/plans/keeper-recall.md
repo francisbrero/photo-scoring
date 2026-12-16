@@ -36,6 +36,7 @@ The 16-shoot summary combines studies conducted at different times. Some were us
 
 ## Assumptions and safeguards
 
+- On macOS, ignore a `._` metadata companion only when its header identifies [AppleDouble](https://datatracker.ietf.org/doc/html/rfc1740#appendix-B). Counting companions as photos would inflate the review budget. A real photo or broken original with the same prefix still counts.
 - No source photos are moved, deleted, tagged or uploaded. Private paths, IDs, labels, embeddings, previews, model weights and generated selections stay outside version control.
 - Ground truth collection is a separate, one-time evaluation cost. A blind pass over a whole album does not count as a successful 30% review workflow. For everyday use the first shortlist must stand on its own. Count extra alternatives if a reviewer opens them.
 - Use explicit past decisions for personalization only on separate collections. Never select using labels from the collection being evaluated. Report individual collection results so a large easy album cannot conceal a poor small one.

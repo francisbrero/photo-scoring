@@ -66,6 +66,31 @@ def test_renamed_unscorable_bytes_still_count(album, tmp_path):
     assert ids == [r.image_id for r in records if r.filename == "bad.jpg"]
 
 
+def test_appledouble_metadata_cannot_buy_an_extra_review_or_invalidate_picks(tmp_path):
+    from photo_score.triage.keepers import evaluate_keepers
+
+    source = tmp_path / "source"
+    keepers = tmp_path / "keepers"
+    source.mkdir()
+    keepers.mkdir()
+    for i in range(188):
+        Image.new("RGB", (4, 4), (i, 70, 120)).save(source / f"{i}.png")
+    Image.new("RGB", (5, 5), (95, 55, 60)).save(source / "._real.png")
+    (source / "._broken.jpg").write_bytes(b"damaged")
+    (keepers / "._chosen.png").write_bytes((source / "._real.png").read_bytes())
+    header = b"\x00\x05\x16\x07\x00\x02\x00\x00" + bytes(18)
+    for i in range(10):
+        (source / f"._{i}.png").write_bytes(header + bytes([i]))
+    (keepers / "._resource.jpg").write_bytes(header)
+
+    photos = discover_images(source, strict=True)
+    assert len(photos) == 190
+    expected = next(p.image_id for p in photos if p.filename == "._real.png")
+    assert reference_for(photos, cache.Cache(), folder=keepers) == [expected]
+    assert any(p.filename == "._broken.jpg" for p in photos)
+    assert evaluate_keepers([p.image_id for p in photos], [expected], []).budget == 57
+
+
 def test_output_alias_on_case_insensitive_volumes(tmp_path):
     from photo_score.triage.reference import check_separate_folders
 
