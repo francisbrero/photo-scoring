@@ -2,6 +2,8 @@
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
@@ -57,6 +59,30 @@ def test_no_database_is_created_for_an_unprepared_collection(tmp_path: Path):
     with pytest.raises(ValueError, match="offline benchmarks"):
         snapshot.rank(tmp_path, [])
     assert not list(tmp_path.iterdir())
+
+
+def test_desktop_order_digest_precedes_both_answer_keys(tmp_path):
+    photos = [SimpleNamespace(image_id=i) for i in "abc"]
+    table = {
+        mode: {name: list("abc") for name in snapshot.METHODS}
+        for mode in ("plain", "grouped")
+    }
+    with (
+        patch.object(snapshot, "inputs", return_value={"sample": photos}) as inputs,
+        patch.object(snapshot, "rank", return_value=table),
+        patch.object(snapshot.editor, "saved_choices", side_effect=AssertionError),
+        patch.object(snapshot, "answers", side_effect=AssertionError),
+    ):
+        frozen = snapshot.collect(freeze=True, dense=tmp_path)
+        assert frozen == {"dense": {"sample": snapshot.commitment(table)}}
+        inputs.assert_called_once_with(tmp_path, "dense")
+        # A reversal below the first review still changes the commitment.
+        table["grouped"]["Technical quality"] = list("acb")
+        assert frozen != snapshot.collect(freeze=True, dense=tmp_path)
+    with pytest.raises(ValueError, match="all study directories"):
+        snapshot.collect(dense=tmp_path)
+    with pytest.raises(ValueError, match="known study"):
+        snapshot.collect(freeze=True)
 
 
 def test_combining_shortlists_charges_for_distinct_frames():

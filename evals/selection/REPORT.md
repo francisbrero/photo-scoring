@@ -75,7 +75,7 @@ work="$(mktemp -d)"
 uv sync --frozen --extra curator --extra local
 uv run --frozen --no-sync python -m evals.shoots.prepare "$work/shoots"
 uv run --frozen --no-sync python -m evals.shoots.landscapes "$work/landscapes"
-for study in assignments confirmation neighbors; do
+for study in assignments confirmation neighbors dense; do
   uv run --frozen --no-sync python -m evals.shoots.projects "$work/$study" --study "$study"
 done
 uv run --frozen --no-sync python -m evals.selection.dataset "$work/owners"
@@ -90,15 +90,16 @@ score_public_photos() {
   uv run --frozen --offline --no-sync python -m "$@" --backend "$backend"
 }
 for backend in quick apple-curator local; do
-  score_public_photos evals.shoots --data "$work/shoots"
-  for study in landscapes assignments confirmation neighbors; do
-    score_public_photos evals.shoots --data "$work/$study" "--$study"
+  for study in shoots landscapes assignments confirmation neighbors dense; do
+    score_public_photos evals.shoots --data "$work/$study" --study "$study" --freeze
   done
   score_public_photos evals.selection --data "$work/owners" --split holdout
   score_public_photos evals.frames --data "$work/frames"
   score_public_photos evals.bursts --data "$work/bursts" --split test
 done
 ```
+
+To commit the full desktop ranking comparison ahead of the labels, run `uv run --frozen --offline --no-sync python -m evals.selection.snapshot --freeze --dense "$work/dense"`. This reads the cached ratings alone. Each project digest covers the complete orders for all eight methods, with grouping both on and off. The same command accepts any of the study directories below.
 
 Rebuild the curves with the [snapshot command](snapshot.py). It computes both group settings on the same stored ratings. Only failures recorded from the original run can be absent, even if a later retry recovers an image. An unexpected missing score aborts the comparison. The app’s comparison export always requires complete ratings.
 
@@ -107,6 +108,7 @@ uv run --frozen --offline --no-sync python -m evals.selection.snapshot \
   --shoots "$work/shoots" --landscapes "$work/landscapes" \
   --assignments "$work/assignments" --confirmation "$work/confirmation" \
   --neighbors "$work/neighbors" --owners "$work/owners" \
-  --frames "$work/frames" --bursts "$work/bursts" > "$work/results.json"
+  --frames "$work/frames" --bursts "$work/bursts" \
+  --dense "$work/dense" > "$work/results.json"
 diff -u evals/selection/results.json "$work/results.json"
 ```

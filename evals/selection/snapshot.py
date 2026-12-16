@@ -7,6 +7,7 @@ from itertools import combinations
 from pathlib import Path
 
 from evals.shoots import editor
+from evals.shoots.projects import commitment
 from photo_score.inference.local import apple, curator
 from photo_score.inference.local.qwen_client import QwenLocalClient
 from photo_score.inference.quick import QuickClient
@@ -28,6 +29,18 @@ METHODS = (
     "Quick · Standout",
     "Technical quality",
 )
+
+STUDIES = {
+    "shoots": "shoots",
+    "landscapes": "landscapes",
+    "assignments": "assignments",
+    "confirmation": "confirmation",
+    "neighbors": "neighbors",
+    "owners": "holdout",
+    "frames": "frames",
+    "bursts": "bursts",
+    "dense": "dense",
+}
 
 
 # One-based positions in the pinned, hash-sorted inputs. These are failed
@@ -157,7 +170,7 @@ def snapshot(
     return summary
 
 
-def suite(root: Path, study: str) -> dict:
+def suite(root: Path, study: str, *, freeze: bool = False) -> dict:
     photos = inputs(root, study)
     failures = {}
     orders = {}
@@ -167,7 +180,9 @@ def suite(root: Path, study: str) -> dict:
             ids[i - 1] for i in QWEN_FAILURES.get((study, name), ())
         )
         orders[name] = rank(root, members, failures[name])
-    choices = editor.saved_choices() if study == editor.STUDY else None
+    if freeze:
+        return {name: commitment(table) for name, table in orders.items()}
+    choices = editor.saved_choices(study) if study in editor.CHOICES else None
     labels = answers(root, study)
     return {
         name: snapshot(
@@ -181,33 +196,24 @@ def suite(root: Path, study: str) -> dict:
     }
 
 
-def collect(
-    shoots: Path,
-    landscapes: Path,
-    owners: Path,
-    frames: Path,
-    bursts: Path,
-    assignments: Path,
-    confirmation: Path,
-    neighbors: Path,
-) -> dict:
+def collect(*, freeze: bool = False, **paths: Path) -> dict:
     """Only accept the frozen collections. Save no file names, IDs or labels."""
-    return {
-        "versions": {
+    if not paths or not paths.keys() <= STUDIES.keys():
+        raise ValueError("Provide data for a known study.")
+    if not freeze and paths.keys() != STUDIES.keys():
+        raise ValueError("The published report requires all study directories.")
+    results = {}
+    if not freeze:
+        results["versions"] = {
             "Apple Vision": apple.revision(),
             "Curator": curator.REVISION,
             "Qwen": QwenLocalClient.model_version,
             "Quick": QuickClient.model_version,
-        },
-        "shoots": suite(shoots, "shoots"),
-        "landscapes": suite(landscapes, "landscapes"),
-        "assignments": suite(assignments, "assignments"),
-        "confirmation": suite(confirmation, "confirmation"),
-        "neighbors": suite(neighbors, "neighbors"),
-        "owners": suite(owners, "holdout"),
-        "frames": suite(frames, "frames"),
-        "bursts": suite(bursts, "bursts"),
-    }
+        }
+    for key, study in STUDIES.items():
+        if key in paths:
+            results[key] = suite(paths[key], study, freeze=freeze)
+    return results
 
 
 def serialize(data: dict) -> str:
@@ -223,16 +229,15 @@ def serialize(data: dict) -> str:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in (
-        "shoots",
-        "landscapes",
-        "owners",
-        "frames",
-        "bursts",
-        "assignments",
-        "confirmation",
-        "neighbors",
-    ):
-        parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument(
+        "--freeze",
+        action="store_true",
+        help="Hash all 16 orders per collection in the supplied studies without labels.",
+    )
+    for name in STUDIES:
+        parser.add_argument("--" + name, type=Path, default=argparse.SUPPRESS)
     args = parser.parse_args()
-    print(serialize(collect(**vars(args))))
+    try:
+        print(serialize(collect(**vars(args))))
+    except ValueError as exc:
+        parser.error(str(exc))

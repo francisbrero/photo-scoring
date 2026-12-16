@@ -14,7 +14,7 @@ from PIL import Image, ImageChops
 from evals.selection import views
 from evals.shoots import assignments, briefs, editor, landscapes, prepare, transfer
 from evals.shoots.__main__ import run
-from evals.shoots.projects import DENSE, LATER, NEIGHBORS, SHEET_STUDIES
+from evals.shoots.projects import DENSE, LATER, NEIGHBORS, SHEET_STUDIES, commitment
 from photo_score.inference.local import apple, curator
 from photo_score.ingestion.discover import discover_images
 from photo_score.storage.cache import Cache
@@ -333,9 +333,7 @@ def test_refuse_absent_or_tampered_shoot_before_ranking(tmp_path):
         prepare.verified(bad, prepare.PRINTS)
 
 
-@pytest.mark.parametrize(
-    "study", ["shoots", "landscapes", "assignments", "confirmation", "neighbors"]
-)
+@pytest.mark.parametrize("study", ["shoots", "landscapes", *SHEET_STUDIES])
 def test_unguided_shoot_order_precedes_access_to_answers(study, tmp_path):
     for i in range(10):
         Image.new("RGB", (25, 25), (i, 3, 7)).save(tmp_path / f"{i}.png")
@@ -355,6 +353,19 @@ def test_unguided_shoot_order_precedes_access_to_answers(study, tmp_path):
             return {"example": ids[1:]}
 
         rank.side_effect = rank_first
+        frozen = run(tmp_path, "quick", "portfolio", False, study=study, freeze=True)
+        assert frozen["example"] == commitment(
+            {
+                "backend": "quick",
+                "criteria": "portfolio",
+                "grouped": False,
+                "order": ids[1:],
+                "unscored": ids[:1],
+            }
+        )
+        inputs.assert_called_once_with(tmp_path, study)
+        answers.assert_not_called()
+        inputs.reset_mock()
         summary = run(tmp_path, "quick", "portfolio", False, study=study)["example"]
         inputs.assert_called_once_with(tmp_path, study)
         answers.assert_called_once_with(tmp_path, study)

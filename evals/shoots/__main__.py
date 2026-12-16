@@ -9,12 +9,35 @@ from evals.selection.ranking import BACKENDS, KEEPER_BACKENDS, rank_collections
 from photo_score.triage.keepers import evaluate_keepers
 from photo_score.triage.local import CRITERIA
 
+from .projects import SHEET_STUDIES, commitment
+
 
 def run(
-    root: Path, backend: str, criteria: str, grouped: bool, *, study: str = "shoots"
+    root: Path,
+    backend: str,
+    criteria: str,
+    grouped: bool,
+    *,
+    study: str = "shoots",
+    freeze: bool = False,
 ) -> dict:
     images = inputs(root, study)
     rankings = rank_collections(root, images.items(), backend, criteria, grouped)
+    if freeze:
+        return {
+            name: commitment(
+                {
+                    "backend": backend,
+                    "criteria": criteria,
+                    "grouped": grouped,
+                    "order": order,
+                    "unscored": sorted(
+                        {r.image_id for r in images[name]}.difference(order)
+                    ),
+                }
+            )
+            for name, order in rankings.items()
+        }
     labels = answers(root, study)
     summaries = {}
     for name, records in images.items():
@@ -33,8 +56,18 @@ if __name__ == "__main__":
     parser.add_argument("--backend", choices=BACKENDS, required=True)
     parser.add_argument("--criteria", choices=CRITERIA)
     parser.add_argument("--group-similar", action="store_true")
+    parser.add_argument(
+        "--freeze",
+        action="store_true",
+        help="Emit order digests without opening the photographer's selections.",
+    )
     study = parser.add_mutually_exclusive_group()
     parser.set_defaults(study="shoots")
+    study.add_argument(
+        "--study",
+        choices=("shoots", "landscapes", *SHEET_STUDIES),
+        help="Rank the specified projects without access to the photographer's picks.",
+    )
     study.add_argument(
         "--landscapes",
         action="store_const",
@@ -75,6 +108,7 @@ if __name__ == "__main__":
                 criterion,
                 args.group_similar,
                 study=args.study,
+                freeze=args.freeze,
             ),
             indent=2,
         )
