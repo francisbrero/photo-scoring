@@ -59,7 +59,17 @@ CONFIRMATION = Study(
     "6fe6897ba6bfdee57569e43d0475aa965bcb778fe245a57098c8ca154a83f117",
 )
 
-SHEET_STUDIES = {"assignments": FIRST, "confirmation": CONFIRMATION}
+NEIGHBORS = Study(
+    "neighbors",
+    "f06f940debc4f6e385ab9f8c768e98b8bac9047dc086e5df1ddda6fe6fa8a5cc",
+    "",
+)
+
+SHEET_STUDIES = {
+    "assignments": FIRST,
+    "confirmation": CONFIRMATION,
+    "neighbors": NEIGHBORS,
+}
 
 
 def commitment(orders: dict) -> str:

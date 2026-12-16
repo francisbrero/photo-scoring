@@ -14,6 +14,7 @@ from photo_score.triage.comparison import saved_scores
 from photo_score.triage.keepers import evaluate_keepers
 
 from .public import BURST_STUDIES, answers, inputs
+from .ranking import rank_collections
 
 FEATURES = "eval/apple-feature-print-v2"
 REFERENCE = "Apple Vision + Curator"
@@ -125,8 +126,11 @@ def orders(records: list[ImageRecord], cache: Cache) -> dict[str, list[str]]:
     }
 
 
-def run(root: Path, study: str, *, freeze: bool = False) -> dict:
+def run(root: Path, study: str, *, freeze: bool = False, score: bool = False) -> dict:
     images = inputs(root, study)
+    if score:
+        rank_collections(root, images.items(), "quick", "portfolio")
+        rank_collections(root, images.items(), "apple-curator", "keepers")
     if not (root / "eval.db").is_file():
         raise ValueError("Cache the predictions before testing.")
     cache = Cache(root / "eval.db")
@@ -169,6 +173,14 @@ if __name__ == "__main__":
         ),
         required=True,
     )
-    parser.add_argument("--freeze", action="store_true")
+    parser.add_argument(
+        "--score", action="store_true", help="Run missing offline predictions first."
+    )
+    parser.add_argument(
+        "--freeze",
+        action="store_true",
+        help="Commit the orders without reading labels.",
+    )
     args = parser.parse_args()
-    print(json.dumps(run(args.data, args.study, freeze=args.freeze), indent=2))
+    result = run(args.data, args.study, freeze=args.freeze, score=args.score)
+    print(json.dumps(result, indent=2))

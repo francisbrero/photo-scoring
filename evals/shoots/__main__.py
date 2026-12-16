@@ -52,7 +52,14 @@ if __name__ == "__main__":
         action="store_const",
         dest="study",
         const="confirmation",
-        help="Rank the last three projects without a description.",
+        help="Rank the three confirmation projects without a description.",
+    )
+    study.add_argument(
+        "--neighbors",
+        action="store_const",
+        dest="study",
+        const="neighbors",
+        help="Rank the independent shoots used to test comparisons between frames.",
     )
     args = parser.parse_args()
     criterion = args.criteria or (
