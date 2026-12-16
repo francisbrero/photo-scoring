@@ -47,11 +47,13 @@ For each aesthetic attribute, Local AI averages the Qwen judgment and the pixel 
 
 Choose **Triage Photos** and browse to a folder. Identical files count once. Offline triage starts with a 30% shortlist. Enter a different percentage or a count to change the review budget.
 
+- **Apple Vision** is built into macOS 15 and later. This is the initial Triage choice on supported Macs when the library uses Local estimates. It ranks the folder on your Mac without an account or download. OS and processor architecture can affect the results.
 - **Local AI · Curator** ranks whole photographs for visual appeal with CLIP ViT-L/14 and an aesthetic predictor. Choose **Download Curator** here or in **Settings**. The app installs its CPU runtime and verifies about 310 MB of weights. **Set up Curator** reuses CLI weights. You can cancel, resume or remove this model separately from Qwen. Once installed it runs offline, caches its predictions and leaves library scores unchanged.
+- **Apple Vision + Curator** combines the two rankings in this folder. Vision contributes 75% and Curator contributes 25%. A high number means the photo ranked near the top of this particular folder. It tells you nothing about the probability that you would keep the frame.
 - **Local estimates** and **Local AI · Qwen** reuse library reviews. **Standout** ranks visual impact. **Technical quality** uses the same focus, exposure and noise measurements with either, so Local estimates is faster. **Portfolio** applies the default 60/40 mix and penalties for severe technical problems. **Review scores** opens all reviewed photos, including those outside the shortlist.
 - **Show one per burst first** puts the highest-rated frame from each similar group ahead of alternatives. Turn this on when you want variety. The first frame can differ from the one you would keep. You can inspect the rest of a group and select another frame.
 
-Use **Favorite picks** to save checked selections without copying files. This adds to existing favorites. The selection dialog is temporary. Cached scores and favorites persist across launches.
+Open a preview to inspect a larger image. Use **←** and **→** to move between frames and **Space** to change your selection. Use **Favorite picks** to save checked selections without copying files. This adds to existing favorites. The selection dialog is temporary. Cached scores and favorites persist across launches. If you have removed a downloaded model, **Use saved reviews** can reopen a fully scored folder without reinstalling.
 
 The two paid modes send contact sheets via account credits or an OpenRouter key. They support one or two passes and a custom selection instruction. See [the local triage evaluation](../../evals/triage/README.md) for ratings, rankings and known limitations.
 
@@ -63,7 +65,7 @@ The [goal](../../docs/plans/keeper-recall.md) is to see at least 90% of the phot
 2. Otherwise, choose **Blind review**. Press **K** to keep, **P** to pass or **Backspace** to reconsider the previous frame. A draft saves on this computer so you can resume. Finish with **Seal choices**. These decisions are fixed for the exact set of photos. Adding or editing an image creates a new set. This full pass gives you an answer key for testing. It is separate from everyday shortlisting.
 3. Keep the budget at **30%**, then choose **Start Triage**. The report counts exact matches, shows misses and estimates how far down the ranking you would have to look to find 90% of your keepers. Opening more frames adds to the review count. Try another mode against the same choices. An answer key never trains or steers a ranking.
 
-The [owner-rated album benchmark](../../evals/selection/README.md) tests other photographers’ preferences. Keep checking originals before discarding anything.
+The [owner-rated album benchmark](../../evals/selection/README.md) tests other photographers’ preferences. The [contact sheet test](../../evals/frames/README.md) measures exact frame choices in closely related series. No method has established 90% recall for your own photos. Keep checking originals before discarding anything.
 
 ## Storage
 

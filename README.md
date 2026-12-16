@@ -86,17 +86,25 @@ The first two steps need internet access to install the optional packages and we
 
 ### Shortlist a folder
 
-For an offline shortlist in the desktop app, open **Triage Photos → Local AI · Curator** and choose **Download Curator**. The first setup downloads about 310 MB of weights plus the runtime. It runs on CPU and works independently of Qwen. Choose **30%** to try the [keeper recovery goal](docs/plans/keeper-recall.md). To measure how well it finds *your* photos, open **Test against my picks** before looking at suggestions. [See the desktop instructions](packages/desktop/README.md#check-a-shortlist-against-your-picks).
+Open **Triage Photos** in the [desktop app](packages/desktop/README.md#triage-a-folder) and choose a folder. On macOS 15 or newer, try **Apple Vision**. It works offline without a download. Keep the budget at **30%** to try the [keeper recovery goal](docs/plans/keeper-recall.md). To measure how well it finds *your* photos, open **Test against my picks** before looking at suggestions. [See how to record your picks](packages/desktop/README.md#check-a-shortlist-against-your-picks).
 
-From the CLI, install the same model once, then rank offline. Use separate input and output directories.
+From the CLI, use separate input and output directories. On macOS 15+ with dependencies installed, run
+
+```sh
+uv run --frozen --offline photo-score triage -i ./photos -o ./shortlist --top 30% --backend apple
+```
+
+Apple Vision scores can vary by OS and CPU architecture. For the same results as the packaged Apple Silicon app, use an arm64 Python environment on the same macOS version. Check with `uv run --frozen python -c "import platform; print(platform.machine())"`.
+
+For another offline option choose **Local AI · Curator → Download Curator**. Setup downloads about 310 MB of weights plus a CPU runtime. The model runs independently of Qwen. On supported Macs, **Apple Vision + Curator** (`--backend apple-curator`) combines their ranks within the folder, giving 75% weight to Vision. Install Curator once to use either option.
 
 ```sh
 uv run --frozen --extra curator photo-score models download --curator
 uv run --frozen --offline --extra curator photo-score triage \
-  -i ./photos -o ./shortlist --top 30% --backend curator
+  -i ./photos -o ./curator-picks --top 30% --backend curator
 ```
 
-Add `--keepers ./my-original-picks` to compare with unedited originals you previously picked, or `--check-blind` to use the completed desktop review of this exact collection. Both leave the ranking unchanged. Add `--group-similar` to see one high-rated representative per burst first. It can hide a preferred frame, so it is optional. [Owner-rated album tests](evals/selection/README.md) measure how often each method finds five-star photos.
+Add `--keepers ./my-original-picks` to compare with unedited originals you previously picked, or `--check-blind` to use the completed desktop review of this exact collection. Both leave the ranking unchanged. Add `--group-similar` to see one high-rated representative per burst first. It can hide a preferred frame, so it is optional. Compare [owner-rated albums](evals/selection/README.md) and [published photographer choices](evals/frames/README.md) before relying on a ranking. Keep your originals.
 
 The other offline choices use the library’s scoring criteria.
 
@@ -105,7 +113,7 @@ uv run --frozen photo-score triage -i ./photos -o ./keepers --top 20% -c portfol
 uv run --frozen --extra local photo-score triage -i ./photos -o ./ai-picks --top 12 --backend local -c standout
 ```
 
-All three use the same ranking functions as desktop **Triage**. The default `quick` backend uses pixel estimates. `local` uses downloaded Qwen. With these two, choose `standout` for aesthetics, `quality` for technical measurements or `portfolio` for the combined rating. Duplicate contents count once. The CLI creates symlinks in a dedicated output folder. See [triage evaluation](evals/triage/README.md) for a comparison against independent ratings.
+All offline methods use the same ranking functions as desktop **Triage**. The CLI defaults to `quick` for pixel estimates. `local` uses downloaded Qwen. With these two, choose `standout` for aesthetics, `quality` for technical measurements or `portfolio` for the combined rating. Duplicate contents count once. The CLI creates symlinks in a dedicated output folder. See [triage evaluation](evals/triage/README.md) for the comparison with an AI editor.
 
 For a photo-by-photo comparison, open `packages/release/Photo-Scorer-Triage-Eval.html` if available. To rebuild the offline report from the saved ratings, run `uv run --frozen python -m evals.triage.report --out packages/release/Photo-Scorer-Triage-Eval.html`. The [evaluation instructions](evals/triage/README.md#reproduce-the-comparison) explain how to include public photo previews.
 
