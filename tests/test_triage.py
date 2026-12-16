@@ -1,6 +1,7 @@
 """Tests for grid-based visual triage."""
 
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from PIL import Image
@@ -14,7 +15,7 @@ from photo_score.triage.prompts import (
     CRITERIA_QUALITY,
 )
 from photo_score.triage.output import create_selection_folder
-from photo_score.triage.selector import TriageSelector, COORD_PATTERN
+from photo_score.triage.selector import TriageSelector, COORD_PATTERN, target_size
 
 
 class TestGridGenerator:
@@ -341,36 +342,52 @@ class TestOutput:
 class TestTriageSelector:
     """Tests for the triage selector."""
 
-    def test_parse_target_percentage(self) -> None:
-        """Test parsing percentage target."""
+    @pytest.mark.parametrize(
+        ("target", "total", "expected"),
+        [
+            ("10%", 100, 10),
+            ("25%", 200, 50),
+            ("50", 200, 50),
+            ("100", 1000, 100),
+            ("5", 19, 5),
+            ("50", 12, 12),
+            ("18.4%", 375, 69),
+            ("9.12%", 625, 57),
+            ("29.9999999999999999999999999999%", 10, 2),
+            ("30%", 190, 57),
+            ("30%", 3, 1),
+            ("30%", 0, 0),
+        ],
+    )
+    def test_target_size(self, target: str, total: int, expected: int) -> None:
+        assert target_size(target, total) == expected
+
+    @pytest.mark.parametrize(
+        "target", ["", "0", "0%", "-1", "-0.1%", "100.01%", "NaN%", "inf%", "2.5"]
+    )
+    def test_invalid_target(self, target: str) -> None:
+        with pytest.raises(ValueError, match="positive count"):
+            target_size(target, 100)
+
+    @pytest.mark.parametrize("passes", [1, 2])
+    def test_absolute_limit_stays_exact_across_grid_passes(self, passes: int) -> None:
         selector = TriageSelector.__new__(TriageSelector)
         selector._client = None
+        paths = [Path(f"photo_{i}.jpg") for i in range(19)]
+        # 100 * 5 / 19 converted back to a count used to drop one frame.
+        with patch.object(selector, "_run_pass", return_value=(paths, 1, 2)) as run:
+            result = selector.run_triage(paths, target="5", passes=passes)
+        assert run.call_count == passes
+        assert result.selected_paths == paths[:5]
 
-        assert selector._parse_target("10%", 100) == 10.0
-        assert selector._parse_target("25%", 200) == 25.0
-
-    def test_parse_target_count(self) -> None:
-        """Test parsing absolute count target."""
+    def test_exact_limit_avoids_an_unnecessary_grid_pass(self) -> None:
         selector = TriageSelector.__new__(TriageSelector)
         selector._client = None
-
-        assert selector._parse_target("50", 200) == 25.0
-        assert selector._parse_target("100", 1000) == 10.0
-
-    def test_trim_to_target(self) -> None:
-        """Test trimming selection to target."""
-        selector = TriageSelector.__new__(TriageSelector)
-        selector._client = None
-
-        paths = [Path(f"/img_{i}.jpg") for i in range(100)]
-
-        # 10% of 1000 = 100 target, but we only have 100 paths
-        result = selector._trim_to_target(paths, 10.0, 1000)
-        assert len(result) == 100
-
-        # 5% of 1000 = 50 target
-        result = selector._trim_to_target(paths, 5.0, 1000)
-        assert len(result) == 50
+        paths = [Path(f"photo_{i}.jpg") for i in range(19)]
+        with patch.object(selector, "_run_pass", return_value=(paths[:5], 1, 2)) as run:
+            result = selector.run_triage(paths, target="5", passes=2)
+        assert run.call_count == 1
+        assert result.selected_paths == paths[:5]
 
 
 class TestRowLabels:

@@ -34,6 +34,12 @@ test('a first keeper-folder test stays independent through interrupted reloads',
     await choose(keepers);
     await dialog.getByRole('button', { name: 'Choose keeper folder' }).click();
     await expect(dialog.getByText('Testing against keepers')).toBeVisible();
+    const target = dialog.getByLabel('Number or percentage to keep');
+    await target.fill('40%');
+    await expect(dialog.getByText(/would exceed the 30% limit/)).toBeVisible();
+    await target.fill('39.99999999999999999999%');
+    await expect(dialog.getByText(/would exceed the 30% limit/)).toHaveCount(0);
+    await expect(dialog.getByText('Review 1 of 5', { exact: true })).toBeVisible();
 
     let starts = 0;
     let lookups = 0;

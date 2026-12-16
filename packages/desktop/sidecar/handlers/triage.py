@@ -53,7 +53,7 @@ from photo_score.triage.reference import (
     validate_keepers,
 )
 from photo_score.triage.selection import KEEPER_MODES, keeper_ratings, rank_photos
-from photo_score.triage.selector import TriageSelector, interleave
+from photo_score.triage.selector import TriageSelector, interleave, target_size
 
 from .auth import get_auth_token
 from .copying import CopyRequest, copy_originals
@@ -338,19 +338,6 @@ def _get_job(job_id: str, completed: bool = False) -> Job:
     return job
 
 
-def _parse_target(target: str, total: int) -> int:
-    try:
-        if target.endswith("%"):
-            percent = float(target[:-1])
-            if 0 < percent <= 100:
-                return max(1, int(total * percent / 100))
-        elif int(target) > 0:
-            return min(total, int(target))
-    except ValueError:
-        pass
-    raise HTTPException(400, "Use a positive count or a percentage up to 100%")
-
-
 @router.post("/start", response_model=TriageStartResponse)
 async def start_triage(config: TriageConfig, background_tasks: BackgroundTasks):
     directory = Path(config.directory)
@@ -387,7 +374,10 @@ async def start_triage(config: TriageConfig, background_tasks: BackgroundTasks):
         and collection_id(records) != config.blind_collection_id
     ):
         raise HTTPException(409, "The folder changed. Reopen the blind review.")
-    target = _parse_target(config.target, len(records))
+    try:
+        target = target_size(config.target, len(records))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
     keepers = None
     if checking:
         try:

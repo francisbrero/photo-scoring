@@ -9,6 +9,7 @@ import logging
 import re
 from collections import Counter
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation, localcontext
 from itertools import zip_longest
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -31,6 +32,27 @@ TRIAGE_MODELS = [SECOND_OPINION_MODEL, DEFAULT_VISION_MODEL]
 
 # Coordinate pattern: A-T followed by 1-20
 COORD_PATTERN = re.compile(r"\b([A-T])(\d{1,2})\b", re.IGNORECASE)
+
+
+def target_size(target: str, total: int) -> int:
+    """Round percentages down exactly. Keep one frame for tiny nonempty sets."""
+    target = target.strip()
+    try:
+        if target.endswith("%"):
+            percent = Decimal(target[:-1])
+            if percent.is_finite() and 0 < percent <= 100:
+                # Retain every input digit through the multiplication, even
+                # for percentages immediately below a whole-frame boundary.
+                with localcontext() as context:
+                    context.prec = max(context.prec, len(target) + len(str(total)))
+                    return min(total, max(1, int(total * percent / 100)))
+        else:
+            count = int(target)
+            if count > 0:
+                return min(total, count)
+    except (InvalidOperation, ValueError):
+        pass
+    raise ValueError("Use a positive count or a percentage up to 100%")
 
 
 def interleave(picks: list[list[Path]]) -> list[Path]:
@@ -131,7 +153,8 @@ class TriageSelector:
             )
 
         total_input = len(image_paths)
-        target_percentage = self._parse_target(target, total_input)
+        limit = target_size(target, total_input)
+        target_percentage = 100 * limit / total_input
 
         logger.info(
             f"Starting triage: {total_input} photos, target {target_percentage:.1f}%, "
@@ -161,13 +184,9 @@ class TriageSelector:
             f"({100 * len(pass1_selected) / total_input:.1f}%) survived"
         )
 
-        if passes == 1 or len(pass1_selected) <= max(
-            1, int(total_input * target_percentage / 100)
-        ):
+        if passes == 1 or len(pass1_selected) <= limit:
             # Skip the second paid pass when the shortlist already fits.
-            final_selected = self._trim_to_target(
-                pass1_selected, target_percentage, total_input
-            )
+            final_selected = pass1_selected[:limit]
             return TriageResult(
                 total_input=total_input,
                 pass1_survivors=len(pass1_selected),
@@ -183,9 +202,7 @@ class TriageSelector:
         pass2_selected, pass2_grids, pass2_calls = self._run_pass(
             image_paths=pass1_selected,
             generator=fine_generator,
-            target_percentage=target_percentage
-            * total_input
-            / len(pass1_selected),  # Adjust for smaller pool
+            target_percentage=100 * limit / len(pass1_selected),
             criteria=criteria,
             pass_name="fine",
             prompt_builder=build_fine_prompt,
@@ -197,9 +214,7 @@ class TriageSelector:
         )
 
         # Trim to exact target
-        final_selected = self._trim_to_target(
-            pass2_selected, target_percentage, total_input
-        )
+        final_selected = pass2_selected[:limit]
 
         return TriageResult(
             total_input=total_input,
@@ -354,41 +369,6 @@ class TriageSelector:
                 coords.add(coord)
 
         return coords
-
-    def _parse_target(self, target: str, total: int) -> float:
-        """Parse target string to percentage.
-
-        Args:
-            target: Either "10%" or "50" (absolute count).
-            total: Total number of photos.
-
-        Returns:
-            Target as percentage (0-100).
-        """
-        target = target.strip()
-        if target.endswith("%"):
-            return float(target[:-1])
-        else:
-            count = int(target)
-            return 100.0 * count / total
-
-    def _trim_to_target(
-        self, paths: list[Path], target_percentage: float, total: int
-    ) -> list[Path]:
-        """Trim selection to match target.
-
-        Args:
-            paths: Current selected paths.
-            target_percentage: Target as percentage.
-            total: Original total (for percentage calculation).
-
-        Returns:
-            Trimmed list of paths.
-        """
-        target_count = max(1, int(total * target_percentage / 100))
-        if len(paths) <= target_count:
-            return paths
-        return paths[:target_count]
 
     def close(self) -> None:
         """Close the client."""

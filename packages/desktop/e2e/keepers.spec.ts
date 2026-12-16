@@ -115,6 +115,10 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await window.screenshot({ path: info.outputPath('decisions.png'), scale: 'css' });
     await dialog.getByRole('button', { name: 'Seal choices' }).click();
     await expect(dialog.getByText('Testing against 2 sealed keepers')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Top 10%' }).click();
+    await expect(dialog.getByRole('status')).toContainText('90% recall needs at least 2 keepers');
+    await dialog.getByRole('button', { name: 'Top 30%' }).click();
+    await expect(dialog.getByText(/90% recall needs/)).toHaveCount(0);
     const copyKeepers = dialog.getByRole('button', { name: 'Copy my keepers' });
     await copyKeepers.click();
     await expect(dialog.getByRole('alert')).toContainText('separate');

@@ -4,6 +4,7 @@ import { LocalModel } from '../LocalModel';
 import { BlindReview } from './BlindReview';
 import { Shortlist } from './Shortlist';
 import type { ResumedTriage } from './session';
+import { budgetWarning, targetSize } from './target';
 import { useTriageJob } from './useTriageJob';
 import type { ModelSetup } from '../../hooks/useLocalAI';
 import {
@@ -112,12 +113,10 @@ export function TriageView({
   const model =
     mode === 'curator' || mode === 'apple-curator' ? curator : mode === 'local' ? setup : null;
   const target = chosenTarget ?? (onDevice ? '30%' : '10%');
-  const keep =
-    /^\d+(\.\d+)?%$/.test(target) && parseFloat(target) <= 100 && parseFloat(target) > 0
-      ? Math.max(1, Math.floor((count * parseFloat(target)) / 100))
-      : /^\d+$/.test(target)
-        ? Math.min(Number(target), count)
-        : 0;
+  const keep = targetSize(target, count);
+  const warning =
+    comparison &&
+    budgetWarning(count, keep, comparison.kind === 'blind' ? comparison.count : undefined);
   const receiving = status?.status === 'completed';
   const saved = selected.size > 0 && [...selected].every((id) => favorites.has(id));
   const smallList = results && results.final_selected <= 3;
@@ -682,7 +681,7 @@ export function TriageView({
                 </p>
               </fieldset>
               <div className="sticky bottom-0 flex gap-4 justify-between items-center border-t border-gray-700 p-5 bg-gray-800">
-                <span className="text-gray-300">
+                <div className="text-gray-300">
                   {count > 2000
                     ? 'Choose up to 2,000 distinct photos.'
                     : !count
@@ -692,7 +691,12 @@ export function TriageView({
                         : !keep
                           ? 'Enter a positive count or a percentage up to 100%.'
                           : `Review ${keep} of ${count}`}
-                </span>
+                  {warning && (
+                    <p className="text-xs text-amber-200" role="status">
+                      {warning}
+                    </p>
+                  )}
+                </div>
                 <div className="flex items-center gap-2">
                   {model?.status?.state === 'missing' && directory && keep > 0 && count <= 2000 && (
                     <button

@@ -680,7 +680,7 @@ def triage(
         reference_for,
     )
     from photo_score.triage.selection import KEEPER_MODES, keeper_ratings, rank_photos
-    from photo_score.triage.selector import TriageResult, TriageSelector
+    from photo_score.triage.selector import TriageResult, TriageSelector, target_size
 
     setup_logging(verbose)
     logger = logging.getLogger(__name__)
@@ -744,24 +744,14 @@ def triage(
 
     typer.echo(f"Found {len(images)} images.")
 
-    # Parse and validate target
     try:
-        if top.endswith("%"):
-            target_pct = float(top[:-1])
-            if not 0 < target_pct <= 100:
-                raise ValueError("Percentage must be between 0 and 100")
-            target_count = max(1, int(len(images) * target_pct / 100))
-        else:
-            target_count = int(top)
-            if target_count <= 0:
-                raise ValueError("Count must be positive")
-            target_pct = 100 * target_count / len(images)
+        target_count = target_size(top, len(images))
     except ValueError as e:
         typer.echo(f"Error: Invalid --top value '{top}': {e}")
         raise typer.Exit(code=1)
 
-    target_count = min(target_count, len(images))
-    typer.echo(f"Target: {target_count} photos ({min(target_pct, 100):.1f}%)")
+    target_share = _test_percent(target_count / len(images))
+    typer.echo(f"Target: {target_count} photos ({target_share})")
     typer.echo(f"Criteria: {criteria}")
     typer.echo(f"Backend: {backend}")
     report = None
