@@ -2,6 +2,7 @@
 
 import hashlib
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -35,7 +36,12 @@ def _copy_one(src: Path, image_id: str, dest: Path):
             raise
 
 
-def copy_originals(files: dict[Path, str], dest: Path) -> dict:
+def copy_originals(
+    files: dict[Path, str],
+    dest: Path,
+    *,
+    on_first_copy: Callable[[], None] | None = None,
+) -> dict:
     copied = 0
     try:
         dest.mkdir(parents=True, exist_ok=True)
@@ -44,6 +50,8 @@ def copy_originals(files: dict[Path, str], dest: Path) -> dict:
                 raise ValueError("Missing or unsupported photo")
             _copy_one(src, image_id, dest)
             copied += 1
+            if copied == 1 and on_first_copy is not None:
+                on_first_copy()
     except (OSError, ValueError) as exc:
         raise HTTPException(
             409,

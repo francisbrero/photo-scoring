@@ -17,6 +17,7 @@ from photo_score.inference.prompts import (
     METADATA_PROMPT,
 )
 from photo_score.ingestion.discover import discover_images
+from photo_score.triage.reference import collection_id
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +47,7 @@ class BenchmarkResult:
     models: list[str] = field(default_factory=list)
     images: list[str] = field(default_factory=list)
     results: list[ModelResult] = field(default_factory=list)
+    collection_id: str | None = None
 
 
 class BenchmarkRunner:
@@ -129,6 +131,7 @@ class BenchmarkRunner:
             started_at=datetime.now(),
             models=[m.id for m in models],
             images=[img.filename for img in images],
+            collection_id=collection_id(images) if images else None,
         )
 
         total_tasks = len(images) * len(models) * len(tasks)

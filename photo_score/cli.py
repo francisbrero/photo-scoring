@@ -476,6 +476,7 @@ def benchmark(
         typer.Option(
             "--max-images",
             "-n",
+            min=1,
             help="Maximum number of images to test.",
         ),
     ] = None,
@@ -536,14 +537,20 @@ def benchmark(
     except InferenceError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(1)
-    result = runner.run_benchmark(
-        image_dir=input_dir,
-        model_keys=model_keys,
-        tasks=task_list,
-        max_images=max_images,
-    )
+    with runner.client:
+        result = runner.run_benchmark(
+            image_dir=input_dir,
+            model_keys=model_keys,
+            tasks=task_list,
+            max_images=max_images,
+        )
 
     runner.save_results(result, output_file)
+    if result.collection_id and any(
+        row.success and row.response and row.task in ("aesthetic", "technical")
+        for row in result.results
+    ):
+        Cache().record_ranking(result.collection_id, None)
     runner.print_summary(result)
 
 

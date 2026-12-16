@@ -270,6 +270,43 @@ def test_prior_suggestions_make_a_late_review_exploratory(client, album):
     assert result["exploratory"] and result["keeper_report"]["recall"] == 1
 
 
+def test_export_before_results_prevents_reusing_suggestions_as_a_blind_test(
+    client, album, tmp_path
+):
+    dest = tmp_path / "shortlist"
+    start = client.post(
+        BASE + "/start", json={"directory": str(album), "target": "30%"}
+    )
+    route = f"{BASE}/{start.json()['job_id']}/copy-selected"
+    failed = client.post(route, params={"destination": str(album / "a.png")})
+    assert failed.status_code == 409
+    assert not _reference(client, album)["previously_ranked"]
+    response = client.post(route, params={"destination": str(dest)})
+    assert response.json()["copied"] == 2
+    assert _reference(client, album)["previously_ranked"]
+    replay = _run(client, album, keeper_folder=str(dest), group_similar=False)
+    assert replay["exploratory"] and replay["keeper_report"]["recall"] == 1
+
+
+def test_comparison_before_results_records_the_original_answer_key(
+    client, album, tmp_path
+):
+    (album / "bad.jpg").unlink()
+    keepers = tmp_path / "previous"
+    keepers.mkdir()
+    (keepers / "a.png").write_bytes((album / "a.png").read_bytes())
+    start = client.post(
+        BASE + "/start", json={"directory": str(album), "keeper_folder": str(keepers)}
+    )
+    assert not _reference(client, album)["previously_ranked"]
+    response = client.get(f"{BASE}/{start.json()['job_id']}/comparison")
+    assert response.status_code == 200 and len(response.json()) == 3
+    assert _reference(client, album)["previously_ranked"]
+    assert not _run(client, album, keeper_folder=str(keepers))["exploratory"]
+    (keepers / "a.png").write_bytes((album / "b.png").read_bytes())
+    assert _run(client, album, keeper_folder=str(keepers))["exploratory"]
+
+
 def test_saved_comparison_replays_the_jobs_burst_setting(client, album):
     (album / "bad.jpg").unlink()
     collection = _reference(client, album)

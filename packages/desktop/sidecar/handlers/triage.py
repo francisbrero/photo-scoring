@@ -626,14 +626,23 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
 
 
 @router.get("/{job_id}/comparison", response_model=list[ComparisonRow])
-def compare_triage(job_id: str):
+async def compare_triage(job_id: str):
     """Only show aggregate comparisons after a completed, requested keeper test."""
     job = _get_job(job_id, completed=True)
     if not job.keeper_ids or not job.keeper_report:
         raise HTTPException(400, "Run a keeper test first.")
-    return compare_saved(
-        job.records, job.keeper_ids, Cache(), group_similar=job.config.group_similar
+    cache = Cache()
+    rows = await asyncio.to_thread(
+        compare_saved,
+        job.records,
+        job.keeper_ids,
+        cache,
+        group_similar=job.config.group_similar,
     )
+    _get_job(job_id, completed=True)
+    if rows:
+        cache.record_ranking(collection_id(job.records), job.keeper_ids)
+    return rows
 
 
 @router.delete("/{job_id}")
@@ -672,4 +681,10 @@ def copy_selected_photos(
         for r in job.records
         if r.image_id in wanted and r.image_id in available
     }
-    return copy_originals(files, Path(destination))
+
+    # A direct client can export the automatic picks without fetching results.
+    # Even a partial export has then revealed part of the shortlist.
+    def record_first_copy() -> None:
+        Cache().record_ranking(collection_id(job.records), job.keeper_ids)
+
+    return copy_originals(files, Path(destination), on_first_copy=record_first_copy)

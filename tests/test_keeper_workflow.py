@@ -63,6 +63,56 @@ def _triage(album, output, *options, top="30%"):
     )
 
 
+@pytest.mark.parametrize(
+    ("task", "works", "exposed"),
+    [
+        ("aesthetic", True, True),
+        ("technical", True, True),
+        ("technical", False, False),
+        ("metadata", True, False),
+    ],
+)
+def test_benchmark_only_marks_the_exported_set_when_ratings_exist(
+    album, tmp_path, task, works, exposed
+):
+    from photo_score.benchmark import runner
+
+    args = [
+        "benchmark",
+        "-i",
+        str(album),
+        "-o",
+        str(tmp_path / "ratings.csv"),
+        "-m",
+        next(iter(runner.VISION_MODELS)),
+        "-t",
+        task,
+        "-n",
+        "4",
+    ]
+    with (
+        patch.object(runner, "OpenRouterClient") as client,
+        patch.object(runner.time, "sleep"),
+    ):
+        request = client.return_value.call_api
+        request.return_value = (
+            {"composition": 0.9} if task == "aesthetic" else {"sharpness": 0.9}
+        )
+        if not works:
+            request.side_effect = ValueError("Invalid review")
+        result = CliRunner().invoke(cli.app, args)
+        assert result.exit_code == 0, result.output
+        assert request.call_count == 4
+        request.reset_mock()
+        invalid = CliRunner().invoke(cli.app, [*args[:-1], "0"])
+        assert invalid.exit_code != 0
+        request.assert_not_called()
+    photos = discover_images(album)
+    db = cache.Cache()
+    assert db.has_baseline(collection_id(photos[:4])) is exposed
+    assert not db.has_baseline(collection_id(photos))
+
+
 @pytest.mark.parametrize("vision", [False, True])
 def test_compare_can_fill_builtins_after_validating_picks(
     album, tmp_path, monkeypatch, vision
