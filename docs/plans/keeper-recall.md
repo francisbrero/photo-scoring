@@ -91,6 +91,14 @@ Use the **first three** additional eligible photographers, keeping all published
 2. To consider a Mac-only opt-in experiment require **all three** new projects, strict wins over both unguided and median mismatched controls in at least two of them, and a pooled gain of at least five percentage points on these new projects alone. Report the earlier three separately. This outcome still cannot justify changing the default or declaring success for the intended photographer.
 3. This is the last confirmation using this study design. If it fails, leave the brief in the evaluation tools and prioritize independent owner decisions. Do not adjust the words, thresholds, or weights after seeing outcomes.
 
+The three subjects below were fixed on receipt of intent alone. The evaluator had no access to the photographs or choices when writing the phrases. The reference reviewer subsequently verified eligibility and counts. We will also add the ordinary offline product rankings for these three projects to the public report. These do not replace the primary method or the original nine projects in the Qwen comparison.
+
+| Published project | Exact phrase | Pool | Limit | Final picks |
+| --- | --- | ---: | ---: | ---: |
+| Local portraits | the personalities of local people in their own surroundings | 128 | 38 | 8 |
+| Remembered places | empty places remembered from childhood seen at night | 67 | 20 | 8 |
+| Malvern Hills | strangers met walking in the Malvern Hills against softly blurred natural surroundings | 65 | 19 | 10 |
+
 ## What contributes to Qwen selection?
 
 The local model gives three aesthetic judgments. The library averages each with a matching pixel estimate. [This was useful on a 40-photo editorial comparison](../../evals/triage/README.md#development-findings). On the seven previously inspected REAL-CUR holdout albums, the Qwen Standout mix captured 52 of 143 five-star photos. Using the three original model judgments at the same weights captured 69. The 75/25 Mac blend captured 92. A post-hoc 25% contribution from raw Qwen to the Mac blend added three hits. We will not promote that combination on the strength of a small retrospective improvement.
