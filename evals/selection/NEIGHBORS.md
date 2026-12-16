@@ -135,6 +135,46 @@ No shoot reached the goal using the switch. No owner album triggered it. It rank
 
 Add `--adaptive` to the neighbor command below to run this experiment. It reports the switch decision on each collection and the grouped Curator control. With `--freeze` the digest covers all eight complete orders **and** the decision. Omitting `--adaptive` retains the original six-order digest.
 
+## Confirmation with four new photographers
+
+**Keep the switch out of the app.** It recovered 15/38 submitted exposures in 299 reviews, one more than the Mac blend. The [predeclared rule](../../docs/plans/keeper-recall.md#confirmation-on-new-photographers) required a gain of five percentage points, gains on at least two shoots and at least as many hits as grouped Curator. The gain was 2.6 points on one shoot. Grouped Curator recovered 17. The switch helped the cost of reaching 90%, reducing it from 762 to 676 reviews. That would still require seeing 67.5% of the photos and knowing where to stop.
+
+| Published shoot | Photos | Budget | Picks | Switched | Blend | Grouped Curator | Switch | AI editor | Blend to 90% | Switch to 90% |
+| --- | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A · Walthamstow | 261 | 78 | 7 | Yes | 4 | 4 | 4 | 7 | 176 | 158 |
+| B · Bournemouth | 389 | 116 | 7 | Yes | 2 | 4 | 3 | 4 | 365 | 297 |
+| C · The Valley and Prideaux | 155 | 46 | 12 | No | 2 | 5 | 2 | 7 | 110 | 110 |
+| D · Gloucester to Cardiff | 197 | 59 | 12 | No | 6 | 4 | 6 | 9 | 111 | 111 |
+| **Total** | **1,002** | **299** | **38** | **2/4** | **14** | **17** | **15** | **27** | **762** | **676** |
+
+Across the four shoots, the switch found two picks the blend missed and lost one it had found. The independent editor saw all 42 numbered grids without photographers’ names, assignments, ratings or answers. It could distribute each shoot’s budget freely across those grids. It agreed with the switch on 123 of the 299 photos, including 12 submitted frames. Only the editor reached the target on a project, with 7/7 on A. It supplied a shortlist, so we cannot measure the cost of a longer prefix for the editor.
+
+The [source manifest](../shoots/dense-sheets.json) covers all cells on the 34 unmarked sheets in the four published pools. These are coursework submissions. They may omit other exposures that the photographers kept. For each artist we used the original submission before later rework. We published the [eight full orders and switch decision per shoot](../shoots/dense-orders.json) in `f1e580b`, the [editor’s selections](../shoots/dense-editor.json) in `cd8139b` and the [64 desktop orders](../shoots/dense-desktop.json) in `641db44`, storing hashes for the orders. Only then did we open the [38 matches](../shoots/dense-picks.tsv). The key matched the SHA-256 digest recorded in advance. All 38 image IDs matched a separate extraction. The full [desktop comparison](REPORT.md#four-new-shoots) is separate from the earlier 16.
+
+### Matching the submitted photographs
+
+An independent reviewer used the posted galleries only to identify the exact exposures. The model inputs are sRGB crops with borders and metadata removed. For 33 submissions, luminance and high-pass correlations at 16, 24, 32 and 48 pixels all matched the same exposure. For five harder matches the reviewer also aligned the gallery image with the candidates and checked distinctive regions across scales. None of the edited gallery images were scored.
+
+- **A · Emma Leonard.** [A Day in Walthamstow](https://emma519041.wordpress.com/2019/03/25/assignment-1-square-mile/) includes 13 sheets of 20 and a final frame. After alignment, the rowers and paddles in the third submission matched frame 93 over 92. A detail check on the bus distinguished 156 from 155.
+- **B · Ed Lloyd.** The [seven Bournemouth submissions](https://edlloydphotography.wordpress.com/2018/03/06/assignment-3-the-decisive-moment/) come from three outings on [eleven street sheets](https://edlloydphotography.wordpress.com/2018/03/06/contact-sheets-decisive-moment/). The separate abandoned timer experiment was excluded. There are 339 crops at 110 × 71 pixels and 50 at 46 × 71. A wall alignment excluding the shadow in the seventh image confirmed frame 19 over 18 using the shadow itself. This resolution limits conclusions about full-size images.
+- **C · Heather Wade.** The [original Square Mile series](https://heatherwadeocablog.home.blog/assignment-1/) comprises 95 Valley and 60 Prideaux frames. The IDs continue across the two sets. The contact sheets stretch some images. Registration confirmed frames 37, 81 and 87 despite cropping or aspect changes.
+- **D · Anne Bryson.** All 197 exposures on the [outbound journey](https://annebrysonland.wordpress.com/2018/11/16/assignment-2-preparation-contact-sheets/) count, including overexposed and motion-blurred frames. The [final selection](https://annebrysonland.wordpress.com/2018/11/18/assignment-2-preparation-the-final-selection/) and [submission for feedback](https://annebrysonland.wordpress.com/2018/11/22/assignment-2-a-journey-draft-for-tutor-feedback/) use identical files in the same order. A later revision covers a different journey.
+
+This is a convenience sample. For example, two other photographers had bracketed exposures or close crops that could not be separated reliably. Those collections were excluded before scoring.
+
+### Replay the confirmation
+
+Prepare the pinned projects, reproduce the order digests and compare against the answers. Apple Vision can give different results across OS or CPU revisions. A mismatch means the reproduced order differs from the original experiment. See the [full replay](REPORT.md#recompute-from-the-source-material) to check Qwen and the desktop digests as well.
+
+```sh
+data="$HOME/.cache/photo-score-dense"
+uv run --frozen --extra curator python -m evals.shoots.projects "$data" --study dense
+uv run --frozen --offline --extra curator python -m evals.selection.neighbors --study dense --data "$data" --adaptive --score --freeze > "$data/orders.json"
+diff -u evals/shoots/dense-orders.json "$data/orders.json"
+uv run --frozen --offline --extra curator python -m evals.selection.neighbors --study dense --data "$data" --adaptive
+uv run --frozen --offline --extra curator python -m evals.shoots.editor --study dense --data "$data"
+```
+
 ## Reproduce
 
 Use the [shoot instructions](../shoots/README.md), [owner albums](README.md), [burst instructions](../bursts/README.md) or [pilot](../frames/README.md). Run Quick and Apple Vision + Curator for the entire collection first. The command below uses the offline ratings and generates [Apple Vision feature prints](https://developer.apple.com/documentation/vision/vngenerateimagefeatureprintrequest) for the unmarked candidates, stored only in the benchmark cache. We used macOS 26.7.3 on arm64, feature print revision 2 with scale fill, and the same Curator vectors and technical ratings as the app.

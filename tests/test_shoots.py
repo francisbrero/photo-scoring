@@ -219,6 +219,7 @@ def test_editor_panels_and_choices_use_the_same_unmarked_content_order(tmp_path)
         (assignments.CONFIRMATION, {"cromie": 8, "baskerville": 8, "davis": 10}),
         (NEIGHBORS, {"case-a": 7, "case-b": 8, "case-c": 9, "case-e": 12}),
         (LATER, {"caldwell": 10, "davis": 6}),
+        (DENSE, {"trial-a": 7, "trial-b": 7, "trial-c": 12, "trial-d": 12}),
     ],
 )
 def test_published_inputs_pin_the_entire_set_and_orders(study, counts):
@@ -226,7 +227,7 @@ def test_published_inputs_pin_the_entire_set_and_orders(study, counts):
     captions = {}
     assert set(projects).isdisjoint(briefs.BRIEFS)
     for name, group in projects.items():
-        if study in (NEIGHBORS, LATER):
+        if study in (NEIGHBORS, LATER, DENSE):
             assert "brief" not in group
         else:
             assert 4 < len(group["brief"].split()) < 20
@@ -256,10 +257,14 @@ def test_published_inputs_pin_the_entire_set_and_orders(study, counts):
     assert {name: len(set(ids)) for name, ids in selections.items()} == counts
     assert sum(map(len, selections.values())) == sum(counts.values())
     committed = json.loads(study.file("orders.json").read_text())
-    if study in (NEIGHBORS, LATER):
+    if study in (NEIGHBORS, LATER, DENSE):
         committed = {"all": committed}
     else:
         assert set(committed) == {"curator", "apple-curator"}
+    if study is DENSE:
+        frozen = json.loads(study.file("desktop.json").read_text())
+        assert set(frozen) == {study.prefix}
+        committed["desktop"] = frozen[study.prefix]
     for order in committed.values():
         assert order.keys() == counts.keys()
         assert all(len(bytes.fromhex(value)) == 32 for value in order.values())
