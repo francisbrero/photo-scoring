@@ -1,37 +1,45 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { localAI, type LocalAction, type LocalStatus } from '../services/sidecar';
+import {
+  localAI,
+  type LocalAction,
+  type LocalModelId,
+  type LocalStatus,
+} from '../services/sidecar';
 
 // Setup continues in the sidecar when the user closes Settings or changes modes.
-export function useLocalAI(ready: boolean) {
+export function useLocalAI(ready: boolean, model: LocalModelId = 'qwen') {
   const [status, setStatus] = useState<LocalStatus | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const request = useRef(0);
   const changing = useRef(false);
 
-  const update = useCallback(async (action: LocalAction = 'status') => {
-    // A window focus check must never replace a setup or removal response.
-    if (changing.current) return;
-    const sequence = ++request.current;
-    if (action !== 'status') {
-      changing.current = true;
-      setPending(true);
-    }
-    try {
-      const current = await localAI(action);
-      if (sequence !== request.current) return;
-      setStatus(current);
-      setError('');
-    } catch (reason) {
-      if (sequence !== request.current) return;
-      setError(reason instanceof Error ? reason.message : 'Local AI is unavailable.');
-    } finally {
-      if (sequence === request.current) {
-        changing.current = false;
-        setPending(false);
+  const update = useCallback(
+    async (action: LocalAction = 'status') => {
+      // A window focus check must never replace a setup or removal response.
+      if (changing.current) return;
+      const sequence = ++request.current;
+      if (action !== 'status') {
+        changing.current = true;
+        setPending(true);
       }
-    }
-  }, []);
+      try {
+        const current = await localAI(action, model);
+        if (sequence !== request.current) return;
+        setStatus(current);
+        setError('');
+      } catch (reason) {
+        if (sequence !== request.current) return;
+        setError(reason instanceof Error ? reason.message : 'Local AI is unavailable.');
+      } finally {
+        if (sequence === request.current) {
+          changing.current = false;
+          setPending(false);
+        }
+      }
+    },
+    [model],
+  );
 
   useEffect(() => {
     if (!ready) return;
@@ -56,7 +64,14 @@ export function useLocalAI(ready: boolean) {
     };
   }, [ready, pending, status, error, update]);
 
-  return { status, pending, error, update, available: status?.state === 'ready' && !pending };
+  return {
+    model,
+    status,
+    pending,
+    error,
+    update,
+    available: status?.state === 'ready' && !pending,
+  };
 }
 
 export type ModelSetup = ReturnType<typeof useLocalAI>;

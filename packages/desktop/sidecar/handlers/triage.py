@@ -44,12 +44,12 @@ from photo_score.triage.reference import (
     reference_for,
     validate_keepers,
 )
-from photo_score.triage.selection import rank_photos
+from photo_score.triage.selection import curator_ratings, rank_photos
 from photo_score.triage.selector import TriageSelector, interleave
 
 from .auth import get_auth_token
 from .copying import copy_originals
-from .local_ai import local_ai
+from .local_ai import curator, local_ai
 
 router = APIRouter()
 
@@ -57,7 +57,7 @@ router = APIRouter()
 class TriageConfig(BaseModel):
     """Configuration for a triage job."""
 
-    mode: Literal["quick", "local", "account", "openrouter"] = "quick"
+    mode: Literal["quick", "local", "curator", "account", "openrouter"] = "quick"
     directory: str = Field(..., description="Directory to scan for images")
     target: str = Field(
         default="10%", description="Selection target (e.g., '10%' or '50')"
@@ -70,7 +70,7 @@ class TriageConfig(BaseModel):
 
     @property
     def on_device(self) -> bool:
-        return self.mode in ("quick", "local")
+        return self.mode in ("quick", "local", "curator")
 
 
 class TriageStartResponse(BaseModel):
@@ -284,7 +284,11 @@ async def start_triage(config: TriageConfig, background_tasks: BackgroundTasks):
             400, "Add an OpenRouter key in Settings or choose local estimates."
         )
 
-    if config.on_device and config.criteria not in CRITERIA:
+    if config.mode == "curator":
+        if "criteria" in config.model_fields_set and config.criteria != "keepers":
+            raise HTTPException(400, "Curator ranks for keepers.")
+        config.criteria = "keepers"
+    elif config.on_device and config.criteria not in CRITERIA:
         raise HTTPException(400, "Choose Standout, Technical Quality or Portfolio.")
     if config.keeper_folder is not None:
         try:
@@ -328,28 +332,45 @@ async def start_triage(config: TriageConfig, background_tasks: BackgroundTasks):
 
 
 async def _rank_local(job: Job) -> list[ImageRecord]:
-    client = local_ai if job.config.mode == "local" else QuickClient()
-    pipeline = ScoringPipeline(get_default_config(), Cache(), client)
-    scored = await asyncio.to_thread(
-        photo_scores,
-        job.records,
-        pipeline,
-        progress=lambda i, total: job.advance(
-            "local", i, total, f"Scoring photo {i + 1} of {total}"
-        ),
-        cancelled=lambda: job.status == "cancelled",
-    )
-    job.survivors = len(scored)
+    def progress(i: int, total: int) -> None:
+        job.advance("local", i, total, f"Scoring photo {i + 1} of {total}")
+
+    def cancelled() -> bool:
+        return job.status == "cancelled"
+
+    cache = Cache()
+    if job.config.mode == "curator":
+        ratings, _ = await asyncio.to_thread(
+            curator_ratings,
+            job.records,
+            cache,
+            curator.assess,
+            progress=progress,
+            cancelled=cancelled,
+        )
+    else:
+        client = local_ai if job.config.mode == "local" else QuickClient()
+        pipeline = ScoringPipeline(get_default_config(), cache, client)
+        scored = await asyncio.to_thread(
+            photo_scores,
+            job.records,
+            pipeline,
+            progress=progress,
+            cancelled=cancelled,
+        )
+        ratings = {r.image_id: rating(r, job.config.criteria) for r in scored}
+
+    job.survivors = len(ratings)
     selection = await asyncio.to_thread(
         rank_photos,
         job.records,
-        {r.image_id: rating(r, job.config.criteria) for r in scored},
-        pipeline.cache,
+        ratings,
+        cache,
         group_similar=job.config.group_similar,
         progress=lambda i, total: job.advance(
             "grouping", i, total, f"Comparing similar photos · {i + 1} of {total}"
         ),
-        cancelled=lambda: job.status == "cancelled",
+        cancelled=cancelled,
     )
     job.ratings = selection.ratings
     picks = selection.ordered[: job.target]

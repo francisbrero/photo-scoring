@@ -31,7 +31,7 @@ from fastapi.responses import JSONResponse  # noqa: E402
 
 from handlers.auth import router as auth_router  # noqa: E402
 from handlers.inference import router as inference_router  # noqa: E402
-from handlers.local_ai import local_ai  # noqa: E402
+from handlers.local_ai import curator, curator_router, local_ai  # noqa: E402
 from handlers.local_ai import router as local_ai_router  # noqa: E402
 from handlers.photos import router as photos_router  # noqa: E402
 from handlers.settings import load_api_key_to_env  # noqa: E402
@@ -48,6 +48,7 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         local_ai.close()
+        curator.close()
 
 
 app = FastAPI(
@@ -87,6 +88,7 @@ app.include_router(settings_router, prefix="/api/settings", tags=["settings"])
 app.include_router(auth_router, prefix="/api/auth", tags=["auth"])
 app.include_router(triage_router, prefix="/api/triage", tags=["triage"])
 app.include_router(local_ai_router, prefix="/api/local-ai", tags=["local-ai"])
+app.include_router(curator_router, prefix="/api/curator", tags=["curator"])
 
 
 @app.get("/health")

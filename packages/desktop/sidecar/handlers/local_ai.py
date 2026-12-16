@@ -1,4 +1,4 @@
-"""Install the optional Qwen runtime and keep one offline reviewer warm."""
+"""Install optional local models in separate runtimes and reuse offline workers."""
 
 import hashlib
 import json
@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Literal
 
@@ -18,6 +19,13 @@ from photo_score.inference.errors import (
     LocalInferenceError,
     ModelNotAvailableError,
 )
+from photo_score.inference.local.curator import (
+    ARTIFACTS,
+    REVISION,
+    TOTAL_BYTES,
+    Assessment,
+    CuratorManager,
+)
 from photo_score.inference.local.model_manager import (
     LOCAL_MODEL_REVISION,
     WEIGHTS_SIZE,
@@ -27,7 +35,6 @@ from photo_score.inference.local.qwen_client import QwenLocalClient
 from photo_score.inference.schemas import PhotoReview
 from photo_score.storage.models import NormalizedAttributes
 
-router = APIRouter()
 HERE = Path(__file__).resolve().parents[1]
 FROZEN = getattr(sys, "frozen", False)
 PROJECT = Path(sys._MEIPASS) / "local-ai" if FROZEN else HERE.parents[2]
@@ -55,15 +62,16 @@ class Status(BaseModel):
     in_use: bool
 
 
-class LocalAI:
+class _Worker:
     """The model directory is shared with the CLI. Only the runtime is private."""
 
-    model_name = QwenLocalClient.model_name
-    model_version = QwenLocalClient.model_version
-
-    def __init__(self, base: Path):
-        self.home = base / "local-ai"
-        self.manager = ModelManager(base / "models")
+    def __init__(self, base: Path, *, curator: bool = False):
+        self.extra = "curator" if curator else "local"
+        self.label = "Curator" if curator else "Local AI"
+        self.total = TOTAL_BYTES if curator else WEIGHTS_SIZE
+        self.home = base / ("curator" if curator else "local-ai")
+        manager = CuratorManager if curator else ModelManager
+        self.manager = manager(base / "models")
         self.python = (
             self.home
             / "venv"
@@ -80,8 +88,18 @@ class LocalAI:
         self._idle: threading.Timer | None = None
 
     def _identity(self) -> dict:
+        packages = hashlib.sha256((PROJECT / "uv.lock").read_bytes()).hexdigest()
+        if self.extra == "curator":
+            return {
+                "packages": packages,
+                "revision": REVISION,
+                "weights": [
+                    (self.manager.path / item.filename).stat().st_mtime_ns
+                    for item in ARTIFACTS
+                ],
+            }
         return {
-            "packages": hashlib.sha256((PROJECT / "uv.lock").read_bytes()).hexdigest(),
+            "packages": packages,
             "revision": LOCAL_MODEL_REVISION,
             "weights": (self.manager.path / "model.safetensors").stat().st_mtime_ns,
         }
@@ -101,6 +119,8 @@ class LocalAI:
         # Hub downloads retain their .incomplete file between attempts.
         model = self.manager.path
         try:
+            if isinstance(self.manager, CuratorManager):
+                return self.manager.downloaded()
             weights = model / "model.safetensors"
             if weights.is_file():
                 return weights.stat().st_size
@@ -125,7 +145,8 @@ class LocalAI:
                 stage=self._stage,
                 device=device,
                 error=self._error,
-                downloaded=min(self._bytes(), WEIGHTS_SIZE),
+                downloaded=min(self._bytes(), self.total),
+                total=self.total,
                 can_remove=self.home.exists() or self.manager.path.exists(),
                 in_use=self._request.locked(),
             )
@@ -173,7 +194,10 @@ class LocalAI:
         )
 
     def _python_command(self, option: str) -> list:
-        return [self.python, "-I", "-B", "-u", WORKER, option]
+        args = [self.python, "-I", "-B", "-u", WORKER, option]
+        if self.extra == "curator":
+            args.append("curator")
+        return args
 
     def _setup_step(self, stage: str, args: list) -> None:
         with self._lock:
@@ -223,7 +247,7 @@ class LocalAI:
                     "--no-build",
                     "--frozen",
                     "--extra",
-                    "local",
+                    self.extra,
                     "--no-install-project",
                     "--no-default-groups",
                 ],
@@ -234,7 +258,7 @@ class LocalAI:
         except (OSError, ValueError, subprocess.SubprocessError):
             what = {
                 "runtime": "install the AI libraries",
-                "model": "download Qwen",
+                "model": f"download {self.label}",
                 "checking": "verify the model and libraries",
             }.get(self._stage, "finish setup")
             error = f"Could not {what}. Check connectivity and free space, then retry."
@@ -277,7 +301,8 @@ class LocalAI:
                     shutil.rmtree(self.home)
             except OSError as exc:
                 raise HTTPException(
-                    409, "Could not remove Local AI. Close other reviews and retry."
+                    409,
+                    f"Could not remove {self.label}. Close other reviews and retry.",
                 ) from exc
             self._error = None
             return self.status()
@@ -304,11 +329,11 @@ class LocalAI:
             self.cancel()
             self._stop_worker()
 
-    def _review(self, path: Path) -> PhotoReview:
+    def _call(self, path: Path) -> dict:
         with self._lock:
             if self._stage or not self._device():
                 raise ModelNotAvailableError(
-                    "Set up Local AI before scoring new photos."
+                    f"Set up {self.label} before scoring new photos."
                 )
             if self._idle:
                 self._idle.cancel()
@@ -331,7 +356,7 @@ class LocalAI:
                 raise InvalidReview("Unable to read or review this photo.")
             if "error" in message:
                 raise LocalInferenceError(message["error"])
-            return PhotoReview.model_validate(message["review"])
+            return message
         finally:
             watchdog.cancel()
             with self._lock:
@@ -339,41 +364,73 @@ class LocalAI:
                 self._idle.daemon = True
                 self._idle.start()
 
-    def analyze_photo(
-        self, image_id: str, image_path: Path, model_version: str
-    ) -> tuple[NormalizedAttributes, PhotoReview]:
+    @contextmanager
+    def _request_slot(self):
         with self._request:
             try:
-                review = self._review(image_path)
+                yield
             except (OSError, KeyError, ValueError, subprocess.SubprocessError) as exc:
                 with self._lock:
                     self._stop_worker()
                 raise LocalInferenceError(
-                    "Local AI stopped. Free some memory and retry."
+                    f"{self.label} stopped. Free some memory and retry."
                 ) from exc
-            return review.attributes(image_id, self.model_name, model_version), review
+
+
+class LocalAI(_Worker):
+    model_name = QwenLocalClient.model_name
+    model_version = QwenLocalClient.model_version
+
+    def _review(self, path: Path) -> PhotoReview:
+        return PhotoReview.model_validate(self._call(path)["review"])
+
+    def analyze_photo(
+        self, image_id: str, image_path: Path, model_version: str
+    ) -> tuple[NormalizedAttributes, PhotoReview]:
+        with self._request_slot():
+            review = self._review(image_path)
+        return review.attributes(image_id, self.model_name, model_version), review
+
+
+class LocalCurator(_Worker):
+    def __init__(self, base: Path):
+        super().__init__(base, curator=True)
+
+    def assess(self, path: Path) -> Assessment:
+        with self._request_slot():
+            return Assessment.model_validate(self._call(path)["assessment"])
 
 
 local_ai = LocalAI(Path.home() / ".photo_score")
+curator = LocalCurator(Path.home() / ".photo_score")
 
 
-@router.get("")
-def get_status() -> Status:
-    return local_ai.status()
+def _routes(use_curator: bool) -> APIRouter:
+    routes = APIRouter()
+
+    def engine() -> _Worker:
+        return curator if use_curator else local_ai
+
+    @routes.get("")
+    def get_status() -> Status:
+        return engine().status()
+
+    @routes.post("/install")
+    def install() -> Status:
+        return engine().install()
+
+    @routes.post("/cancel")
+    def cancel() -> Status:
+        return engine().cancel()
+
+    @routes.delete("")
+    def remove(confirm: bool = False) -> Status:
+        if not confirm:
+            raise HTTPException(400, "Confirm removal of the shared download.")
+        return engine().remove()
+
+    return routes
 
 
-@router.post("/install")
-def install() -> Status:
-    return local_ai.install()
-
-
-@router.post("/cancel")
-def cancel() -> Status:
-    return local_ai.cancel()
-
-
-@router.delete("")
-def remove(confirm: bool = False) -> Status:
-    if not confirm:
-        raise HTTPException(400, "Confirm removal of the shared Qwen download.")
-    return local_ai.remove()
+router = _routes(False)
+curator_router = _routes(True)

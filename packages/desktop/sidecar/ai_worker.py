@@ -13,6 +13,7 @@ here = Path(__file__).resolve().parent
 sys.path.insert(0, str(here if (here / "photo_score").is_dir() else here.parents[2]))
 
 from photo_score.inference.errors import InvalidReview, LocalInferenceError  # noqa: E402
+from photo_score.inference.local.curator import Curator, CuratorManager  # noqa: E402
 from photo_score.inference.local.hardware import detect_capabilities  # noqa: E402
 from photo_score.inference.local.model_manager import (  # noqa: E402
     WEIGHTS_SHA256,
@@ -64,10 +65,30 @@ def serve(manager: ModelManager) -> None:
                 )
 
 
+def run_curator(installing: bool) -> None:
+    manager = CuratorManager()
+    if installing:
+        manager.download_model()
+        send(stage="checking")
+    client = Curator(manager)
+    client.load()
+    if installing:
+        send(device="cpu")
+        return
+    for line in sys.stdin:
+        try:
+            result = client.assess(Path(json.loads(line)))
+            send(assessment=result.model_dump())
+        except InvalidReview:
+            send(invalid=True)
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["--install"]:
         install(ModelManager())
     elif sys.argv[1:] == ["--serve"]:
         serve(ModelManager())
+    elif sys.argv[1:] in (["--install", "curator"], ["--serve", "curator"]):
+        run_curator(sys.argv[1] == "--install")
     else:
         sys.exit("Use --install or --serve")

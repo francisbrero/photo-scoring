@@ -3,6 +3,30 @@ import { CheckCircle2, Cpu, Download, LoaderCircle, Trash2 } from 'lucide-react'
 import type { ModelSetup } from '../hooks/useLocalAI';
 
 const devices = { cpu: 'CPU', mps: 'Apple GPU', cuda: 'NVIDIA GPU' };
+const models = {
+  qwen: {
+    name: 'Local AI',
+    heading: 'Qwen3-VL 2B',
+    settings: 'Local AI',
+    intro: 'Qwen3-VL 2B reviews and ranks photos offline.',
+    download: '4.3 GB of weights plus AI libraries',
+    details:
+      'Qwen3-VL 2B writes critiques and supplies half of each aesthetic rating. Local estimates supply the other half and all technical ratings.',
+    remove:
+      'Remove the app’s AI libraries and the Qwen download shared with the CLI? Your photos and saved reviews will stay.',
+  },
+  curator: {
+    name: 'Curator',
+    heading: 'Curator',
+    settings: 'Local AI · Curator',
+    intro: 'Curator ranks photos in Triage on your CPU. It works independently of Qwen.',
+    download: 'about 310 MB plus supporting libraries',
+    details:
+      'Choose Curator in Triage to rank photos offline with CLIP ViT-L/14 and the AVA+Logos aesthetic predictor. Your library scores stay unchanged.',
+    remove:
+      'Remove Curator’s libraries and its model shared with the CLI? Your photos, saved choices and Qwen files will stay.',
+  },
+};
 const stages = {
   runtime: 'Installing the AI libraries…',
   model: 'Downloading Qwen…',
@@ -18,25 +42,28 @@ interface Props {
 
 export function LocalModel({ setup, settings = false, busy = false }: Props) {
   const { status, pending, error, update } = setup;
+  const curator = setup.model === 'curator';
+  const model = models[setup.model];
+  const prefix = curator ? 'Curator ' : '';
   const [confirm, setConfirm] = useState(false);
   const state = status?.state;
   const installed = state === 'ready';
   const downloading = state === 'installing';
   const device = status?.device && devices[status.device];
-  const progress = status && status.downloaded / status.total;
+  const progress = status && status.total > 0 ? status.downloaded / status.total : 0;
   const message = error || status?.error;
   const label = status?.error
-    ? 'Retry setup'
+    ? `Retry ${prefix}setup`
     : progress === 1
-      ? 'Set up Local AI'
+      ? `Set up ${model.name}`
       : progress
-        ? 'Resume download'
-        : 'Download Local AI';
+        ? `Resume ${prefix}download`
+        : `Download ${model.name}`;
   const removing = settings && status?.can_remove && !downloading && confirm;
 
   return (
     <section
-      aria-label="Local AI setup"
+      aria-label={`${model.name} setup`}
       className={`rounded-xl border text-sm ${installed && !settings ? 'border-transparent' : 'p-4 border-gray-700 bg-gray-900'}`}
     >
       <div className="flex items-center flex-wrap gap-3">
@@ -49,29 +76,26 @@ export function LocalModel({ setup, settings = false, busy = false }: Props) {
             ) : (
               <Cpu size={17} className="text-violet-300" />
             )}
-            {settings ? 'Local AI' : 'Qwen3-VL 2B'}
+            {settings ? model.settings : model.heading}
             {installed && (
               <span className="text-gray-400 font-normal">Ready · {device} · No uploads</span>
             )}
           </div>
           {downloading && status?.stage ? (
             <p className="mt-1 text-gray-300" role="status">
-              {stages[status.stage]}
+              {curator && status.stage === 'model' ? 'Downloading Curator…' : stages[status.stage]}
             </p>
           ) : !status ? (
-            <p className="text-gray-400 mt-1">Checking installation…</p>
+            !error && <p className="text-gray-400 mt-1">Checking installation…</p>
           ) : !installed ? (
             <p className="leading-relaxed text-gray-300 mt-1">
-              {settings && 'Qwen3-VL 2B reviews and ranks photos offline. '}
+              {settings && `${model.intro} `}
               {progress === 1
                 ? 'Your model is on disk. Set up the supporting libraries to use it here.'
-                : 'One-time download of 4.3 GB of weights plus AI libraries. Your photos stay on this device.'}
+                : `One-time download of ${model.download}. Your photos stay on this device.`}
             </p>
           ) : settings ? (
-            <p className="text-gray-400 mt-1 leading-relaxed">
-              Qwen3-VL 2B writes critiques and supplies half of each aesthetic rating. Local
-              estimates supply the other half and all technical ratings.
-            </p>
+            <p className="text-gray-400 mt-1 leading-relaxed">{model.details}</p>
           ) : null}
         </div>
         {downloading ? (
@@ -81,7 +105,7 @@ export function LocalModel({ setup, settings = false, busy = false }: Props) {
             disabled={pending || status?.stage === 'stopping'}
             onClick={() => update('cancel')}
           >
-            Cancel setup
+            Cancel {prefix}setup
           </button>
         ) : !status && error ? (
           <button type="button" className="control" onClick={() => update()}>
@@ -101,7 +125,7 @@ export function LocalModel({ setup, settings = false, busy = false }: Props) {
         {settings && status?.can_remove && !downloading && !confirm && (
           <button
             type="button"
-            title="Remove Local AI"
+            title={`Remove ${model.name}`}
             className="tool"
             disabled={busy || pending || status.in_use}
             onClick={() => setConfirm(true)}
@@ -113,22 +137,21 @@ export function LocalModel({ setup, settings = false, busy = false }: Props) {
       {status && downloading && status.stage === 'model' && (
         <div className="mt-3 flex items-center gap-3">
           <progress
-            aria-label="Model download"
+            aria-label={curator ? 'Curator download' : 'Model download'}
             className="h-1.5 flex-1 accent-violet-300 rounded"
             value={status.downloaded}
             max={status.total}
           />
           <span className="tabular-nums text-gray-400 text-xs">
-            {(status.downloaded / 1e9).toFixed(2)} / {(status.total / 1e9).toFixed(2)} GB
+            {curator
+              ? `${Math.round(status.downloaded / 1e6)} / ${Math.round(status.total / 1e6)} MB`
+              : `${(status.downloaded / 1e9).toFixed(2)} / ${(status.total / 1e9).toFixed(2)} GB`}
           </span>
         </div>
       )}
       {removing && (
         <div className="mt-3 space-y-3">
-          <p>
-            Remove the app’s AI libraries and the Qwen download shared with the CLI? Your photos and
-            saved reviews will stay.
-          </p>
+          <p>{model.remove}</p>
           <div className="flex gap-2">
             <button
               type="button"
@@ -147,7 +170,7 @@ export function LocalModel({ setup, settings = false, busy = false }: Props) {
                 void update('remove');
               }}
             >
-              Remove download
+              Remove {prefix}download
             </button>
           </div>
         </div>

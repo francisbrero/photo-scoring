@@ -33,7 +33,7 @@ export async function discoverPhotos(directory: string): Promise<ImageRecord[]> 
   return data.images;
 }
 
-export function previewUrl(base: string, image: ImageRecord, size = 480) {
+export function previewUrl(base: string, image: Pick<ImageRecord, 'file_path'>, size = 480) {
   const query = new URLSearchParams({ path: image.file_path, size: String(size) });
   return `${base}/api/photos/preview?${query}`;
 }
@@ -63,6 +63,7 @@ const scoreRoutes = {
 };
 export type Backend = keyof typeof scoreRoutes;
 
+export type LocalModelId = 'qwen' | 'curator';
 export type LocalAction = 'status' | 'install' | 'cancel' | 'remove';
 
 export interface LocalStatus {
@@ -76,14 +77,18 @@ export interface LocalStatus {
   in_use: boolean;
 }
 
-export async function localAI(action: LocalAction): Promise<LocalStatus> {
+export async function localAI(
+  action: LocalAction,
+  model: LocalModelId = 'qwen',
+): Promise<LocalStatus> {
   const [method, suffix] = {
     status: ['GET', ''],
     install: ['POST', '/install'],
     cancel: ['POST', '/cancel'],
     remove: ['DELETE', '?confirm=true'],
   }[action];
-  const response = await fetch((await getBaseUrl()) + '/api/local-ai' + suffix, { method });
+  const endpoint = model === 'curator' ? '/api/curator' : '/api/local-ai';
+  const response = await fetch((await getBaseUrl()) + endpoint + suffix, { method });
   const data = await response.json();
   if (!response.ok) throw new Error(data.detail || 'Local AI is unavailable.');
   return data;
@@ -264,11 +269,54 @@ export async function logout(): Promise<{ message: string }> {
 // Triage API
 
 export interface TriageConfig {
-  mode: 'quick' | 'local' | 'account' | 'openrouter';
+  mode: 'quick' | 'local' | 'curator' | 'account' | 'openrouter';
   directory: string;
   target: string;
   criteria: string;
   passes: 1 | 2;
+  group_similar?: boolean;
+  check_blind?: boolean;
+  keeper_folder?: string;
+}
+
+export interface BlindCollection {
+  collection_id: string;
+  photos: ImageRecord[];
+  saved_count: number | null;
+}
+
+export interface KeeperReport {
+  budget: number;
+  reviewed: number;
+  hits: number;
+  misses: number;
+  keeper_count: number;
+  review_fraction: number;
+  recall: number;
+  precision: number;
+  min_review_for_90: number | null;
+  feasible: boolean;
+  passed: boolean;
+}
+
+export async function getBlindCollection(directory: string): Promise<BlindCollection> {
+  const query = new URLSearchParams({ directory });
+  const response = await fetch(`${await getBaseUrl()}/api/triage/reference?${query}`);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || 'Could not open this collection.');
+  return data;
+}
+
+export async function sealChoices(directory: string, collection_id: string, keeper_ids: string[]) {
+  const response = await fetch(`${await getBaseUrl()}/api/triage/reference`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ directory, collection_id, keeper_ids }),
+  });
+  if (!response.ok) {
+    const data = await response.json();
+    throw new Error(data.detail || 'Could not save your choices.');
+  }
 }
 
 export interface TriageJob {
@@ -306,6 +354,9 @@ export interface TriageResults {
   final_selected: number;
   pass1_survivors: number;
   selected_photos: TriagePhoto[];
+  keeper_report: KeeperReport | null;
+  missed_keepers: ImageRecord[];
+  alternatives: Record<string, ImageRecord[]>;
 }
 
 export async function startTriage(config: TriageConfig): Promise<TriageJob> {

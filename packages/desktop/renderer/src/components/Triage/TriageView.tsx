@@ -1,15 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
-import {
-  Check,
-  Copy,
-  ExternalLink,
-  FolderOpen,
-  Heart,
-  Images,
-  LoaderCircle,
-  X,
-} from 'lucide-react';
+import { Copy, FolderOpen, Heart, Images, LoaderCircle, X } from 'lucide-react';
 import { LocalModel } from '../LocalModel';
+import { BlindReview } from './BlindReview';
+import { Shortlist } from './Shortlist';
 import type { ModelSetup } from '../../hooks/useLocalAI';
 import {
   startTriage,
@@ -18,6 +11,9 @@ import {
   getTriageResults,
   cancelTriage,
   copySelectedPhotos,
+  getBlindCollection,
+  sealChoices,
+  type BlindCollection,
   type TriageConfig,
   type TriageJob,
   type TriageStatus,
@@ -25,8 +21,10 @@ import {
 } from '../../services/sidecar';
 
 type LocalMode = 'quick' | 'local';
+type Comparison = { kind: 'blind'; count: number } | { kind: 'folder'; path: string };
 interface TriageViewProps {
   setup: ModelSetup;
+  curator: ModelSetup;
   initialDirectory: string | null;
   initialCount: number;
   initialMode: LocalMode;
@@ -45,6 +43,7 @@ const criteriaOptions = [
 
 export function TriageView({
   setup,
+  curator,
   initialDirectory,
   initialCount,
   initialMode,
@@ -58,8 +57,11 @@ export function TriageView({
   const [directory, setDirectory] = useState(initialDirectory);
   const [count, setCount] = useState(initialCount);
   const [mode, setMode] = useState<TriageConfig['mode']>(initialMode);
-  const [target, setTarget] = useState('10%');
+  const [chosenTarget, setTarget] = useState<string | null>(null);
   const [criteria, setCriteria] = useState('standout');
+  const [groupSimilar, setGroupSimilar] = useState(false);
+  const [comparison, setComparison] = useState<Comparison | null>(null);
+  const [blind, setBlind] = useState<BlindCollection | null>(null);
   const [customCriteria, setCustomCriteria] = useState('');
   const [passes, setPasses] = useState<1 | 2>(2);
   const [job, setJob] = useState<TriageJob | null>(null);
@@ -69,7 +71,10 @@ export function TriageView({
   const [results, setResults] = useState<TriageResults | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
-  const onDevice = mode === 'quick' || mode === 'local';
+  const hasScores = mode === 'quick' || mode === 'local';
+  const onDevice = hasScores || mode === 'curator';
+  const model = mode === 'curator' ? curator : mode === 'local' ? setup : null;
+  const target = chosenTarget ?? (onDevice ? '30%' : '10%');
   const keep =
     /^\d+(\.\d+)?%$/.test(target) && parseFloat(target) <= 100 && parseFloat(target) > 0
       ? Math.max(1, Math.floor((count * parseFloat(target)) / 100))
@@ -79,9 +84,27 @@ export function TriageView({
   const processing = job && !results;
   const saved = selected.size > 0 && [...selected].every((id) => favorites.has(id));
   const smallList = results && results.final_selected <= 3;
+  const added = results
+    ? selected.size - results.selected_photos.filter((photo) => selected.has(photo.image_id)).length
+    : 0;
   const custom = onDevice ? '' : customCriteria.trim();
   const criteriaLabel =
-    custom || criteriaOptions.find((option) => option.value === criteria)?.label;
+    mode === 'curator'
+      ? 'Local AI · Curator'
+      : custom || criteriaOptions.find((option) => option.value === criteria)?.label;
+  const modeHelp = {
+    quick: 'Estimates use image detail, color and exposure. No uploads.',
+    curator:
+      'Curator ranks photos for a shortlist on your CPU. It works independently of Qwen and leaves library scores unchanged.',
+    local:
+      criteria === 'quality'
+        ? 'Technical rankings are the same with Qwen and Local estimates. Choose Local estimates for speed, or keep Qwen to also save critiques.'
+        : 'Visual ratings weigh Qwen and local estimates equally. Technical ratings use pixel measurements. Reviews stay on this device.',
+    account:
+      'Sends grids to the cloud for OpenRouter analysis. Each grid uses at least one account credit.',
+    openrouter:
+      'Sends grids to two vision models using your OpenRouter key. Provider charges apply.',
+  };
 
   useEffect(() => {
     const node = dialog.current!;
@@ -154,11 +177,28 @@ export function TriageView({
     const folder = await window.electron.dialog.openDirectory();
     if (!folder) return;
     setDirectory(folder);
+    setComparison(null);
     setCount(0);
     const photos = await discoverPhotos(folder);
     const total = new Set(photos.map((p) => p.image_id)).size;
     if (!total || total > 2000) throw Error('Choose a folder with 1 to 2,000 distinct photos.');
     setCount(total);
+  }
+
+  async function beginReview() {
+    if (!directory) return;
+    const collection = await getBlindCollection(directory);
+    setCount(collection.photos.length);
+    if (collection.saved_count !== null) {
+      setComparison({ kind: 'blind', count: collection.saved_count });
+    } else {
+      setBlind(collection);
+    }
+  }
+
+  async function useFolder() {
+    const folder = await window.electron.dialog.openDirectory();
+    if (folder) setComparison({ kind: 'folder', path: folder });
   }
 
   async function start() {
@@ -168,8 +208,11 @@ export function TriageView({
       mode,
       directory,
       target,
-      criteria: custom || criteria,
+      criteria: mode === 'curator' ? 'keepers' : custom || criteria,
       passes,
+      group_similar: onDevice && groupSimilar,
+      check_blind: onDevice && comparison?.kind === 'blind',
+      keeper_folder: onDevice && comparison?.kind === 'folder' ? comparison.path : undefined,
     });
     setJob(data);
   }
@@ -190,7 +233,7 @@ export function TriageView({
     if (
       results &&
       directory &&
-      onDevice &&
+      hasScores &&
       (showScores || (directory === initialDirectory && mode === initialMode))
     ) {
       onReviewed(directory, mode, showScores);
@@ -221,288 +264,334 @@ export function TriageView({
       aria-label="Photo Triage"
       onCancel={(event) => {
         event.preventDefault();
-        close();
+        if (!blind) close();
       }}
-      className={`m-auto rounded-2xl max-h-[92vh] overflow-y-auto bg-gray-800 text-white border border-gray-700 backdrop:bg-black/70 text-sm ${!results ? 'w-[630px]' : smallList ? 'w-[780px]' : 'w-[1000px]'}`}
+      className={`m-auto rounded-2xl max-h-[92vh] overflow-y-auto bg-gray-800 text-white border border-gray-700 backdrop:bg-black/70 text-sm ${blind ? 'w-[940px]' : !results ? 'w-[650px]' : smallList ? 'w-[780px]' : 'w-[1000px]'}`}
     >
-      <div className="flex items-center justify-between p-5 border-b border-gray-700">
-        <h2 className="flex gap-2 items-center text-lg font-semibold">
-          <Images className="text-violet-300" size={20} />
-          {results ? 'Triage Complete' : 'Photo Triage'}
-        </h2>
-        {!processing && (
-          <button className="tool" title="Close triage" disabled={busy} onClick={() => close()}>
-            <X size={20} />
-          </button>
-        )}
-      </div>
-      {error && (
-        <p role="alert" className="px-6 pt-4 text-rose-300">
-          {error}
-        </p>
-      )}
-      {results ? (
-        <>
-          <div className="p-5">
-            <p className="text-gray-300 mb-4 break-words">
-              {criteriaLabel} · {results.final_selected} of {results.total_input} shortlisted
-              {onDevice &&
-                results.pass1_survivors < results.total_input &&
-                ` · ${results.total_input - results.pass1_survivors} skipped`}
-              {mode === 'local' && ' · Local AI'}
-            </p>
-            <div
-              className={`grid gap-3 grid-cols-[repeat(auto-fit,minmax(178px,1fr))] ${results.final_selected === 1 ? 'max-w-[460px] mx-auto' : ''}`}
-            >
-              {results.selected_photos.map((photo) => (
-                <div key={photo.image_id} className="group relative">
-                  <button
-                    className={`relative overflow-hidden w-full rounded-lg border-2 ${selected.has(photo.image_id) ? 'border-violet-300' : 'border-transparent hover:border-gray-400'}`}
-                    aria-pressed={selected.has(photo.image_id)}
-                    aria-label={photo.filename}
-                    onClick={() => toggle(photo.image_id)}
-                  >
-                    {photo.thumbnail ? (
-                      <img
-                        src={`data:image/jpeg;base64,${photo.thumbnail}`}
-                        alt=""
-                        className="bg-gray-950 aspect-[4/3] w-full object-contain max-h-[44vh]"
-                      />
-                    ) : (
-                      <div className="aspect-[4/3] bg-gray-950" />
-                    )}
-                    {selected.has(photo.image_id) && (
-                      <Check
-                        size={21}
-                        className="p-1 bg-violet-300 rounded-full text-gray-950 absolute right-2 top-2"
-                      />
-                    )}
-                    <div className="p-2 bg-gray-900 flex items-center justify-between gap-2">
-                      <span className="truncate text-xs">{photo.filename}</span>
-                      {photo.rating != null && (
-                        <span className="text-violet-300 font-semibold tabular-nums">
-                          {photo.rating.toFixed(1)}
-                        </span>
-                      )}
-                    </div>
-                  </button>
-                  <button
-                    className="absolute left-2 top-2 tool bg-gray-900/90 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                    title="Reveal in Finder"
-                    onClick={() => window.electron.shell.showItemInFolder(photo.file_path)}
-                  >
-                    <ExternalLink size={15} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="sticky bottom-0 flex flex-wrap gap-3 items-center border-t border-gray-700 p-5 bg-gray-800">
-            {favoriteWarning && (
-              <p role="alert" className="w-full text-amber-200">
-                {favoriteWarning}
-              </p>
-            )}
-            <span className="text-gray-300 mr-auto">
-              {selected.size} of {results.selected_photos.length} selected
-            </span>
-            <button
-              disabled={busy}
-              className="control"
-              onClick={() => {
-                setJob(null);
-                setResults(null);
-                setError('');
-              }}
-            >
-              New Triage
-            </button>
-            <button
-              type="button"
-              className="control"
-              title="Add checked photos to your favorites"
-              disabled={busy || !selected.size || saved}
-              onClick={() => addFavorites(selected)}
-            >
-              <Heart size={16} fill={saved ? 'currentColor' : 'none'} />
-              {saved ? 'In favorites' : 'Favorite picks'}
-            </button>
-            {onDevice && (
-              <button disabled={busy} className="control" onClick={() => close(true)}>
-                Review scores
-              </button>
-            )}
-            <button
-              disabled={busy || !selected.size}
-              className="control primary"
-              onClick={() => run(copy)}
-            >
-              <Copy size={16} />
-              Copy to Folder
-            </button>
-          </div>
-        </>
-      ) : processing ? (
-        <div className="p-7 space-y-4">
-          <h3 role="status" className="flex gap-3 items-center font-medium text-base">
-            <LoaderCircle size={18} className="text-violet-300 animate-spin" />
-            {status?.progress?.message || 'Starting triage…'}
-          </h3>
-          <progress
-            aria-label="Triage progress"
-            className="w-full accent-violet-300"
-            max={100}
-            value={status?.progress?.percentage || 0}
-          />
-          <p className="text-gray-400">
-            {mode === 'local'
-              ? 'Qwen runs on this device. The first review loads the model. Completed reviews are saved.'
-              : onDevice
-                ? 'Checking local estimates and saved scores.'
-                : 'Reviewing contact sheets.'}
-          </p>
-          <button disabled={busy} className="control" onClick={() => run(cancel)}>
-            {mode === 'local' ? 'Stop after this photo' : 'Cancel'}
-          </button>
-        </div>
+      {blind && directory ? (
+        <BlindReview
+          photos={blind.photos}
+          collectionId={blind.collection_id}
+          onBack={() => setBlind(null)}
+          onFinish={async (keepers) => {
+            await sealChoices(directory, blind.collection_id, keepers);
+            setComparison({ kind: 'blind', count: keepers.length });
+            setBlind(null);
+          }}
+        />
       ) : (
         <>
-          <div className="space-y-5 px-6 py-5">
-            <div className="flex items-center gap-3">
-              <FolderOpen className="shrink-0 text-gray-400" size={18} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-medium" title={directory || undefined}>
-                  {directory?.split(/[\\/]/).pop() || 'Choose a folder'}
+          <div className="flex items-center justify-between p-5 border-b border-gray-700">
+            <h2 className="flex gap-2 items-center text-lg font-semibold">
+              <Images className="text-violet-300" size={20} />
+              {results ? 'Triage Complete' : 'Photo Triage'}
+            </h2>
+            {!processing && (
+              <button className="tool" title="Close triage" disabled={busy} onClick={() => close()}>
+                <X size={20} />
+              </button>
+            )}
+          </div>
+          {error && (
+            <p role="alert" className="px-6 pt-4 text-rose-300">
+              {error}
+            </p>
+          )}
+          {results ? (
+            <>
+              <div className="p-5">
+                <p className="text-gray-300 mb-4 break-words">
+                  {criteriaLabel} · {results.final_selected} of {results.total_input} shortlisted
+                  {onDevice &&
+                    results.pass1_survivors < results.total_input &&
+                    ` · ${results.total_input - results.pass1_survivors} skipped`}
+                  {mode === 'local' && ' · Local AI'}
                 </p>
-                <p className="text-gray-400 text-xs mt-1">
-                  {count
-                    ? `${count.toLocaleString()} distinct ${count === 1 ? 'photo' : 'photos'}`
-                    : 'Up to 2,000 photos. Identical files count once.'}
-                </p>
+                <Shortlist results={results} selected={selected} toggle={toggle} />
               </div>
-              <button disabled={busy} className="control" onClick={() => run(browse)}>
-                Browse
+              <div className="sticky bottom-0 flex flex-wrap gap-3 items-center border-t border-gray-700 p-5 bg-gray-800">
+                {favoriteWarning && (
+                  <p role="alert" className="w-full text-amber-200">
+                    {favoriteWarning}
+                  </p>
+                )}
+                <span className="text-gray-300 mr-auto">
+                  {added
+                    ? `${selected.size} selected · ${added} extra`
+                    : `${selected.size} of ${results.selected_photos.length} selected`}
+                </span>
+                <button
+                  disabled={busy}
+                  className="control"
+                  onClick={() => {
+                    setJob(null);
+                    setResults(null);
+                    setError('');
+                  }}
+                >
+                  New Triage
+                </button>
+                <button
+                  type="button"
+                  className="control"
+                  title="Add checked photos to your favorites"
+                  disabled={busy || !selected.size || saved}
+                  onClick={() => addFavorites(selected)}
+                >
+                  <Heart size={16} fill={saved ? 'currentColor' : 'none'} />
+                  {saved ? 'In favorites' : 'Favorite picks'}
+                </button>
+                {hasScores && (
+                  <button disabled={busy} className="control" onClick={() => close(true)}>
+                    Review scores
+                  </button>
+                )}
+                <button
+                  disabled={busy || !selected.size}
+                  className="control primary"
+                  onClick={() => run(copy)}
+                >
+                  <Copy size={16} />
+                  Copy to Folder
+                </button>
+              </div>
+            </>
+          ) : processing ? (
+            <div className="p-7 space-y-4">
+              <h3 role="status" className="flex gap-3 items-center font-medium text-base">
+                <LoaderCircle size={18} className="text-violet-300 animate-spin" />
+                {status?.progress?.message || 'Starting triage…'}
+              </h3>
+              <progress
+                aria-label="Triage progress"
+                className="w-full accent-violet-300"
+                max={100}
+                value={status?.progress?.percentage || 0}
+              />
+              <p className="text-gray-400">
+                {mode === 'local'
+                  ? 'Qwen runs on this device. The first review loads the model. Completed reviews are saved.'
+                  : mode === 'curator'
+                    ? 'Curator ranks your photos offline. The first run loads the model.'
+                    : mode === 'quick'
+                      ? 'Checking local estimates and saved scores.'
+                      : 'Reviewing contact sheets.'}
+              </p>
+              <button disabled={busy} className="control" onClick={() => run(cancel)}>
+                {mode === 'local' ? 'Stop after this photo' : 'Cancel'}
               </button>
             </div>
-            <label className="flex justify-between gap-3 items-center font-medium">
-              Triage mode
-              <select
-                className="control"
-                disabled={busy}
-                value={mode}
-                onChange={(event) => {
-                  setError('');
-                  setMode(event.target.value as TriageConfig['mode']);
-                }}
-              >
-                <option value="quick">Local estimates</option>
-                <option value="local">Local AI · Qwen</option>
-                <option value="account">AI with account credits</option>
-                <option value="openrouter">AI with OpenRouter key</option>
-              </select>
-            </label>
-            {mode === 'local' && <LocalModel setup={setup} />}
-            <fieldset>
-              <legend className="font-medium mb-2">Keep</legend>
-              <div className="grid grid-cols-5 gap-2">
-                {['5%', '10%', '20%', '25%'].map((value) => (
-                  <button
-                    key={value}
-                    className={`control ${value === target ? 'primary' : ''}`}
-                    aria-pressed={value === target}
-                    onClick={() => setTarget(value)}
-                  >
-                    Top {value}
+          ) : (
+            <>
+              <fieldset disabled={busy} className="min-w-0 space-y-5 px-6 py-5">
+                <div className="flex items-center gap-3">
+                  <FolderOpen className="shrink-0 text-gray-400" size={18} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium" title={directory || undefined}>
+                      {directory?.split(/[\\/]/).pop() || 'Choose a folder'}
+                    </p>
+                    <p className="text-gray-400 text-xs mt-1">
+                      {count
+                        ? `${count.toLocaleString()} distinct ${count === 1 ? 'photo' : 'photos'}`
+                        : 'Up to 2,000 photos. Identical files count once.'}
+                    </p>
+                  </div>
+                  <button disabled={busy} className="control" onClick={() => run(browse)}>
+                    Browse
                   </button>
-                ))}
-                <input
-                  aria-label="Number or percentage to keep"
-                  title="Enter a count or percentage"
-                  className="preference text-center"
-                  value={target}
-                  onChange={(event) => setTarget(event.target.value.trim())}
-                />
-              </div>
-            </fieldset>
-            <fieldset>
-              <legend className="font-medium mb-2">Choose by</legend>
-              <div className="grid grid-cols-3 gap-2">
-                {criteriaOptions.map((option) => (
-                  <button
-                    key={option.value}
-                    onClick={() => {
-                      setCriteria(option.value);
-                      setCustomCriteria('');
+                </div>
+                <label className="flex justify-between gap-3 items-center font-medium">
+                  Triage mode
+                  <select
+                    className="control"
+                    disabled={busy}
+                    value={mode}
+                    onChange={(event) => {
+                      setError('');
+                      setMode(event.target.value as TriageConfig['mode']);
                     }}
-                    aria-pressed={!custom && criteria === option.value}
-                    className={`text-left rounded-lg px-3 py-3 border ${!custom && criteria === option.value ? 'border-violet-300 bg-violet-300/10 text-violet-300' : 'border-gray-700 hover:bg-gray-700'}`}
                   >
-                    <span className="block font-medium">{option.label}</span>
-                    <span className="block text-xs text-gray-400 mt-1">{option.description}</span>
-                  </button>
-                ))}
-              </div>
-              {!onDevice && (
-                <input
-                  type="text"
-                  aria-label="Custom selection criteria"
-                  placeholder="Or describe what to keep, e.g. candid portraits in natural light"
-                  value={customCriteria}
-                  onChange={(event) => setCustomCriteria(event.target.value)}
-                  className="preference mt-3 w-full"
-                />
-              )}
-            </fieldset>
-            {!onDevice && (
-              <label className="flex items-center justify-between">
-                Analysis depth
-                <select
-                  className="control"
-                  value={passes}
-                  onChange={(event) => setPasses(Number(event.target.value) as 1 | 2)}
+                    <option value="quick">Local estimates</option>
+                    <option value="curator">Local AI · Curator</option>
+                    <option value="local">Local AI · Qwen</option>
+                    <option value="account">AI with account credits</option>
+                    <option value="openrouter">AI with OpenRouter key</option>
+                  </select>
+                </label>
+                {model && <LocalModel key={mode} setup={model} />}
+                <fieldset>
+                  <legend className="font-medium mb-2">Keep</legend>
+                  <div className="grid grid-cols-5 gap-2">
+                    {['5%', '10%', '20%', '30%'].map((value) => (
+                      <button
+                        key={value}
+                        className={`control ${value === target ? 'primary' : ''}`}
+                        aria-pressed={value === target}
+                        onClick={() => setTarget(value)}
+                      >
+                        Top {value}
+                      </button>
+                    ))}
+                    <input
+                      aria-label="Number or percentage to keep"
+                      title="Enter a count or percentage"
+                      className="preference text-center"
+                      value={target}
+                      onChange={(event) => setTarget(event.target.value.trim())}
+                    />
+                  </div>
+                </fieldset>
+                {mode !== 'curator' && (
+                  <fieldset>
+                    <legend className="font-medium mb-2">Choose by</legend>
+                    <div className="grid grid-cols-3 gap-2">
+                      {criteriaOptions.map((option) => (
+                        <button
+                          key={option.value}
+                          onClick={() => {
+                            setCriteria(option.value);
+                            setCustomCriteria('');
+                          }}
+                          aria-pressed={!custom && criteria === option.value}
+                          className={`text-left rounded-lg px-3 py-3 border ${!custom && criteria === option.value ? 'border-violet-300 bg-violet-300/10 text-violet-300' : 'border-gray-700 hover:bg-gray-700'}`}
+                        >
+                          <span className="block font-medium">{option.label}</span>
+                          <span className="block text-xs text-gray-400 mt-1">
+                            {option.description}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                    {!onDevice && (
+                      <input
+                        type="text"
+                        aria-label="Custom selection criteria"
+                        placeholder="Or describe what to keep, e.g. candid portraits in natural light"
+                        value={customCriteria}
+                        onChange={(event) => setCustomCriteria(event.target.value)}
+                        className="preference mt-3 w-full"
+                      />
+                    )}
+                  </fieldset>
+                )}
+                {onDevice && (
+                  <div className="space-y-3">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        className="accent-violet-300"
+                        checked={groupSimilar}
+                        onChange={(e) => setGroupSimilar(e.target.checked)}
+                      />
+                      Show one per burst first
+                      <span className="text-xs text-gray-400">
+                        Compare similar frames after triage
+                      </span>
+                    </label>
+                    {comparison ? (
+                      <div className="flex items-center gap-3 rounded-lg bg-violet-300/10 px-3 py-2">
+                        <span className="mr-auto text-violet-200 truncate">
+                          {comparison.kind === 'blind'
+                            ? `Testing against ${comparison.count} sealed ${comparison.count === 1 ? 'keeper' : 'keepers'}`
+                            : `Testing against ${comparison.path.split(/[\\/]/).pop()}`}
+                        </span>
+                        <button
+                          className="tool"
+                          title="Remove comparison"
+                          onClick={() => setComparison(null)}
+                        >
+                          <X size={16} />
+                        </button>
+                      </div>
+                    ) : (
+                      <details className="text-sm rounded-lg border border-gray-700 p-3">
+                        <summary className="cursor-pointer font-medium">
+                          Test against my picks
+                        </summary>
+                        <p className="text-gray-400 mt-2 leading-5">
+                          See if you can find 90% of your keepers by reviewing at most 30% of the
+                          collection. Choose a separate folder of exact copies or mark every photo
+                          once without seeing scores. Your choices stay on this device.
+                        </p>
+                        <div className="flex gap-2 mt-3">
+                          <button
+                            className="control"
+                            disabled={!count || busy}
+                            onClick={() => run(beginReview)}
+                          >
+                            Blind review
+                          </button>
+                          <button
+                            className="control"
+                            disabled={!count || busy}
+                            onClick={() => run(useFolder)}
+                          >
+                            Choose keeper folder
+                          </button>
+                        </div>
+                      </details>
+                    )}
+                  </div>
+                )}
+                {!onDevice && (
+                  <label className="flex items-center justify-between">
+                    Analysis depth
+                    <select
+                      className="control"
+                      value={passes}
+                      onChange={(event) => setPasses(Number(event.target.value) as 1 | 2)}
+                    >
+                      <option value="1">One pass · Thumbnail grids</option>
+                      <option value="2">Two passes · Recheck shortlist</option>
+                    </select>
+                  </label>
+                )}
+                <p className="text-gray-400 leading-relaxed">
+                  {modeHelp[mode]}
+                  {mode === 'quick' && (
+                    <>
+                      {' '}
+                      <button
+                        className="text-violet-300 hover:underline"
+                        onClick={() => {
+                          setError('');
+                          setMode('curator');
+                        }}
+                      >
+                        Try Curator
+                      </button>{' '}
+                      for an offline AI shortlist.
+                    </>
+                  )}
+                </p>
+              </fieldset>
+              <div className="sticky bottom-0 flex gap-4 justify-between items-center border-t border-gray-700 p-5 bg-gray-800">
+                <span className="text-gray-300">
+                  {count > 2000
+                    ? 'Choose up to 2,000 distinct photos.'
+                    : !count
+                      ? 'Choose a photo folder.'
+                      : !keep
+                        ? 'Enter a positive count or a percentage up to 100%.'
+                        : `Review ${keep} of ${count}`}
+                </span>
+                <button
+                  onClick={() => run(start)}
+                  disabled={
+                    !directory ||
+                    !count ||
+                    count > 2000 ||
+                    !keep ||
+                    busy ||
+                    (model !== null && !model.available)
+                  }
+                  className="control primary"
                 >
-                  <option value="1">One pass · Thumbnail grids</option>
-                  <option value="2">Two passes · Recheck shortlist</option>
-                </select>
-              </label>
-            )}
-            <p className="text-gray-400 leading-relaxed">
-              {mode === 'quick'
-                ? 'Ranks local pixel estimates. No uploads.'
-                : mode === 'local'
-                  ? criteria === 'quality'
-                    ? 'Technical rankings are the same in both local modes. Choose Local estimates for speed, or keep Qwen to also save critiques.'
-                    : 'Visual ratings weigh Qwen and local estimates equally. Technical ratings use pixel measurements. Reviews stay on this device.'
-                  : mode === 'account'
-                    ? 'Sends grids to the cloud for OpenRouter analysis. Each grid uses at least one account credit.'
-                    : 'Sends grids to two vision models using your OpenRouter key. Provider charges apply.'}
-            </p>
-          </div>
-          <div className="flex gap-4 justify-between items-center border-t border-gray-700 p-5">
-            <span className="text-gray-300">
-              {count > 2000
-                ? 'Choose up to 2,000 distinct photos.'
-                : !count
-                  ? 'Choose a photo folder.'
-                  : !keep
-                    ? 'Enter a positive count or a percentage up to 100%.'
-                    : `Keep ${keep} of ${count}`}
-            </span>
-            <button
-              onClick={() => run(start)}
-              disabled={
-                !directory ||
-                !count ||
-                count > 2000 ||
-                !keep ||
-                busy ||
-                (mode === 'local' && !setup.available)
-              }
-              className="control primary"
-            >
-              {busy ? 'Working…' : 'Start Triage'}
-            </button>
-          </div>
+                  {busy ? 'Working…' : 'Start Triage'}
+                </button>
+              </div>
+            </>
+          )}
         </>
       )}
     </dialog>

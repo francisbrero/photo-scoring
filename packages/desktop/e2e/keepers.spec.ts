@@ -1,0 +1,116 @@
+import { homedir } from 'os';
+import * as fs from 'fs/promises';
+import * as path from 'path';
+import { test, expect, _electron as electron } from '@playwright/test';
+import { packagedPath } from './packaged';
+
+test('a blind pass survives reload and is checked against the initial shortlist', async () => {
+  const info = test.info();
+  const home = info.outputPath('profile');
+  const folder = info.outputPath('album');
+  const keepers = info.outputPath('previous-picks');
+  for (const dir of [home, folder, keepers]) await fs.mkdir(dir, { recursive: true });
+  for (let i = 1; i <= 5; i++) {
+    const source = await fs.readFile(path.resolve('../webapp/public/samples', i + '.webp'));
+    await fs.writeFile(path.join(folder, i + 'a.webp'), source);
+    // Different bytes, identical decoded scene. Only the exact original is a true copy.
+    await fs.writeFile(
+      path.join(folder, i + 'b.webp'),
+      Buffer.concat([source, Buffer.from('tail')]),
+    );
+    if (i === 1) {
+      await fs.writeFile(path.join(folder, 'exact.webp'), source);
+      await fs.writeFile(path.join(keepers, 'renamed.webp'), source);
+    }
+  }
+
+  const packaged = info.project.name === 'packaged';
+  const app = await electron.launch({
+    executablePath: packaged ? packagedPath() : undefined,
+    args: [`--user-data-dir=${home}`, ...(packaged ? [] : [path.resolve('.')])],
+    env: {
+      ...process.env,
+      UV_CACHE_DIR: process.env.UV_CACHE_DIR || path.join(homedir(), '.cache', 'uv'),
+      HOME: home,
+      USERPROFILE: home,
+      NODE_ENV: info.project.name === 'development' ? 'development' : 'test',
+      VITE_DEV_SERVER_URL: 'http://127.0.0.1:5174',
+      OPENROUTER_API_KEY: '',
+      PHOTO_SCORE_API_URL: 'http://127.0.0.1:1',
+    },
+  });
+  const errors: string[] = [];
+  try {
+    const window = await app.firstWindow();
+    window.on('pageerror', (err) => errors.push(err.message));
+    await app.evaluate(({ dialog }, dir) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] });
+    }, folder);
+    const dialog = window.getByRole('dialog', { name: 'Photo Triage' });
+    async function openReview() {
+      await window.getByTitle('Triage Photos').click();
+      await dialog.getByRole('button', { name: 'Browse' }).click();
+      await expect(dialog.getByText('10 distinct photos')).toBeVisible();
+      await dialog.getByText('Test against my picks').click();
+      await dialog.getByRole('button', { name: 'Blind review' }).click();
+    }
+    await expect(window.getByText('Library', { exact: true })).toBeVisible({ timeout: 20000 });
+    await openReview();
+    const keep = dialog.getByRole('button', { name: 'Keep', exact: true });
+    const pass = dialog.getByRole('button', { name: 'Pass', exact: true });
+    await expect(keep).toBeEnabled();
+    await expect(dialog.getByText('Start Triage')).toHaveCount(0);
+    await window.screenshot({ path: info.outputPath('blind.png'), scale: 'css' });
+    await window.keyboard.press('k');
+    await expect(dialog.getByText('1 kept')).toBeVisible();
+    await window.reload();
+    await expect(window.getByText('Library', { exact: true })).toBeVisible({ timeout: 20000 });
+    await openReview();
+    await expect(dialog.getByText('Photo 2 of 10')).toBeVisible();
+    await pass.click();
+    await window.keyboard.press('Backspace');
+    await keep.click();
+    for (let i = 3; i <= 10; i++) {
+      await expect(dialog.getByText(`Photo ${i} of 10`)).toBeVisible();
+      await expect(pass).toBeEnabled();
+      await window.keyboard.press('p');
+    }
+    await dialog.getByRole('button', { name: 'Seal choices' }).click();
+    await expect(dialog.getByText('Testing against 2 sealed keepers')).toBeVisible();
+    await dialog.getByLabel(/Show one per burst/).check();
+    await dialog.getByRole('button', { name: 'Start Triage' }).click();
+    const comparison = dialog.getByRole('region', { name: 'Keeper test' });
+    await expect(comparison).toContainText('30% to review', { timeout: 15000 });
+    await expect(comparison).toContainText('Below 90% recall');
+    await expect(dialog.getByText('3 of 3 selected')).toBeVisible();
+    await window.screenshot({ path: info.outputPath('tested.png'), scale: 'css' });
+    await dialog.getByRole('button', { name: /See .* missed/ }).click();
+    await expect(dialog.getByRole('status')).toContainText('Over 30% budget');
+    await dialog.getByRole('button', { name: 'Close comparison' }).click();
+    await dialog.getByRole('button', { name: '1 similar frame' }).first().click();
+    await expect(dialog.getByText('Compare similar frames')).toBeVisible();
+    await dialog
+      .getByRole('region', { name: 'Extra photos' })
+      .locator('img')
+      .last()
+      .evaluate((img) => (img as HTMLImageElement).decode());
+    await window.screenshot({ path: info.outputPath('compare.png'), scale: 'css' });
+    await dialog.getByRole('button', { name: 'New Triage' }).click();
+    await dialog.getByTitle('Remove comparison').click();
+    await dialog.getByText('Test against my picks').click();
+    await dialog.getByRole('button', { name: 'Blind review' }).click();
+    await expect(dialog.getByText('Testing against 2 sealed keepers')).toBeVisible();
+    await dialog.getByTitle('Remove comparison').click();
+    await app.evaluate(({ dialog }, dir) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] });
+    }, keepers);
+    await dialog.getByText('Test against my picks').click();
+    await dialog.getByRole('button', { name: 'Choose keeper folder' }).click();
+    await expect(dialog.getByText('Testing against previous-picks')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Start Triage' }).click();
+    await expect(comparison).toContainText(/of 1 keeper/);
+    expect(errors).toEqual([]);
+  } finally {
+    await app.close();
+  }
+});

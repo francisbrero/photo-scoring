@@ -17,10 +17,12 @@ import {
 export function Settings({
   onClose,
   setup,
+  curator,
   busy,
 }: {
   onClose: () => void;
   setup: ModelSetup;
+  curator: ModelSetup;
   busy: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -82,7 +84,10 @@ export function Settings({
           <X size={20} />
         </button>
       </div>
-      <LocalModel setup={setup} settings busy={busy} />
+      <div className="space-y-3">
+        <LocalModel setup={setup} settings busy={busy} />
+        <LocalModel setup={curator} settings busy={busy} />
+      </div>
       <section className="border-t border-gray-700 pt-5 mt-5 space-y-3">
         <h3 className="text-base font-semibold flex gap-2 items-center">
           <Cloud size={18} className="text-violet-300" />

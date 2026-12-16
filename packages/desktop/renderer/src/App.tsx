@@ -24,7 +24,9 @@ function App() {
   const [account, setAccount] = useState<AuthStatus | null>(null);
   const [hasKey, setHasKey] = useState<boolean | null>(null);
   const setup = useLocalAI(ready === true);
+  const curator = useLocalAI(ready === true, 'curator');
   const refreshLocalAI = setup.update;
+  const refreshCurator = curator.update;
   const {
     backend,
     changeBackend,
@@ -111,9 +113,10 @@ function App() {
         // recover any scores the previous process finished writing.
         setReady(true);
         void refreshLocalAI();
+        void refreshCurator();
         if (currentDirectory) loadPhotos(currentDirectory);
       }),
-    [currentDirectory, loadPhotos, refreshLocalAI],
+    [currentDirectory, loadPhotos, refreshLocalAI, refreshCurator],
   );
 
   const scoring = scoringAll || photos.some((p) => p.isScoring);
@@ -197,10 +200,11 @@ function App() {
                         className="text-violet-300 hover:underline"
                         onClick={() => setPanel('settings')}
                       >
-                        {setup.available
-                          ? 'Manage Local AI'
-                          : setup.status?.state === 'installing'
-                            ? 'View AI download'
+                        {setup.status?.state === 'installing' ||
+                        curator.status?.state === 'installing'
+                          ? 'View AI download'
+                          : setup.available || curator.available
+                            ? 'Manage Local AI'
                             : 'Set up Local AI'}
                       </button>
                     </div>
@@ -319,10 +323,13 @@ function App() {
           </div>
         </div>
       )}
-      {panel === 'settings' && <Settings onClose={close} setup={setup} busy={scoring} />}
+      {panel === 'settings' && (
+        <Settings onClose={close} setup={setup} curator={curator} busy={scoring} />
+      )}
       {panel === 'triage' && (
         <TriageView
           setup={setup}
+          curator={curator}
           initialMode={backend === 'local' ? 'local' : 'quick'}
           initialDirectory={currentDirectory}
           initialCount={new Set(photos.map((photo) => photo.image_id)).size}
