@@ -12,7 +12,7 @@ import pytest
 from PIL import Image, ImageChops
 
 from evals.selection import views
-from evals.shoots import assignments, briefs, landscapes, prepare, transfer
+from evals.shoots import assignments, briefs, editor, landscapes, prepare, transfer
 from evals.shoots.__main__ import run
 from photo_score.inference.local import apple, curator
 from photo_score.ingestion.discover import discover_images
@@ -118,6 +118,59 @@ def test_embedded_jpegs_use_the_same_geometry_and_exclude_page_text():
             assert not cell.info
     with pytest.raises(ValueError):
         prepare.sheet_image(buf.getvalue(), {**page, "jpeg_ranges": ranges[:1]})
+
+
+def test_split_jpeg_tiles_are_joined_before_inset_and_rotation():
+    buf = BytesIO()
+    strips = []
+    for row, color in [(0, "red"), (12, "cyan")]:
+        buf.write(b"caption")
+        start = buf.tell()
+        Image.new("RGB", (18, 12), color).save(buf, "JPEG")
+        strips.append([start, buf.tell(), 0, row])
+    page = {"boxes": [["photo", 0, 0, 15, 24]], "jpeg_strips": strips}
+    with (
+        prepare.sheet_image(buf.getvalue(), page) as sheet,
+        Image.open(BytesIO(prepare.crop(sheet, [0, 0, 15, 24], 90))) as cell,
+    ):
+        assert cell.size == (20, 11)
+        assert cell.getpixel((9, 3))[1] > 250
+        assert cell.getpixel((10, 3))[1] < 5
+
+
+def test_editor_panels_and_choices_use_the_same_unmarked_content_order(tmp_path):
+    for n in range(26):
+        Image.new("RGB", (10, 10), (n, 64, 128)).save(tmp_path / f"{n}.png")
+    photos = discover_images(tmp_path)
+    ordered = sorted(photos, key=lambda x: x.image_id)
+    directory = tmp_path / "panels"
+    editor.panels(photos[::-1], directory)
+    assert sorted(p.name for p in directory.iterdir()) == ["001.png", "026.png"]
+    for start in [0, 25]:
+        with (
+            Image.open(directory / f"{start + 1:03d}.png") as panel,
+            Image.open(ordered[start].file_path) as image,
+        ):
+            assert panel.size == (1400, 1400 if start == 0 else 280)
+            assert panel.getpixel((140, 124)) == image.getpixel((0, 0))
+            assert not panel.info
+    valid = [1, 2, 3, 4, 5, 6, 26]
+    assert editor.selected(photos, valid) == {ordered[n - 1].image_id for n in valid}
+    for invalid in (
+        valid[:-1],
+        valid[::-1],
+        [1] * 7,
+        [0, *valid[1:]],
+        [True, *valid[1:]],
+        [*valid[:-1], 27],
+    ):
+        with pytest.raises(ValueError, match="exact budget"):
+            editor.selected(photos, invalid)
+    with (
+        patch.object(editor, "inputs", return_value={"case": photos}),
+        pytest.raises(ValueError, match="every project"),
+    ):
+        editor.compare(tmp_path, {})
 
 
 @pytest.mark.parametrize(

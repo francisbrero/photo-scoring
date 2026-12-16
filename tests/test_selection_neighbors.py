@@ -49,13 +49,18 @@ def test_feature_vectors_are_normalized_and_checked(np):
         neighbors.adjust([0, 1], [0, 1], [1], matrix)
 
 
-def test_order_commitment_does_not_consult_reference_ids(tmp_path):
+@pytest.mark.parametrize("score", [False, True])
+def test_order_commitment_does_not_consult_reference_ids(tmp_path, score):
     (tmp_path / "eval.db").touch()
     tables = {"method": ["b", "a"]}
     with (
         patch.object(neighbors, "inputs", return_value={"photos": []}),
         patch.object(neighbors, "orders", return_value=tables),
         patch.object(neighbors, "answers", side_effect=AssertionError),
+        patch.object(neighbors, "rank_collections") as rank,
     ):
-        result = neighbors.run(tmp_path, "shoots", freeze=True)
+        result = neighbors.run(tmp_path, "neighbors", freeze=True, score=score)
+    assert [c.args[2:] for c in rank.call_args_list] == (
+        [("quick", "portfolio"), ("apple-curator", "keepers")] if score else []
+    )
     assert result == {"photos": neighbors.commitment(tables)}
