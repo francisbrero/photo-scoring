@@ -17,6 +17,23 @@ For each gallery preview require exactly one matching exposure independently at 
 
 ## Experimental results
 
+The two **Standout** rankings each recovered nine exact selections at the fixed 37 and 265 slots. Their distribution across the two projects differed. Grouping helped Curator get one more than either, but it increased the number of photos needed to find 90% of the choices. No ranking met the goal on either project.
+
+The last two columns repeat the test with **Show one per burst first**. Each “To 90%” value adds the two shortest prefixes needed to find at least eight and thirteen choices respectively. The additional Qwen and grouping results are retrospective. All 1,011 local Qwen reviews completed.
+
+| Offline ranking | Night /8 | Walks /14 | Hits /22 | To 90% | Grouped hits | Grouped to 90% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple Vision + Curator | 2 | 3 | 5 | 800 | 6 | 632 |
+| Apple Vision | 2 | 3 | 5 | 886 | 5 | 696 |
+| Curator | 4 | 3 | 7 | 705 | 10 | 808 |
+| Qwen · Portfolio | 2 | 3 | 5 | 869 | 6 | 876 |
+| Qwen · Standout | 3 | 6 | 9 | 891 | 8 | 912 |
+| Quick · Portfolio | 2 | 3 | 5 | 834 | 6 | 889 |
+| Quick · Standout | 4 | 5 | 9 | 824 | 10 | 935 |
+| Technical quality | 2 | 1 | 3 | 830 | 5 | 661 |
+
+### Transfer and alternate views
+
 - The reference combines ranks with 75% Apple Vision and 25% Curator. Equal ranks across native Vision, mirrored Vision and Curator also recovered 2/8 and 3/14. Its required prefixes fell to 112 and 627. The reflected control recovered 2/8 and 3/14, requiring 112 and 685. None of the three reached the goal.
 - Equal ranks across the three views had previously found 24/42 on the four known shoots, up from 20/42. It found 94/143 on the remaining owner-rated albums, up from 92, and 51/152 on the test bursts, down from 52. This failed two conditions for promotion.
 - Reusing the earlier eight keep decisions through [binary ridge regression](../selection/PERSONALIZATION.md) changed the result for Six walks from 3/14 to 5/14 and increased the required reviews from 686 to 689. The 999 shuffled controls averaged 3.11 hits. **175** recovered at least five, so the real history tied the 95th percentile. We cannot rely on this improvement.
