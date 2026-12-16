@@ -58,6 +58,28 @@ def _run(client, album, **options):
     return client.get(url + "/results").json()
 
 
+@pytest.mark.parametrize("cached", [True, False])
+def test_library_scores_mark_later_picks_exploratory(client, album, cached):
+    before = _reference(client, album)
+    ids = {p["file_path"]: p["image_id"] for p in before["photos"]}
+    ids[str(album / "duplicate.png")] = ids[str(album / "a.png")]
+    request = {"image_paths": list(ids), "image_ids": ids, "backend": "quick"}
+    endpoint = "/api/inference/cached-scores"
+    assert not any(client.post(endpoint, json=request).json()["scores"].values())
+    assert not _reference(client, album)["previously_ranked"]
+    score = {"image_path": str(album / "a.png")}
+    if not cached:
+        score["library_ids"] = list(ids.values())
+    response = client.post("/api/inference/quick-score", json=score)
+    assert response.status_code == 200
+    if cached:
+        assert not _reference(client, album)["previously_ranked"]
+        assert any(client.post(endpoint, json=request).json()["scores"].values())
+    assert _reference(client, album)["previously_ranked"]
+    cache.Cache().save_keepers(before["collection_id"], [response.json()["image_id"]])
+    assert _run(client, album, mode="quick", check_blind=True)["exploratory"]
+
+
 def test_blind_review_exposes_no_predictions_and_seals_one_content_set(client, album):
     reference = _reference(client, album)
     assert reference["saved_count"] is None and len(reference["photos"]) == 7

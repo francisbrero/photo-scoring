@@ -19,6 +19,7 @@ from photo_score.scoring.composite import CompositeResult
 from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import PhotoChangedError, ScoringResult
+from photo_score.triage.reference import collection_id
 
 app = typer.Typer(
     name="photo-score",
@@ -214,6 +215,7 @@ def run(
     # Write output
     if results:
         write_csv(results, output_file, config)
+        pipeline.cache.record_ranking(collection_id(images), None)
         typer.echo(f"\nResults written to {output_file}")
         typer.echo(f"Processed: {len(results)} images")
         typer.echo(f"Cache hits: {pipeline.hits}, Cache misses: {pipeline.misses}")
@@ -300,6 +302,7 @@ def rescore(
     # Write output
     if results:
         write_csv(results, output_file, config)
+        pipeline.cache.record_ranking(collection_id(images), None)
         typer.echo(f"\nResults written to {output_file}")
         typer.echo(f"Scored: {len(results)} images")
         if missing:
@@ -395,6 +398,8 @@ def calibrate(
                 typer.echo(f"Skipped {image.filename}: {exc}", err=True)
                 continue
             result.image_path = image.relative_path
+            if not results:
+                Cache().record_ranking(collection_id(images), None)
             results.append(result)
 
             # Print summary
@@ -664,7 +669,6 @@ def triage(
     from photo_score.triage.output import check_test_output, create_selection_folder
     from photo_score.triage.reference import (
         check_separate_folders,
-        collection_id,
         contains_directory,
         reference_for,
     )
@@ -855,7 +859,7 @@ def triage(
     else:
         typer.echo("No photos selected. No output was written.")
 
-    exploratory = cache.record_shortlist(collection_id(images), reference)
+    exploratory = cache.record_ranking(collection_id(images), reference)
     if report is not None:
         if exploratory:
             typer.echo(_LATE_REFERENCE)
@@ -885,7 +889,7 @@ def triage(
 
 _LATE_REFERENCE = (
     "Exploratory comparison. These picks differ from the first test or arrived "
-    "after a shortlist. For an independent test, choose keepers before ranking."
+    "after scores were shown. For an independent test, choose keepers before ranking."
 )
 
 
@@ -907,7 +911,6 @@ def compare(
     from photo_score.triage.local import unique_photos
     from photo_score.triage.reference import (
         check_separate_folders,
-        collection_id,
         reference_for,
     )
 
@@ -929,7 +932,7 @@ def compare(
         raise typer.Exit(1)
     total = len(records)
     n = len(reference)
-    if cache.record_shortlist(collection_id(records), reference):
+    if cache.record_ranking(collection_id(records), reference):
         typer.echo(_LATE_REFERENCE)
     typer.echo(
         f"{total} distinct photos, {n} keepers. Complete saved reviews only. Grouping off."

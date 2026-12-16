@@ -75,6 +75,13 @@ test('desktop opens a folder, scores locally and shows the full review', async (
     await expect(window.getByLabel('Scoring mode')).toHaveValue('quick');
     await window.getByRole('button', { name: 'Score All (1)' }).click();
     await expect(window.getByText('1/1 scored')).toBeVisible();
+    await window.getByTitle('Triage Photos').click();
+    const triage = window.getByRole('dialog', { name: 'Photo Triage' });
+    await triage.getByText('Test against my picks').click();
+    await triage.getByRole('button', { name: 'Blind review' }).click();
+    await expect(triage.getByText(/Previously ranked on this device/)).toBeVisible();
+    await triage.getByRole('button', { name: 'Back to triage' }).click();
+    await triage.getByTitle('Close triage').click();
     await window
       .locator('main button img')
       .first()
@@ -90,7 +97,6 @@ test('desktop opens a folder, scores locally and shows the full review', async (
     await expect(window.getByRole('button', { name: 'Score All (1)' })).toBeDisabled();
     await window.getByTitle('Triage Photos').click();
     await expect(window.getByLabel('Triage mode')).toHaveValue('local');
-    const triage = window.getByRole('dialog', { name: 'Photo Triage' });
     await expect(triage.getByRole('button', { name: 'Start Triage' })).toBeDisabled();
     await expect(triage.getByText('Analysis depth')).toHaveCount(0);
     await window.screenshot({ path: info.outputPath('triage-setup.png'), scale: 'css' });

@@ -93,10 +93,8 @@ class Cache:
                 is not None
             )
 
-    def record_shortlist(
-        self, collection_id: str, keeper_ids: list[str] | None
-    ) -> bool:
-        """Return whether these picks arrived after an earlier shortlist.
+    def record_ranking(self, collection_id: str, keeper_ids: list[str] | None) -> bool:
+        """Return whether these picks arrived after scores or a different test.
 
         Store only a one-way digest of the first reference, or NULL if there
         was none. No filenames or suggestions are retained. The scorer never

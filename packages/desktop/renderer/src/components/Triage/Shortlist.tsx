@@ -157,13 +157,11 @@ export function Shortlist({ results, selected, toggle }: Props) {
                 {report.keeper_count === 1 ? 'keeper' : 'keepers'} found · {percent(report.recall)}
               </h3>
             </div>
-            <span className={met ? 'text-emerald-300' : 'text-amber-200'}>
-              {verdict()}
-            </span>
+            <span className={met ? 'text-emerald-300' : 'text-amber-200'}>{verdict()}</span>
           </div>
           {results.exploratory && (
             <p className="mt-2 text-sm text-amber-200">
-              These picks differ from the first test or arrived after a shortlist. For an
+              These picks differ from the first test or arrived after scores were shown. For an
               independent test, choose keepers before ranking a new collection.
             </p>
           )}

@@ -1,5 +1,6 @@
 """Verify offline triage against independent content IDs and real output links."""
 
+from pathlib import Path
 from unittest.mock import patch
 
 import httpx
@@ -58,6 +59,46 @@ def _triage(album, output, *options, top="30%"):
         cli.app,
         ["triage", "-i", str(album), "-o", str(output), "--top", top, *options],
     )
+
+
+@pytest.mark.parametrize("command", ["run", "rescore"])
+def test_score_exports_preserve_the_first_reference(album, tmp_path, command):
+    runner = CliRunner()
+    scored = tmp_path / "scored.csv"
+    records = discover_images(album)
+    key = collection_id(records)
+    db = cache.Cache()
+    if command == "rescore":
+        from photo_score.inference.quick import QuickClient
+
+        model = QuickClient()
+        for r in records[:2]:
+            db.store_attributes(
+                model.analyze_image(r.image_id, r.file_path, model.model_version)
+            )
+    assert not db.has_baseline(key)
+    config = Path(__file__).parents[1] / "configs" / "quick.yaml"
+    result = runner.invoke(
+        cli.app,
+        [command, "-i", str(album), "-o", str(scored), "-c", str(config)],
+    )
+    assert result.exit_code == 0, result.output
+    assert scored.is_file() and db.has_baseline(key)
+    db.save_keepers(key, [records[0].image_id])
+    replay = _triage(album, tmp_path / "out", "--check-blind")
+    assert replay.exit_code == 0 and "Exploratory comparison" in replay.output
+
+
+def test_sealing_before_export_keeps_the_original_test_independent(album, tmp_path):
+    records = discover_images(album)
+    db = cache.Cache()
+    db.save_keepers(collection_id(records), [records[0].image_id])
+    result = CliRunner().invoke(
+        cli.app, ["run", "-i", str(album), "-o", str(tmp_path / "scores.csv")]
+    )
+    assert result.exit_code == 0, result.output
+    replay = _triage(album, tmp_path / "out", "--check-blind")
+    assert replay.exit_code == 0 and "Exploratory comparison" not in replay.output
 
 
 def test_incomplete_keeper_scans_fail_before_ranking(album, tmp_path):

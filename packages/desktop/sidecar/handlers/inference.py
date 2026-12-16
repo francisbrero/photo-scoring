@@ -27,6 +27,7 @@ from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.scoring.reducer import ScoringReducer
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord, NormalizedAttributes
+from photo_score.triage.reference import collection_digest
 
 from .auth import get_auth_token
 from .cloud_client import (
@@ -61,6 +62,9 @@ class ScoreRequest(BaseModel):
 
     image_path: str
     config_path: str | None = None
+    # The renderer sends these once, when showing the first library score.
+    # Only the digest of the set stays in the local test history.
+    library_ids: list[str] = Field(default_factory=list)
 
 
 class AttributesResponse(BaseModel):
@@ -132,10 +136,11 @@ def _result(
     path: Path,
     attrs: NormalizedAttributes,
     cache: Cache,
-    config_path: str | None = None,
+    request: ScoreRequest | None = None,
     cached: bool = True,
     credits: int | None = None,
 ) -> ScoreResponse:
+    config_path = request.config_path if request else None
     config = load_config(Path(config_path)) if config_path else _defaults()
     score = ScoringReducer(config).compute_scores(attrs.image_id, str(path), attrs)
     local = attrs.model_name == QuickClient.model_name
@@ -156,7 +161,7 @@ def _result(
     explanation = critique.get("explanation") or ExplanationGenerator(config).generate(
         attrs, score.contributions, score.final_score
     )
-    return ScoreResponse(
+    result = ScoreResponse(
         image_id=attrs.image_id,
         image_path=str(path),
         final_score=score.final_score,
@@ -171,6 +176,11 @@ def _result(
         cached=cached,
         credits_remaining=credits,
     )
+    if request and request.library_ids:
+        if attrs.image_id not in request.library_ids:
+            raise HTTPException(409, "The photo changed. Refresh your folder.")
+        cache.record_ranking(collection_digest(request.library_ids), None)
+    return result
 
 
 def _image_id(path: Path) -> str:
@@ -210,7 +220,7 @@ def quick_score(request: ScoreRequest):
         attrs.scored_at = datetime.now(UTC)
         image.require_current()
         cache.store_attributes(attrs)
-    return _result(path, attrs, cache, request.config_path, cached)
+    return _result(path, attrs, cache, request, cached)
 
 
 @router.post("/local-score", response_model=ScoreResponse)
@@ -230,9 +240,7 @@ def local_score(request: ScoreRequest):
         raise HTTPException(503, str(exc)) from exc
     if review is None:
         raise HTTPException(503, "No review returned by Local AI.")
-    return _result(
-        path, review.attributes, cache, request.config_path, bool(pipeline.hits)
-    )
+    return _result(path, review.attributes, cache, request, bool(pipeline.hits))
 
 
 @router.post("/openrouter-score", response_model=ScoreResponse)
@@ -244,7 +252,7 @@ def openrouter_score(request: ScoreRequest):
     cache = Cache()
     attrs = _lookup(cache, image_id, "openrouter")
     if attrs:
-        return _result(path, attrs, cache, request.config_path)
+        return _result(path, attrs, cache, request)
     if not os.getenv("OPENROUTER_API_KEY"):
         raise HTTPException(401, "Add your OpenRouter key in Settings.")
     try:
@@ -256,7 +264,7 @@ def openrouter_score(request: ScoreRequest):
         raise HTTPException(422, "Unable to process this photo") from exc
     if review is None:
         raise HTTPException(502, "No review returned")
-    return _result(path, review.attributes, cache, request.config_path, cached=False)
+    return _result(path, review.attributes, cache, request, cached=False)
 
 
 @router.post("/score", response_model=ScoreResponse)
@@ -266,7 +274,7 @@ async def score_image(request: ScoreRequest):
     cache = Cache()
     attrs = _lookup(cache, image_id, "cloud")
     if attrs:
-        return _result(path, attrs, cache, request.config_path)
+        return _result(path, attrs, cache, request)
     if not get_auth_token():
         raise HTTPException(401, "Log in for cloud review or choose local scoring.")
     try:
@@ -299,7 +307,7 @@ async def score_image(request: ScoreRequest):
         path,
         attrs,
         cache,
-        request.config_path,
+        request,
         bool(result.get("cached")),
         result.get("credits_remaining"),
     )
@@ -312,7 +320,7 @@ def rescore_image(request: ScoreRequest, backend: Backend = "cloud"):
     attrs = _lookup(cache, _image_id(path), backend)
     if not attrs:
         raise HTTPException(404, "No cached attributes found. Run score first.")
-    return _result(path, attrs, cache, request.config_path)
+    return _result(path, attrs, cache, request)
 
 
 class CachedScoreRequest(BaseModel):
@@ -329,15 +337,19 @@ class CachedScoreResponse(BaseModel):
 def get_cached_scores(request: CachedScoreRequest):
     cache = Cache()
     scores = {}
+    ids = set()
     for name in request.image_paths:
         path = Path(name)
         try:
             # Discovery already hashed these originals. Older renderers only send paths.
             image_id = request.image_ids.get(name) or _image_id(path)
+            ids.add(image_id)
             attrs = _lookup(cache, image_id, request.backend)
             scores[name] = _result(path, attrs, cache) if attrs else None
         except (HTTPException, OSError):
             scores[name] = None
+    if any(scores.values()):
+        cache.record_ranking(collection_digest(ids), None)
     return CachedScoreResponse(scores=scores)
 
 

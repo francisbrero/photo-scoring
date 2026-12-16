@@ -1,6 +1,7 @@
 """Independent keeper selections for one exact collection, stored on device."""
 
 import hashlib
+from collections.abc import Iterable
 from pathlib import Path
 
 from photo_score.ingestion.discover import discover_images
@@ -37,7 +38,12 @@ def check_separate_folders(
 
 def collection_id(records: list[ImageRecord]) -> str:
     """Identify a set of contents across renames, moves and duplicate copies."""
-    ids = sorted({r.image_id for r in records})
+    return collection_digest(r.image_id for r in records)
+
+
+def collection_digest(image_ids: Iterable[str]) -> str:
+    """Use the same set identity when the library already has the hashes."""
+    ids = sorted(set(image_ids))
     if not ids:
         raise ValueError("Choose a folder containing photos.")
     return hashlib.sha256("\n".join(ids).encode()).hexdigest()

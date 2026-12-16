@@ -545,7 +545,7 @@ def get_triage_results(job_id: str, thumbnails: bool = True):
                 rating=job.ratings.get(record.image_id),
             )
         )
-    exploratory = Cache().record_shortlist(collection_id(job.records), job.keeper_ids)
+    exploratory = Cache().record_ranking(collection_id(job.records), job.keeper_ids)
     return TriageResultsResponse(
         job_id=job_id,
         status=job.status,
