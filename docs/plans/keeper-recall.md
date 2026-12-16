@@ -66,3 +66,12 @@ Before any further published shoot is ranked, freeze the following test.
 2. With the text encoder from the same CLIP revision as Curator, normalize the embedding for “a photo of ” followed by that phrase, then subtract the normalized embedding for “a photo”. Normalize the difference and take a dot product with each saved Curator vector. Rank by **3 × initial rank + 2 × text rank**, higher is better. Use average ranks for ties, then ascending content hash. No grouping.
 3. Use Curator as the primary starting order because it already supplies the visual features and runs on all supported platforms. Check the existing 75/25 Apple Vision + Curator ranking separately. Report unguided controls and six mismatched briefs from the earlier projects. No labels or additional images from a test shoot may alter any method.
 4. Consider an opt-in control only if the matching prompt beats the unguided order on multiple new projects, gains at least five percentage points in aggregate and beats the median mismatched brief on those projects. Report the cost to reach 90% separately. Keep the existing defaults. If the evidence is weak or only one new project is available, retain the experiment for research only.
+
+The [next inputs](../../evals/shoots/assignment-sheets.json) come from independent photographers. Their published process descriptions supplied the subjects. A separate reviewer verified the correspondence between contact sheets and gallery photos and withheld the answer key. Treat the descriptions as retrospective even when the authors describe an earlier intent. Freeze all orders before opening any results, including the orders from a third photographer if another verifiable project is available.
+
+| Photographer | Subject supplied to the model | Pool | Limit | Final picks |
+| --- | --- | ---: | ---: | ---: |
+| Jo Clarke | modern everyday life in the warm traditional landscape of Les Junies | 184 | 55 | 9 |
+| Alison Zoe Wright | a country cottage through its windows and from inside under artificial light | 152 | 45 | 10 |
+
+Use the median across the six unrelated briefs **within** each shoot. A gain of at least five percentage points uses the total exact hits divided by the combined number of final picks. Count each project as a win only when the matching prompt strictly beats both controls on that project. Keep the Apple blend as a separate diagnostic.

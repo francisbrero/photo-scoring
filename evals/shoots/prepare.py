@@ -40,7 +40,7 @@ def verified(path: Path, sha: str) -> bytes:
     return data
 
 
-def crop(page: Image.Image, box: list[int]) -> bytes:
+def crop(page: Image.Image, box: list[int], clockwise: int = 0) -> bytes:
     """Apply the same two-pixel inset to every frame. Strip all sheet metadata."""
     x0, y0, x1, y1 = box
     if (
@@ -49,26 +49,37 @@ def crop(page: Image.Image, box: list[int]) -> bytes:
     ):
         raise ValueError("Invalid contact sheet bounds.")
     rgb = page.crop((x0 + 2, y0 + 2, x1 - 2, y1 - 2)).convert("RGB")
+    if clockwise not in (0, 90, 180, 270):
+        raise ValueError("Expected a whole quarter-turn.")
+    if clockwise:
+        rgb = rgb.rotate(-clockwise, expand=True)
     pixels = Image.frombytes("RGB", rgb.size, rgb.tobytes())
     with BytesIO() as data:
         pixels.save(data, format="PNG", compress_level=1)
         return data.getvalue()
 
 
-def prepare(root: Path, *, offline: bool) -> None:
-    pages = json.loads(verified(Path(__file__).with_name("sheets.json"), SHEETS))
+def extract_sheets(
+    root: Path,
+    pages: list[dict],
+    collections: dict[str, tuple[str, int]],
+    *,
+    offline: bool,
+) -> dict[str, dict[str, str]]:
+    """Reconstruct and verify the input sets without loading the selections."""
     raw = root / "raw"
-    for folder in (root, raw, *(root / name for name in SHOOTS)):
+    for folder in (root, raw, *(root / name for name in collections)):
         if folder.is_symlink():
             raise ValueError("Use a separate local directory.")
         folder.mkdir(parents=True, mode=0o700, exist_ok=True)
-    by_caption = {name: {} for name in SHOOTS}
+    by_caption = {name: {} for name in collections}
     with httpx.Client(
         headers={
             "Accept-Encoding": "identity",
             "User-Agent": "PhotoScorerResearch/1.0",
         },
         trust_env=False,
+        follow_redirects=True,
         timeout=60,
     ) as client:
         for page in pages:
@@ -85,19 +96,46 @@ def prepare(root: Path, *, offline: bool) -> None:
                 page["size"],
                 offline=offline,
             )
-            with Image.open(BytesIO(data)) as sheet:
+            with Image.open(BytesIO(data)) as source:
+                sheet = source
+                if page.get("profile"):
+                    from PIL import ImageCms
+
+                    profile = ImageCms.ImageCmsProfile(
+                        BytesIO(source.info["icc_profile"])
+                    )
+                    if (
+                        ImageCms.getProfileDescription(profile).strip()
+                        != page["profile"]
+                    ):
+                        raise ValueError("Unexpected color profile.")
+                    sheet = ImageCms.profileToProfile(
+                        source, profile, ImageCms.createProfile("sRGB")
+                    )
                 for caption, *box in page["boxes"]:
-                    png = crop(sheet, box)
+                    if caption in by_caption[name]:
+                        raise ValueError("Repeated caption in a contact sheet.")
+                    png = crop(sheet, box, page.get("clockwise", {}).get(caption, 0))
                     key = digest(png)
                     store(target / (key + ".png"), png)
                     by_caption[name][caption] = key
 
-    for name, (collection, n) in SHOOTS.items():
+    for name, (collection, n) in collections.items():
         ids = sorted(set(by_caption[name].values()))
-        if len(ids) != n or digest("\n".join(ids).encode()) != collection:
+        if (
+            len(by_caption[name]) != n
+            or len(ids) != n
+            or digest("\n".join(ids).encode()) != collection
+        ):
             raise ValueError(
                 f"Unexpected image set for {name}. Check the Pillow version."
             )
+    return by_caption
+
+
+def prepare(root: Path, *, offline: bool) -> None:
+    pages = json.loads(verified(Path(__file__).with_name("sheets.json"), SHEETS))
+    by_caption = extract_sheets(root, pages, SHOOTS, offline=offline)
     selections = {name: [] for name in SHOOTS}
     prints = verified(Path(__file__).with_name("prints.tsv"), PRINTS)
     for row in csv.DictReader(prints.decode().splitlines(), delimiter="\t"):

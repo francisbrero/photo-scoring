@@ -11,7 +11,7 @@ import pytest
 from PIL import Image, ImageChops
 
 from evals.selection import views
-from evals.shoots import briefs, landscapes, prepare, transfer
+from evals.shoots import assignments, briefs, landscapes, prepare, transfer
 from evals.shoots.__main__ import run
 from photo_score.inference.local import apple, curator
 from photo_score.ingestion.discover import discover_images
@@ -84,6 +84,55 @@ def test_crop_excludes_borders_captions_and_metadata():
     for box in ([-1, 0, 9, 10], [1, 1, 7, 5], [0, 0, 1000, 30]):
         with pytest.raises(ValueError):
             prepare.crop(source, box)
+    with Image.open(BytesIO(prepare.crop(source, [4, 10, 120, 125], 90))) as upright:
+        expected = source.crop((6, 12, 118, 123)).transpose(Image.Transpose.ROTATE_270)
+        assert ImageChops.difference(upright, expected).getbbox() is None
+    with pytest.raises(ValueError, match="turn"):
+        prepare.crop(source, [4, 10, 120, 125], 3)
+
+
+def test_assignment_inputs_pin_the_brief_and_all_candidates():
+    projects = assignments.studies()
+    assert set(projects).isdisjoint(briefs.BRIEFS)
+    for name, group in projects.items():
+        assert 4 < len(group["brief"].split()) < 20
+        used = set()
+        for page in group["sources"]:
+            assert page["url"].startswith("https://") and page["shoot"] == name
+            captions = {row[0] for row in page["boxes"]}
+            assert len(captions) == len(page["boxes"]) and not used & captions
+            assert set(page.get("clockwise", {})) <= captions
+            used.update(captions)
+        assert len(used) == group["count"]
+
+
+def test_assignment_control_orders_and_review_counts():
+    ids = list("abcdefghij")
+    orders = {
+        "unguided": ids,
+        "new": ids[::-1],
+        **{k: ids[i:] + ids[:i] for i, k in enumerate(briefs.BRIEFS)},
+    }
+    summary = assignments.measure("new", ids, list("ej"), orders)
+    assert summary == {
+        "budget": 3,
+        "choices": 2,
+        "unguided": 0,
+        "matched": 1,
+        "unguided_to_90": 10,
+        "matched_to_90": 6,
+        "controls": [0, 0, 1, 1, 1, 0],
+        "median": 0.5,
+    }
+    digest = assignments.commitment(orders)
+    assert digest == assignments.commitment(dict(reversed(orders.items())))
+    orders["new"] = ids[:-1]
+    assert assignments.commitment(orders) != digest
+    with pytest.raises(ValueError, match="entire collection"):
+        assignments.measure("new", ids, list("ej"), orders)
+    del orders["new"]
+    with pytest.raises(ValueError, match="six controls"):
+        assignments.measure("new", ids, list("ej"), orders)
 
 
 def test_refuse_absent_or_tampered_shoot_before_ranking(tmp_path):
