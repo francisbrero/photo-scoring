@@ -607,7 +607,8 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
     # Cancel and start also run on this loop. Recheck after the file work
     # and publish without yielding, so a deleted job cannot taint a blind test.
     _get_job(job_id, completed=True)
-    missed = set(job.keeper_report.missed_ids) if job.keeper_report else set()
+    missed = job.keeper_report.missed_ids if job.keeper_report else []
+    records = {r.image_id: r for r in job.records}
     exploratory = Cache().record_ranking(collection_id(job.records), job.keeper_ids)
     return TriageResultsResponse(
         job_id=job_id,
@@ -620,7 +621,7 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
         criteria=job.config.criteria,
         keeper_report=job.keeper_report,
         exploratory=exploratory,
-        missed_keepers=[r for r in job.records if r.image_id in missed],
+        missed_keepers=[records[key] for key in missed],
         alternatives=job.alternatives,
     )
 

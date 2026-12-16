@@ -14,6 +14,7 @@ class KeeperReport(BaseModel):
     misses: int
     unscored: int
     needed_hits: int
+    keeper_ranks: dict[str, int | None]
     missed_ids: list[str]
     unscored_ids: list[str]
     review_fraction: float
@@ -66,11 +67,14 @@ def evaluate_keepers(
     if type(reviewed) is not int or not 0 <= reviewed <= len(ranked):
         raise ValueError("Reviewed count must be between zero and the ranked count.")
 
-    seen = set(ranked_ids[:reviewed])
-    missed = [photo for photo in keeper_ids if photo not in seen]
+    # Keep one-based positions in the actual display order, including any
+    # burst deferrals. List near misses first and unscored originals last.
+    ranks = {photo: i for i, photo in enumerate(ranked_ids, 1) if photo in keepers}
+    positions = list(ranks.values())
+    missed = [photo for photo, rank in ranks.items() if rank > reviewed]
+    missed.extend(photo for photo in keeper_ids if photo not in ranked)
     unscored = [photo for photo in input_ids if photo not in ranked]
     hits = len(keepers) - len(missed)
-    positions = [i for i, photo in enumerate(ranked_ids, 1) if photo in keepers]
     return KeeperReport(
         total_input=len(inputs),
         keeper_count=len(keepers),
@@ -80,6 +84,7 @@ def evaluate_keepers(
         misses=len(missed),
         unscored=len(unscored),
         needed_hits=needed,
+        keeper_ranks={photo: ranks.get(photo) for photo in keeper_ids},
         missed_ids=missed,
         unscored_ids=unscored,
         review_fraction=reviewed / len(inputs),

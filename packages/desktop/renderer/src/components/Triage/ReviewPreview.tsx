@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, ExternalLink, ImageOff, X } from 'lucide-react';
-import { previewUrl, type TriagePhoto } from '../../services/sidecar';
+import { previewUrl, type KeeperReport, type TriagePhoto } from '../../services/sidecar';
 import { PhotoDetail, ZoomButton } from './PhotoDetail';
 import { center, photoPoint, type Point } from './photoPoint';
 
@@ -47,8 +47,28 @@ export function ReviewImage({
   );
 }
 
+export function KeeperPosition({
+  report,
+  photo,
+}: {
+  report: KeeperReport | null;
+  photo: TriagePhoto;
+}) {
+  if (!report || !Object.hasOwn(report.keeper_ranks, photo.image_id)) return null;
+  const rank = report.keeper_ranks[photo.image_id];
+  const found = rank != null && rank <= report.reviewed;
+  return (
+    <span
+      className={`inline-block shrink-0 rounded px-2 py-1 text-xs font-medium tabular-nums shadow-sm ${found ? 'bg-emerald-950 text-emerald-200' : 'bg-gray-900 text-amber-200'}`}
+    >
+      {found ? 'Matched' : 'Missed'} · {rank == null ? 'Unscored' : `Rank ${rank}`}
+    </span>
+  );
+}
+
 interface Props {
   base: string;
+  report: KeeperReport | null;
   photos: TriagePhoto[];
   initial: number;
   selected: ReadonlySet<string>;
@@ -57,7 +77,7 @@ interface Props {
 }
 
 // Navigation never exposes photos beyond the currently visible shortlist or group.
-export function ReviewPreview({ base, photos, initial, selected, toggle, close }: Props) {
+export function ReviewPreview({ base, photos, initial, selected, toggle, close, report }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [index, setIndex] = useState(initial);
   const [detail, setDetail] = useState<Point | null>(null);
@@ -112,6 +132,7 @@ export function ReviewPreview({ base, photos, initial, selected, toggle, close }
       <div className="h-full flex flex-col">
         <header className="flex items-center px-5 py-3 gap-3 bg-gray-800">
           <span className="text-sm font-semibold truncate mr-auto">{photo.filename}</span>
+          <KeeperPosition report={report} photo={photo} />
           <span className="text-gray-300 tabular-nums" aria-live="polite">
             {index + 1} of {photos.length}
           </span>

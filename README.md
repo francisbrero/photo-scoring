@@ -106,6 +106,8 @@ uv run --frozen --offline --extra curator photo-score triage \
 
 Add `--keepers ./my-original-picks` to compare with unedited originals you previously picked, or `--check-blind` to use the completed desktop review of this exact collection. Both leave the ranking unchanged. Add `--group-similar` to see one high-rated representative per burst first. It can hide a preferred frame, so it is optional. Compare [owner-rated albums](evals/selection/README.md) and [published photographer choices](evals/frames/README.md) before relying on a ranking. Keep your originals.
 
+The CLI lists missed keepers by their position in the full ranking. Unscored originals appear last. The desktop also marks the matches, so you can see which of your keepers made the cut. In both places the position reflects the chosen burst setting.
+
 The other offline choices use the library’s scoring criteria.
 
 ```sh

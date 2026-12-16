@@ -888,10 +888,11 @@ def triage(
             f"Photos needed for 90%: {report.min_review_for_90 or 'unreachable'}. "
             f"Unscored: {report.unscored}."
         )
-        missed = set(report.missed_ids)
-        for record in images:
-            if record.image_id in missed:
-                typer.echo(f"Missed keeper: {record.relative_path}")
+        by_id = {record.image_id: record for record in images}
+        for key in report.missed_ids:
+            rank = report.keeper_ranks[key]
+            position = f"rank {rank}" if rank else "unscored"
+            typer.echo(f"Missed keeper: {by_id[key].relative_path} ({position})")
 
 
 _LATE_REFERENCE = (

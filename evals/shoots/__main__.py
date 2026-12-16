@@ -21,7 +21,9 @@ def run(
         metrics = evaluate_keepers(
             [r.image_id for r in records], labels[name], rankings[name]
         )
-        summaries[name] = metrics.model_dump(exclude={"missed_ids", "unscored_ids"})
+        summaries[name] = metrics.model_dump(
+            exclude={"keeper_ranks", "missed_ids", "unscored_ids"}
+        )
     return summaries
 
 

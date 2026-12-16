@@ -269,6 +269,23 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await window.screenshot({ path: info.outputPath('tested.png'), scale: 'css' });
     await dialog.getByRole('button', { name: /See .* missed/ }).click();
     await expect(dialog.getByRole('status')).toContainText('Over 30% budget');
+    const extras = dialog.getByRole('region', { name: 'Extra photos' });
+    const positions = await extras.getByText(/^Missed · Rank /).allTextContents();
+    const missedRanks = positions.map((text) => Number(text.split(' ').pop()));
+    expect(missedRanks).toHaveLength(2);
+    expect(missedRanks[0]).toBeGreaterThan(3);
+    expect(missedRanks[1]).toBeGreaterThan(missedRanks[0]);
+    await expect(extras.locator('img')).toHaveCount(2);
+    await extras.locator('img').evaluateAll(async (images: HTMLImageElement[]) => {
+      await Promise.all(images.map((image) => image.decode()));
+    });
+    await window.screenshot({ path: info.outputPath('misses.png'), scale: 'css' });
+    await extras.getByTitle(/^Inspect /).first().click();
+    const enlarged = dialog.getByRole('dialog', { name: 'Inspect photo' });
+    await expect(enlarged.getByText(positions[0])).toBeVisible();
+    await window.keyboard.press('ArrowRight');
+    await expect(enlarged.getByText(positions[1])).toBeVisible();
+    await window.keyboard.press('Escape');
     await dialog.getByRole('button', { name: 'Close comparison' }).click();
     await dialog.getByRole('button', { name: '1 similar frame' }).first().click();
     await expect(dialog.getByText('Compare similar frames')).toBeVisible();
@@ -334,6 +351,10 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await dialog.getByRole('button', { name: 'Start Triage' }).click();
     await expect(comparison).toContainText('Target met');
     await expect(comparison).toContainText('1 of 1 keeper found');
+    await expect(dialog.getByText('Matched · Rank 1')).toBeVisible();
+    await dialog.getByTitle('Inspect scene.webp').click();
+    await expect(enlarged.getByText('Matched · Rank 1')).toBeVisible();
+    await window.keyboard.press('Escape');
     await expect(dialog.getByText(/3 skipped/)).toBeVisible();
     expect(errors).toEqual([]);
     expect(loggedPhotoRequest).toBe(false);

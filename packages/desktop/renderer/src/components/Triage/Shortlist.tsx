@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, ChevronDown, ChevronUp, ExternalLink, Layers, Maximize2 } from 'lucide-react';
 import { getBaseUrl, type TriagePhoto, type TriageResults } from '../../services/sidecar';
-import { ReviewImage, ReviewPreview } from './ReviewPreview';
+import { KeeperPosition, ReviewImage, ReviewPreview } from './ReviewPreview';
 import { SavedRankings } from './SavedRankings';
 import type { ImageRecord } from '../../types/photo';
 
@@ -78,11 +78,18 @@ export function Shortlist({ results, selected, toggle, keeperCopy, groupSimilar 
           aria-label={photo.filename}
           onClick={() => toggle(photo.image_id)}
         >
-          <ReviewImage
-            base={base}
-            photo={photo}
-            onPreview={initial ? (ready) => verifyPreview(photo.image_id, ready) : undefined}
-          />
+          <div className="relative">
+            <ReviewImage
+              base={base}
+              photo={photo}
+              onPreview={initial ? (ready) => verifyPreview(photo.image_id, ready) : undefined}
+            />
+            {report && (
+              <span className="absolute left-2 bottom-2">
+                <KeeperPosition report={report} photo={photo} />
+              </span>
+            )}
+          </div>
           {checked && (
             <Check
               size={21}
@@ -140,6 +147,7 @@ export function Shortlist({ results, selected, toggle, keeperCopy, groupSimilar 
       {detail && (
         <ReviewPreview
           {...detail}
+          report={report}
           base={base}
           selected={selected}
           toggle={toggle}
@@ -221,6 +229,13 @@ export function Shortlist({ results, selected, toggle, keeperCopy, groupSimilar 
               Close comparison
             </button>
           </div>
+          {expanded === 'missed' && (
+            <p className="mb-3 text-xs text-gray-300">
+              {results.final_selected
+                ? `The shortlist ended at rank ${results.final_selected}. Closest misses appear first, followed by any unscored photos.`
+                : 'No photos could be scored. Check the original files.'}
+            </p>
+          )}
           <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(210px,1fr))]">
             {comparison.map((photo, i) => card(photo, i))}
           </div>

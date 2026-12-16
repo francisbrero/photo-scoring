@@ -355,8 +355,10 @@ def test_cli_sealed_and_folder_references_change_metrics_only(album, tmp_path):
     assert baseline == from_folder == from_blind
     assert "Keeper recall" not in plain
     assert "1/2 (50.0%) in 2/7" in imported and "Unscored: 1" in imported
-    assert "Missed keeper: bad.jpg" in imported and "unreachable" in imported
-    assert "0/1 (0.0%) in 2/7" in sealed and "Missed keeper: flat-3.png" in sealed
+    assert "Missed keeper: bad.jpg (unscored)" in imported and "unreachable" in imported
+    assert (
+        "0/1 (0.0%) in 2/7" in sealed and "Missed keeper: flat-3.png (rank " in sealed
+    )
 
 
 def test_seal_survives_rename_and_duplicate_but_rejects_replacement(album):

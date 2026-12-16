@@ -15,6 +15,8 @@ def test_exact_goal_boundary_and_cost_of_an_extra_frame():
     assert exact.hits == exact.needed_hits == 45
     assert exact.reviewed == exact.budget == exact.min_review_for_90 == 57
     assert exact.misses == 5 and exact.missed_ids == keepers[45:]
+    assert exact.keeper_ranks[keepers[44]] == 57
+    assert exact.keeper_ranks[keepers[45]] == 58
     assert exact.review_fraction == 0.3 and exact.recall == 0.9
     assert exact.precision == 45 / 57
 
@@ -24,6 +26,13 @@ def test_exact_goal_boundary_and_cost_of_an_extra_frame():
     assert more.hits == 46 and not more.passed
     assert fewer.keeper_count == more.keeper_count == 50
     assert fewer.min_review_for_90 == more.min_review_for_90 == 57
+
+
+def test_missed_keepers_follow_rank_then_unscored_originals():
+    report = evaluate_keepers(list("abcdef"), list("fcea"), list("adbec"))
+    assert report.keeper_ranks == {"a": 1, "e": 4, "c": 5, "f": None}
+    assert report.missed_ids == list("ecf")
+    assert report.hits == 1 and report.unscored == 1
 
 
 def test_undecodable_keeper_is_a_miss_and_a_similar_frame_gets_no_credit():

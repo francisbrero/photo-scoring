@@ -321,6 +321,7 @@ export interface BlindCollection {
 
 export interface KeeperReport {
   budget: number;
+  keeper_ranks: Record<string, number | null>;
   reviewed: number;
   hits: number;
   misses: number;

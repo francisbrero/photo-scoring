@@ -324,6 +324,10 @@ def test_saved_comparison_replays_the_jobs_burst_setting(client, album):
         # one moves to the very end only if grouping is enabled.
         assert row["min_review_for_90"] == (6 if grouped else 2)
         assert row["min_review_for_90"] == trial["keeper_report"]["min_review_for_90"]
+        assert sorted(trial["keeper_report"]["keeper_ranks"].values()) == [
+            1,
+            row["min_review_for_90"],
+        ]
 
 
 def test_zero_usable_photos_still_reports_every_missed_keeper(client, tmp_path):
@@ -422,8 +426,10 @@ def test_references_change_only_the_report_and_extra_copies_are_explicit(
     assert report["total_input"] == 7 and report["reviewed"] == report["budget"] == 2
     assert not report["passed"] and report["hits"] == 0
     assert report["unscored_ids"] == [ids["bad.jpg"]]
+    assert report["keeper_ranks"][ids["bad.jpg"]] is None
+    assert report["keeper_ranks"][ids["flat-3.png"]] > report["reviewed"]
     assert report["min_review_for_90"] is None
-    assert {p["image_id"] for p in blind["missed_keepers"]} == set(missed)
+    assert [p["image_id"] for p in blind["missed_keepers"]] == missed[::-1]
 
     first, second = blind["selected_photos"]
     assert second["image_id"] == ids["flat-0.png"]
