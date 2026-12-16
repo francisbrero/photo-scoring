@@ -90,3 +90,18 @@ Run Quick, Curator and Qwen for the same split first. The following diagnostic r
 ```sh
 uv run --frozen --offline python -m evals.selection.qwen --study holdout --data "$data"
 ```
+
+### Direct five-word ratings
+
+The [five-word experiment](../../docs/plans/keeper-recall.md#can-qwen-rank-photos-without-generating-a-critique) uses the same Qwen weights with a different prompt and a 448-pixel preview. This is a research command. It never writes library reviews or changes the desktop ranking. Each image takes one forward pass. The first run saves ratings under a separate version in the public study's `eval.db`, so interrupted runs can resume.
+
+After [installing local Qwen](../../README.md#run-a-vision-model-locally) and preparing the public albums above, run these two steps from the repository root.
+
+```sh
+uv run --frozen --offline --extra local python -m evals.selection.levels --study dev --data "$data" --freeze
+uv run --frozen --offline python -m evals.selection.levels --study dev --data "$data" --cache-only
+```
+
+The first command reports the digest of each order without opening the answer keys. The second requires complete scores and measures exact hits against the owners' choices. `mean_mass` is the average probability that the next token is one of the five rating words. It measures response format. Use `hits`, `budget` and `min_review_for_90` to assess selection.
+
+Use `--study holdout` for the second set of owners. The [other public studies](REPORT.md#recompute-from-the-source-material) use their corresponding input directory and study name. For the 60 development bursts, use `--study burst-dev` and the separately prepared development directory. The four newest shoots stay out of this experiment.
