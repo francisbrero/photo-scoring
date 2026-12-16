@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ImageOff, LoaderCircle, ZoomIn, ZoomOut } from 'lucide-react';
 import { detailUrl, type TriagePhoto } from '../../services/sidecar';
 import type { Point } from './photoPoint';
@@ -31,14 +31,43 @@ export function PhotoDetail({
   point: Point;
   close: () => void;
 }) {
-  const [viewport, setViewport] = useState<HTMLButtonElement | null>(null);
+  const viewport = useRef<HTMLButtonElement>(null);
+  const [source, setSource] = useState('');
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+
+  useEffect(() => {
+    const node = viewport.current!;
+    let active = '';
+    let timer: ReturnType<typeof setTimeout>;
+    const observer = new ResizeObserver(() => {
+      clearTimeout(timer);
+      if (!node.clientWidth || !node.clientHeight) return;
+      const url = detailUrl(base, photo, point, node);
+      if (url === active) return;
+      // Recenter the same point after resizing, without decoding an original
+      // for every intermediate window size.
+      timer = setTimeout(
+        () => {
+          active = url;
+          setStatus('loading');
+          setSource(url);
+        },
+        active ? 140 : 0,
+      );
+    });
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      clearTimeout(timer);
+    };
+  }, [base, photo, point]);
+
   return (
     <button
       type="button"
       aria-label="Return to full photo"
       title="Click to see the full photo"
-      ref={setViewport}
+      ref={viewport}
       onClick={close}
       className="absolute inset-0 w-full h-full flex items-center justify-center overflow-hidden bg-gray-950 enabled:cursor-zoom-out"
     >
@@ -49,11 +78,15 @@ export function PhotoDetail({
       ) : (
         <>
           {status === 'loading' && (
-            <LoaderCircle aria-label="Loading detail" className="animate-spin text-gray-400" />
+            <LoaderCircle
+              aria-label="Loading detail"
+              className="absolute animate-spin text-gray-400"
+            />
           )}
-          {viewport && (
+          {source && (
             <img
-              src={detailUrl(base, photo, point, viewport)}
+              key={source}
+              src={source}
               alt="Original detail"
               draggable={false}
               className="shrink-0 max-w-none max-h-none"

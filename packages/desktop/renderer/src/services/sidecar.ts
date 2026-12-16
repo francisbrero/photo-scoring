@@ -307,6 +307,7 @@ export interface TriageConfig {
   passes: 1 | 2;
   group_similar?: boolean;
   check_blind?: boolean;
+  blind_collection_id?: string;
   keeper_folder?: string;
 }
 

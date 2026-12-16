@@ -161,6 +161,27 @@ def test_copy_blind_choices_before_scoring_and_after_renaming(client, album, tmp
     assert not (tmp_path / "stale").exists()
 
 
+def test_changed_folder_cannot_silently_substitute_another_sealed_review(client, album):
+    first = _reference(client, album)
+    db = cache.Cache()
+    db.save_keepers(first["collection_id"], [first["photos"][0]["image_id"]])
+    (album / "flat-1.png").unlink()
+    other = _reference(client, album)
+    db.save_keepers(other["collection_id"], [other["photos"][1]["image_id"]])
+    config = {
+        "directory": str(album),
+        "check_blind": True,
+        "blind_collection_id": first["collection_id"],
+    }
+    assert client.post(BASE + "/start", json=config).status_code == 409
+    assert not triage._triage_jobs
+    assert db.get_stats()["total_entries"] == 0
+    result = _run(
+        client, album, check_blind=True, blind_collection_id=other["collection_id"]
+    )
+    assert result["total_input"] == 6 and not result["exploratory"]
+
+
 def test_comparison_requires_a_completed_keeper_test_and_complete_cache(
     client, album, tmp_path
 ):

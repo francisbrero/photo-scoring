@@ -149,6 +149,11 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     }
     await checkExport('before-ranking');
     await dialog.getByLabel(/Show one per burst/).check();
+    const changed = path.join(folder, 'added.webp');
+    await fs.copyFile(path.resolve('../webapp/public/samples/6.webp'), changed);
+    await dialog.getByRole('button', { name: 'Start Triage' }).click();
+    await expect(dialog.getByRole('alert')).toContainText('The folder changed');
+    await fs.unlink(changed);
     await dialog.getByRole('button', { name: 'Start Triage' }).click();
     const comparison = dialog.getByRole('region', { name: 'Keeper test' });
     await expect(comparison).toContainText('30% to review', { timeout: 15000 });
@@ -195,18 +200,41 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await expect(detail.getByText('Original detail · Z to fit')).toBeVisible();
     const first = new URL((await zoomed.getAttribute('src'))!);
     expect(Number(first.searchParams.get('x'))).toBeLessThan(0.5);
+    const originalSize = await window.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    await window.setViewportSize({
+      width: originalSize.width - 130,
+      height: originalSize.height - 70,
+    });
+    await expect
+      .poll(async () => new URL((await zoomed.getAttribute('src'))!).searchParams.get('width'))
+      .not.toBe(first.searchParams.get('width'));
+    const resized = new URL((await zoomed.getAttribute('src'))!);
+    expect(resized.searchParams.get('x')).toBe(first.searchParams.get('x'));
+    expect(resized.searchParams.get('y')).toBe(first.searchParams.get('y'));
     await window.keyboard.press('ArrowRight');
     await expect(detail.getByText('2 of 3')).toBeVisible();
     await expect(detail.getByText('Original detail · Z to fit')).toBeVisible();
     const second = new URL((await zoomed.getAttribute('src'))!);
     expect(first.searchParams.get('image_id')).not.toBe(second.searchParams.get('image_id'));
     expect(first.searchParams.get('x')).toBe(second.searchParams.get('x'));
+    await zoomed.click();
+    await expect(zoomed).toHaveCount(0);
+    await window.keyboard.press('ArrowLeft');
+    await expect(detail.getByText('1 of 3')).toBeVisible();
+    await window.keyboard.press('z');
+    await expect(zoomed).toBeVisible();
     await window.keyboard.press('Escape');
     await expect(zoomed).toHaveCount(0);
     await expect(detail).toBeVisible();
+    await detail.getByRole('button', { name: 'Next photo' }).click();
+    await detail.getByRole('button', { name: 'Next photo' }).click();
+    await expect(detail.getByText('3 of 3')).toBeVisible();
+    await window.keyboard.press('ArrowLeft');
+    await expect(detail.getByText('2 of 3')).toBeVisible();
     await window.keyboard.press('Space');
     await window.keyboard.press('Escape');
     await expect(detail).toHaveCount(0);
+    await window.setViewportSize(originalSize);
     await expect(dialog.getByText('2 of 3 selected')).toBeVisible();
     await dialog.locator('button[aria-pressed="false"]').first().click();
     await expect(dialog.getByText('3 of 3 selected')).toBeVisible();

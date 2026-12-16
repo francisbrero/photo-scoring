@@ -244,6 +244,8 @@ export function TriageView({
       passes,
       group_similar: onDevice && groupSimilar,
       check_blind: onDevice && comparison?.kind === 'blind',
+      blind_collection_id:
+        onDevice && comparison?.kind === 'blind' ? comparison.collectionId : undefined,
       keeper_folder: onDevice && comparison?.kind === 'folder' ? comparison.path : undefined,
     });
     setJob(data);

@@ -70,6 +70,7 @@ class TriageConfig(BaseModel):
     group_similar: bool = False
     keeper_folder: Path | None = None
     check_blind: bool = False
+    blind_collection_id: str | None = None
 
     @property
     def on_device(self) -> bool:
@@ -309,6 +310,8 @@ def _parse_target(target: str, total: int) -> int:
 @router.post("/start", response_model=TriageStartResponse)
 async def start_triage(config: TriageConfig, background_tasks: BackgroundTasks):
     directory = Path(config.directory)
+    if config.blind_collection_id is not None and not config.check_blind:
+        raise HTTPException(400, "A sealed collection requires a blind check.")
     if not config.on_device and (
         config.group_similar or config.keeper_folder is not None or config.check_blind
     ):
@@ -333,6 +336,11 @@ async def start_triage(config: TriageConfig, background_tasks: BackgroundTasks):
             raise HTTPException(400, str(exc)) from exc
     checking = config.keeper_folder is not None or config.check_blind
     records = await asyncio.to_thread(_records, directory, strict=checking)
+    if (
+        config.blind_collection_id is not None
+        and collection_id(records) != config.blind_collection_id
+    ):
+        raise HTTPException(409, "The folder changed. Reopen the blind review.")
     target = _parse_target(config.target, len(records))
     keepers = None
     if checking:

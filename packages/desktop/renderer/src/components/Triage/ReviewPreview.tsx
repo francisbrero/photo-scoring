@@ -71,6 +71,15 @@ export function ReviewPreview({ base, photos, initial, selected, toggle, close }
     return () => node.close();
   }, []);
 
+  useEffect(() => {
+    // Closing a crop removes its button. Moving to the end of the list
+    // disables an arrow. Keep keyboard navigation in the open preview.
+    const node = dialog.current!;
+    if (!node.contains(document.activeElement) || document.activeElement?.matches(':disabled')) {
+      node.focus({ preventScroll: true });
+    }
+  }, [index, detail]);
+
   function move(delta: number) {
     setIndex((i) => Math.max(0, Math.min(photos.length - 1, i + delta)));
   }
