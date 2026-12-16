@@ -288,6 +288,7 @@ def test_invalid_critique_cannot_remove_a_technical_winner(
     assert actual["remaining_photos"] == expected["remaining_photos"]
     assert actual["unscored_photos"] == []
     assert actual["keeper_report"]["passed"]
+    assert actual["primary_ranking"] == "Technical quality"
     assert "Qwen" in actual["comparison_notes"][0]
     saved = {row["method"]: row for row in actual["saved_rankings"]}
     assert saved["Technical quality"]["hits_at_30"] == 1
@@ -303,6 +304,47 @@ def test_invalid_critique_cannot_remove_a_technical_winner(
         run = _run(client, album, check_blind=True, mode="local", criteria=criteria)
         assert run["keeper_report"]["unscored_ids"] == [winner]
         assert run["keeper_report"]["hits"] == 0
+
+
+def test_reloading_keeps_the_original_comparison_after_a_separate_retry(
+    client, album, monkeypatch
+):
+    (album / "bad.jpg").unlink()
+    task = _reference(client, album)
+    db = cache.Cache()
+    keeper = next(p["image_id"] for p in task["photos"] if p["filename"] == "a.png")
+    db.save_keepers(task["collection_id"], [keeper])
+    monkeypatch.setattr(apple, "available", lambda: False)
+
+    class FakeQwen(triage.QuickClient):
+        model_name = QwenLocalClient.model_name
+        model_version = QwenLocalClient.model_version
+
+        def analyze_image(self, image_id, *args):
+            if image_id == keeper:
+                raise InvalidReview("missing review")
+            return super().analyze_image(image_id, *args)
+
+    monkeypatch.setattr(triage, "local_ai", FakeQwen())
+    options = {"mode": "local", "check_blind": True, "include_builtins": True}
+    result = _run(client, album, **options)
+    assert result["primary_ranking"] == "Qwen · Standout"
+    assert result["keeper_report"]["unscored_ids"] == [keeper]
+    saved = result["saved_rankings"]
+    assert saved and not any(row["method"].startswith("Qwen") for row in saved)
+
+    # A CLI retry completes the cache without changing this job's shortlist.
+    db.store_attributes(
+        triage.QuickClient.analyze_image(
+            FakeQwen(), keeper, album / "a.png", FakeQwen.model_version
+        )
+    )
+    url = f"{BASE}/{result['job_id']}"
+    assert client.get(url + "/results").json() == result
+    assert client.get(url + "/comparison").json() == saved
+    rerun = _run(client, album, **options)
+    assert rerun["keeper_report"]["unscored_ids"] == []
+    assert "Qwen · Standout" in rerun["saved_keeper_ranks"][keeper]
 
 
 @pytest.mark.parametrize("fail", [False, True])

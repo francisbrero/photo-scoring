@@ -26,6 +26,22 @@ from photo_score.triage.selection import (
     visual_groups,
 )
 
+RANKERS = {
+    "apple": "Apple Vision",
+    "curator": "Curator",
+    "apple-curator": "Apple Vision + Curator",
+}
+
+
+def ranking_name(mode: str, criteria: str) -> str:
+    """Use one name for each offline order in both the shortlist and table."""
+    if mode in RANKERS:
+        return RANKERS[mode]
+    client = {"quick": "Quick", "local": "Qwen"}[mode]
+    if criteria == "quality":
+        return "Technical quality"
+    return f"{client} · {criteria.title()}"
+
 
 def comparison_methods(
     primary: str | None = None,
@@ -141,8 +157,8 @@ def saved_scores(
 ) -> Iterator[tuple[str, dict[str, float]]]:
     """Never use reference labels or partial caches to construct an order."""
     methods = {
-        "Apple Vision": (apple.MODEL, apple.revision()),
-        "Curator": (curator.MODEL, curator.REVISION),
+        RANKERS["apple"]: (apple.MODEL, apple.revision()),
+        RANKERS["curator"]: (curator.MODEL, curator.REVISION),
     }
     complete = {}
     for name, key in methods.items():
@@ -157,18 +173,18 @@ def saved_scores(
             yield name, scores
     if len(complete) == 2:
         yield (
-            "Apple Vision + Curator",
-            blend(complete["Apple Vision"], complete["Curator"]),
+            RANKERS["apple-curator"],
+            blend(complete[RANKERS["apple"]], complete[RANKERS["curator"]]),
         )
 
     technical = None
-    for name, client in (("Quick", QuickClient), ("Qwen", QwenLocalClient)):
+    for mode, client in (("quick", QuickClient), ("local", QwenLocalClient)):
         reviews = cached_reviews(records, cache, client)
         if reviews is None:
             continue
         for criterion in ("standout", "portfolio"):
             yield (
-                f"{name} · {criterion.title()}",
+                ranking_name(mode, criterion),
                 {r.image_id: rating(r, criterion) for r in reviews},
             )
         if technical is None:
@@ -176,7 +192,7 @@ def saved_scores(
     if technical is None:
         technical = _technical_from_both(records, cache)
     if technical is not None:
-        yield "Technical quality", technical
+        yield ranking_name("quick", "quality"), technical
 
 
 def compare_saved(
@@ -199,6 +215,7 @@ def comparison_details(
     cache: Cache,
     *,
     group_similar: bool = False,
+    primary_order: tuple[str, list[str]] | None = None,
 ) -> tuple[list[ComparisonRow], dict[str, dict[str, int]]]:
     """Return aggregate rows and each keeper's one-based rank by method."""
     if not keeper_ids:
@@ -216,6 +233,10 @@ def comparison_details(
             if groups is None:
                 groups = visual_groups(records, cache)
             order, _ = prioritize_groups(order, groups)
+        if primary_order and name == primary_order[0] and order != primary_order[1]:
+            # A concurrent review could have completed a skipped frame since
+            # shortlisting. Never present that different order as the primary.
+            continue
         report = evaluate_keepers(ids, keeper_ids, order)
         for key, rank in report.keeper_ranks.items():
             if rank is not None:

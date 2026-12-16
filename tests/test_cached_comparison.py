@@ -131,6 +131,20 @@ def test_comparison_rejects_stale_input_and_omits_incomplete_models(saved):
         compare_saved(records, picks, db)
 
 
+def test_repaired_cache_cannot_replace_the_actual_primary_order(saved):
+    db, _, records, picks = saved
+    order = [r.image_id for r in records[::-1]]
+    name = "Qwen · Standout"
+    for prior in (order, order[1:], order[::-1]):
+        rows, positions = comparison_details(
+            records, picks, db, primary_order=(name, prior)
+        )
+        assert (name in {r.method for r in rows}) == (prior == order)
+        for key in picks:
+            assert (name in positions[key]) == (prior == order)
+            assert "Quick · Standout" in positions[key]
+
+
 def test_comparison_groups_once_and_picks_the_best_in_each_ranking(saved):
     db, _, records, picks = saved
     pair = [r.image_id for r in records[7:10:2]]

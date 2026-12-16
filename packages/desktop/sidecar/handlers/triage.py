@@ -28,9 +28,9 @@ from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord
 from photo_score.triage.comparison import (
     ComparisonRow,
-    compare_saved,
     comparison_details,
     comparison_methods,
+    ranking_name,
     score_comparison,
 )
 from photo_score.triage.grid import GridGenerator, create_fine_grid_generator
@@ -141,6 +141,7 @@ class TriageResultsResponse(BaseModel):
     target: str
     criteria: str
     keeper_report: KeeperReport | None
+    primary_ranking: str
     saved_rankings: list[ComparisonRow]
     saved_keeper_ranks: dict[str, dict[str, int]]
     comparison_notes: list[str]
@@ -283,6 +284,9 @@ class Job:
     ratings: dict[str, float] = field(default_factory=dict)
     keeper_ids: list[str] | None = None
     keeper_report: KeeperReport | None = None
+    primary_ranking: str = ""
+    saved_rankings: list[ComparisonRow] = field(default_factory=list)
+    saved_keeper_ranks: dict[str, dict[str, int]] = field(default_factory=dict)
     comparison_notes: list[str] = field(default_factory=list)
     unscored: list[ImageRecord] = field(default_factory=list)
     alternatives: dict[str, list[ImageRecord]] = field(default_factory=dict)
@@ -509,12 +513,24 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
         unseen = [records[key] for key in group if key not in shown]
         if group[0] in shown and unseen:
             job.alternatives[group[0]] = unseen
-    if job.keeper_ids is not None:
+    if job.keeper_ids is not None and not cancelled():
+        order = list(records)
         job.keeper_report = evaluate_keepers(
             [r.image_id for r in job.records],
             job.keeper_ids,
-            list(records),
+            order,
             reviewed=len(picks),
+        )
+        # Snapshot rankings with the shortlist. Cache changes in another
+        # process must never change this test when the window reloads.
+        job.primary_ranking = ranking_name(job.config.mode, job.config.criteria)
+        job.saved_rankings, job.saved_keeper_ranks = await asyncio.to_thread(
+            comparison_details,
+            job.records,
+            job.keeper_ids,
+            cache,
+            group_similar=job.config.group_similar,
+            primary_order=(job.primary_ranking, order),
         )
     return picks
 
@@ -657,10 +673,14 @@ def get_triage_status(job_id: str):
     )
 
 
+def _check_sources(records: list[ImageRecord]) -> None:
+    for record in records:
+        record.require_current()
+
+
 def _result_photos(job: Job, thumbnails: bool) -> list[TriagePhoto]:
     """Validate sources and prepare any requested previews off the event loop."""
-    for record in job.records:
-        record.require_current()
+    _check_sources(job.records)
     photos = []
     preview_size = 640 if len(job.picks) <= 3 else 240
     for index, record in enumerate(job.picks + job.remaining):
@@ -691,17 +711,6 @@ def _result_photos(job: Job, thumbnails: bool) -> list[TriagePhoto]:
 async def get_triage_results(job_id: str, thumbnails: bool = True):
     job = _get_job(job_id, completed=True)
     photos = await asyncio.to_thread(_result_photos, job, thumbnails)
-    # Keep the comparisons with the open review. A sidecar restart should
-    # never require another inference pass or change the comparison.
-    rankings, positions = [], {}
-    if job.keeper_ids:
-        rankings, positions = await asyncio.to_thread(
-            comparison_details,
-            job.records,
-            job.keeper_ids,
-            Cache(),
-            group_similar=job.config.group_similar,
-        )
     # Cancel and start also run on this loop. Recheck after the file work
     # and publish without yielding, so a deleted job cannot taint a blind test.
     _get_job(job_id, completed=True)
@@ -720,8 +729,9 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
         target=job.config.target,
         criteria=job.config.criteria,
         keeper_report=job.keeper_report,
-        saved_rankings=rankings,
-        saved_keeper_ranks=positions,
+        primary_ranking=job.primary_ranking,
+        saved_rankings=job.saved_rankings,
+        saved_keeper_ranks=job.saved_keeper_ranks,
         comparison_notes=job.comparison_notes,
         exploratory=exploratory,
         missed_keepers=[records[key] for key in missed],
@@ -738,18 +748,11 @@ async def compare_triage(job_id: str):
     job = _get_job(job_id, completed=True)
     if not job.keeper_ids or not job.keeper_report:
         raise HTTPException(400, "Run a keeper test first.")
-    cache = Cache()
-    rows = await asyncio.to_thread(
-        compare_saved,
-        job.records,
-        job.keeper_ids,
-        cache,
-        group_similar=job.config.group_similar,
-    )
+    await asyncio.to_thread(_check_sources, job.records)
     _get_job(job_id, completed=True)
-    if rows:
-        cache.record_ranking(collection_id(job.records), job.keeper_ids)
-    return rows
+    if job.saved_rankings:
+        job.record_exposure()
+    return job.saved_rankings
 
 
 @router.delete("/{job_id}")
