@@ -280,6 +280,17 @@ For each public photo, use an upright RGB preview up to 448 pixels on the long s
 
 Use the first four shoots, seven owner development albums and 60 development bursts for screening. Report the nine-scene pilot separately. Compare the direct rating with Curator (19/42, 126/205) and require at least those hits on both and at least 16/60 burst winners in 58 slots. Also check a single combination, 75% of the usual Mac blend plus 25% of the rating’s within-collection percentile. It must match or beat 20/42, 142/205 and 16/60 respectively and gain at least five percentage points on at least one set. Break ties in content order. Evaluate only qualifying variants on the remaining collections, which are already known. Do not add a ranking to the app from this screen alone.
 
+**Screening outcome.** On 2,417 public inputs, the five words accounted for 99.53% of the first-token probability on average. This says how closely Qwen followed the response format. It gives no indication that a keeper is 99% likely.
+
+| Ranking | First four shoots, 226 slots | Owners, 410 slots | Bursts, 58 slots | First in burst | Nine scenes, 25 slots |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Curator | 19/42 | 126/205 | 21/60 | 23/60 | 2/10 |
+| Mac blend | 20/42 | 142/205 | 16/60 | 26/60 | 2/10 |
+| Five words | 19/42 | 132/205 | 17/60 | 20/60 | 3/10 |
+| Mac blend with five words | 22/42 | 139/205 | 20/60 | 26/60 | 3/10 |
+
+Only the direct rating qualified under `8fe2f91`. The combination lost three five-star photos. For the direct rating, measure the other 12 projects (643 reviews), seven owners (438) and 152 series (148). Compare the same ungrouped cutoffs, lengths for 90% and first place in each series. The four newest projects stay out. To justify seeking a fresh test, require at least the Curator totals of 50/111, 81/143 and 53/152 and a gain of five percentage points over Qwen Portfolio on each set. Reuse the exact prompt, image size, model and token scoring.
+
 ### Can the rest of the shoot give Qwen useful context?
 
 The [Highlight4U study](https://link.springer.com/chapter/10.1007/978-3-032-36984-0_21) uses a set of likely highlights to put other photos in context. The [research release](https://github.com/naninasm/Finding-Highlight-Images-In-Your-Albums-From-Benchmark-To-MLLM) uses adapters trained for an 8B model on public judgments. Access to the owner selections requires external evaluation. We will test the idea locally with the 2B model already in the app, without training or sharing data. This is a separate experiment.
