@@ -5,17 +5,14 @@ from pathlib import Path
 
 from evals.bursts.prepare import COLLECTION_IDS, REFERENCE_SHA256
 from evals.frames.prepare import COLLECTION, manifest
-from evals.shoots import assignments, landscapes
+from evals.shoots import landscapes
 from evals.shoots.prepare import SELECTION, SHOOTS, verified
+from evals.shoots.projects import SHEET_STUDIES
 from photo_score.storage.models import ImageRecord
 
 from .dataset import albums, records, references
 from .ranking import opaque_photos
 
-BRIEF_STUDIES = {
-    "assignments": assignments.FIRST,
-    "confirmation": assignments.CONFIRMATION,
-}
 BURST_STUDIES = {"bursts": ("test", 494), "burst-dev": ("dev", 195)}
 
 
@@ -28,8 +25,8 @@ def inputs(root: Path, study: str) -> dict[str, list[ImageRecord]]:
 
     if study == "frames":
         return {"pilot": opaque_photos(root, COLLECTION, 86)}
-    if study in BRIEF_STUDIES:
-        return assignments.inputs(root, BRIEF_STUDIES[study])
+    if study in SHEET_STUDIES:
+        return SHEET_STUDIES[study].inputs(root)
     projects = {"landscapes": landscapes.PROJECTS, "shoots": SHOOTS}[study]
     return {
         name: opaque_photos(root / name, collection, n)
@@ -63,9 +60,9 @@ def answers(root: Path, study: str) -> dict[str, list[str]]:
                 for n in scene["marked"]
             ]
         }
-    if study in BRIEF_STUDIES:
-        trial = BRIEF_STUDIES[study]
-        sheets = assignments.prepare(root, offline=True, study=trial)
-        return assignments.references(sheets, trial)
+    if study in SHEET_STUDIES:
+        trial = SHEET_STUDIES[study]
+        sheets = trial.prepare(root, offline=True)
+        return trial.references(sheets)
     key = {"landscapes": landscapes.SELECTION, "shoots": SELECTION}[study]
     return json.loads(verified(root / "selection.json", key))

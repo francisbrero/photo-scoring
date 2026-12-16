@@ -5,7 +5,7 @@ import base64
 import json
 from pathlib import Path
 
-from evals.shoots.assignments import commitment
+from evals.shoots.projects import SHEET_STUDIES, commitment
 from evals.triage.metrics import ranks
 from photo_score.inference.local import apple, curator
 from photo_score.storage.cache import Cache
@@ -13,7 +13,7 @@ from photo_score.storage.models import ImageRecord
 from photo_score.triage.comparison import saved_scores
 from photo_score.triage.keepers import evaluate_keepers
 
-from .public import BRIEF_STUDIES, BURST_STUDIES, answers, inputs
+from .public import BURST_STUDIES, answers, inputs
 
 FEATURES = "eval/apple-feature-print-v2"
 REFERENCE = "Apple Vision + Curator"
@@ -165,7 +165,7 @@ if __name__ == "__main__":
             "landscapes",
             "frames",
             *BURST_STUDIES,
-            *BRIEF_STUDIES,
+            *SHEET_STUDIES,
         ),
         required=True,
     )

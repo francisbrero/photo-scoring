@@ -128,7 +128,7 @@ def test_embedded_jpegs_use_the_same_geometry_and_exclude_page_text():
     ],
 )
 def test_assignment_inputs_pin_the_brief_and_all_candidates(study, counts):
-    projects = assignments.studies(study)
+    projects = study.projects()
     captions = {}
     assert set(projects).isdisjoint(briefs.BRIEFS)
     for name, group in projects.items():
@@ -146,7 +146,7 @@ def test_assignment_inputs_pin_the_brief_and_all_candidates(study, counts):
             used.update(cells)
         assert len(used) == group["count"]
         captions[name] = {caption: caption for caption in used}
-    selections = assignments.references(captions, study)
+    selections = study.references(captions)
     assert {name: len(set(ids)) for name, ids in selections.items()} == counts
     assert sum(map(len, selections.values())) == sum(counts.values())
     committed = json.loads(study.file("orders.json").read_text())
@@ -160,8 +160,8 @@ def test_assignment_freeze_never_accesses_the_selections(tmp_path):
     orders = {"shoot": {"unguided": list("abc")}}
     with (
         patch.object(assignments, "rank", return_value=orders),
-        patch.object(assignments, "references", side_effect=AssertionError),
-        patch.object(assignments, "prepare", side_effect=AssertionError),
+        patch.object(assignments.Study, "references", side_effect=AssertionError),
+        patch.object(assignments.Study, "prepare", side_effect=AssertionError),
     ):
         frozen = assignments.run(tmp_path, tmp_path, with_vision=True, freeze=True)
     assert frozen == {"shoot": assignments.commitment(orders["shoot"])}
