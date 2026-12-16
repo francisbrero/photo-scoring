@@ -152,10 +152,11 @@ test('every complete public order agrees at all twenty desktop review budgets', 
   const data = JSON.parse(readFileSync(new URL('./results.json', import.meta.url), 'utf8'));
   const all = Object.keys(data.shoots.bicycles.plain);
   assert.equal(all.length, 8);
-  let suites = 0;
+  const collections = {};
   for (const [study, group] of Object.entries(data)) {
     if (study === 'versions') continue;
-    for (const result of Object.values(group)) {
+    collections[study] = Object.keys(group).length;
+    for (const [collection, result] of Object.entries(group)) {
       const { total, picks } = result;
       const slots = (percent) => Math.floor((total * percent) / 100);
       for (const [grouped, mode] of ['plain', 'grouped'].entries()) {
@@ -163,6 +164,13 @@ test('every complete public order agrees at all twenty desktop review budgets', 
           curves = [];
         for (const name of all) {
           const { unscored, hits, needed } = result[mode][name];
+          const incomplete =
+            study === 'shoots' && collection === 'gallery' && name.startsWith('Qwen');
+          assert.equal(
+            unscored ?? 0,
+            Number(incomplete),
+            [study, collection, mode, name].join(' '),
+          );
           if (unscored) continue;
           rows.push([
             total,
@@ -193,9 +201,18 @@ test('every complete public order agrees at all twenty desktop review budgets', 
             );
           }
         }
-        suites++;
       }
     }
   }
-  assert.equal(suites, 50);
+  assert.deepEqual(collections, {
+    shoots: 4,
+    landscapes: 2,
+    assignments: 3,
+    confirmation: 3,
+    neighbors: 4,
+    dense: 4,
+    owners: 7,
+    frames: 1,
+    bursts: 1,
+  });
 });
