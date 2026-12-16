@@ -28,3 +28,10 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["."]
+
+[tool.ruff.lint]
+# Both entry points add the bundled core to sys.path before importing it.
+extend-select = ["E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["photo_score"]

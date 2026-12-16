@@ -2,7 +2,7 @@
 
 import json
 import tempfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -55,7 +55,7 @@ class TestSyncOrchestration:
     @pytest.mark.asyncio
     async def test_push_reads_unsynced_and_sends(self, temp_cache, tmp_path):
         """Should read unsynced attributes and push them."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         attrs = _make_attrs("img1", scored_at=now)
         temp_cache.store_attributes(attrs)
 
@@ -73,7 +73,7 @@ class TestSyncOrchestration:
             mock_client.push_attributes = mock_push
             mock_client.pull_attributes = mock_pull
 
-            from handlers.sync import start_sync, SyncRequest
+            from handlers.sync import SyncRequest, start_sync
 
             result = await start_sync(SyncRequest(auth_token="test"))
 
@@ -86,7 +86,7 @@ class TestSyncOrchestration:
     @pytest.mark.asyncio
     async def test_push_batches_correctly(self, temp_cache, tmp_path):
         """Should batch into groups of 500."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         # Create 600 unsynced records
         for i in range(600):
             temp_cache.store_attributes(_make_attrs(f"img_{i}", scored_at=now))
@@ -110,7 +110,7 @@ class TestSyncOrchestration:
             )
             mock_client.pull_attributes = mock_pull
 
-            from handlers.sync import start_sync, SyncRequest
+            from handlers.sync import SyncRequest, start_sync
 
             await start_sync(SyncRequest(auth_token="test"))
 
@@ -124,7 +124,7 @@ class TestSyncOrchestration:
     @pytest.mark.asyncio
     async def test_push_includes_serialized_metadata(self, temp_cache, tmp_path):
         """Should include metadata when available."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         attrs = _make_attrs("img_meta", scored_at=now)
         temp_cache.store_attributes(attrs)
         temp_cache.store_metadata(
@@ -147,7 +147,7 @@ class TestSyncOrchestration:
             mock_client.push_attributes = mock_push
             mock_client.pull_attributes = mock_pull
 
-            from handlers.sync import start_sync, SyncRequest
+            from handlers.sync import SyncRequest, start_sync
 
             await start_sync(SyncRequest(auth_token="test"))
 
@@ -158,7 +158,7 @@ class TestSyncOrchestration:
     @pytest.mark.asyncio
     async def test_push_utc_timestamps(self, temp_cache, tmp_path):
         """scored_at should be serialized as UTC ISO-8601."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         attrs = _make_attrs("img_ts", scored_at=now)
         temp_cache.store_attributes(attrs)
 
@@ -176,7 +176,7 @@ class TestSyncOrchestration:
             mock_client.push_attributes = mock_push
             mock_client.pull_attributes = mock_pull
 
-            from handlers.sync import start_sync, SyncRequest
+            from handlers.sync import SyncRequest, start_sync
 
             await start_sync(SyncRequest(auth_token="test"))
 
@@ -187,7 +187,7 @@ class TestSyncOrchestration:
     @pytest.mark.asyncio
     async def test_conflict_overwrites_local(self, temp_cache, tmp_path):
         """On conflict, should overwrite local with cloud_record."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         attrs = _make_attrs("conflict_img", scored_at=now, composition=0.3)
         temp_cache.store_attributes(attrs)
 
@@ -228,7 +228,7 @@ class TestSyncOrchestration:
             mock_client.push_attributes = mock_push
             mock_client.pull_attributes = mock_pull
 
-            from handlers.sync import start_sync, SyncRequest
+            from handlers.sync import SyncRequest, start_sync
 
             await start_sync(SyncRequest(auth_token="test"))
 
@@ -242,7 +242,7 @@ class TestSyncOrchestration:
     @pytest.mark.asyncio
     async def test_reconciled_rows_not_re_uploaded(self, temp_cache, tmp_path):
         """After conflict resolution, rows should be marked synced and not re-uploaded."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         attrs = _make_attrs("reconciled", scored_at=now)
         temp_cache.store_attributes(attrs)
 
@@ -282,7 +282,7 @@ class TestSyncOrchestration:
             mock_client.push_attributes = mock_push
             mock_client.pull_attributes = mock_pull
 
-            from handlers.sync import start_sync, SyncRequest
+            from handlers.sync import SyncRequest, start_sync
 
             await start_sync(SyncRequest(auth_token="test"))
 
@@ -352,7 +352,7 @@ class TestSyncOrchestration:
             mock_client.push_attributes = mock_push
             mock_client.pull_attributes = mock_pull
 
-            from handlers.sync import start_sync, SyncRequest
+            from handlers.sync import SyncRequest, start_sync
 
             await start_sync(SyncRequest(auth_token="test"))
 
@@ -402,7 +402,7 @@ class TestSyncOrchestration:
             mock_client.push_attributes = mock_push
             mock_client.pull_attributes = mock_pull
 
-            from handlers.sync import start_sync, SyncRequest
+            from handlers.sync import SyncRequest, start_sync
 
             await start_sync(SyncRequest(auth_token="test"))
 
@@ -453,7 +453,7 @@ class TestSyncOrchestration:
             mock_client.push_attributes = mock_push
             mock_client.pull_attributes = mock_pull
 
-            from handlers.sync import start_sync, SyncRequest
+            from handlers.sync import SyncRequest, start_sync
 
             await start_sync(SyncRequest(auth_token="test"))
 
@@ -464,7 +464,7 @@ class TestSyncOrchestration:
     @pytest.mark.asyncio
     async def test_handles_push_error_gracefully(self, temp_cache, tmp_path):
         """Should handle push errors and continue with pull."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         attrs = _make_attrs("err_img", scored_at=now)
         temp_cache.store_attributes(attrs)
 
@@ -482,7 +482,7 @@ class TestSyncOrchestration:
             mock_client.push_attributes = mock_push
             mock_client.pull_attributes = mock_pull
 
-            from handlers.sync import start_sync, SyncRequest
+            from handlers.sync import SyncRequest, start_sync
 
             result = await start_sync(SyncRequest(auth_token="test"))
 
@@ -496,7 +496,7 @@ class TestSyncOrchestration:
         from datetime import timedelta
 
         # Local record scored 2 hours ago
-        local_time = datetime.now(timezone.utc)
+        local_time = datetime.now(UTC)
         attrs = _make_attrs("keep_local", scored_at=local_time, composition=0.9)
         temp_cache.store_attributes(attrs)
         temp_cache.mark_synced([("keep_local", SYNC_MODEL_NAME, SYNC_MODEL_VERSION)])
@@ -539,7 +539,7 @@ class TestSyncOrchestration:
             mock_client.push_attributes = mock_push
             mock_client.pull_attributes = mock_pull
 
-            from handlers.sync import start_sync, SyncRequest
+            from handlers.sync import SyncRequest, start_sync
 
             await start_sync(SyncRequest(auth_token="test"))
 
@@ -588,7 +588,7 @@ class TestSyncOrchestration:
             mock_client.push_attributes = mock_push
             mock_client.pull_attributes = mock_pull
 
-            from handlers.sync import start_sync, SyncRequest
+            from handlers.sync import SyncRequest, start_sync
 
             await start_sync(SyncRequest(auth_token="test"))
 
@@ -607,7 +607,7 @@ class TestSyncOrchestration:
         """
         from datetime import timedelta
 
-        local_time = datetime.now(timezone.utc)
+        local_time = datetime.now(UTC)
         attrs = _make_attrs("failed_push", scored_at=local_time, composition=0.9)
         temp_cache.store_attributes(attrs)
         # Do NOT mark_synced — simulates a row that hasn't been pushed yet
@@ -650,7 +650,7 @@ class TestSyncOrchestration:
             mock_client.push_attributes = mock_push
             mock_client.pull_attributes = mock_pull
 
-            from handlers.sync import start_sync, SyncRequest
+            from handlers.sync import SyncRequest, start_sync
 
             await start_sync(SyncRequest(auth_token="test"))
 

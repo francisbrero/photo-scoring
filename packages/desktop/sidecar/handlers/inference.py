@@ -3,10 +3,10 @@
 import asyncio
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from PIL import Image
@@ -29,7 +29,6 @@ from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord, NormalizedAttributes
 
 from .auth import get_auth_token
-from .local_ai import local_ai
 from .cloud_client import (
     AuthenticationError,
     CloudInferenceError,
@@ -38,6 +37,7 @@ from .cloud_client import (
 from .cloud_client import (
     score_image as cloud_score_image,
 )
+from .local_ai import local_ai
 
 # Get root path for config files - handle PyInstaller bundle
 if getattr(sys, "frozen", False):
@@ -60,7 +60,7 @@ class ScoreRequest(BaseModel):
     """Request to score an image."""
 
     image_path: str
-    config_path: Optional[str] = None
+    config_path: str | None = None
 
 
 class AttributesResponse(BaseModel):
@@ -73,8 +73,8 @@ class AttributesResponse(BaseModel):
     sharpness: float
     exposure_balance: float
     noise_level: float
-    model_name: Optional[str] = None
-    model_version: Optional[str] = None
+    model_name: str | None = None
+    model_version: str | None = None
 
 
 class ScoreResponse(BaseModel):
@@ -90,7 +90,7 @@ class ScoreResponse(BaseModel):
     improvements: list[str] = []
     description: str = ""
     cached: bool
-    credits_remaining: Optional[int] = None
+    credits_remaining: int | None = None
 
 
 Backend = Literal["quick", "local", "openrouter", "cloud"]
@@ -179,7 +179,7 @@ def _image_id(path: Path) -> str:
     return compute_image_id(path)
 
 
-@router.get("/attributes", response_model=Optional[AttributesResponse])
+@router.get("/attributes", response_model=AttributesResponse | None)
 def get_attributes(path: str = Query(...), backend: Backend = "cloud"):
     attrs = _lookup(Cache(), _image_id(Path(path)), backend)
     return AttributesResponse.model_validate(attrs.model_dump()) if attrs else None
@@ -200,7 +200,7 @@ def quick_score(request: ScoreRequest):
             )
         except (ValueError, OSError, Image.DecompressionBombError) as exc:
             raise HTTPException(422, "Unable to read this photo") from exc
-        attrs.scored_at = datetime.now(timezone.utc)
+        attrs.scored_at = datetime.now(UTC)
         cache.store_attributes(attrs)
     return _result(path, attrs, cache, request.config_path, cached)
 
@@ -281,7 +281,7 @@ async def score_image(request: ScoreRequest):
             "model_version": CLOUD_MODEL_VERSION,
             **cloud,
             "image_id": image_id,
-            "scored_at": datetime.now(timezone.utc),
+            "scored_at": datetime.now(UTC),
         }
     )
     cache.store_attributes(attrs)
@@ -319,7 +319,7 @@ class CachedScoreRequest(BaseModel):
 
 
 class CachedScoreResponse(BaseModel):
-    scores: dict[str, Optional[ScoreResponse]]
+    scores: dict[str, ScoreResponse | None]
 
 
 @router.post("/cached-scores", response_model=CachedScoreResponse)

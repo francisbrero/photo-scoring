@@ -3,11 +3,11 @@
 from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
-from handlers import inference
 from PIL import Image
-from server import app
 
+from handlers import inference
 from photo_score.storage.cache import Cache
+from server import app
 
 
 def test_desktop_scoring(tmp_path, monkeypatch):

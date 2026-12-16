@@ -3,17 +3,16 @@
 from io import BytesIO
 from pathlib import Path
 from threading import BoundedSemaphore
-from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, Response
-from pydantic import BaseModel
 from PIL import Image
+from pydantic import BaseModel
 
 from photo_score.inference.image_utils import (
     encode_image_base64,
     load_and_preprocess_image,
 )
-from photo_score.ingestion.discover import discover_images, compute_image_id
+from photo_score.ingestion.discover import compute_image_id, discover_images
 from photo_score.ingestion.metadata import extract_exif
 
 from .copying import copy_originals
@@ -72,9 +71,9 @@ class MetadataResponse(BaseModel):
     """Response for image metadata."""
 
     image_id: str
-    exif: Optional[dict]
+    exif: dict | None
     file_size: int
-    dimensions: Optional[tuple[int, int]]
+    dimensions: tuple[int, int] | None
 
 
 @router.get("/discover", response_model=DiscoverResponse)
@@ -104,7 +103,7 @@ def discover(
             for r in records
         ]
         return DiscoverResponse(images=images, total=len(images))
-    except Exception as e:
+    except OSError as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -172,12 +171,11 @@ def get_metadata(
         file_size = file_path.stat().st_size
 
         # Get dimensions
-        dimensions = None
         try:
             with Image.open(file_path) as img:
-                dimensions = (img.width, img.height)
-        except Exception:
-            pass
+                dimensions = img.size
+        except (OSError, ValueError, Image.DecompressionBombError):
+            dimensions = None
 
         return MetadataResponse(
             image_id=image_id,
@@ -185,5 +183,5 @@ def get_metadata(
             file_size=file_size,
             dimensions=dimensions,
         )
-    except Exception as e:
+    except OSError as e:
         raise HTTPException(status_code=500, detail=f"Failed to get metadata: {e}")

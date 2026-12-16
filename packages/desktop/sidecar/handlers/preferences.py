@@ -9,11 +9,12 @@ SETTINGS_FILE = Path.home() / ".photo_score" / "settings.json"
 
 def load_settings() -> dict:
     try:
-        data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+        raw = SETTINGS_FILE.read_text(encoding="utf-8")
     except FileNotFoundError:
         return {}
+    data = json.loads(raw)
     if not isinstance(data, dict):
-        raise ValueError("Invalid photo settings")
+        raise json.JSONDecodeError("Expected a photo settings object", raw, 0)
     return data
 
 

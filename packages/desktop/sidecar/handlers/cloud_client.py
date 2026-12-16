@@ -116,7 +116,7 @@ async def score_image(image_path: str, image_hash: str) -> dict:
             else:
                 try:
                     detail = response.json().get("detail", "Scoring failed")
-                except Exception:
+                except (ValueError, AttributeError):
                     detail = response.text or "Scoring failed"
                 raise CloudInferenceError(detail, status_code=response.status_code)
 
@@ -128,7 +128,7 @@ async def score_image(image_path: str, image_hash: str) -> dict:
         )
     except httpx.RequestError as e:
         raise CloudInferenceError(
-            f"Cannot connect to Photo Scorer service: {str(e)}",
+            f"Cannot connect to Photo Scorer service: {e!s}",
             status_code=503,
             retryable=True,
         )
@@ -184,7 +184,7 @@ async def push_attributes(attributes: list[dict]) -> dict:
         )
     except httpx.RequestError as e:
         raise CloudInferenceError(
-            f"Cannot connect to Photo Scorer service: {str(e)}",
+            f"Cannot connect to Photo Scorer service: {e!s}",
             status_code=503,
             retryable=True,
         )
@@ -237,7 +237,7 @@ async def pull_attributes(
         )
     except httpx.RequestError as e:
         raise CloudInferenceError(
-            f"Cannot connect to Photo Scorer service: {str(e)}",
+            f"Cannot connect to Photo Scorer service: {e!s}",
             status_code=503,
             retryable=True,
         )
@@ -277,7 +277,7 @@ async def get_sync_status() -> dict:
         )
     except httpx.RequestError as e:
         raise CloudInferenceError(
-            f"Cannot connect to Photo Scorer service: {str(e)}",
+            f"Cannot connect to Photo Scorer service: {e!s}",
             status_code=503,
             retryable=True,
         )
@@ -343,7 +343,7 @@ async def extract_metadata(image_path: str, image_hash: str) -> dict:
         )
     except httpx.RequestError as e:
         raise CloudInferenceError(
-            f"Cannot connect to Photo Scorer service: {str(e)}",
+            f"Cannot connect to Photo Scorer service: {e!s}",
             status_code=503,
             retryable=True,
         )

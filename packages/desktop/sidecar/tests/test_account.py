@@ -5,6 +5,7 @@ import os
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+
 from handlers import auth, preferences
 from server import app
 

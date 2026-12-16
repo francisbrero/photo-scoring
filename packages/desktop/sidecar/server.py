@@ -26,16 +26,18 @@ if env_file.exists():
     load_dotenv(env_file)
 
 from fastapi import FastAPI, Request  # noqa: E402
-from fastapi.responses import JSONResponse  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+from fastapi.responses import JSONResponse  # noqa: E402
 
-from handlers.photos import router as photos_router  # noqa: E402
-from handlers.inference import router as inference_router  # noqa: E402
-from handlers.sync import router as sync_router  # noqa: E402
-from handlers.settings import router as settings_router, load_api_key_to_env  # noqa: E402
 from handlers.auth import router as auth_router  # noqa: E402
+from handlers.inference import router as inference_router  # noqa: E402
+from handlers.local_ai import local_ai  # noqa: E402
+from handlers.local_ai import router as local_ai_router  # noqa: E402
+from handlers.photos import router as photos_router  # noqa: E402
+from handlers.settings import load_api_key_to_env  # noqa: E402
+from handlers.settings import router as settings_router  # noqa: E402
+from handlers.sync import router as sync_router  # noqa: E402
 from handlers.triage import router as triage_router  # noqa: E402
-from handlers.local_ai import local_ai, router as local_ai_router  # noqa: E402
 
 load_api_key_to_env()
 

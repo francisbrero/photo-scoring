@@ -6,11 +6,11 @@ from unittest.mock import patch
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from handlers import triage
 from PIL import Image
-from server import app
 
+from handlers import triage
 from photo_score.storage.cache import Cache
+from server import app
 
 BASE = "/api/triage"
 

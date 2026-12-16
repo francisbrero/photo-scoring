@@ -8,14 +8,14 @@ from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
-from handlers import inference, local_ai, triage
 from PIL import Image
-from server import app
 
+from handlers import inference, local_ai, triage
 from photo_score.inference.errors import InvalidReview, LocalInferenceError
 from photo_score.inference.local.qwen_client import QwenLocalClient
 from photo_score.inference.schemas import PhotoReview
 from photo_score.storage.cache import Cache
+from server import app
 
 SETUP = "/api/local-ai"
 SCORE = "/api/inference/local-score"

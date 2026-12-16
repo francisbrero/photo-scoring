@@ -2,12 +2,13 @@
 
 import asyncio
 import base64
+import logging
 import math
 import os
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Literal
 
 import httpx
 from fastapi import APIRouter, BackgroundTasks, HTTPException
@@ -86,11 +87,11 @@ class TriageStatusResponse(BaseModel):
 
     job_id: str
     status: str
-    progress: Optional[TriageProgress]
+    progress: TriageProgress | None
     total_input: int
     pass1_survivors: int
     final_selected: int
-    error_message: Optional[str]
+    error_message: str | None
 
 
 class TriagePhoto(BaseModel):
@@ -99,7 +100,7 @@ class TriagePhoto(BaseModel):
     image_id: str
     file_path: str
     filename: str
-    thumbnail: Optional[str] = None  # base64 encoded
+    thumbnail: str | None = None  # base64 encoded
     rating: float | None = None
 
 
@@ -359,6 +360,7 @@ async def run_triage_background(job: Job):
             job.status = "completed"
     except Exception as exc:
         if job.status != "cancelled":
+            logging.getLogger(__name__).exception("Triage failed")
             job.status = "failed"
             job.error = str(exc)
     finally:
