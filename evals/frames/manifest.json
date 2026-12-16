@@ -1,0 +1,1077 @@
+{
+  "version": 1,
+  "title": "Eric Kim published street photography selections",
+  "photographer": "Eric Kim",
+  "frozen_date": "2026-12-16",
+  "rights": [
+    "https://erickimphotography.com/blog/contact-sheets/",
+    "https://erickimphotography.com/blog/open-source/",
+    "https://erickimphotography.com/blog/2018/07/14/please-steal-my-photos-opensource/"
+  ],
+  "unit": "One unmarked JPEG for each published contact sheet position. Marked indices are one-based in reading order.",
+  "metrics": {
+    "pooled": {
+      "photos": 86,
+      "marked": 10,
+      "review_budget": 25,
+      "needed_for_90_percent": 9
+    },
+    "single_choice": {
+      "scenes": 8,
+      "review_per_scene": 1
+    }
+  },
+  "scenes": [
+    {
+      "scene": "s01",
+      "title": "Melbourne portrait",
+      "evidence": {
+        "article": "https://erickimphotography.com/blog/contact-sheets-2/",
+        "section": "Lesson 1",
+        "sheet": {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/01-melbourne-up-eric-kim-contact-sheet.jpg",
+          "sha256": "52bbe5096908ae2e1ac22676437698534b18e18dcb52dd006d59215a9a7039ec"
+        },
+        "basis": "The sheet boxes the final portrait. The article distinguishes the final pose from the first four frames.",
+        "lead": {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/E0001078.jpg",
+          "sha256": "1ae31cf787ff9eb7cc5341baf720fbedd65ac9306d27541ead573a64219c6360"
+        }
+      },
+      "marked": [
+        5
+      ],
+      "candidates": [
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/E0001074.jpg",
+          "sha256": "a2b3ba60806f3b5db28778733da1375cba9ce490fe595d38417896dd62d56355",
+          "bytes": 1009775,
+          "id": "a86dd6334c71d4c0fc5721a4c262eb665edcac5ae8d916a6275e7c3a3f2eb48a",
+          "dimensions": [
+            2000,
+            3020
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/E0001075.jpg",
+          "sha256": "302bc0c40a5ba29e6a82d92367d5c1b39c45bae58346ecc74f614e2fc07d0aca",
+          "bytes": 900134,
+          "id": "6ace9564f117ae0bc2a85ee23a608345b874d41296294b7acf087805000507d0",
+          "dimensions": [
+            2000,
+            3020
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/E0001076.jpg",
+          "sha256": "78a8ac4c06adb12d60cb3381a6b868de780cc62318fff50c451998e258c56b92",
+          "bytes": 917268,
+          "id": "91e8fa1ae5db8969a6a3df0777103ae1f299f23e71dac7568d5d4feda409730a",
+          "dimensions": [
+            2000,
+            3020
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/E0001077.jpg",
+          "sha256": "8c3f681cd33c22c0a4e06abe9fe950ff36886d604cf1c57434be2014d96cfece",
+          "bytes": 825741,
+          "id": "d05023f0ce9c30459886d1d85eb344f4a6954b2946521a32c9033aa0d45889e6",
+          "dimensions": [
+            2000,
+            3020
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/E0001078.jpg",
+          "sha256": "1ae31cf787ff9eb7cc5341baf720fbedd65ac9306d27541ead573a64219c6360",
+          "bytes": 825561,
+          "id": "8e400af482a3088967bed3cc8b2ac03308d0d407229c03c4913a5321120209bf",
+          "dimensions": [
+            2000,
+            3020
+          ]
+        }
+      ]
+    },
+    {
+      "scene": "s02",
+      "title": "Istanbul bus",
+      "evidence": {
+        "article": "https://erickimphotography.com/blog/contact-sheets-2/",
+        "section": "Lesson 4",
+        "sheet": {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/1-istanbul-metro-contact-1.jpg",
+          "sha256": "7933c76db65f98e0f20ed1dfd9d63a01dc1bce2b2a396b3fd6793a89c5d770dc"
+        },
+        "basis": "The only red border surrounds the lower-left image. The article identifies the last expression.",
+        "lead": {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/0-2.jpg",
+          "sha256": "9d307a3a679d4ad7df44395767e346a707b8715bb8750a0707c295ab8ce6f31b"
+        }
+      },
+      "marked": [
+        3
+      ],
+      "candidates": [
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/86940018.jpg",
+          "sha256": "f6e81fcb05d00329edd239d80fe0d9f67a6fa9e99ed122db2a4c9ad225a2b0bb",
+          "bytes": 555915,
+          "id": "c6501a6fc66c0730707248ed464eb9bce1d72d4a6685ee4c2263f03c9ff75da5",
+          "dimensions": [
+            3087,
+            2048
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/86940019.jpg",
+          "sha256": "90cdad11d702a0ffc3ea3dd6062538054bfbdb7a396eacdfa9d5ada35709f343",
+          "bytes": 563582,
+          "id": "5a4bb55c2243ea18bc0b5deb1040e9740db7ae0e244d25c9660ce36625ce8e70",
+          "dimensions": [
+            3087,
+            2048
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/86940020.jpg",
+          "sha256": "9d307a3a679d4ad7df44395767e346a707b8715bb8750a0707c295ab8ce6f31b",
+          "bytes": 573907,
+          "id": "4cb4eb1c2cf3260f48baf61e91a02cb00c407f91cf556161b4b29e3bd98379db",
+          "dimensions": [
+            3087,
+            2048
+          ]
+        }
+      ]
+    },
+    {
+      "scene": "s03",
+      "title": "San Francisco portrait",
+      "evidence": {
+        "article": "https://erickimphotography.com/blog/contact-sheets-2/",
+        "section": "Lesson 6",
+        "sheet": {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/1-marty-contact-1.jpg",
+          "sha256": "0f0ad586a6ec98c0c4a659633a36c326b73f54abebab1d1d278f5ab29fa7252d"
+        },
+        "basis": "The sheet marks frame 2 of 12. The accompanying text discusses this second exposure.",
+        "lead": {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/0-eric-kim-street-portrait-marty-sf-1.jpg",
+          "sha256": "486da3d33ec5b8f3df002fed8ec79bdd0df4647764b2a8895642883be1464849"
+        }
+      },
+      "marked": [
+        2
+      ],
+      "candidates": [
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/R0001382.jpg",
+          "sha256": "7203911d23fcfaf993c287077fe250f88528f72d303d460e888c9df50cf59365",
+          "bytes": 747765,
+          "id": "eabf491e784e0dd5bf9acf14e65227a332ceac46cbb24567b3442de52425e38e",
+          "dimensions": [
+            1987,
+            3000
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/R0001383.jpg",
+          "sha256": "486da3d33ec5b8f3df002fed8ec79bdd0df4647764b2a8895642883be1464849",
+          "bytes": 637608,
+          "id": "b9bde72fb3f0758e72aa5740ee7e170e0c7a4367d4e3292b57038f18aa2b1f18",
+          "dimensions": [
+            1987,
+            3000
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/R0001384.jpg",
+          "sha256": "32d0fb5193cb77a90aa3df9d8285c72ef0396fb1a22c2a018710ab6823f31e2f",
+          "bytes": 714856,
+          "id": "437fea396072832b23f47c0d0cb535b072147bfd07d1aa3dec3d1239d16e6bd6",
+          "dimensions": [
+            1987,
+            3000
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/R0001385.jpg",
+          "sha256": "932b19543732415c67fb4e4ec2e983a7e2fb333360be9c0a4474e74ea9bba2ea",
+          "bytes": 736388,
+          "id": "edebf104868d6487b489acbbf2b404b626ac1131a4f1ffc3d6f49ec3d145a444",
+          "dimensions": [
+            1987,
+            3000
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/R0001386.jpg",
+          "sha256": "3759f23555c121390834027bdef2213119a55ca94de7024d4458d7e146ec919e",
+          "bytes": 698689,
+          "id": "9680cf9778394a2dc0a0c23d3a81bcbf57c51a563f63e72a812ae2eddba9223b",
+          "dimensions": [
+            1987,
+            3000
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/R0001387.jpg",
+          "sha256": "76efa76fcffe780e89941291370c014d98eccd97c787da95a94f5a1fd03887e4",
+          "bytes": 677923,
+          "id": "34cb73544a9605c970c905aed1745d68382461d98933c30b329db886769e4012",
+          "dimensions": [
+            1987,
+            3000
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/R0001388.jpg",
+          "sha256": "bdc0c83bd6823089d12c5f97cf4dfab3d9b8d0c53f48db66ebc153924dce59f1",
+          "bytes": 642646,
+          "id": "17ad19e9ce8c339bf51c3de6e7e00a82982c463a5fba87d099d56305c330870c",
+          "dimensions": [
+            1987,
+            3000
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/R0001389.jpg",
+          "sha256": "851ece3a11a1ab3079f48cfc019ea76865def4956769f675cf30ac1eb40be820",
+          "bytes": 494192,
+          "id": "68e80ba5566f3b63f7502ce349f52930a84622e19c262de52722c82c57829daa",
+          "dimensions": [
+            1987,
+            3000
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/R0001390.jpg",
+          "sha256": "6bf358fbe1743c3d93afb7f707a252981f9087a23fa6473451eb4033bf860526",
+          "bytes": 691780,
+          "id": "761704aa69ad82aea1255269f6b3b47914c6558471f2d2ef1a8fa7ecb46b0e1a",
+          "dimensions": [
+            1987,
+            3000
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/R0001391.jpg",
+          "sha256": "d7616ecd42b2f6175085687c1cf5dc39f80fc90ee20cf1768d55ed4a09235bb7",
+          "bytes": 655233,
+          "id": "4cc833424ccde55ff8e5091bd45cedab40919bd8c161fca3faabb3c7910eda2d",
+          "dimensions": [
+            1987,
+            3000
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/R0001392.jpg",
+          "sha256": "ebbd9ddc96f24327b280f640bd25a4f3e95c6855707c4b51184a2fef5472a955",
+          "bytes": 571170,
+          "id": "89a2520618655869171aee70d5bd1fe0d6b6ea5eb3e3cd1dc1a550f3d82b2d43",
+          "dimensions": [
+            1987,
+            3000
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/R0001393.jpg",
+          "sha256": "ce2b2f555ddf658ee3fcda66026f276433233f97ce0def895f8b59c1586d68bc",
+          "bytes": 619002,
+          "id": "75515298048c2804c3d2273f28c858189aece2af1bfe3f5f9fc64f3bd44efed5",
+          "dimensions": [
+            1987,
+            3000
+          ]
+        }
+      ]
+    },
+    {
+      "scene": "s04",
+      "title": "Tokyo poster and pedestrian",
+      "evidence": {
+        "article": "https://erickimphotography.com/blog/contact-sheets-2/",
+        "section": "Lesson 8",
+        "sheet": {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/1-tokyo-cigarette-contact.jpg",
+          "sha256": "93b34c5d729afe4e33df0d4b4db8bfeb134acd3ab5205d309c77365475b0a5c0"
+        },
+        "basis": "The sheet marks frame 8 of 9, E0000401. The article lead separately encodes the same frame and ends in 0000401. Only the gallery JPEG is a candidate.",
+        "lead": {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/0-eric-kim-street-photography-tokyo-0000401.jpg",
+          "sha256": "ec4472222c3cc039dff1196bcbc1da1a7a7441e04828c9a23050fada73a63f4d"
+        }
+      },
+      "marked": [
+        8
+      ],
+      "candidates": [
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/E0000394-1.jpg",
+          "sha256": "d5122c1cf24672fc7a481ed3fce2689c78df545656ed865a33c882c716f67fae",
+          "bytes": 1106733,
+          "id": "5eb083d4dafcbe1ea68d3316acdd98afc54ad458c20a55254c6f86a54020418c",
+          "dimensions": [
+            4928,
+            3264
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/E0000395-1.jpg",
+          "sha256": "0cf42672a74082379eb42cf9845fe7c88fe41e297ce8e61cbe410c8421bc44ac",
+          "bytes": 708498,
+          "id": "ab9077c40257489fda72c8b4758d4ab145c889a19f552b1e958d14d177c17b47",
+          "dimensions": [
+            4928,
+            3264
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/E0000396-1.jpg",
+          "sha256": "9836935880cf6c27cb9509d99fa021fa9306f98c8279fb8c74e176ded0218383",
+          "bytes": 1083741,
+          "id": "98860364e34ed988f68a64efbe90e2278a3176c7939ed1b2261945b8bf867ace",
+          "dimensions": [
+            4928,
+            3264
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/E0000397-1.jpg",
+          "sha256": "6d9d53d5bb66bbf245b13563a03e7c490ff07561d207f190bda51ff3daf85e20",
+          "bytes": 913496,
+          "id": "808afc48c05ad6eafa47cfbb19d1be03df105a989fadce26b4546a3cc1e327c3",
+          "dimensions": [
+            4928,
+            3264
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/E0000398-1.jpg",
+          "sha256": "d7ea9608fb61df8fc96c127f2f89c8c997fce17e3979a340485e3db8308db89e",
+          "bytes": 922402,
+          "id": "d0a78d584b03f60d7d4453f6ccf9abd1e361b5f33b4aff21467ecb222cd42259",
+          "dimensions": [
+            4928,
+            3264
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/E0000399-1.jpg",
+          "sha256": "7886e697a4ec5c0af8f391dc50c85b901c98bfd7dcf365696f27211fa4fed3ff",
+          "bytes": 631417,
+          "id": "66f1e3ab24df141071161d3b190f20793cbf179c2b32d4e3a314c0cfd367494f",
+          "dimensions": [
+            4928,
+            3264
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/E0000400-1.jpg",
+          "sha256": "4cf81d14772a136686b79c680b7c712ad9dbf278c6be0dc57b5975cd461a761c",
+          "bytes": 970982,
+          "id": "4698b69b5b5c3b2185febcf8e392d09416459ed9fc8e97e6b5d82a86a487c327",
+          "dimensions": [
+            4928,
+            3264
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/E0000401-1.jpg",
+          "sha256": "110ea08733504efe748f4f25654f6ae4f030ad0790e49d41baced3d864378e87",
+          "bytes": 1096295,
+          "id": "f48c4f0981959bbde86783e71035d507170aa1a18891844a1fed1c4351f0687c",
+          "dimensions": [
+            4928,
+            3264
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/E0000402-1.jpg",
+          "sha256": "ce674fa9ef9e5d990621765b06f30a342d791831186e62f55ae8ea266bc5baa3",
+          "bytes": 997876,
+          "id": "492a65042e7d30114597c40aae87916dfd86de2c2b332c223f4a7213867970b4",
+          "dimensions": [
+            4928,
+            3264
+          ]
+        }
+      ]
+    },
+    {
+      "scene": "s05",
+      "title": "Tokyo poster eye",
+      "evidence": {
+        "article": "https://erickimphotography.com/blog/contact-sheets-2/",
+        "section": "Lesson 9",
+        "sheet": {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/0-TOKYO-EYE-1.jpg",
+          "sha256": "99ae7ea5d4dd78c9e4970b3fcedabc8feeed76b243c277ed5df25ecb38f46790"
+        },
+        "basis": "The sheet marks frame 3 of 14. The author explicitly identifies his third exposure as the best.",
+        "lead": {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/tokyo-eye-eric-kim-street-photography-contact-sheet-0000545-1.jpg",
+          "sha256": "10d7e7154b87f1ae678a677dbe0d877e49a6eaa23b5b9483af4091fd93b27b6d"
+        }
+      },
+      "marked": [
+        3
+      ],
+      "candidates": [
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/tokyo-eye-eric-kim-street-photography-contact-sheet-0000543-1.jpg",
+          "sha256": "e793e1dd1065902ace36c101d23c0107445bbb77794a7c62a3598e668e6a1c36",
+          "bytes": 843885,
+          "id": "5550b9844fad84bf9ac8b4cb173f827de2f3a22eef53d18b7b1fe885c5cca660",
+          "dimensions": [
+            4928,
+            3264
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/tokyo-eye-eric-kim-street-photography-contact-sheet-0000544-1.jpg",
+          "sha256": "1c5babb374359e2931b1a00cb47cd69bacd7f4a7debcebbbbfb12e315be0839f",
+          "bytes": 844748,
+          "id": "ee23ff8d5ba3ca788a0d06033c93e81b4f1657a470ff840f7271a7dc588030d8",
+          "dimensions": [
+            4928,
+            3264
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/tokyo-eye-eric-kim-street-photography-contact-sheet-0000545-1.jpg",
+          "sha256": "10d7e7154b87f1ae678a677dbe0d877e49a6eaa23b5b9483af4091fd93b27b6d",
+          "bytes": 823474,
+          "id": "a56e6238c6adcbd48dd30946499221b1886df72bc7196a9cf7ca704752179414",
+          "dimensions": [
+            4928,
+            3264
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/tokyo-eye-eric-kim-street-photography-contact-sheet-0000546-1.jpg",
+          "sha256": "23f7ca752c439ad4e01f7dba20d50a27bc042ff0f0c2992bf6844787a669095c",
+          "bytes": 819729,
+          "id": "7a0f3c4056b962ec61859f8a7127971f5848d39bae9fdbbe64165e77544f2732",
+          "dimensions": [
+            4928,
+            3264
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/tokyo-eye-eric-kim-street-photography-contact-sheet-0000547-1.jpg",
+          "sha256": "c0c9b206cb7ad89a9972d838203883dd77c0e9c8734f415ef974f39edec4310e",
+          "bytes": 734175,
+          "id": "1223c7c71cfcd816019e79ff9fbd239ed2decbc8140095c0076c68b995a858ad",
+          "dimensions": [
+            3936,
+            2608
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/tokyo-eye-eric-kim-street-photography-contact-sheet-0000548-1.jpg",
+          "sha256": "1f5d97f038227bf79c715d443e591f70ca42a9c0bae645be6bebbf31802b38a2",
+          "bytes": 378218,
+          "id": "625bb1d1f6359856635effc9bc7ea0a5c79300d860b03bdc88cef5d27edfec7f",
+          "dimensions": [
+            3936,
+            2608
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/tokyo-eye-eric-kim-street-photography-contact-sheet-0000549-1.jpg",
+          "sha256": "fa651207da470368c80fac140c79f252f87ddb1f49bac1eca777b91e3b98fafb",
+          "bytes": 484951,
+          "id": "3586f97b4eed330d2dd6316f145905c092b24d03e04f0808160b4ba1305664ab",
+          "dimensions": [
+            3936,
+            2608
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/tokyo-eye-eric-kim-street-photography-contact-sheet-0000550-1.jpg",
+          "sha256": "30388bce41a3faca29cdb2dd0aa888119ed125219a77461cc179628a84d584e7",
+          "bytes": 678344,
+          "id": "f9b97bbcb3798548b6fe835c3f47e0b9370ba8f1c5479cb7b3a267097187b269",
+          "dimensions": [
+            3936,
+            2608
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/tokyo-eye-eric-kim-street-photography-contact-sheet-0000551-1.jpg",
+          "sha256": "3326cd4fd7389f1d9098084a912f8f59267772d6860912beec1c7aa10a2ce7d0",
+          "bytes": 362897,
+          "id": "c413b56ec323a2228cfc1ae738e77020f115d724f2b29aaa674853260fe08a01",
+          "dimensions": [
+            3936,
+            2608
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/tokyo-eye-eric-kim-street-photography-contact-sheet-0000552-1.jpg",
+          "sha256": "adf2e6e48cd5f963cd121738442315815210f32b385bbd780d9e1c1cb4f89322",
+          "bytes": 449160,
+          "id": "fa1a0ab06f512e09b3396f71f9953d285512a0e0f1d2f613c913a6f91e3ee272",
+          "dimensions": [
+            3936,
+            2608
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/tokyo-eye-eric-kim-street-photography-contact-sheet-0000553-1.jpg",
+          "sha256": "c97fdb8bdaa2f9e9b2ffc9b428097cd3119b89fc4378a1ad6337467d5072eb83",
+          "bytes": 457948,
+          "id": "04f97310fab20f4ad2ef107795ef09402bf15af4553155e92a68363a4b376c4e",
+          "dimensions": [
+            3936,
+            2608
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/tokyo-eye-eric-kim-street-photography-contact-sheet-0000554-1.jpg",
+          "sha256": "2db68d88eebf945c99625ad4332c39860656694fc16aa99965570c93bf656284",
+          "bytes": 466124,
+          "id": "38c206574bcfced1346539b0595df552b263a1bf1d2b6ae5b1fef2d76e9d0a34",
+          "dimensions": [
+            3936,
+            2608
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/tokyo-eye-eric-kim-street-photography-contact-sheet-0000555-1.jpg",
+          "sha256": "7518143d4dbc1225dfefb4ac482259f28daa291739a7dc305ae7f26d60324465",
+          "bytes": 466151,
+          "id": "9f62173134f9f026eff245ab664a305b6a0f81fecbca6b575d43f8e580aa0a7d",
+          "dimensions": [
+            3936,
+            2608
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2016/11/tokyo-eye-eric-kim-street-photography-contact-sheet-0000556-1.jpg",
+          "sha256": "938315f69dbd9bdf0eda2c8805e87e85e8eb7945681d2c88badb52e491edc22e",
+          "bytes": 457837,
+          "id": "d18280ea3163c11f7b179e7e5af0fd5e8ab5db1a668172764f45096037410ae0",
+          "dimensions": [
+            3936,
+            2608
+          ]
+        }
+      ]
+    },
+    {
+      "scene": "s06",
+      "title": "Kyoto street scene",
+      "evidence": {
+        "article": "https://erickimphotography.com/blog/2018/04/29/how-to-work-the-scene-in-street-photography/",
+        "section": "All photos",
+        "sheet": {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/0-old-man-kyoto-contact-sheet-eric-kim.jpg",
+          "sha256": "b474005f1f016b5ee55513d06b21f83eb888a1e0d31b8ebe8d121b5bc2d40e00"
+        },
+        "basis": "The author identifies the last photo. The red box and printed identifier P8760164 agree. The 24 published frames skip P8760142 in both sheet and gallery."
+      },
+      "marked": [
+        24
+      ],
+      "candidates": [
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760140.jpg",
+          "sha256": "89752c8ca19b29865a9a83b62b40aa0b9d5d59f198a46d28c5d64f1b69f204e6",
+          "bytes": 5511103,
+          "id": "f1194d7942478905e4ccb824be1eebfe7925ba8f36061a4b071afcaa15a0aa59",
+          "dimensions": [
+            4272,
+            2856
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760141.jpg",
+          "sha256": "491fff67541504f673a1379c5287c826a5fc3c913ecba8e31cf1c0bc03b2b138",
+          "bytes": 5535508,
+          "id": "08893401610aecf382988368facc402923d39e1dc09fb5b9b979909fafb7cb91",
+          "dimensions": [
+            4272,
+            2856
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760143.jpg",
+          "sha256": "f09f8eb589f21c60311bfd6cb6fc816a87a16574aa356f9e54a1e88cc5c9251a",
+          "bytes": 996985,
+          "id": "d59ec2e90a031b9e800318c28580c5ba6c1a0be29915bad3a3bb474e14e2a4e5",
+          "dimensions": [
+            1920,
+            1080
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760144.jpg",
+          "sha256": "e3d89464208926db5ba351f0fb2b38f471e2bda898662a5b6fdb2f95733c06df",
+          "bytes": 1014096,
+          "id": "915c1a6f0699ad2c23eef84b79aa30fd6ec3b9223ff36c0ffb293d36e0872c37",
+          "dimensions": [
+            1920,
+            1080
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760145.jpg",
+          "sha256": "0e8fe187a83a57d7eb4203cf2b374c9949f3234ee6b935bc533804482f75ed6a",
+          "bytes": 1042151,
+          "id": "b0531d4b30e775dd199e9b2c99fbee8c50204a27698b626f2965e5d9f685294c",
+          "dimensions": [
+            1920,
+            1080
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760146.jpg",
+          "sha256": "098997135f9a04ed5d62931911cd03548525c3f0954e0619548386abf3f31f5a",
+          "bytes": 1066074,
+          "id": "1170406b65cf757e7ad21ad771ce1e6db4fa51d97b5508c7f70c9d5cb30695e0",
+          "dimensions": [
+            1920,
+            1080
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760147.jpg",
+          "sha256": "90108a467c7a17be4071ad464f22c8b2dcbcf46b2f255bc3f548654315e9e6b4",
+          "bytes": 876052,
+          "id": "f4f20c51de0cfc3c713fd284efa249cea11128d02523a6d36f977efae94d3580",
+          "dimensions": [
+            1920,
+            1080
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760148.jpg",
+          "sha256": "0f97e06741b79926e3aa0a938d3274e3c02811c61f563f45abc969e02a570bdd",
+          "bytes": 1043796,
+          "id": "64cc43be072223c2355dda65d023bbe38bd626180937f539309c3f8cf9c486f5",
+          "dimensions": [
+            1920,
+            1080
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760149.jpg",
+          "sha256": "d6561e985924e76026f62f61cab165efb47dbdaef9124109a55e403d22ef96fa",
+          "bytes": 923768,
+          "id": "9ca299b691a8119ce16f7d5ed9eeeed686a016defe2fa174a6c98da348f8af8d",
+          "dimensions": [
+            1920,
+            1080
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760150.jpg",
+          "sha256": "58c53273ed08bfb46466dca6111361cab17679cdf0d09c30844fb9725540c163",
+          "bytes": 1150369,
+          "id": "124ec2aa788ec7f095b3a55b170dce15d487b4082ec87974e43c4caf7b729cc9",
+          "dimensions": [
+            1920,
+            1080
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760151.jpg",
+          "sha256": "4cffcbd012ecf64d375ddcf2148540462035698d59c3ea3b0a92d626f3827e5e",
+          "bytes": 1163930,
+          "id": "a41d0e4c9d504a044d19ecc1327ab1796c385765c31a1649c570168a27183ebc",
+          "dimensions": [
+            1920,
+            1080
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760152.jpg",
+          "sha256": "48ad0360c409242a3712686b5925a7e2be587d6254de4bb9115814b5a92528bf",
+          "bytes": 956935,
+          "id": "255048dbb643d5f164e1bec25f56f8b6e8a543320397b255d1e5ff52ee15f294",
+          "dimensions": [
+            1920,
+            1080
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760153.jpg",
+          "sha256": "d1af1cff8cd7d80dbb537785cc5950ad8d99965bf3cfe7a24d1705d2f6689867",
+          "bytes": 936349,
+          "id": "6b189beab98316958d88598121610dd265fe07ef661ac6fe2c7cc1cc2ce5bf66",
+          "dimensions": [
+            1920,
+            1080
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760154.jpg",
+          "sha256": "b1d82d02ab67cf1e529c5be21d6ed8343f1441af75cecee6c271e780eda65291",
+          "bytes": 939183,
+          "id": "f976659c49e5c6038cc332c1a58b0d9da66b55f93c94466782b8905602573696",
+          "dimensions": [
+            1920,
+            1080
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760155.jpg",
+          "sha256": "afdf15c41c2996846c3ac55d94745c4975c0702f02fe949feac8067329273720",
+          "bytes": 1140844,
+          "id": "9d917222be945225c0c91934c1adf5cd604f6386ef80b34b0b7fd2f2fcea25b5",
+          "dimensions": [
+            1920,
+            1080
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760156.jpg",
+          "sha256": "27efc860c554126f2ed059be6de4aa0164b39ba1b4be69fd9b6ca892e729453f",
+          "bytes": 1174937,
+          "id": "d8347f9b34dbeeb8760cbf22eff5f49b95520547251067e7c815f07b30905140",
+          "dimensions": [
+            1920,
+            1080
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760157.jpg",
+          "sha256": "3ca0384dfde0d544406bf5a6096d66fa70be2e43d3c7c30e8b0e4fc6aaebfeac",
+          "bytes": 1113154,
+          "id": "6b728bc364f8d49761178b9d0474ace18a42f31e5e63c4cea803440a5d377398",
+          "dimensions": [
+            1920,
+            1080
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760158.jpg",
+          "sha256": "e8b0f91aff7bbd4d37582776be36448e834519a4085386c9573e240e666627ed",
+          "bytes": 1122944,
+          "id": "e5aa3bc1260f1ee35050a88c0b97eca9b3dfcd118c7758385c8a536d9abf2862",
+          "dimensions": [
+            1920,
+            1080
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760159.jpg",
+          "sha256": "4d6a1ac63fc54f23264097307e85748f85ba5fa31d18ba71a834f9284bcbceb2",
+          "bytes": 1127731,
+          "id": "948b8663d9484d53359f72a05443cb88b77ab2881bc1edc289aa177f27a2de57",
+          "dimensions": [
+            1920,
+            1080
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760160.jpg",
+          "sha256": "8bb9002f8cc3d7c58796c42750d569106227076dccf75dfabb9d76fba9a62e34",
+          "bytes": 1113270,
+          "id": "c1b1ec543b0c304318b3ad11789e0bd172d6b940bc530ace5c73db9daaeadbc5",
+          "dimensions": [
+            1920,
+            1080
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760161.jpg",
+          "sha256": "5495e57f7bd3178d3c7eb66da1c4dbeb495d127eb1de7dd71271eed18c500bb2",
+          "bytes": 1118095,
+          "id": "46c069afedcc81a34b7d560ed0cdd8662b79822dba7c033ecd86128a221fa913",
+          "dimensions": [
+            1920,
+            1080
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760162.jpg",
+          "sha256": "b6367e42f2f03187dc16484a1ce70a10356b3d0dadd9ec8e5665718e81d47493",
+          "bytes": 880337,
+          "id": "21caf11f771cf8d89531a23abcc038d8d0a33a93ef960b01fd83249925588a29",
+          "dimensions": [
+            1920,
+            1080
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760163.jpg",
+          "sha256": "0b3382504bd46b4bd05ee50c99ef5ad34b913f95ca811fbb502bc868f04c2d73",
+          "bytes": 881559,
+          "id": "2f45efcb005964c4a8c79b1492626d1c2834f4f935e59079ab91f748b46148b2",
+          "dimensions": [
+            1920,
+            1080
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/04/eric-kim-street-photography-old-man-working-the-scene-lumix-lx100-24mm-8760164.jpg",
+          "sha256": "9dfb3e5b9610d8439492b8d6c584c51224b372ca9b470b8317ffa6464b8e6b83",
+          "bytes": 780940,
+          "id": "acea10f446535c8562b1f9f1b135daf8ad312a7d499430638dbd82db81d0258a",
+          "dimensions": [
+            1920,
+            1080
+          ]
+        }
+      ]
+    },
+    {
+      "scene": "s07",
+      "title": "Texas restaurant",
+      "evidence": {
+        "article": "https://erickimphotography.com/blog/2018/06/19/how-i-took-these-photos-contact-sheets-of-my-only-in-america-project/",
+        "section": "2. Couple at restaurant in Texas",
+        "sheet": {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/06/girl-orange-nails-contact-sheet.jpg",
+          "sha256": "b4bbec272a8c608cd22fb3b3936b5cfb7197888fc70a607bd2cdeceb6fb3233f"
+        },
+        "basis": "The opening contact sheet marks the fourth and seventh frames in separate red boxes. Section 2 contains both poses and exactly seven unmarked JPEGs. Use both choices."
+      },
+      "marked": [
+        4,
+        7
+      ],
+      "candidates": [
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/06/Texas-Couple-Street-Portrait-Pair-Flash1.jpg",
+          "sha256": "88cbf9eca7dff914fa2bd73278e433f0a677b995689a043c189567db8e048acb",
+          "bytes": 2720411,
+          "id": "9bbc6dac35feaca70e335ccb9fbf60cbedbbd4604c549c4b5db7d5aaf173f2ac",
+          "dimensions": [
+            3087,
+            2048
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/06/Texas-Couple-Street-Portrait-Pair-Flash2.jpg",
+          "sha256": "f71a3fb07c70e493f87f3f42e4fefaba070b84f027e69af8a02a114cd1344b4f",
+          "bytes": 2760597,
+          "id": "7de5fc47182386e5d3f0a07f629b35fb5cf211f494ff15897a73ee9e3a4420c2",
+          "dimensions": [
+            3087,
+            2048
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/06/Texas-Couple-Street-Portrait-Pair-Flash3.jpg",
+          "sha256": "57a6c11c4b389d3f2bfbe381d65ef835c7d4a5b730e4a20cbe37bef6dd26935e",
+          "bytes": 2593910,
+          "id": "c45804b8d8920298f071eec923d7bc44218de54ac55152cdf8a0f00469b5df6c",
+          "dimensions": [
+            3087,
+            2048
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/06/Texas-Couple-Street-Portrait-Pair-Flash4-scaled.jpg",
+          "sha256": "134dd80d9a64e618bd1b0365c06ff305c8f980a1f32972a2f48c493e96edced8",
+          "bytes": 875151,
+          "id": "4e1dd9d3ca4cacee8851267e9897aa91cef75985a89c45396ba572f8828ca0ba",
+          "dimensions": [
+            2560,
+            1698
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/06/Texas-Couple-Street-Portrait-Pair-Flash5.jpg",
+          "sha256": "b8306245e46d06cf5aee2af3e7b630127e96ec54e1eb25b006cb049c7189cad9",
+          "bytes": 2640090,
+          "id": "7204b75314d3ab7dcea0babf2d724b9e17de805ed9d969631478c5c96082401c",
+          "dimensions": [
+            3087,
+            2048
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/06/Texas-Couple-Street-Portrait-Pair-Flash6.jpg",
+          "sha256": "87edb2fd8177a8dd8c610f57d5ee1a6b015c7bc2f09b5831c9a9cc48c362d13e",
+          "bytes": 2653718,
+          "id": "9e8f4e0a41d0288594d98660ba46227cb1ef734a4e786c82c76de75c93a46d20",
+          "dimensions": [
+            3087,
+            2048
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/06/Texas-Couple-Street-Portrait-Pair-Flash7.jpg",
+          "sha256": "2d8212386d7809c35478a2f1905e73509e5c59abb924708a70547155d8fa108c",
+          "bytes": 2761279,
+          "id": "c95099a21fd17f55f3afbed0fc4f46f4b120d5bc9e7f96744d56891ab4f842b7",
+          "dimensions": [
+            3087,
+            2048
+          ]
+        }
+      ]
+    },
+    {
+      "scene": "s08",
+      "title": "Street advertisement",
+      "evidence": {
+        "article": "https://erickimphotography.com/blog/2018/12/16/how-to-cull-your-photos/",
+        "section": "First scene",
+        "sheet": {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/12/Screenshot_20181216_125414.jpg",
+          "sha256": "be2d2c5e4f67ee70b573c3f29f87b667193f314a7d7fe820087c96416fd52d54"
+        },
+        "basis": "The author names shot three as best. The final annotated screenshot marks that frame in pink.",
+        "lead": {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/12/eric-kim-street-photography-2018-lumix-g9-sf-to-oakland-to-nyc-85.jpg",
+          "sha256": "1ca7eda45451fd5afa28853ae8a4257eaec77cc0bc5a41d9da5d92c40bed96a6"
+        }
+      },
+      "marked": [
+        3
+      ],
+      "candidates": [
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/12/eric-kim-street-photography-2018-lumix-g9-sf-to-oakland-to-nyc-83.jpg",
+          "sha256": "f3f7ec00533465df973cd4d3fdb0448981855cfcea59246e2fa750ee29be63d3",
+          "bytes": 2154690,
+          "id": "ed4ce072f323e10deee7706f7d5ad14dc7b91301b528d09468fb698e7d9d204f",
+          "dimensions": [
+            5184,
+            3456
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/12/eric-kim-street-photography-2018-lumix-g9-sf-to-oakland-to-nyc-84.jpg",
+          "sha256": "31d84ccedb24975f66d51dcc00456972d42e946ca17a28aed1eac1c65502fe36",
+          "bytes": 2065320,
+          "id": "ebc36cfa5474488dcd6685b07a7db2c73de43545536df4e20938008c63b4ae52",
+          "dimensions": [
+            5184,
+            3456
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/12/eric-kim-street-photography-2018-lumix-g9-sf-to-oakland-to-nyc-85.jpg",
+          "sha256": "1ca7eda45451fd5afa28853ae8a4257eaec77cc0bc5a41d9da5d92c40bed96a6",
+          "bytes": 1994261,
+          "id": "e43107e4f90f2488358d17d14814fa958b22cf8a101dbd2ed467f017d8208cf5",
+          "dimensions": [
+            5184,
+            3456
+          ]
+        }
+      ]
+    },
+    {
+      "scene": "s09",
+      "title": "Santa Ana toy display",
+      "evidence": {
+        "article": "https://erickimphotography.com/blog/2018/12/21/how-to-choose-your-best-photo/",
+        "section": "First scene",
+        "sheet": {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/12/00-contact-sheet-mexican-dad-and-daughter.png",
+          "sha256": "9f457d680fd7613e3967eb1e7ec1cd523ebbcff8a3715c14c1abe61dbae662c2"
+        },
+        "basis": "The author states there are nine shots. The second image is both boxed and explicitly captioned as the favorite.",
+        "lead": {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/12/eric-kim-street-photography-contact-sheet-ricoh-flash-Mexican-man-and-daughter-toys-2.jpg",
+          "sha256": "fa04566393c9a1999bb0055f88eaf29954828a3aff2d0c5616ead62e86c2d837"
+        }
+      },
+      "marked": [
+        2
+      ],
+      "candidates": [
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/12/eric-kim-street-photography-contact-sheet-ricoh-flash-Mexican-man-and-daughter-toys-1.jpg",
+          "sha256": "573705035e38b74899c2b24cd3bbabb59d54c6f7a10c03a9bb64f7a29594b621",
+          "bytes": 4293117,
+          "id": "cb55186cf979ea78cd45c46dc7a78af1dc99a5a26b992ac1a36845db2da7f2c3",
+          "dimensions": [
+            3264,
+            4928
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/12/eric-kim-street-photography-contact-sheet-ricoh-flash-Mexican-man-and-daughter-toys-2.jpg",
+          "sha256": "fa04566393c9a1999bb0055f88eaf29954828a3aff2d0c5616ead62e86c2d837",
+          "bytes": 4175815,
+          "id": "43804e00f0fa165b1a96f3766b4799bc468ab7b49ab904143077b0e8f22efebe",
+          "dimensions": [
+            3264,
+            4928
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/12/eric-kim-street-photography-contact-sheet-ricoh-flash-Mexican-man-and-daughter-toys-3.jpg",
+          "sha256": "c672a62b3c871fbb297564d69de34afefd589aaa5057b76a02cbbaaedeccdf88",
+          "bytes": 2468846,
+          "id": "4878ea5cea09b1fc60fa6a1e05645cf3ebb79ab52ac10aa73cfb1bfb60851a12",
+          "dimensions": [
+            4928,
+            3264
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/12/eric-kim-street-photography-contact-sheet-ricoh-flash-Mexican-man-and-daughter-toys-4.jpg",
+          "sha256": "afdb904f992888ef8cc916082e49db21341c1b34d23354d19b0740757d41354c",
+          "bytes": 3431464,
+          "id": "f71c5171a753a13da532939802e16eeeb0280463fd4a05c454e22e12efef660a",
+          "dimensions": [
+            3264,
+            4928
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/12/eric-kim-street-photography-contact-sheet-ricoh-flash-Mexican-man-and-daughter-toys-5.jpg",
+          "sha256": "1caf7fc11d03aadee71c8c2e0a4e874f3ce000ed092649044675b51390addc75",
+          "bytes": 4451600,
+          "id": "1f12840a47546c8847696fd6bcd089c1f0ed0f7155c288aaceafcee5a39c8bd7",
+          "dimensions": [
+            3264,
+            4928
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/12/eric-kim-street-photography-contact-sheet-ricoh-flash-Mexican-man-and-daughter-toys-6.jpg",
+          "sha256": "55831827fdec644d9be1c4acdafd2bd015cd453fb1b48e8a1632da2b11acbed2",
+          "bytes": 4393903,
+          "id": "6561b563dfeb531ad594ac18bd0b8a7ccc387dd69c4d2996bf215282dc35958b",
+          "dimensions": [
+            3264,
+            4928
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/12/eric-kim-street-photography-contact-sheet-ricoh-flash-Mexican-man-and-daughter-toys-7.jpg",
+          "sha256": "05741e523d776adabf57933cd9c0a62e8c5fc549ad7de0cdc15b3519302ad083",
+          "bytes": 4375298,
+          "id": "0f1f230fe7dfd60f743880e60239a89f9a21f775d5bb506ca5a779b8dd9a02ca",
+          "dimensions": [
+            3264,
+            4928
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/12/eric-kim-street-photography-contact-sheet-ricoh-flash-Mexican-man-and-daughter-toys-8.jpg",
+          "sha256": "2d2b3a6b5ed338b39cba64a4525d03824a2f8cf6160e74aeb7855b7a165b6c8c",
+          "bytes": 4218808,
+          "id": "6001fe7801c3dcfa00e46451f4c96f1676545cd2af0ff0fb0c7eb18e7096c7da",
+          "dimensions": [
+            3264,
+            4928
+          ]
+        },
+        {
+          "url": "https://erickimphotography.com/blog/wp-content/uploads/2018/12/eric-kim-street-photography-contact-sheet-ricoh-flash-Mexican-man-and-daughter-toys-9.jpg",
+          "sha256": "53fee15d85a428eba16986daf79e9afaffa3b349f4773355f1596ae55299ca0a",
+          "bytes": 4364377,
+          "id": "12e0c46d2ceb8af30a84c14f497ed49a448476f3506904fd9c4f8cff005b5c3e",
+          "dimensions": [
+            3264,
+            4928
+          ]
+        }
+      ]
+    }
+  ]
+}
