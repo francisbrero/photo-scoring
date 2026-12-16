@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, ExternalLink, ImageOff, X } from 'lucide-react';
-import { previewUrl, type KeeperReport, type TriagePhoto } from '../../services/sidecar';
+import {
+  previewUrl,
+  type KeeperReport,
+  type TriagePhoto,
+  type TriageResults,
+} from '../../services/sidecar';
 import { PhotoDetail, ZoomButton } from './PhotoDetail';
 import { center, photoPoint, type Point } from './photoPoint';
 
@@ -69,6 +74,7 @@ export function KeeperPosition({
 interface Props {
   base: string;
   report: KeeperReport | null;
+  keeperRanks: TriageResults['saved_keeper_ranks'];
   photos: TriagePhoto[];
   initial: number;
   selected: ReadonlySet<string>;
@@ -77,13 +83,24 @@ interface Props {
 }
 
 // Navigation never exposes photos beyond the currently visible shortlist or group.
-export function ReviewPreview({ base, photos, initial, selected, toggle, close, report }: Props) {
+export function ReviewPreview({
+  base,
+  photos,
+  initial,
+  selected,
+  toggle,
+  close,
+  report,
+  keeperRanks,
+}: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [index, setIndex] = useState(initial);
   const [detail, setDetail] = useState<Point | null>(null);
+  const [comparing, setComparing] = useState(false);
   const zoom = () => setDetail(detail ? null : center);
   const photo = photos[index];
   const checked = selected.has(photo.image_id);
+  const ranks = Object.entries(keeperRanks[photo.image_id] ?? {}).sort((a, b) => a[1] - b[1]);
 
   useEffect(() => {
     const node = dialog.current!;
@@ -133,6 +150,16 @@ export function ReviewPreview({ base, photos, initial, selected, toggle, close, 
         <header className="flex items-center px-5 py-3 gap-3 bg-gray-800">
           <span className="text-sm font-semibold truncate mr-auto">{photo.filename}</span>
           <KeeperPosition report={report} photo={photo} />
+          {ranks.length > 0 && (
+            <button
+              type="button"
+              aria-expanded={comparing}
+              className="shrink-0 text-sm text-violet-300 hover:underline"
+              onClick={() => setComparing(!comparing)}
+            >
+              {comparing ? 'Hide ranks' : 'Compare ranks'}
+            </button>
+          )}
           <span className="text-gray-300 tabular-nums" aria-live="polite">
             {index + 1} of {photos.length}
           </span>
@@ -171,6 +198,32 @@ export function ReviewPreview({ base, photos, initial, selected, toggle, close, 
             />
           )}
         </div>
+        {comparing && report && ranks.length > 0 && (
+          <section aria-label="Ranks for this keeper" className="bg-gray-900 px-5 py-3 text-sm">
+            <p className="mb-2 text-gray-300" aria-live="polite">
+              Found by {ranks.filter(([, rank]) => rank <= report.budget).length} of {ranks.length}{' '}
+              at 30% · {report.budget} {report.budget === 1 ? 'photo' : 'photos'} per ranking
+            </p>
+            <ol className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-5 gap-y-1">
+              {ranks.map(([method, rank]) => (
+                <li
+                  key={method}
+                  className={`flex items-center justify-between gap-2 rounded px-2 py-1 text-xs ${
+                    rank <= report.budget
+                      ? 'bg-emerald-950 text-emerald-200'
+                      : 'bg-gray-800 text-gray-300'
+                  }`}
+                >
+                  {method}
+                  <span className="inline-flex items-center gap-1 shrink-0 tabular-nums">
+                    {rank <= report.budget && <Check size={14} aria-label="Included" />}
+                    Rank {rank}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
         <footer className="flex items-center justify-center gap-5 py-3 bg-gray-800">
           <button
             className="tool"

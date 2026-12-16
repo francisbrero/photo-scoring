@@ -212,6 +212,7 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
         <ReviewPreview
           {...detail}
           report={report}
+          keeperRanks={results.saved_keeper_ranks}
           base={base}
           selected={selected}
           toggle={toggle}

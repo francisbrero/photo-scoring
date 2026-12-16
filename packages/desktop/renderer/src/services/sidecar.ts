@@ -425,6 +425,7 @@ export interface TriageResults {
   remaining_photos: TriagePhoto[];
   keeper_report: KeeperReport | null;
   saved_rankings: ComparisonRow[];
+  saved_keeper_ranks: Record<string, Record<string, number>>;
   comparison_notes: string[];
   exploratory: boolean;
   missed_keepers: ImageRecord[];

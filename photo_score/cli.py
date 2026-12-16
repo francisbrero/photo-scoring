@@ -972,10 +972,17 @@ def compare(
             "--csv", help="Print aggregate counts as CSV without paths or IDs."
         ),
     ] = False,
+    keeper_ranks: Annotated[
+        bool,
+        typer.Option(
+            "--keeper-ranks",
+            help="List each keeper's relative path and rank by method.",
+        ),
+    ] = False,
 ) -> None:
     """Compare saved rankings against the same picks. Uses only cache by default."""
     from photo_score.triage.comparison import (
-        compare_saved,
+        comparison_details,
         comparison_methods,
         score_comparison,
     )
@@ -987,6 +994,8 @@ def compare(
 
     if bool(keepers) == check_blind:
         raise typer.BadParameter("Choose either --keepers or --check-blind.")
+    if csv_output and keeper_ranks:
+        raise typer.BadParameter("Use --keeper-ranks separately from --csv.")
     try:
         if keepers:
             check_separate_folders(input_dir, keepers)
@@ -1005,7 +1014,9 @@ def compare(
                     f"{method} incomplete. Missing {skipped} of {len(records)} reviews.",
                     err=True,
                 )
-        rows = compare_saved(records, reference, cache, group_similar=group_similar)
+        rows, positions = comparison_details(
+            records, reference, cache, group_similar=group_similar
+        )
     except (OSError, ValueError, PhotoChangedError, InferenceError) as exc:
         raise typer.BadParameter(str(exc)) from exc
     if not rows:
@@ -1065,6 +1076,19 @@ def compare(
             f"{r.method:26} {r.hits_at_10:6} {r.hits_at_20:6} {r.hits_at_30:6}"
             f" {_test_percent(r.hits_at_30 / n):>15} {r.min_review_for_90:8}"
         )
+    if keeper_ranks:
+        import json
+
+        budget = total * 3 // 10
+        typer.echo(f"Keeper ranks (first {budget} photos at 30%, best rank 1)")
+        for record in records:
+            ranks = positions.get(record.image_id)
+            if ranks:
+                name = json.dumps(record.relative_path, ensure_ascii=False)
+                found = sum(rank <= budget for rank in ranks.values())
+                typer.echo(f"{name} · {found} of {len(ranks)} rankings at 30%")
+                for method, rank in sorted(ranks.items(), key=lambda item: item[1]):
+                    typer.echo(f"  {rank:6}  {method}")
 
 
 @app.command()

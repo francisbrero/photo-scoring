@@ -24,7 +24,7 @@ from photo_score.storage.models import (
     NormalizedAttributes,
     PhotoChangedError,
 )
-from photo_score.triage.comparison import compare_saved
+from photo_score.triage.comparison import compare_saved, comparison_details
 from photo_score.triage.local import photo_scores, shortlist
 from photo_score.triage.reference import collection_id
 
@@ -96,6 +96,25 @@ def test_all_saved_orders_have_identical_denominators_and_stable_ties(saved):
             assert (row.hits_at_10, row.hits_at_20, row.hits_at_30) == (1, 1, 2)
             assert row.min_review_for_90 == 3
         assert all(pick not in row.model_dump_json() for pick in picks)
+
+
+@pytest.mark.parametrize("grouped", [False, True])
+def test_positions_only_cover_keepers_and_reproduce_aggregate_rows(saved, grouped):
+    db, _, records, picks = saved
+    with patch("photo_score.triage.comparison.visual_groups", return_value=[picks]):
+        rows, positions = comparison_details(records, picks, db, group_similar=grouped)
+    assert set(positions) == set(picks)
+    assert positions[picks[0]]["Apple Vision"] == (10 if grouped else 3)
+    assert positions[picks[1]]["Apple Vision"] == 1
+    assert positions[picks[1]]["Curator"] == 10
+    for row in rows:
+        ranks = [positions[key][row.method] for key in picks]
+        assert [sum(rank <= n for rank in ranks) for n in (1, 2, 3)] == [
+            row.hits_at_10,
+            row.hits_at_20,
+            row.hits_at_30,
+        ]
+        assert max(ranks) == row.min_review_for_90
 
 
 def test_comparison_rejects_stale_input_and_omits_incomplete_models(saved):
@@ -233,6 +252,25 @@ def test_model_only_diagnostic_keeps_skipped_choices_in_the_denominator(saved):
         "keeper_count": 2,
         "budget": 3,
     }
+
+
+def test_keeper_paths_and_ranks_are_opt_in_and_never_part_of_csv(saved):
+    _, folder, records, picks = saved
+    runner = CliRunner()
+    base = ["compare", "-i", str(folder), "--check-blind"]
+    for flags in ([], ["--csv"], ["--csv", "--keeper-ranks"]):
+        run = runner.invoke(cli.app, [*base, *flags])
+        assert (run.exit_code != 0) == ("--keeper-ranks" in flags)
+        assert ".png" not in run.output
+        assert all(key not in run.output for key in picks)
+    details = runner.invoke(cli.app, [*base, "--keeper-ranks"])
+    assert details.exit_code == 0, details.output
+    assert "first 3 photos at 30%" in details.output
+    assert "3  Apple Vision" in details.output
+    assert "10  Curator" in details.output
+    assert str(folder) not in details.output
+    for record in records:
+        assert (record.relative_path in details.output) == (record.image_id in picks)
 
 
 def test_comparison_cli_and_qwen_replay_after_weights_removal(saved, tmp_path):

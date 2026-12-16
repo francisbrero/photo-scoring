@@ -442,6 +442,11 @@ def test_saved_comparison_replays_the_jobs_burst_setting(client, album):
         trial = _run(client, album, group_similar=grouped, check_blind=True)
         comparison = client.get(f"{BASE}/{trial['job_id']}/comparison").json()
         row = next(r for r in comparison if r["method"] == "Quick · Standout")
+        positions = trial["saved_keeper_ranks"]
+        assert set(positions) == set(keepers)
+        for key, scores in positions.items():
+            assert scores[row["method"]] == trial["keeper_report"]["keeper_ranks"][key]
+            assert key not in str(comparison)
         # A and B are the two strongest frames and near duplicates. The second
         # one moves to the very end only if grouping is enabled.
         assert row["min_review_for_90"] == (6 if grouped else 2)
@@ -461,6 +466,7 @@ def test_zero_usable_photos_still_reports_every_missed_keeper(client, tmp_path):
     (keepers / "selected.jpg").write_bytes(bytes([0]))
     plain = _run(client, album)
     assert not plain["selected_photos"] and plain["keeper_report"] is None
+    assert plain["saved_keeper_ranks"] == {}
     assert len(plain["unscored_photos"]) == 5
     assert not _reference(client, album)["previously_ranked"]
     copied = client.post(

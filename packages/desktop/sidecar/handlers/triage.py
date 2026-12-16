@@ -29,6 +29,7 @@ from photo_score.storage.models import ImageRecord
 from photo_score.triage.comparison import (
     ComparisonRow,
     compare_saved,
+    comparison_details,
     comparison_methods,
     score_comparison,
 )
@@ -142,6 +143,7 @@ class TriageResultsResponse(BaseModel):
     criteria: str
     keeper_report: KeeperReport | None
     saved_rankings: list[ComparisonRow]
+    saved_keeper_ranks: dict[str, dict[str, int]]
     comparison_notes: list[str]
     exploratory: bool
     missed_keepers: list[ImageRecord]
@@ -665,12 +667,12 @@ def _result_photos(job: Job, thumbnails: bool) -> list[TriagePhoto]:
 async def get_triage_results(job_id: str, thumbnails: bool = True):
     job = _get_job(job_id, completed=True)
     photos = await asyncio.to_thread(_result_photos, job, thumbnails)
-    # Keep aggregate counts with the open review. A sidecar restart should
+    # Keep the comparisons with the open review. A sidecar restart should
     # never require another inference pass or change the comparison.
-    rankings = []
+    rankings, positions = [], {}
     if job.keeper_ids:
-        rankings = await asyncio.to_thread(
-            compare_saved,
+        rankings, positions = await asyncio.to_thread(
+            comparison_details,
             job.records,
             job.keeper_ids,
             Cache(),
@@ -695,6 +697,7 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
         criteria=job.config.criteria,
         keeper_report=job.keeper_report,
         saved_rankings=rankings,
+        saved_keeper_ranks=positions,
         comparison_notes=job.comparison_notes,
         exploratory=exploratory,
         missed_keepers=[records[key] for key in missed],

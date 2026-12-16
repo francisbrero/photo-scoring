@@ -229,6 +229,7 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await inspect.first().click();
     const detail = window.getByRole('dialog', { name: 'Inspect photo' });
     await expect(detail.getByText('1 of 3')).toBeVisible();
+    await expect(detail.getByRole('button', { name: 'Compare ranks' })).toHaveCount(0);
     await expect(detail.locator('img')).toHaveJSProperty('complete', true);
     await expect
       .poll(() => detail.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
@@ -321,8 +322,18 @@ test('a blind pass survives reload and is checked against the initial shortlist'
       .click();
     const enlarged = dialog.getByRole('dialog', { name: 'Inspect photo' });
     await expect(enlarged.getByText(positions[0])).toBeVisible();
+    await enlarged.getByRole('button', { name: 'Compare ranks' }).click();
+    const ranks = enlarged.getByRole('region', { name: 'Ranks for this keeper' });
+    await expect(ranks.getByRole('listitem')).toHaveCount(3);
+    await expect(ranks).toContainText('Found by 0 of 3 at 30% · 3 photos per ranking');
+    const standout = ranks.getByRole('listitem').filter({ hasText: 'Quick · Standout' });
+    await expect(standout).toContainText(`Rank ${missedRanks[0]}`);
+    await window.screenshot({ path: info.outputPath('keeper-ranks.png'), scale: 'css' });
     await window.keyboard.press('ArrowRight');
     await expect(enlarged.getByText(positions[1])).toBeVisible();
+    await expect(standout).toContainText(`Rank ${missedRanks[1]}`);
+    await enlarged.getByRole('button', { name: 'Hide ranks' }).click();
+    await expect(ranks).toHaveCount(0);
     await window.keyboard.press('Escape');
     await dialog.getByRole('button', { name: 'Close comparison' }).click();
     await dialog.getByRole('button', { name: '1 similar frame' }).first().click();

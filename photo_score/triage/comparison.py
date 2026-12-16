@@ -165,7 +165,21 @@ def compare_saved(
     *,
     group_similar: bool = False,
 ) -> list[ComparisonRow]:
-    """Return only aggregates. Resolve ties by content as in rank_photos."""
+    """Keep local photo identifiers out of the comparison endpoint and exports."""
+    rows, _ = comparison_details(
+        records, keeper_ids, cache, group_similar=group_similar
+    )
+    return rows
+
+
+def comparison_details(
+    records: list[ImageRecord],
+    keeper_ids: list[str],
+    cache: Cache,
+    *,
+    group_similar: bool = False,
+) -> tuple[list[ComparisonRow], dict[str, dict[str, int]]]:
+    """Return aggregate rows and each keeper's one-based rank by method."""
     if not keeper_ids:
         raise ValueError("Provide at least one independent keeper.")
     for record in records:
@@ -173,6 +187,7 @@ def compare_saved(
     ids = sorted(r.image_id for r in records)
     keepers = set(keeper_ids)
     rows = []
+    positions: dict[str, dict[str, int]] = {}
     groups = None
     for name, scores in saved_scores(records, cache):
         order = sorted(ids, key=scores.get, reverse=True)
@@ -181,6 +196,9 @@ def compare_saved(
                 groups = visual_groups(records, cache)
             order, _ = prioritize_groups(order, groups)
         report = evaluate_keepers(ids, keeper_ids, order)
+        for key, rank in report.keeper_ranks.items():
+            if rank is not None:
+                positions.setdefault(key, {})[name] = rank
         rows.append(
             ComparisonRow(
                 method=name,
@@ -190,4 +208,4 @@ def compare_saved(
                 min_review_for_90=report.min_review_for_90,
             )
         )
-    return rows
+    return rows, positions
