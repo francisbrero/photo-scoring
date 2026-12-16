@@ -46,7 +46,7 @@ def strip_metadata(source: bytes) -> bytes:
 
 
 def manifest() -> dict:
-    data = INDEX.read_bytes()
+    data = INDEX.read_bytes().replace(b"\r\n", b"\n")
     if digest(data) != MANIFEST_SHA256:
         raise ValueError("The frozen manifest has changed")
     return json.loads(data)

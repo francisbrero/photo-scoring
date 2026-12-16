@@ -5,11 +5,12 @@ import unittest
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from PIL import Image, ImageChops
 
 from evals.frames.measure import measure
-from evals.frames.prepare import digest, manifest, prepare, strip_metadata
+from evals.frames.prepare import INDEX, digest, manifest, prepare, strip_metadata
 
 SYNTHETIC = [
     {"scene": "one", "candidates": [{"id": x} for x in "abcd"], "marked": [2]},
@@ -19,6 +20,17 @@ SYNTHETIC = [
 
 
 class Pilot(unittest.TestCase):
+    def test_windows_checkout_preserves_frozen_manifest(self) -> None:
+        expected = manifest()
+        with TemporaryDirectory() as work:
+            path = Path(work) / "manifest.json"
+            path.write_bytes(INDEX.read_text().replace("\n", "\r\n").encode())
+            with patch("evals.frames.prepare.INDEX", path):
+                self.assertEqual(manifest(), expected)
+                path.write_bytes(path.read_bytes() + b" ")
+                with self.assertRaises(ValueError):
+                    manifest()
+
     def test_synthetic_order(self) -> None:
         result = measure(SYNTHETIC, list("bikfahecdjl"), ["g"])
         self.assertEqual(result["budget"], 3)
