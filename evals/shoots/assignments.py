@@ -1,6 +1,7 @@
 """Test one independent editing brief against six mismatched descriptions."""
 
 import argparse
+import csv
 import json
 from pathlib import Path
 from statistics import median
@@ -14,6 +15,7 @@ from . import briefs
 from .prepare import extract_sheets, verified
 
 SHEETS = "97823a7cbb59fa3aaa1f746e0b15d1fbbb44c328cac921288f5cd80d062c41dd"
+PICKS = "60850c40b27c28025fe200be0f05e8925431613cf1178486491c6589674ac923"
 
 
 def studies() -> dict:
@@ -54,6 +56,16 @@ def commitment(orders: dict) -> str:
     return digest(json.dumps(orders, sort_keys=True, separators=(",", ":")).encode())
 
 
+def references(captions: dict[str, dict[str, str]]) -> dict[str, list[str]]:
+    file = Path(__file__).with_name("assignment-picks.tsv")
+    data = verified(file, PICKS).decode().splitlines()
+    labels = {name: [] for name in captions}
+    for row in csv.DictReader(data, delimiter="\t"):
+        name = row["project"]
+        labels[name].append(captions[name][row["id"]])
+    return labels
+
+
 def measure(name: str, inputs: list[str], picks: list[str], orders: dict) -> dict:
     if orders.keys() != {"unguided", name, *briefs.BRIEFS} or not picks:
         raise ValueError("Provide the original order, one brief and six controls.")
@@ -75,6 +87,26 @@ def measure(name: str, inputs: list[str], picks: list[str], orders: dict) -> dic
     }
 
 
+def run(root: Path, weights: Path, *, with_vision: bool, freeze: bool) -> dict:
+    orders = rank(root, weights, with_vision=with_vision)
+    hashes = {name: commitment(order) for name, order in orders.items()}
+    if freeze:
+        return hashes
+    expected = Path(__file__).with_name("assignment-orders.json")
+    method = "apple-curator" if with_vision else "curator"
+    original = json.loads(expected.read_text())[method]
+    captions = prepare(root, offline=True)
+    labels = references(captions)
+    return {
+        "method": method,
+        "reproduced": hashes == original,
+        "projects": {
+            name: measure(name, list(captions[name].values()), labels[name], order)
+            for name, order in orders.items()
+        },
+    }
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
@@ -84,6 +116,11 @@ if __name__ == "__main__":
     )
     parser.add_argument("--weights", type=Path)
     parser.add_argument("--with-vision", action="store_true")
+    parser.add_argument(
+        "--freeze",
+        action="store_true",
+        help="Print order digests without opening the selections.",
+    )
     args = parser.parse_args()
     if args.prepare:
         captions = prepare(args.root, offline=args.offline)
@@ -91,9 +128,7 @@ if __name__ == "__main__":
     else:
         if not args.weights:
             parser.error("Provide --weights for the local text model.")
-        results = rank(args.root, args.weights, with_vision=args.with_vision)
-        print(
-            json.dumps(
-                {name: commitment(order) for name, order in results.items()}, indent=2
-            )
+        results = run(
+            args.root, args.weights, with_vision=args.with_vision, freeze=args.freeze
         )
+        print(json.dumps(results, indent=2))

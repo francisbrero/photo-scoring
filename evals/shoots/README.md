@@ -37,6 +37,8 @@ For other methods, choose `--backend apple` on macOS 15+ or [install a model](..
 
 ## Can a short description of the assignment help?
 
+The [next test on three new photographers](ASSIGNMENTS.md) recovered two more picks with Curator across 27 published selections. Only one of the three shoots improved.
+
 This is an exploratory test on all four known shoots and [two later landscape projects](LANDSCAPES.md). We wrote a short description for each based on the published assignments. Some information, including the photographer’s chosen theme for [Pavement](https://chasbedfordocablog.wordpress.com/2016/10/17/assignment-4-whittling-them-down/), [Lully](https://darrylgodfrey.wordpress.com/2015/09/22/assignment-1-photos/) and [Gallery](https://holliwomble2.home.blog/2019/08/19/a1-2-revised-image-presentation/), came from writing published during or after selection. These descriptions have the benefit of hindsight.
 
 We tried six text encodings with weights of 0, 10, 25, 40, 60 and 100% on the Vision + Curator ranking. The strongest by total hits used the directional text similarity in [briefs.py](briefs.py) with 40% weight. Applying the same rule to Curator worked slightly better. Both methods increased the sum of the review counts needed to reach 90% on each project. No project reached the goal.

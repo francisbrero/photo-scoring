@@ -93,17 +93,37 @@ def test_crop_excludes_borders_captions_and_metadata():
 
 def test_assignment_inputs_pin_the_brief_and_all_candidates():
     projects = assignments.studies()
+    captions = {}
     assert set(projects).isdisjoint(briefs.BRIEFS)
     for name, group in projects.items():
         assert 4 < len(group["brief"].split()) < 20
         used = set()
         for page in group["sources"]:
             assert page["url"].startswith("https://") and page["shoot"] == name
-            captions = {row[0] for row in page["boxes"]}
-            assert len(captions) == len(page["boxes"]) and not used & captions
-            assert set(page.get("clockwise", {})) <= captions
-            used.update(captions)
+            cells = {row[0] for row in page["boxes"]}
+            assert len(cells) == len(page["boxes"]) and not used & cells
+            assert set(page.get("clockwise", {})) <= cells
+            used.update(cells)
         assert len(used) == group["count"]
+        captions[name] = {caption: caption for caption in used}
+    selections = assignments.references(captions)
+    assert {name: len(set(ids)) for name, ids in selections.items()} == {
+        "clarke": 9,
+        "rainbird": 8,
+        "wright": 10,
+    }
+    assert sum(map(len, selections.values())) == 27
+
+
+def test_assignment_freeze_never_accesses_the_selections(tmp_path):
+    orders = {"shoot": {"unguided": list("abc")}}
+    with (
+        patch.object(assignments, "rank", return_value=orders),
+        patch.object(assignments, "references", side_effect=AssertionError),
+        patch.object(assignments, "prepare", side_effect=AssertionError),
+    ):
+        frozen = assignments.run(tmp_path, tmp_path, with_vision=True, freeze=True)
+    assert frozen == {"shoot": assignments.commitment(orders["shoot"])}
 
 
 def test_assignment_control_orders_and_review_counts():
