@@ -90,6 +90,32 @@ The first four eligible projects came from coursework. The study includes every 
 
 The [source manifest](../shoots/neighbors-sheets.json) fixes the JPEG or PDF hashes, byte ranges, cell bounds and normalized collection digests. The answer file records the published rendering URL and its SHA-256, using the embedded JPEG for each gallery PDF page. The gallery alignment checks took place separately. No photographs are redistributed. Respect each photographer’s rights.
 
+## Would perfect choices among retakes be enough?
+
+**No, under the tested definition of a retake.** The Mac blend missed 87 submissions from the 16 published shoots. Only 27 had a shortlisted photo at or above 0.85 similarity. Even with the answers, at most 26 could replace a similar non-keeper. That would raise 66/153 to 92/153 and meet the 90% goal on just two shoots. Reaching the separate per-shoot targets still requires 55 more exact picks.
+
+The [swap diagnostic](swaps.py) starts from the original ungrouped 30% shortlist. Protect every exact hit. Give each missed choice an edge to every eligible non-keeper slot on that list. A maximum bipartite matching assigns at most one incoming frame per slot and one slot per incoming frame. No chains or additions are allowed. The four rightmost columns below give **additional** recoverable picks for four separate definitions of eligibility. These are optimistic limits that use the answers.
+
+| Starting ranking | Hits / 153 | Same detected group | Similarity ≥0.90 | ≥0.85 | ≥0.80 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Apple Vision + Curator | 66 | 2 | 13 | 26 | 45 |
+| Apple Vision | 61 | 3 | 13 | 27 | 47 |
+| Curator | 69 | 1 | 18 | 29 | 43 |
+| Quick Portfolio | 51 | 2 | 17 | 31 | 56 |
+
+The first rule uses the app’s conservative burst detector. The three thresholds use the mean Vision and Curator cosine similarities from the neighbor study. On the [152 labeled test bursts](../bursts/README.md), 0.85 connected 449 of 573 true within-series pairs and 10 unrelated pairs. Relaxing to 0.80 connected 514 true pairs and 45 unrelated ones. The small public contact sheets may behave differently. Similarity alone cannot determine whether two images show the same moment.
+
+On the seven owner albums, even perfect 0.85 swaps would recover only two more five-star photos (94/143). On the test bursts the blend reached 52/152 and the same hypothetical swaps added 13. The next ranking experiment needs to bring different moments into the shortlist as well as choosing better frames within them.
+
+Run the diagnostic separately on each directory prepared for the [offline report](REPORT.md#recompute-from-the-source-material). The command below uses the populated caches and returns only counts. The first run may compute local Apple feature prints. Use `holdout` with `"$work/owners"` for the seven owner albums.
+
+```sh
+for study in shoots landscapes assignments confirmation neighbors bursts; do
+  uv run --frozen --offline --extra curator python -m evals.selection.swaps \
+    --study "$study" --data "$work/$study"
+done
+```
+
 ## Reproduce
 
 Use the [shoot instructions](../shoots/README.md), [owner albums](README.md), [burst instructions](../bursts/README.md) or [pilot](../frames/README.md). Run Quick and Apple Vision + Curator for the entire collection first. The command below uses the offline ratings and generates [Apple Vision feature prints](https://developer.apple.com/documentation/vision/vngenerateimagefeatureprintrequest) for the unmarked candidates, stored only in the benchmark cache. We used macOS 26.7.3 on arm64, feature print revision 2 with scale fill, and the same Curator vectors and technical ratings as the app.

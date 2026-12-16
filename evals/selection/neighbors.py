@@ -95,6 +95,21 @@ def adjust(scores: list[float], appeal: list[float], technical: list[float], pai
     return (np.asarray(ranks(scores)) - 0.5) / n + 0.4 * strength * prevalence * vote
 
 
+def visual_similarity(photos: list[ImageRecord], cache: Cache):
+    """Return one pairwise similarity matrix in the supplied photo order."""
+    vectors = []
+    for photo in photos:
+        result = cache.get_inference(photo.image_id, curator.MODEL, curator.REVISION)
+        if result is None:
+            raise ValueError("Cache the Curator ratings first.")
+        vectors.append(
+            base64.b64decode(result.raw_response["embedding"], validate=True)
+        )
+    return (
+        similarity(vectors) + similarity([feature_print(cache, p) for p in photos])
+    ) / 2
+
+
 def orders(records: list[ImageRecord], cache: Cache) -> dict[str, list[str]]:
     """Construct all orders without reading labels. Break ties in content order."""
     photos = sorted(records, key=lambda p: p.image_id)
@@ -108,15 +123,7 @@ def orders(records: list[ImageRecord], cache: Cache) -> dict[str, list[str]]:
     )
     if set(required).difference(scores):
         raise ValueError("Run Quick and Apple Vision + Curator on the full set first.")
-    vectors = []
-    for photo in photos:
-        result = cache.get_inference(photo.image_id, curator.MODEL, curator.REVISION)
-        vectors.append(
-            base64.b64decode(result.raw_response["embedding"], validate=True)
-        )
-    pairs = (
-        similarity(vectors) + similarity([feature_print(cache, p) for p in photos])
-    ) / 2
+    pairs = visual_similarity(photos, cache)
     ids = [r.image_id for r in photos]
     columns = [[scores[m][key] for key in ids] for m in required[:3]]
     scores[CANDIDATE] = dict(zip(ids, adjust(*columns, pairs), strict=True))
