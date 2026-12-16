@@ -14,6 +14,7 @@ from photo_score.inference.errors import InvalidReview, ModelNotAvailableError
 from photo_score.inference.local import curator
 from photo_score.ingestion.discover import discover_images
 from photo_score.storage import cache
+from photo_score.storage.models import PhotoChangedError
 from photo_score.triage.selection import curator_ratings
 
 
@@ -121,6 +122,26 @@ def test_cancel_keeps_partial_progress_and_skips_failed_decodes(photos):
     assert list(ratings.values()) == [10, 20]
     ratings, hits = curator_ratings(rows, database, _assess)
     assert hits == 2 and list(ratings.values()) == [10, 20, 30, 40]
+
+
+def test_source_replaced_mid_review_cannot_poison_cache(photos):
+    row = discover_images(photos)[1]
+    original = row.file_path.read_bytes()
+    database = cache.Cache()
+
+    def replace(path):
+        path.write_bytes(b"edited")
+        return _assess(path)
+
+    with pytest.raises(PhotoChangedError):
+        curator_ratings([row], database, replace)
+    assert database.get_inference(row.image_id, curator.MODEL, curator.REVISION) is None
+    with pytest.raises(PhotoChangedError):
+        curator_ratings([row], database, lambda _: pytest.fail("stale input"))
+    row.file_path.write_bytes(original)
+    fresh = discover_images(photos)[1]
+    assert fresh.image_id == row.image_id
+    assert curator_ratings([fresh], database, _assess) == ({row.image_id: 10}, 0)
 
 
 def test_cli_curator_with_matching_keepers_never_uses_cloud(photos, tmp_path):

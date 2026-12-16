@@ -34,6 +34,7 @@ def curator_ratings(
             break
         if progress:
             progress(index, len(records))
+        record.require_current()
         key = (record.image_id, MODEL, REVISION)
         previous = cache.get_inference(*key)
         if previous is not None:
@@ -44,6 +45,7 @@ def curator_ratings(
                 result = assess(record.file_path)
             except InvalidReview:
                 continue
+            record.require_current()
             cache.store_inference(*key, result.model_dump())
         ratings[record.image_id] = 100 * result.score
     return ratings, hits
@@ -57,12 +59,14 @@ class Selection:
 
 
 def _fingerprint(record: ImageRecord, cache: Cache) -> Fingerprint | None:
+    record.require_current()
     key = (record.image_id, FINGERPRINT_MODEL, FINGERPRINT_VERSION)
     saved = cache.get_inference(*key)
     if saved is not None:
         data = saved.raw_response.get("fingerprint")
         return Fingerprint.model_validate(data) if data else None
     visual = fingerprint(record.file_path)
+    record.require_current()
     cache.store_inference(
         *key, {"fingerprint": visual.model_dump() if visual else None}
     )
@@ -83,6 +87,8 @@ def rank_photos(
     Only comparable frames compete. No file is discarded. Equal ratings use
     stable discovery order. The caller applies its budget to this full order.
     """
+    for record in records:
+        record.require_current()
     scored = [r for r in records if r.image_id in ratings]
     ordered = sorted(scored, key=lambda r: ratings[r.image_id], reverse=True)
     if not group_similar:

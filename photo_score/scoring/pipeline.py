@@ -34,6 +34,7 @@ class ScoringPipeline:
         self.hits = self.misses = 0
 
     def process(self, image: ImageRecord) -> ScoringResult | None:
+        image.require_current()
         key = (image.image_id, self.name, self.version)
         attrs = self.cache.get_attributes(*key)
         if attrs is None:
@@ -45,6 +46,7 @@ class ScoringPipeline:
                     image.image_id, image.file_path, self.version
                 )
                 # Retain feedback and metadata under the exact prompt revision.
+                image.require_current()
                 self.cache.store_inference(*key, review.model_dump())
                 self._save_metadata(image, review)
             else:
@@ -52,6 +54,7 @@ class ScoringPipeline:
                     image.image_id, image.file_path, self.version
                 )
             attrs.scored_at = datetime.now(timezone.utc)
+            image.require_current()
             self.cache.store_attributes(attrs)
         else:
             self.hits += 1
@@ -103,6 +106,7 @@ class ScoringPipeline:
             location_name=vision.location_name,
             location_country=vision.location_country,
         )
+        image.require_current()
         self.cache.store_metadata(
             image.image_id, metadata, model_name=self._metadata_key
         )

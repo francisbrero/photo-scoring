@@ -507,18 +507,22 @@ def get_triage_status(job_id: str):
 
 
 @router.get("/{job_id}/results", response_model=TriageResultsResponse)
-def get_triage_results(job_id: str):
+def get_triage_results(job_id: str, thumbnails: bool = True):
     job = _get_job(job_id, completed=True)
+    for record in job.records:
+        record.require_current()
     photos = []
     missed = set(job.keeper_report.missed_ids) if job.keeper_report else set()
     preview_size = 640 if len(job.picks) <= 3 else 240
     for record in job.picks:
         thumbnail = None
-        try:
-            with load_and_preprocess_image(record.file_path, preview_size) as image:
-                thumbnail, _ = encode_image_base64(image, 80)
-        except (OSError, ValueError, Image.DecompressionBombError):
-            pass
+        if thumbnails:
+            try:
+                with load_and_preprocess_image(record.file_path, preview_size) as image:
+                    thumbnail, _ = encode_image_base64(image, 80)
+            except (OSError, ValueError, Image.DecompressionBombError):
+                pass
+            record.require_current()
         photos.append(
             TriagePhoto(
                 image_id=record.image_id,

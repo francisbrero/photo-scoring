@@ -11,8 +11,13 @@ from pydantic import BaseModel
 from photo_score.inference.image_utils import (
     encode_image_base64,
     load_and_preprocess_image,
+    prepare_preview,
 )
-from photo_score.ingestion.discover import compute_image_id, discover_images
+from photo_score.ingestion.discover import (
+    compute_image_id,
+    discover_images,
+    image_record,
+)
 from photo_score.ingestion.metadata import extract_exif
 
 from .copying import copy_originals
@@ -132,15 +137,29 @@ def get_thumbnail(path: str, size: int = Query(300, ge=1, le=2048)):
 
 
 @router.get("/preview")
-def preview_image(path: str, size: int = Query(480, ge=1, le=2400)):
+def preview_image(
+    path: str,
+    size: int = Query(480, ge=1, le=2400),
+    image_id: str | None = None,
+):
     """Serve a lazy-loading JPEG without embedding the original's metadata."""
     image_path = Path(path)
     if not image_path.is_file():
         raise HTTPException(404, "Image not found")
     try:
-        with _preview_slots, load_and_preprocess_image(image_path, size) as image:
+        with _preview_slots:
+            expected = image_record(image_path, image_path.name) if image_id else None
+            if expected and expected.image_id != image_id:
+                raise HTTPException(409, "The photo changed. Refresh the folder.")
             data = BytesIO()
-            image.save(data, format="JPEG", quality=90 if size > 600 else 82)
+            with Image.open(image_path) as source:
+                if source.format == "JPEG":
+                    source.draft("RGB", (size, size))
+                with prepare_preview(source) as image:
+                    image.thumbnail((size, size), Image.Resampling.LANCZOS)
+                    image.save(data, format="JPEG", quality=90 if size > 600 else 82)
+            if expected:
+                expected.require_current()
             return Response(
                 data.getvalue(),
                 media_type="image/jpeg",

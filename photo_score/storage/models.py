@@ -1,10 +1,15 @@
 """Data models for photo scoring."""
 
 from datetime import datetime
+from os import stat_result
 from pathlib import Path
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
+
+
+class PhotoChangedError(RuntimeError):
+    """Source bytes may no longer correspond to a discovery hash."""
 
 
 class ImageRecord(BaseModel):
@@ -15,6 +20,31 @@ class ImageRecord(BaseModel):
     relative_path: str = Field(description="Path relative to input directory")
     filename: str = Field(description="Image filename")
     discovered_at: datetime = Field(default_factory=datetime.now)
+    _source: stat_result | None = PrivateAttr(default=None)
+
+    def track_source(self, before_hash: stat_result) -> None:
+        """Track the original file locally without serializing its filesystem identity."""
+        self._source = before_hash
+        self.require_current()
+
+    def require_current(self) -> None:
+        """Reject a queued file replaced or edited since discovery."""
+        before = self._source
+        if before is None:
+            return  # A cache-only record may have no local file.
+        message = "A photo changed. Refresh the folder before trying again."
+        try:
+            now = self.file_path.stat()
+        except OSError as exc:
+            raise PhotoChangedError(message) from exc
+        if (
+            before.st_ino != now.st_ino
+            or before.st_dev != now.st_dev
+            or before.st_size != now.st_size
+            or before.st_mtime_ns != now.st_mtime_ns
+            or before.st_ctime_ns != now.st_ctime_ns
+        ):
+            raise PhotoChangedError(message)
 
 
 class RawInferenceResult(BaseModel):

@@ -105,6 +105,20 @@ def test_blind_and_imported_reviews_reject_incomplete_folders(client, album, tmp
     assert not triage._triage_jobs
 
 
+def test_lazy_results_and_previews_never_show_a_replaced_original(client, album):
+    initial = _run(client, album)
+    url = f"{BASE}/{initial['job_id']}/results?thumbnails=false"
+    response = client.get(url)
+    assert response.status_code == 200
+    assert all(p["thumbnail"] is None for p in response.json()["selected_photos"])
+    first = initial["selected_photos"][0]
+    params = {"path": first["file_path"], "image_id": first["image_id"]}
+    assert client.get("/api/photos/preview", params=params).status_code == 200
+    (album / first["filename"]).write_bytes((album / "flat-1.png").read_bytes())
+    assert client.get(url).status_code == 409
+    assert client.get("/api/photos/preview", params=params).status_code == 409
+
+
 def test_copy_cannot_change_a_keeper_folder_or_its_subfolders(client, album, tmp_path):
     keepers = tmp_path / "previous"
     keepers.mkdir()

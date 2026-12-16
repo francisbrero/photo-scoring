@@ -20,7 +20,7 @@ from photo_score.inference.errors import (
     ModelNotAvailableError,
 )
 from photo_score.inference.quick import QuickClient
-from photo_score.ingestion.discover import compute_image_id
+from photo_score.ingestion.discover import compute_image_id, image_record
 from photo_score.models import CLI_REVISION, CLOUD_REVISION, DEFAULT_VISION_MODEL
 from photo_score.scoring.explanations import ExplanationGenerator
 from photo_score.scoring.pipeline import ScoringPipeline
@@ -179,6 +179,12 @@ def _image_id(path: Path) -> str:
     return compute_image_id(path)
 
 
+def _original(path: Path) -> ImageRecord:
+    if not path.is_file():
+        raise HTTPException(404, "Image not found")
+    return image_record(path, path.name)
+
+
 @router.get("/attributes", response_model=AttributesResponse | None)
 def get_attributes(path: str = Query(...), backend: Backend = "cloud"):
     attrs = _lookup(Cache(), _image_id(Path(path)), backend)
@@ -189,7 +195,8 @@ def get_attributes(path: str = Query(...), backend: Backend = "cloud"):
 def quick_score(request: ScoreRequest):
     """Dedicated route so an older sidecar cannot silently upload a local request."""
     path = Path(request.image_path)
-    image_id = _image_id(path)
+    image = _original(path)
+    image_id = image.image_id
     cache = Cache()
     attrs = _lookup(cache, image_id, "quick")
     cached = attrs is not None
@@ -201,6 +208,7 @@ def quick_score(request: ScoreRequest):
         except (ValueError, OSError, Image.DecompressionBombError) as exc:
             raise HTTPException(422, "Unable to read this photo") from exc
         attrs.scored_at = datetime.now(UTC)
+        image.require_current()
         cache.store_attributes(attrs)
     return _result(path, attrs, cache, request.config_path, cached)
 
@@ -209,11 +217,8 @@ def quick_score(request: ScoreRequest):
 def local_score(request: ScoreRequest):
     """Local AI never falls back to a hosted review, even with credentials saved."""
     path = Path(request.image_path)
-    image_id = _image_id(path)
+    image = _original(path)
     cache = Cache()
-    image = ImageRecord(
-        image_id=image_id, file_path=path, relative_path=path.name, filename=path.name
-    )
     pipeline = ScoringPipeline(_defaults(), cache, local_ai)
     try:
         review = pipeline.process(image)
@@ -234,16 +239,14 @@ def local_score(request: ScoreRequest):
 def openrouter_score(request: ScoreRequest):
     """Use the same review and cache as the CLI, without a hosted account."""
     path = Path(request.image_path)
-    image_id = _image_id(path)
+    image = _original(path)
+    image_id = image.image_id
     cache = Cache()
     attrs = _lookup(cache, image_id, "openrouter")
     if attrs:
         return _result(path, attrs, cache, request.config_path)
     if not os.getenv("OPENROUTER_API_KEY"):
         raise HTTPException(401, "Add your OpenRouter key in Settings.")
-    image = ImageRecord(
-        image_id=image_id, file_path=path, relative_path=path.name, filename=path.name
-    )
     try:
         with OpenRouterClient() as client:
             review = ScoringPipeline(_defaults(), cache, client).process(image)

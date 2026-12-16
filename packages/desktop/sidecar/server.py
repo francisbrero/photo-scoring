@@ -38,6 +38,7 @@ from handlers.settings import load_api_key_to_env  # noqa: E402
 from handlers.settings import router as settings_router  # noqa: E402
 from handlers.sync import router as sync_router  # noqa: E402
 from handlers.triage import router as triage_router  # noqa: E402
+from photo_score.storage.models import PhotoChangedError  # noqa: E402
 
 load_api_key_to_env()
 
@@ -59,6 +60,11 @@ app = FastAPI(
 )
 
 _token = os.getenv("PHOTO_SCORE_SIDECAR_TOKEN")
+
+
+@app.exception_handler(PhotoChangedError)
+async def photo_changed(request: Request, exc: PhotoChangedError):
+    return JSONResponse({"detail": str(exc)}, status_code=409)
 
 
 @app.middleware("http")

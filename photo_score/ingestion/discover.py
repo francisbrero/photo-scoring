@@ -6,18 +6,28 @@ import os
 from collections.abc import Iterator
 from pathlib import Path
 
-from photo_score.storage.models import ImageRecord
+from photo_score.storage.models import ImageRecord, PhotoChangedError
 
 DEFAULT_EXTENSIONS = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".avif"}
 
 
 def compute_image_id(file_path: Path) -> str:
     """Compute SHA256 hash of file contents."""
-    sha256 = hashlib.sha256()
     with open(file_path, "rb") as f:
-        for chunk in iter(lambda: f.read(8192), b""):
-            sha256.update(chunk)
-    return sha256.hexdigest()
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def image_record(path: Path, relative_path: str) -> ImageRecord:
+    """Hash a local file and capture enough information to detect stale reads."""
+    before = path.stat()
+    record = ImageRecord(
+        image_id=compute_image_id(path),
+        file_path=path,
+        relative_path=relative_path,
+        filename=path.name,
+    )
+    record.track_source(before)
+    return record
 
 
 def _paths(root: Path, strict: bool, exclude: Path | None) -> Iterator[Path]:
@@ -73,23 +83,14 @@ def discover_images(
                 if strict:
                     raise ValueError(f"Could not read {relative} for the keeper test.")
                 continue
-            image_id = compute_image_id(file_path)
-        except OSError as exc:
+            images.append(image_record(file_path, str(relative)))
+        except (OSError, PhotoChangedError) as exc:
             if strict:
                 raise ValueError(
                     f"Could not read {relative} for the keeper test."
                 ) from exc
             logging.getLogger(__name__).warning("Skipping %s: %s", relative, exc)
             continue
-
-        images.append(
-            ImageRecord(
-                image_id=image_id,
-                file_path=file_path,
-                relative_path=str(relative),
-                filename=file_path.name,
-            )
-        )
 
     # Sort by relative path for deterministic ordering
     images.sort(key=lambda img: img.relative_path)

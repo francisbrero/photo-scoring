@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 from photo_score import cli
 from photo_score.ingestion.discover import discover_images
 from photo_score.storage import cache
+from photo_score.storage.models import PhotoChangedError
 from photo_score.triage import selection
 from photo_score.triage.reference import collection_id, reference_for
 
@@ -90,6 +91,26 @@ def test_replacing_a_nested_output_ignores_broken_links_in_that_output(album, tm
     assert result.exit_code == 0, result.output
     assert len(list(output.iterdir())) == 2
     assert all(p.is_file() for p in output.iterdir())
+
+
+def test_changed_file_does_not_save_a_wrong_fingerprint(album):
+    photo = discover_images(album)[0]
+    database = cache.Cache()
+
+    def changed(path):
+        path.write_bytes(b"other photo")
+
+    with patch.object(selection, "fingerprint", side_effect=changed):
+        with pytest.raises(PhotoChangedError):
+            selection.rank_photos(
+                [photo], {photo.image_id: 70}, database, group_similar=True
+            )
+    assert (
+        database.get_inference(
+            photo.image_id, selection.FINGERPRINT_MODEL, selection.FINGERPRINT_VERSION
+        )
+        is None
+    )
 
 
 def test_failed_export_never_claims_a_pass_or_discards_an_earlier_selection(
