@@ -106,6 +106,11 @@ The first command reports the digest of each order without opening the answer ke
 
 Use `--study holdout` for the second set of owners. The [other public studies](REPORT.md#recompute-from-the-source-material) use their corresponding input directory and study name. For the 60 development bursts, use `--study burst-dev` and the separately prepared development directory. The four newest shoots stay out of this experiment.
 
+On the development studies (`dev`, `shoots`, `burst-dev` and `frames`), prepare the [Apple Vision and Curator measurements](REPORT.md#recompute-from-the-source-material) first to reproduce the two additional modes. Use the same computer, local model and device for the entire study. Our runs used Metal on Apple Silicon. Pass the same mode to both commands above.
+
+- `--mode combine` reuses the direct ratings. The `combined` result gives 75% weight to the Mac blend and 25% to the five-word rating’s rank in the collection. Tied ratings share the midpoint of their ranks.
+- `--mode context` repeats the [experiment with four references](../../docs/plans/keeper-recall.md#can-the-rest-of-the-shoot-give-qwen-useful-context). The references are the highest-ranked other photos in the Mac blend. The candidate itself always comes last. Its cache key includes the ordered reference IDs, prompt and image sizes. Both the contextual rating and its combination with the Mac blend get their own order and digest.
+
 ### Specialist ratings
 
 The [ScoreLens comparison](../../docs/plans/keeper-recall.md#can-a-specialist-trained-on-several-kinds-of-ratings-do-better) tests the three aesthetic domains of the [six-domain checkpoint](https://huggingface.co/Ray2627/ScoreLens/tree/797e07684909e9e00b0e1b55db56a8e7fb5dc978/ScoreLens). It is an offline research experiment. The [loader](scorelens.py) verifies the two SHA256 values before loading any tensors. It uses no Python code from the checkpoint. The desktop app does not download this model.

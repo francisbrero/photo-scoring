@@ -71,3 +71,70 @@ def test_freeze_and_replay_five_word_ratings(tmp_path, monkeypatch):
     }
     with pytest.raises(ValueError, match="five-word experiment"):
         levels.run(tmp_path, "dense", freeze=True, cache_only=False)
+
+
+def test_context_cache_depends_on_ordered_alternatives(tmp_path, monkeypatch):
+    keys = list("abcdef")
+    records = [
+        SimpleNamespace(image_id=k, file_path=tmp_path / k, require_current=Mock())
+        for k in reversed(keys)
+    ]
+    monkeypatch.setattr(levels, "inputs", lambda *_: {"album": records})
+    client = SimpleNamespace(_device="cpu")
+    factory = Mock(return_value=nullcontext(client))
+    monkeypatch.setattr(levels, "create_inference_client", factory)
+    predict = Mock(return_value=levels.Rating(score=0.2, mass=0.95))
+    monkeypatch.setattr(levels, "predict", predict)
+    labels = Mock(return_value={"album": ["b"]})
+    monkeypatch.setattr(levels, "answers", labels)
+    stored = {}
+    monkeypatch.setattr(levels, "saved_scores", lambda *_: stored)
+
+    def run(mode, *, freeze=True, cache_only=True):
+        return levels.run(
+            tmp_path, "dev", freeze=freeze, cache_only=cache_only, mode=mode
+        )["album"]
+
+    with pytest.raises(ValueError, match="development"):
+        levels.run(tmp_path, "holdout", freeze=True, cache_only=False, mode="context")
+    with pytest.raises(ValueError, match="Curator"):
+        run("context", cache_only=False)
+    factory.assert_not_called()
+    mac = {k: 100 - i * 20 for i, k in enumerate(keys)}
+    stored["Apple Vision + Curator"] = mac
+    direct = run("direct", cache_only=False)
+    combined = run("combine")
+    assert combined["sha256"] == direct["sha256"]
+    assert predict.call_count == len(keys)
+    with pytest.raises(ValueError, match="Incomplete"):
+        run("context")
+    predict.reset_mock()
+    frozen = run("context", cache_only=False)
+    assert frozen == run("context")
+    labels.assert_not_called()
+    assert predict.call_count == len(keys)
+    for call, k in zip(predict.call_args_list, keys, strict=True):
+        _, path, refs = call.args
+        assert path.name == k
+        assert [ref.image_id for ref in refs] == [x for x in keys if x != k][:4]
+    assert run("context", freeze=False)["combined"]["hits"] == 0
+    mac["b"], mac["a"] = mac["a"], mac["b"]
+    with pytest.raises(ValueError, match="Incomplete"):
+        run("context")
+    predict.reset_mock()
+    result = run("context", cache_only=False, freeze=False)
+    assert result["hits"] == 0 and result["combined"]["hits"] == 1
+    # Candidates a and b still see the same alternatives.
+    assert [call.args[1].name for call in predict.call_args_list] == keys[2:]
+    assert run("direct") == direct
+    with pytest.raises(ValueError, match="four distinct"):
+        levels.references(records[:4], records[0])
+
+
+def test_five_word_combination_ties_use_content_order():
+    ratings = {k: levels.Rating(score=i / 3, mass=1) for i, k in enumerate("dcba")}
+    # Mac scores differ by exactly one third of the opposite gap in ranks.
+    mac = {"d": 62.5, "a": 100 * 7 / 24, "c": 50, "b": 50}
+    assert levels.combine(mac, ratings) == list("badc")
+    with pytest.raises(ValueError, match="entire collection"):
+        levels.combine({}, ratings)
