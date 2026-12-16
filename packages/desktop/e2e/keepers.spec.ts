@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { test, expect } from '@playwright/test';
@@ -574,6 +575,138 @@ test('a renamed file cannot put a completed decision back into a blind pass', as
     await expect(choices.getByRole('button')).toHaveCount(2);
     await expect(button('Reconsider last.webp, kept')).toBeVisible();
     await expect(button('Reconsider 0.webp, kept')).toBeVisible();
+  } finally {
+    await app.close();
+  }
+});
+
+test('a projection cannot confirm a shortlist with missing previews', async () => {
+  const info = test.info();
+  const album = info.outputPath('album');
+  const keepers = info.outputPath('keepers');
+  for (const dir of [album, keepers]) await fs.mkdir(dir, { recursive: true });
+
+  // Equal Quick scores break ties by content hash. Pick the first one before ranking.
+  const source = await fs.readFile(path.resolve('../webapp/public/samples/1.webp'));
+  const copies = new Map<string, Buffer>();
+  for (let i = 0; i < 4; i++) {
+    const data = Buffer.concat([source, Buffer.from(String(i))]);
+    copies.set(createHash('sha256').update(data).digest('hex'), data);
+    await fs.writeFile(path.join(album, i + '.webp'), data);
+  }
+  await fs.writeFile(path.join(keepers, 'chosen'), copies.get([...copies.keys()].sort()[0])!);
+  const app = await launchDesktop(info);
+  const choose = (dir: string) =>
+    app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+    }, dir);
+  let release!: () => void;
+  const delayed = new Promise<void>((resolve) => (release = resolve));
+  try {
+    const window = await app.firstWindow();
+    const dialog = window.getByRole('dialog', { name: 'Photo Triage' });
+    const comparison = dialog.getByRole('region', { name: 'Keeper test' });
+    const button = (name: string) => dialog.getByRole('button', { name, exact: true });
+    const frame = window.frameLocator('iframe[title="Selection results"]');
+    async function checkReport(status: string) {
+      await expect(comparison).toContainText(status, { timeout: 15000 });
+      await expect(comparison).toContainText('1 of 1 keeper found');
+      await button('Explore results').click();
+      await expect(frame.locator('#original')).toContainText(status);
+      if (status !== 'Target met')
+        await expect(frame.locator('#original')).not.toContainText('Target met');
+      await expect(frame.locator('#personalVerdict')).toHaveText('Projected to reach 90%');
+      await expect(frame.locator('#personalVerdict')).not.toHaveClass(/pass/);
+      await window.getByRole('button', { name: 'Close report' }).click();
+    }
+
+    await choose(album);
+    await window.getByRole('button', { name: 'Check my picks' }).click({ timeout: 20000 });
+    await dialog.getByLabel('Triage mode').selectOption('quick');
+    await button('Browse').click();
+    await expect(dialog.getByText('4 distinct photos')).toBeVisible();
+    await choose(keepers);
+    await button('Choose keeper folder').click();
+    await expect(dialog.getByText('1 matched keeper')).toBeVisible();
+    await window.route(
+      '**/api/photos/preview?**',
+      async (route) => {
+        await delayed;
+        await route.fulfill({ status: 409 });
+      },
+      { times: 1 },
+    );
+    await button('Start Triage').click();
+    await button('Compare saved rankings').click({ timeout: 15000 });
+    await checkReport('Check all previews to confirm');
+    release();
+    await checkReport('Previews unavailable');
+    await button('New Triage').click();
+    await button('Start Triage').click();
+    await button('Compare saved rankings').click();
+    await checkReport('Target met');
+  } finally {
+    release();
+    await app.close();
+  }
+});
+
+test('a failed blind preview cannot reveal or mark a different original', async () => {
+  const info = test.info();
+  const folder = info.outputPath('swapped');
+  await fs.mkdir(folder);
+  const first = path.join(folder, '1.webp');
+  const second = path.join(folder, '2.webp');
+  for (const name of ['1.webp', '2.webp']) {
+    await fs.copyFile(path.resolve('../webapp/public/samples', name), path.join(folder, name));
+  }
+  const broken = path.join(folder, '3.webp');
+  await fs.writeFile(broken, Buffer.from('cannot decode'));
+  const app = await launchDesktop(info);
+  try {
+    const window = await app.firstWindow();
+    await app.evaluate(({ dialog, shell }, dir) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] });
+      shell.showItemInFolder = (file) => {
+        process.env.LAST_REVEALED = file;
+      };
+    }, folder);
+    const revealed = () => app.evaluate(() => process.env.LAST_REVEALED);
+    const dialog = window.getByRole('dialog', { name: 'Photo Triage' });
+    const button = (name: string) => dialog.getByRole('button', { name, exact: true });
+    await window.getByRole('button', { name: 'Check my picks' }).click({ timeout: 20000 });
+    await button('Browse').click();
+    await expect(dialog.getByText('3 distinct photos')).toBeVisible();
+    await window.route(
+      '**/api/photos/preview?**',
+      async (route) => {
+        const temp = path.join(folder, 'temp');
+        await fs.rename(first, temp);
+        await fs.rename(second, first);
+        await fs.rename(temp, second);
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    await button('Blind review').click();
+    await expect(button('Keep')).toBeDisabled();
+    await button('Show in folder').click();
+    await expect(dialog.getByText('2.webp', { exact: true })).toBeVisible();
+    await expect(dialog.getByText(/This photo moved/)).toBeVisible();
+    await expect(button('Keep')).toBeEnabled();
+    expect(await revealed()).toBeUndefined();
+    await button('Keep').click();
+    await expect(dialog.getByText('1.webp', { exact: true })).toBeVisible();
+    await button('Pass').click();
+    await expect(button('Keep')).toBeDisabled();
+    // An unchanged but undecodable file still has a manual fallback.
+    await button('Show in folder').click();
+    await expect(button('Pass')).toBeEnabled();
+    await expect.poll(revealed).toBe(await fs.realpath(broken));
+    await button('Pass').click();
+    await expect(button('Reconsider 2.webp, kept')).toBeVisible();
+    await button('Seal choices').click();
+    await expect(dialog.getByText('Testing against 1 sealed keeper')).toBeVisible();
   } finally {
     await app.close();
   }

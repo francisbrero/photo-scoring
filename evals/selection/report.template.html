@@ -41,6 +41,7 @@
     #hits { font-size:18px; font-weight:550; margin:3px 0 }
     .verdict { display:inline-block; font-size:13px; font-weight:600; padding:5px 9px; border-radius:6px; margin:10px 0; color:var(--warm); background:#fff1e7 }
     .pass { color:var(--green); background:var(--soft) }
+    .projected { color:#354969; background:#e9eff8 }
     .range { margin-top:13px; padding-right:8px }
     output { font-size:20px; font-weight:650; color:var(--ink) }
     input[type=range] { width:100%; margin:8px 0 0 }
@@ -582,12 +583,18 @@
           : 'Choose a ranking to see how it did on each shoot. Only rankings present in every selected export appear here.');
         if(primary && methods.includes(primary)){
           if(initial && curves){
-            const {hits,reviewed,shown}=initial, {total,picks}=files[0];
+            const {hits,reviewed,shown,previews}=initial, {total,picks,late}=files[0];
             if(![hits,reviewed,shown].every(Number.isSafeInteger) || hits<0 ||
-              hits>picks || hits>reviewed || reviewed>shown || shown>total)throw new Error();
-            const extra=shown-reviewed;
+              hits>picks || hits>reviewed || reviewed>shown || shown>total ||
+              !['failed','ready','pending','empty'].includes(previews))throw new Error();
+            const extra=shown-reviewed, over=10*shown>3*total;
+            const status=previews==='failed'?'Previews unavailable'
+              :previews==='pending'?'Check all previews to confirm'
+              :previews==='empty'?'No photos scored'
+              :!late && !over && 10*hits>=9*picks?'Target met':'';
             text('original',`Your ${primary} shortlist · ${hits} of ${picks} found in ${reviewed}`
-              +(extra?` · ${extra} extra shown`:'')+(10*shown>3*total?' · Over 30% budget':''));
+              +(extra?` · ${extra} extra shown`:'')+(over?' · Over 30% budget':'')
+              +(status?' · '+status:''));
             el('original').hidden=false;
           }
           if(files[0].scores.has(primary))activeMethod=primary;
@@ -647,16 +654,16 @@
       text('personalHits',`${result.found} of ${picks} found · ${picks-result.found} missed`);
       text('personalTotal',`${sum(rows,reviewed).toLocaleString()} of ${total.toLocaleString()} photos to review`);
       text('personalRandom', randomText(rows,reviewed));
-      el('personalVerdict').classList.toggle('pass',reached && !late);
+      el('personalVerdict').classList.toggle('projected',reached && !over && !late);
       text('personalVerdict',late?'Exploratory comparison'
         :over?'Over the 30% limit'
-        :rows.length===1?(reached?'Meets both goals at this budget':'Below 90% recall')
-        :`${result.reached} of ${rows.length} collections meet both goals`);
+        :rows.length===1?(reached?'Projected to reach 90%':'Below 90% recall')
+        :`${result.reached} of ${rows.length} collections would meet both goals`);
       const impossible=rows.filter(r=>Math.ceil(r.picks*9/10)>Math.floor(r.total*3/10));
       const notes=[];
       if(late)notes.push('A changed answer key or prior suggestions for some of the photos make the comparison exploratory.'+(live?'':' Asterisks mark affected files.'));
       if(impossible.length)notes.push('The 30% budget is too small to hold 90% of the keepers in '+impossible.map(r=>'file '+r.number).join(', ')+'.');
-      notes.push('The numbers show what each ranking would find at the chosen budget. Extra photos opened during a review are outside this calculation. Test your preferred ranking on a new collection.');
+      notes.push('These projections use rank alone. They exclude extra photos opened during review and cannot confirm that previews loaded. Test your preferred ranking on a new collection.');
       text('personalNote',notes.join(' '));
       // Only numeric counts and fixed markup enter the tables. Names come
       // from the bundled list of methods and are displayed as text.

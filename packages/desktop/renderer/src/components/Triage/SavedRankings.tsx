@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ChartNoAxesColumn, ChevronDown, ChevronUp, Download } from 'lucide-react';
 import { csvText, downloadCsv } from '../../../../../shared/review';
 import type { ComparisonRow, KeeperReport, TriageResults } from '../../services/sidecar';
-import { SelectionReport } from './SelectionReport';
+import { SelectionReport, type ShortlistPreviews } from './SelectionReport';
 
 interface Props {
   primary: string;
@@ -10,6 +10,7 @@ interface Props {
   keeperRanks: TriageResults['saved_keeper_ranks'];
   inspect: (ids: string[], foundBy: string, missedBy: string) => void;
   reviewCount: number;
+  previews: ShortlistPreviews;
   report: KeeperReport;
   total: number;
   groupSimilar: boolean;
@@ -22,6 +23,7 @@ export function SavedRankings({
   keeperRanks,
   inspect,
   reviewCount,
+  previews,
   report,
   total,
   groupSimilar,
@@ -122,7 +124,7 @@ export function SavedRankings({
       primary,
       counts: csvText(reportRows()),
       curves,
-      initial: { hits: report.hits, reviewed: report.reviewed, shown: reviewCount },
+      initial: { hits: report.hits, reviewed: report.reviewed, shown: reviewCount, previews },
     };
   }
 

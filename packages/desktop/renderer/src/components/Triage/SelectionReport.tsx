@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChartNoAxesColumn, X } from 'lucide-react';
 
+export type ShortlistPreviews = 'ready' | 'pending' | 'failed' | 'empty';
+
 interface Props {
   summary?: () => {
     primary: string;
     counts: string;
     curves: number[][];
-    initial: { hits: number; reviewed: number; shown: number };
+    initial: { hits: number; reviewed: number; shown: number; previews: ShortlistPreviews };
   };
 }
 

@@ -72,7 +72,7 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
       setPreviewError(true);
       return;
     }
-    if (!report?.passed) return;
+    if (!report) return;
     verified.current.add(id);
     if (verified.current.size === results.final_selected) setAllLoaded(true);
   }
@@ -294,6 +294,15 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
           </div>
           <SavedRankings
             primary={results.primary_ranking}
+            previews={
+              previewError
+                ? 'failed'
+                : !results.final_selected
+                  ? 'empty'
+                  : allLoaded
+                    ? 'ready'
+                    : 'pending'
+            }
             inspect={inspectDifference}
             reviewCount={reviewCount}
             rows={results.saved_rankings}

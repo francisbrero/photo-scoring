@@ -39,6 +39,8 @@ Only the two grouping columns prioritize one photo per detected burst. The other
 3. In the report, choose **Your tests** and open one unedited comparison CSV per shoot. Only methods with complete rankings in every selected export enter the combined table. Compare like burst settings together. Use the collection menu to inspect individual results.
 4. Evaluate your preferred setup on another independent shoot. Finding the best method after seeing outcomes is useful for exploration. Late or changed choices on the same device are marked exploratory, including when a new set contains previously ranked photos. A high combined percentage can hide a failure on one shoot.
 
+The chart and imported files show **projections** from rank alone. In the desktop app the original result above the chart includes any extra photos opened and the preview status when you opened the report. A projection can reach 90% even when a preview failed or you went over budget. Check the original result before counting a test as a success.
+
 These files contain counts, settings and method names. They contain no photo IDs, thumbnails, paths or per-frame choices. Consequently the report cannot identify repeated or overlapping shoots. It numbers the files in the order received. **Clear results** or close the page to forget the imported counts. Nothing is sent or saved by the report.
 
 **Explore results** plots the current test in 5% increments from the ranks of your keepers. The desktop sends a count for each point to the report. Your per-photo ranks stay in the review window. Moving the slider never opens another photo or runs a model.
