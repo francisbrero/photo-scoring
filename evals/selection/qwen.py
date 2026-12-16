@@ -39,6 +39,18 @@ def orders(records: list[ImageRecord], cache: Cache) -> dict[str, list[str]]:
         if quick is None:
             continue
         try:
+            # A uniform or nearly featureless preview gets an explicit
+            # estimates-only review. It can still invert to whole points.
+            review = cache.get_inference(
+                key, QwenLocalClient.model_name, "local-review-v5"
+            )
+            critique = review.raw_response.get("critique") if review else None
+            if (
+                not isinstance(critique, str)
+                or not critique.strip()
+                or "Local AI was skipped." in critique
+            ):
+                continue
             model = recover(quick, ai)
         except ValueError:
             continue
@@ -89,7 +101,9 @@ if __name__ == "__main__":
             "landscapes",
             "assignments",
             "confirmation",
+            "neighbors",
             "bursts",
+            "burst-dev",
             "frames",
         ),
         required=True,

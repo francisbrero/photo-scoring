@@ -195,8 +195,21 @@ def test_invalid_metadata_cannot_change_shortlist_or_trigger_new_requests(saved)
 
 def test_model_only_diagnostic_keeps_skipped_choices_in_the_denominator(saved):
     db, folder, records, picks = saved
+    version = (QwenLocalClient.model_name, QwenLocalClient.model_version)
+    assert qwen.orders(records, db)["Model alone"] == []
+    for r in records:
+        db.store_inference(r.image_id, *version, {"critique": "A model review"})
     before = qwen.orders(records, db)
     assert before["Model alone"] == before["Qwen Standout"]
+    # Pixel estimates can happen to invert to whole numbers even when no
+    # inference occurred. Do not attribute those judgments to the model.
+    db.store_inference(
+        picks[0], *version, {"critique": "No detail. Local AI was skipped."}
+    )
+    bypassed = qwen.orders(records, db)
+    assert picks[0] not in bypassed["Model alone"]
+    assert bypassed["Qwen Standout"] == before["Qwen Standout"]
+    db.store_inference(picks[0], *version, {"critique": "A model review"})
     with sqlite3.connect(db.db_path) as connection:
         connection.execute(
             "UPDATE normalized_attributes SET sharpness = 0.1 WHERE image_id = ? AND model_name = ?",

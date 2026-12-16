@@ -39,7 +39,7 @@ Each cell under a project counts the exact choices in its individual budget. “
 | Quick · Standout | 3 | 0 | 4 | 3 | 10 | 690 | 11 | 657 |
 | Technical quality | 5 | 4 | 3 | 3 | 15 | 630 | 16 | 580 |
 
-Qwen returned an invalid review for frame 106 of Gallery in ascending content order on all three inference attempts. It remained unscored and all 237 frames counted toward the budget. The photographer did not choose that exposure. The other models scored every photo. The separate [variety experiment](../selection/variety.py) recovered 18 of 42, two fewer than its starting ranking.
+Qwen returned an invalid review for frame 106 of Gallery in ascending content order on all three inference attempts. It remained unscored and all 237 frames counted toward the budget. The photographer did not choose that exposure. The Qwen workflow also used its built-in estimates for Pavement frame 303, skipping model inference. This frame counts in the product ranking and stays unscored in the [model-only diagnostic](../selection/qwen.py). The other methods scored every photo. The separate [variety experiment](../selection/variety.py) recovered 18 of 42, two fewer than its starting ranking.
 
 ## Reproduce
 
