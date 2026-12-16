@@ -1,6 +1,7 @@
 """Verify the comparison uses exact scores, fixed budgets and no inference."""
 
 import csv
+import shutil
 import sqlite3
 from unittest.mock import patch
 
@@ -9,6 +10,7 @@ import pytest
 from PIL import Image
 from typer.testing import CliRunner
 
+from evals.selection import qwen
 from photo_score import cli
 from photo_score.inference.local import apple, curator
 from photo_score.inference.local.qwen_client import QwenLocalClient
@@ -156,6 +158,35 @@ def test_one_damaged_local_rating_only_excludes_its_own_model(saved):
     assert not any(row.method.startswith("Qwen") for row in rows)
     assert next(r.hits_at_30 for r in rows if r.method == "Quick · Portfolio") == 2
     assert db.get_keepers(collection_id(records)) == sorted(picks)
+
+
+def test_model_only_diagnostic_keeps_skipped_choices_in_the_denominator(saved):
+    db, folder, records, picks = saved
+    before = qwen.orders(records, db)
+    assert before["Model alone"] == before["Qwen Standout"]
+    with sqlite3.connect(db.db_path) as connection:
+        connection.execute(
+            "UPDATE normalized_attributes SET sharpness = 0.1 WHERE image_id = ? AND model_name = ?",
+            (picks[0], QuickClient.model_name),
+        )
+    after = qwen.orders(records[::-1], db)
+    assert after["Qwen Standout"] == before["Qwen Standout"]
+    assert after["Model alone"] == [
+        key for key in before["Model alone"] if key != picks[0]
+    ]
+    shutil.copyfile(db.db_path, folder.parent / "eval.db")
+    with (
+        patch.object(qwen, "inputs", return_value={"album": records}),
+        patch.object(qwen, "answers", return_value={"album": picks}),
+    ):
+        report = qwen.run(folder.parent, "dev")["album"]["Model alone"]
+    assert report == {
+        "hits": 1,
+        "unscored": 1,
+        "min_review_for_90": None,
+        "keeper_count": 2,
+        "budget": 3,
+    }
 
 
 def test_comparison_cli_and_qwen_replay_after_weights_removal(saved, tmp_path):
