@@ -25,7 +25,12 @@ from photo_score.ingestion.discover import discover_images
 from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord
-from photo_score.triage.comparison import ComparisonRow, compare_saved
+from photo_score.triage.comparison import (
+    ComparisonRow,
+    builtin_methods,
+    compare_saved,
+    score_builtin,
+)
 from photo_score.triage.grid import GridGenerator, create_fine_grid_generator
 from photo_score.triage.keepers import KeeperReport, evaluate_keepers
 from photo_score.triage.local import (
@@ -68,6 +73,7 @@ class TriageConfig(BaseModel):
     criteria: str = Field(default="standout", description="Selection criteria")
     passes: int = Field(default=2, ge=1, le=2, description="Number of passes")
     group_similar: bool = False
+    include_builtins: bool = False
     keeper_folder: Path | None = None
     check_blind: bool = False
     blind_collection_id: str | None = None
@@ -312,9 +318,10 @@ async def start_triage(config: TriageConfig, background_tasks: BackgroundTasks):
     directory = Path(config.directory)
     if config.blind_collection_id is not None and not config.check_blind:
         raise HTTPException(400, "A sealed collection requires a blind check.")
-    if not config.on_device and (
-        config.group_similar or config.keeper_folder is not None or config.check_blind
-    ):
+    checking = config.keeper_folder is not None or config.check_blind
+    if config.include_builtins and not checking:
+        raise HTTPException(400, "Choose your keepers before comparing rankings.")
+    if not config.on_device and (config.group_similar or checking):
         raise HTTPException(400, "Grouping and keeper checks require a local mode.")
     if config.mode == "account" and not get_auth_token():
         raise HTTPException(401, "Log in for account triage or choose local estimates.")
@@ -334,7 +341,6 @@ async def start_triage(config: TriageConfig, background_tasks: BackgroundTasks):
             check_separate_folders(directory, config.keeper_folder)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
-    checking = config.keeper_folder is not None or config.check_blind
     records = await asyncio.to_thread(_records, directory, strict=checking)
     if (
         config.blind_collection_id is not None
@@ -377,8 +383,16 @@ async def start_triage(config: TriageConfig, background_tasks: BackgroundTasks):
 
 
 async def _rank_local(job: Job) -> list[ImageRecord]:
-    def progress(i: int, total: int) -> None:
-        job.advance("local", i, total, f"Scoring photo {i + 1} of {total}")
+    extra = builtin_methods(job.config.mode) if job.config.include_builtins else []
+
+    def progress(i: int, total: int, stage: int = 0) -> None:
+        label = f"Comparing {extra[stage - 1]}" if stage else "Scoring photo"
+        job.advance(
+            "local",
+            stage * total + i,
+            (1 + len(extra)) * total,
+            f"{label} {i + 1} of {total}",
+        )
 
     def cancelled() -> bool:
         return job.status == "cancelled"
@@ -407,6 +421,17 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
         ratings = {r.image_id: rating(r, job.config.criteria) for r in scored}
 
     job.survivors = len(ratings)
+    for stage, method in enumerate(extra, 1):
+        if cancelled():
+            return []
+        await asyncio.to_thread(
+            score_builtin,
+            method,
+            job.records,
+            cache,
+            progress=lambda i, total, n=stage: progress(i, total, n),
+            cancelled=cancelled,
+        )
     selection = await asyncio.to_thread(
         rank_photos,
         job.records,

@@ -905,6 +905,13 @@ def compare(
     check_blind: Annotated[
         bool, typer.Option("--check-blind", help="Use the sealed desktop review.")
     ] = False,
+    include_builtins: Annotated[
+        bool,
+        typer.Option(
+            "--include-builtins",
+            help="Fill missing Quick and supported Apple Vision ratings offline first.",
+        ),
+    ] = False,
     group_similar: Annotated[
         bool,
         typer.Option(
@@ -918,8 +925,12 @@ def compare(
         ),
     ] = False,
 ) -> None:
-    """Compare complete offline rankings against the same picks without scoring."""
-    from photo_score.triage.comparison import compare_saved
+    """Compare saved rankings against the same picks. Uses only cache by default."""
+    from photo_score.triage.comparison import (
+        builtin_methods,
+        compare_saved,
+        score_builtin,
+    )
     from photo_score.triage.local import unique_photos
     from photo_score.triage.reference import (
         check_separate_folders,
@@ -934,8 +945,12 @@ def compare(
         records = unique_photos(discover_images(input_dir, strict=True))
         cache = Cache()
         reference = reference_for(records, cache, folder=keepers, sealed=check_blind)
+        if include_builtins:
+            for method in builtin_methods():
+                typer.echo(f"Checking {method} offline…", err=True)
+                score_builtin(method, records, cache)
         rows = compare_saved(records, reference, cache, group_similar=group_similar)
-    except (OSError, ValueError, PhotoChangedError) as exc:
+    except (OSError, ValueError, PhotoChangedError, InferenceError) as exc:
         raise typer.BadParameter(str(exc)) from exc
     if not rows:
         typer.echo(

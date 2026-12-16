@@ -149,6 +149,14 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     }
     await checkExport('before-ranking');
     await dialog.getByLabel(/Show one per burst/).check();
+    const vision = (await dialog.locator('option[value="apple"]').count()) > 0;
+    const extra = dialog.getByLabel(/Compare with Apple Vision/);
+    if (vision) {
+      await expect(extra).toBeChecked();
+      await extra.uncheck();
+    } else {
+      await expect(extra).toHaveCount(0);
+    }
     const changed = path.join(folder, 'added.webp');
     await fs.copyFile(path.resolve('../webapp/public/samples/6.webp'), changed);
     await dialog.getByRole('button', { name: 'Start Triage' }).click();
@@ -264,10 +272,18 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await dialog.getByRole('button', { name: 'Choose keeper folder' }).click();
     await expect(dialog.getByText('Testing against previous-picks')).toBeVisible();
     await expect(copyKeepers).toHaveCount(0);
+    if (vision) await extra.check();
     await dialog.getByRole('button', { name: 'Start Triage' }).click();
     await expect(comparison).toContainText(/of 1 keeper/);
     await expect(comparison).toContainText('Exploratory comparison');
     await expect(comparison).not.toContainText('Target met');
+    if (vision) {
+      await saved.click();
+      await expect(table.getByRole('row')).toHaveCount(5);
+      await expect(table).toContainText('Apple Vision');
+      await expect(table).toContainText('Quick · Standout');
+      await expect(table).not.toContainText('Qwen');
+    }
     // On a fresh collection the only decodable photo is the keeper. Even a
     // mathematically perfect shortlist requires a working preview.
     const fresh = info.outputPath('fresh');

@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from PIL import Image, ImageEnhance
 
 from handlers import triage
+from photo_score.inference.local import apple
 from photo_score.storage import cache
 from server import app
 
@@ -212,6 +213,41 @@ def test_comparison_requires_a_completed_keeper_test_and_complete_cache(
     assert client.get(checked).status_code == 409
 
 
+def test_builtins_fill_a_fresh_comparison_without_changing_picks(
+    client, album, monkeypatch
+):
+    (album / "bad.jpg").unlink()
+    rejected = client.post(
+        BASE + "/start", json={"directory": str(album), "include_builtins": True}
+    )
+    assert rejected.status_code == 400
+    task = _reference(client, album)
+    db = cache.Cache()
+    db.save_keepers(task["collection_id"], [task["photos"][0]["image_id"]])
+    monkeypatch.setattr(apple, "available", lambda: True)
+    monkeypatch.setattr(
+        apple, "assess", lambda path: apple.VisionRating(score=0.6, utility=False)
+    )
+    options = {"mode": "apple", "check_blind": True}
+    original = _run(client, album, **options)
+
+    def methods(results):
+        response = client.get(f"{BASE}/{results['job_id']}/comparison")
+        return {r["method"] for r in response.json()}
+
+    assert methods(original) == {"Apple Vision"}
+    filled = _run(client, album, include_builtins=True, **options)
+    assert filled["selected_photos"] == original["selected_photos"]
+    assert filled["keeper_report"] == original["keeper_report"]
+    assert not filled["exploratory"]
+    assert methods(filled) == {
+        "Apple Vision",
+        "Quick · Standout",
+        "Quick · Portfolio",
+        "Technical quality",
+    }
+
+
 def test_prior_suggestions_make_a_late_review_exploratory(client, album):
     assert not _reference(client, album)["previously_ranked"]
     prior = _run(client, album)
@@ -402,6 +438,8 @@ def test_keeper_features_never_permit_a_cloud_job(client, album, tmp_path, mode)
     (keepers / "a.png").write_bytes((album / "a.png").read_bytes())
     config = {"directory": str(album), "mode": mode}
     for options in (
+        {"include_builtins": True},
+        {"include_builtins": True, "keeper_folder": str(keepers)},
         {"keeper_folder": str(keepers)},
         {"check_blind": True},
         {"group_similar": True},

@@ -9,10 +9,12 @@ from PIL import Image, ImageEnhance
 from typer.testing import CliRunner
 
 from photo_score import cli
+from photo_score.inference.local import apple
 from photo_score.ingestion.discover import discover_images
 from photo_score.storage import cache
 from photo_score.storage.models import PhotoChangedError
 from photo_score.triage import selection
+from photo_score.triage.comparison import builtin_methods, score_builtin
 from photo_score.triage.reference import collection_id, reference_for
 
 
@@ -59,6 +61,62 @@ def _triage(album, output, *options, top="30%"):
         cli.app,
         ["triage", "-i", str(album), "-o", str(output), "--top", top, *options],
     )
+
+
+@pytest.mark.parametrize("vision", [False, True])
+def test_compare_can_fill_builtins_after_validating_picks(
+    album, tmp_path, monkeypatch, vision
+):
+    (album / "bad.jpg").unlink()
+    keepers = tmp_path / "keepers"
+    keepers.mkdir()
+    runner = CliRunner()
+    args = ["compare", "-i", str(album), "--keepers", str(keepers), "--csv"]
+    fill = [*args, "--include-builtins"]
+    monkeypatch.setattr(apple, "available", lambda: vision)
+    with patch.object(apple, "assess") as assess:
+        assess.return_value = apple.VisionRating(score=0.5, utility=False)
+        assert runner.invoke(cli.app, fill).exit_code != 0
+        assert cache.Cache().get_stats()["total_entries"] == 0
+        (keepers / "copy.png").write_bytes((album / "a.png").read_bytes())
+        assert runner.invoke(cli.app, args).exit_code != 0
+        first = runner.invoke(cli.app, fill)
+        assert first.exit_code == 0, first.output
+        assert first.stdout.startswith('"total_input","keeper_count"')
+        assert len(first.stdout.splitlines()) == 4 + int(vision)
+        assert "Quick · Portfolio" in first.stdout
+        assert ("Apple Vision" in first.stdout) is vision
+        assert "Qwen" not in first.stdout and "Curator" not in first.stdout
+        assert runner.invoke(cli.app, args).stdout == first.stdout
+        assert runner.invoke(cli.app, fill).stdout == first.stdout
+        assert assess.call_count == (6 if vision else 0)
+
+
+def test_builtin_comparisons_skip_the_primary_and_honor_cancellation(
+    album, monkeypatch
+):
+    monkeypatch.setattr(apple, "available", lambda: True)
+    assert (
+        builtin_methods("apple-curator")
+        == builtin_methods("apple")
+        == ["Quick estimates"]
+    )
+    assert builtin_methods("quick") == ["Apple Vision"]
+    assert (
+        builtin_methods("curator")
+        == builtin_methods("local")
+        == [
+            "Quick estimates",
+            "Apple Vision",
+        ]
+    )
+    records = discover_images(album)
+    db = cache.Cache()
+    for mode in builtin_methods():
+        score_builtin(mode, records, db, cancelled=lambda: True)
+    assert db.get_stats()["total_entries"] == 0
+    with pytest.raises(ValueError, match="built-in"):
+        score_builtin("cloud", records, db)
 
 
 @pytest.mark.parametrize("command", ["run", "rescore"])

@@ -69,6 +69,7 @@ export function TriageView({
   const [chosenTarget, setTarget] = useState<string | null>(null);
   const [criteria, setCriteria] = useState('standout');
   const [groupSimilar, setGroupSimilar] = useState(false);
+  const [includeBuiltins, setIncludeBuiltins] = useState(true);
   const [testing, setTesting] = useState(startTest);
   const [comparison, setComparison] = useState<Comparison | null>(null);
   const [blind, setBlind] = useState<BlindCollection | null>(null);
@@ -85,6 +86,12 @@ export function TriageView({
   const hasScores = mode === 'quick' || mode === 'local';
   const keeperMode = mode === 'curator' || mode === 'apple' || mode === 'apple-curator';
   const onDevice = hasScores || keeperMode;
+  const extraMethods = [
+    mode !== 'quick' && 'Quick estimates',
+    appleVision && mode !== 'apple' && mode !== 'apple-curator' && 'Apple Vision',
+  ]
+    .filter(Boolean)
+    .join(' and ');
   const needsReference = testing && !comparison;
   const model =
     mode === 'curator' || mode === 'apple-curator' ? curator : mode === 'local' ? setup : null;
@@ -243,6 +250,7 @@ export function TriageView({
       criteria: keeperMode ? 'keepers' : custom || criteria,
       passes,
       group_similar: onDevice && groupSimilar,
+      include_builtins: onDevice && !!comparison && !!extraMethods && includeBuiltins,
       check_blind: onDevice && comparison?.kind === 'blind',
       blind_collection_id:
         onDevice && comparison?.kind === 'blind' ? comparison.collectionId : undefined,
@@ -576,6 +584,22 @@ export function TriageView({
                         Compare similar frames after triage
                       </span>
                     </label>
+                    {comparison && extraMethods && (
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="accent-violet-300"
+                          checked={includeBuiltins}
+                          onChange={(e) => setIncludeBuiltins(e.target.checked)}
+                        />
+                        <span>
+                          Compare with {extraMethods}
+                          <span className="block text-xs text-gray-400">
+                            Adds time on the first run. No downloads or extra photos to review.
+                          </span>
+                        </span>
+                      </label>
+                    )}
                     {comparison ? (
                       <div className="flex items-center gap-3 rounded-lg bg-violet-300/10 px-3 py-2">
                         <span className="mr-auto text-violet-200 truncate">

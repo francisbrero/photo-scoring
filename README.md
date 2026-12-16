@@ -117,9 +117,11 @@ All offline methods use the same ranking functions as desktop **Triage**. The CL
 
 After running one or more modes, choose **Compare saved rankings** in a keeper test, or use the following commands. Each method gets its own budget at 10%, 20% and 30%. This uses complete saved scores, even after deleting a model. The desktop comparison follows the burst setting of the current run. To group frames in the CLI add `--group-similar`. Selecting a method on this test makes the results exploratory. Use a different shoot to measure how well it transfers.
 
+On a first test, the desktop can run Quick estimates and Apple Vision alongside your chosen method. On the CLI, add `--include-builtins` to `compare` to fill any missing scores from these built-in methods. This works even before you've created a shortlist. Apple Vision runs only on supported Macs. No weights are downloaded and the answer key stays out of the scoring process.
+
 ```sh
 uv run --frozen --offline photo-score compare -i ./photos --check-blind
-uv run --frozen --offline photo-score compare -i ./photos --keepers ./my-original-picks
+uv run --frozen --offline photo-score compare -i ./photos --keepers ./my-original-picks --include-builtins
 uv run --frozen --offline photo-score compare -i ./photos --check-blind --group-similar --csv > comparison.csv
 ```
 

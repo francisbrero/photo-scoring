@@ -1,6 +1,6 @@
-"""Compare complete cached rankings at identical budgets, with no new inference."""
+"""Compare complete cached rankings, optionally filling built-in ratings first."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 from pydantic import BaseModel
 
@@ -8,17 +8,50 @@ from photo_score.config import get_default_config
 from photo_score.inference.local import apple, curator
 from photo_score.inference.local.qwen_client import QwenLocalClient
 from photo_score.inference.quick import QuickClient
+from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.scoring.reducer import ScoringReducer
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord, ScoringResult
 from photo_score.triage.keepers import evaluate_keepers
-from photo_score.triage.local import rating
+from photo_score.triage.local import photo_scores, rating
 from photo_score.triage.selection import (
     blend,
+    keeper_ratings,
     prioritize_groups,
     saved_rating,
     visual_groups,
 )
+
+
+def builtin_methods(primary: str | None = None) -> list[str]:
+    """Only methods that need no setup. Skip the active shortlist's own work."""
+    methods = []
+    if primary != "quick":
+        methods.append("Quick estimates")
+    if primary not in ("apple", "apple-curator") and apple.available():
+        methods.append("Apple Vision")
+    return methods
+
+
+def score_builtin(
+    method: str,
+    records: list[ImageRecord],
+    cache: Cache,
+    *,
+    progress: Callable[[int, int], None] | None = None,
+    cancelled: Callable[[], bool] | None = None,
+) -> None:
+    """Populate missing predictions independently of any keeper decisions."""
+    if method == "Quick estimates":
+        with QuickClient() as client:
+            pipeline = ScoringPipeline(get_default_config(), cache, client)
+            photo_scores(records, pipeline, progress=progress, cancelled=cancelled)
+    elif method == "Apple Vision":
+        keeper_ratings(
+            records, cache, mode="apple", progress=progress, cancelled=cancelled
+        )
+    else:
+        raise ValueError("Choose a built-in ranking.")
 
 
 class ComparisonRow(BaseModel):
