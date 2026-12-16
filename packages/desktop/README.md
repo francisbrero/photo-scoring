@@ -67,6 +67,8 @@ Choose **Create shortlist** on the welcome screen or **Triage** in the toolbar, 
 
 Open a preview to inspect a larger image. Use **←** and **→** to move between frames and **Space** to change your selection. Use **Favorite picks** to save checked selections without copying files. This adds to existing favorites. The selection dialog is temporary. Cached scores and favorites persist across launches. If you have removed a downloaded model, **Use saved reviews** can reopen a fully scored folder without reinstalling.
 
+Click any point in the large preview to inspect original detail, or press **Z** for the center. The app reads an upright crop from the original without resizing it. Use **←** and **→** to compare the same area in adjacent frames. Press **Z** or **Esc** to fit the full photo again. In a blind review, **K** and **P** return to the full view of the next frame. Zooming never adds a new photo to the review count.
+
 The two paid modes send contact sheets via account credits or an OpenRouter key. They support one or two passes and a custom selection instruction. See [the local triage evaluation](../../evals/triage/README.md) for ratings, rankings and known limitations.
 
 ### Check a shortlist against your picks

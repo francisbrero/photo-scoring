@@ -43,7 +43,7 @@ test('a blind pass survives reload and is checked against the initial shortlist'
   let loggedPhotoRequest = false;
   for (const stream of [app.process().stdout, app.process().stderr]) {
     stream?.on('data', (data) => {
-      if (/\/api\/photos\/preview\?|1a\.webp|1b\.webp/.test(String(data))) {
+      if (/\/api\/photos\/(preview|detail)\?|1a\.webp|1b\.webp/.test(String(data))) {
         loggedPhotoRequest = true;
       }
     });
@@ -85,7 +85,18 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await nextPhoto.evaluate((image: HTMLImageElement) => image.decode());
     const preloaded = await nextPhoto.elementHandle();
     await window.screenshot({ path: info.outputPath('blind.png'), scale: 'css' });
+    await window.keyboard.press('z');
+    const zoomed = dialog.getByAltText('Original detail');
+    await expect(dialog.getByText('Original detail · Z to fit')).toBeVisible();
+    await expect(zoomed).toHaveAttribute('src', /x=0\.5&y=0\.5/);
+    await window.screenshot({ path: info.outputPath('zoomed.png'), scale: 'css' });
+    await window.keyboard.press('Escape');
+    await expect(zoomed).toHaveCount(0);
+    await expect(dialog.getByText('Photo 1 of 10')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Inspect detail' }).click();
+    await expect(dialog.getByText('Original detail · Z to fit')).toBeVisible();
     await window.keyboard.press('k');
+    await expect(zoomed).toHaveCount(0);
     await expect(dialog.getByText('1 kept')).toBeVisible();
     expect(await preloaded?.isVisible()).toBe(true);
     await window.reload();
@@ -146,8 +157,19 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await expect
       .poll(() => detail.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
       .toBeGreaterThan(0);
+    await detail.locator('img').click({ position: { x: 120, y: 120 } });
+    await expect(detail.getByText('Original detail · Z to fit')).toBeVisible();
+    const first = new URL((await zoomed.getAttribute('src'))!);
+    expect(Number(first.searchParams.get('x'))).toBeLessThan(0.5);
     await window.keyboard.press('ArrowRight');
     await expect(detail.getByText('2 of 3')).toBeVisible();
+    await expect(detail.getByText('Original detail · Z to fit')).toBeVisible();
+    const second = new URL((await zoomed.getAttribute('src'))!);
+    expect(first.searchParams.get('image_id')).not.toBe(second.searchParams.get('image_id'));
+    expect(first.searchParams.get('x')).toBe(second.searchParams.get('x'));
+    await window.keyboard.press('Escape');
+    await expect(zoomed).toHaveCount(0);
+    await expect(detail).toBeVisible();
     await window.keyboard.press('Space');
     await window.keyboard.press('Escape');
     await expect(detail).toHaveCount(0);

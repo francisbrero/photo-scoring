@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, ExternalLink, ImageOff, X } from 'lucide-react';
 import { previewUrl, type TriagePhoto } from '../../services/sidecar';
+import { center, photoPoint, PhotoDetail, ZoomButton, type Point } from './PhotoDetail';
 
 export function ReviewImage({
   base,
   photo,
   large = false,
   onPreview,
+  inspect,
 }: {
   base: string;
   photo: TriagePhoto;
   large?: boolean;
   onPreview?: (ready: boolean) => void;
+  inspect?: (point: Point) => void;
 }) {
   const [failed, setFailed] = useState(false);
   const size = large ? 'h-full' : 'aspect-[4/3] max-h-[44vh]';
@@ -29,7 +32,8 @@ export function ReviewImage({
             draggable={false}
             loading={large ? 'eager' : 'lazy'}
             decoding="async"
-            className="w-full h-full object-contain"
+            className={`w-full h-full object-contain ${inspect ? 'cursor-zoom-in' : ''}`}
+            onClick={inspect ? (event) => inspect(photoPoint(event)) : undefined}
             onLoad={() => onPreview?.(true)}
             onError={() => {
               setFailed(true);
@@ -55,6 +59,8 @@ interface Props {
 export function ReviewPreview({ base, photos, initial, selected, toggle, close }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [index, setIndex] = useState(initial);
+  const [detail, setDetail] = useState<Point | null>(null);
+  const zoom = () => setDetail(detail ? null : center);
   const photo = photos[index];
   const checked = selected.has(photo.image_id);
 
@@ -75,13 +81,17 @@ export function ReviewPreview({ base, photos, initial, selected, toggle, close }
       onCancel={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        close();
+        if (detail) setDetail(null);
+        else close();
       }}
       onKeyDown={(event) => {
         if (event.altKey || event.metaKey || event.ctrlKey) return;
         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
           event.preventDefault();
           move(event.key === 'ArrowLeft' ? -1 : 1);
+        } else if (event.key.toLowerCase() === 'z') {
+          event.preventDefault();
+          if (!event.repeat) zoom();
         } else if (event.key === ' ') {
           event.preventDefault();
           if (!event.repeat) toggle(photo.image_id);
@@ -95,6 +105,7 @@ export function ReviewPreview({ base, photos, initial, selected, toggle, close }
           <span className="text-gray-300 tabular-nums" aria-live="polite">
             {index + 1} of {photos.length}
           </span>
+          <ZoomButton active={!!detail} toggle={zoom} />
           <button
             className="tool"
             title="Show original in folder"
@@ -111,8 +122,17 @@ export function ReviewPreview({ base, photos, initial, selected, toggle, close }
             <X size={20} />
           </button>
         </header>
-        <div className="min-h-0 flex-1">
-          <ReviewImage key={photo.image_id} base={base} photo={photo} large />
+        <div className="relative min-h-0 flex-1">
+          <ReviewImage key={photo.image_id} base={base} photo={photo} large inspect={setDetail} />
+          {detail && (
+            <PhotoDetail
+              key={`detail-${photo.image_id}`}
+              base={base}
+              photo={photo}
+              point={detail}
+              close={() => setDetail(null)}
+            />
+          )}
         </div>
         <footer className="flex items-center justify-center gap-5 py-3 bg-gray-800">
           <button

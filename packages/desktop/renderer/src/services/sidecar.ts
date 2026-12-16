@@ -48,6 +48,23 @@ export function previewUrl(
   return `${base}/api/photos/preview?${query}`;
 }
 
+export function detailUrl(
+  base: string,
+  photo: Pick<ImageRecord, 'file_path' | 'image_id'>,
+  point: { x: number; y: number },
+  viewport: HTMLElement,
+) {
+  const query = new URLSearchParams({
+    path: photo.file_path,
+    image_id: photo.image_id,
+    x: String(point.x),
+    y: String(point.y),
+    width: String(Math.min(viewport.clientWidth, 2400)),
+    height: String(Math.min(viewport.clientHeight, 2400)),
+  });
+  return `${base}/api/photos/detail?${query}`;
+}
+
 export async function copyFavorites(
   directory: string,
   destination: string,

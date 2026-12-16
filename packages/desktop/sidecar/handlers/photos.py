@@ -143,6 +143,29 @@ def preview_image(
     image_id: str | None = None,
 ):
     """Serve a lazy-loading JPEG without embedding the original's metadata."""
+    return _photo_response(path, image_id, size, size)
+
+
+@router.get("/detail")
+def photo_detail(
+    path: str,
+    image_id: str = Query(..., min_length=64, max_length=64),
+    x: float = Query(..., ge=0, le=1),
+    y: float = Query(..., ge=0, le=1),
+    width: int = Query(..., ge=1, le=2400),
+    height: int = Query(..., ge=1, le=2400),
+):
+    """Return original pixels around a normalized point in the upright image."""
+    return _photo_response(path, image_id, width, height, (x, y))
+
+
+def _photo_response(
+    path: str,
+    image_id: str | None,
+    width: int,
+    height: int,
+    focus: tuple[float, float] | None = None,
+) -> Response:
     image_path = Path(path)
     if not image_path.is_file():
         raise HTTPException(404, "Image not found")
@@ -153,16 +176,29 @@ def preview_image(
                 raise HTTPException(409, "The photo changed. Refresh the folder.")
             data = BytesIO()
             with Image.open(image_path) as source:
-                if source.format == "JPEG":
-                    source.draft("RGB", (size, size))
+                if source.format == "JPEG" and focus is None:
+                    source.draft("RGB", (width, height))
                 with prepare_preview(source) as image:
-                    image.thumbnail((size, size), Image.Resampling.LANCZOS)
-                    image.save(data, format="JPEG", quality=90 if size > 600 else 82)
+                    if focus is None:
+                        image.thumbnail((width, height), Image.Resampling.LANCZOS)
+                        image.save(
+                            data, format="JPEG", quality=90 if width > 600 else 82
+                        )
+                    else:
+                        width = min(width, image.width)
+                        height = min(height, image.height)
+                        x = round(focus[0] * image.width - width / 2)
+                        y = round(focus[1] * image.height - height / 2)
+                        x = max(0, min(x, image.width - width))
+                        y = max(0, min(y, image.height - height))
+                        with image.crop((x, y, x + width, y + height)) as detail:
+                            detail.info.clear()
+                            detail.save(data, format="PNG", compress_level=1)
             if expected:
                 expected.require_current()
             return Response(
                 data.getvalue(),
-                media_type="image/jpeg",
+                media_type="image/jpeg" if focus is None else "image/png",
                 headers={"Cache-Control": "no-store"},
             )
     except (OSError, ValueError, Image.DecompressionBombError) as exc:

@@ -153,3 +153,48 @@ def test_preview_is_a_resized_private_jpeg(tmp_path):
         assert preview.format == "JPEG"
         assert preview.size == (160, 80)
         assert not preview.getexif()
+
+
+def test_detail_preserves_oriented_pixels_and_checks_content(tmp_path):
+    from io import BytesIO
+
+    from PIL import ImageOps
+
+    from photo_score.ingestion.discover import compute_image_id
+
+    client = TestClient(app)
+    photo = tmp_path / "detail.jpg"
+    exif = Image.Exif()
+    exif[274] = 6
+    exif[315] = "private author"
+    frame = Image.effect_mandelbrot((800, 500), (-2, -1, 1, 1), 100).convert("RGB")
+    frame.save(photo, exif=exif)
+    with Image.open(photo) as source:
+        image = ImageOps.exif_transpose(source)
+    assert image.size == (500, 800)
+    url = "/api/photos/detail"
+    params = {
+        "path": str(photo),
+        "image_id": compute_image_id(photo),
+        "width": 80,
+        "height": 100,
+        "x": 0.5,
+        "y": 0.5,
+    }
+    for point, bounds in [
+        ({}, (210, 350, 290, 450)),
+        ({"x": 0, "y": 1}, (0, 700, 80, 800)),
+        ({"x": 0.75, "y": 0.25}, (335, 150, 415, 250)),
+        ({"width": 2200, "height": 2100}, (0, 0, 500, 800)),
+    ]:
+        result = client.get(url, params={**params, **point})
+        assert (
+            result.status_code == 200 and result.headers["cache-control"] == "no-store"
+        )
+        with Image.open(BytesIO(result.content)) as actual:
+            assert actual.format == "PNG" and not actual.getexif()
+            assert actual.tobytes() == image.crop(bounds).tobytes()
+    for bad in [{"image_id": ""}, {"width": 2401}, {"x": -0.5}, {"y": 2}]:
+        assert client.get(url, params={**params, **bad}).status_code == 422
+    Image.new("RGB", (800, 500)).save(photo)
+    assert client.get(url, params=params).status_code == 409

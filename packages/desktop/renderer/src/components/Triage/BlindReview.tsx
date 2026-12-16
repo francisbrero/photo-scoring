@@ -12,6 +12,7 @@ import {
 import type { ImageRecord } from '../../types/photo';
 import { getBaseUrl, previewUrl } from '../../services/sidecar';
 import { ReviewImage } from './ReviewPreview';
+import { center, photoPoint, PhotoDetail, ZoomButton, type Point } from './PhotoDetail';
 
 interface BlindReviewProps {
   photos: ImageRecord[];
@@ -58,6 +59,8 @@ function ReviewSession({
     return next === -1 ? photos.length : next;
   });
   const [base, setBase] = useState('');
+  const [detail, setDetail] = useState<Point | null>(null);
+  const zoom = () => setDetail(detail ? null : center);
   const [preview, setPreview] = useState<'loading' | 'ready' | 'failed' | 'manual'>('loading');
   const [saving, setSaving] = useState(false);
   const [includePassed, setIncludePassed] = useState(false);
@@ -94,6 +97,7 @@ function ReviewSession({
 
   function move(to: number) {
     setError('');
+    setDetail(null);
     setPreview('loading');
     setIndex(to);
   }
@@ -135,11 +139,14 @@ function ReviewSession({
   const shortcut = useEffectEvent((event: KeyboardEvent) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
     const code = event.key.toLowerCase();
-    if (!['k', 'p', 'backspace', 'escape'].includes(code)) return;
+    if (!['k', 'p', 'z', 'backspace', 'escape'].includes(code)) return;
     event.preventDefault();
     if (saving || event.repeat) return;
-    if (code === 'escape') {
-      if (current && allDecided) move(photos.length);
+    if (code === 'z') {
+      if (current && preview === 'ready') zoom();
+    } else if (code === 'escape') {
+      if (detail) setDetail(null);
+      else if (current && allDecided) move(photos.length);
       else onBack();
     } else if (code === 'backspace') {
       if (index > 0) move(index - 1);
@@ -182,6 +189,7 @@ function ReviewSession({
           </span>
           <span className="text-violet-300 font-medium">{keepers.length} kept</span>
         </p>
+        {current && preview === 'ready' && <ZoomButton active={!!detail} toggle={zoom} />}
       </header>
       <progress
         aria-label="Photos reviewed"
@@ -233,13 +241,22 @@ function ReviewSession({
                       alt={visible ? photo.filename : ''}
                       hidden={!visible}
                       draggable={false}
-                      className="absolute inset-0 w-full h-full object-contain"
+                      className="absolute inset-0 w-full h-full object-contain cursor-zoom-in"
+                      onClick={(event) => setDetail(photoPoint(event))}
                       src={previewUrl(base, photo, 1800, true)}
                       onLoad={visible ? () => setPreview('ready') : undefined}
                       onError={visible ? () => setPreview('failed') : undefined}
                     />
                   );
                 })}
+              {detail && (
+                <PhotoDetail
+                  base={base}
+                  photo={current}
+                  point={detail}
+                  close={() => setDetail(null)}
+                />
+              )}
             </>
           )
         ) : (
