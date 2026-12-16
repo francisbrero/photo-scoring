@@ -6,8 +6,16 @@ from collections.abc import Callable
 from pathlib import Path
 
 from fastapi import HTTPException
+from pydantic import BaseModel
 
 from photo_score.ingestion.discover import DEFAULT_EXTENSIONS
+
+
+class CopyRequest(BaseModel):
+    directory: Path
+    destination: Path
+    selected: dict[str, str]  # relative path to content hash at review time
+    keeper_folder: Path | None = None
 
 
 def _copy_one(src: Path, image_id: str, dest: Path):

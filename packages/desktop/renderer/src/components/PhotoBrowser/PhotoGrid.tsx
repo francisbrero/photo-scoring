@@ -16,7 +16,7 @@ import {
 } from '../../../../../shared/review';
 import type { PhotoWithScore } from '../../types/photo';
 import type { PhotoSelection } from '../../hooks/useSelection';
-import { copyFavorites } from '../../services/sidecar';
+import { copyPhotos } from '../../services/sidecar';
 import { ScoreViewer } from '../ScoreViewer';
 import { PhotoCard } from './PhotoCard';
 
@@ -89,7 +89,7 @@ export function PhotoGrid({
     if (!destination) return;
     setCopying(true);
     try {
-      const count = await copyFavorites(directory, destination, picks);
+      const count = await copyPhotos(directory, destination, picks);
       setMessage('Copied ' + count + (count === 1 ? ' photo' : ' photos') + ' to ' + destination);
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : 'Could not copy favorites.');

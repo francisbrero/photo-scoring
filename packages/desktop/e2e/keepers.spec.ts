@@ -1,15 +1,13 @@
-import { homedir } from 'os';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { test, expect, _electron as electron } from '@playwright/test';
-import { packagedPath } from './packaged';
+import { test, expect } from '@playwright/test';
+import { launchDesktop } from './desktop';
 
 test('a blind pass survives reload and is checked against the initial shortlist', async () => {
   const info = test.info();
-  const home = info.outputPath('profile');
   const folder = info.outputPath('album');
   const keepers = info.outputPath('previous-picks');
-  for (const dir of [home, folder, keepers]) await fs.mkdir(dir, { recursive: true });
+  for (const dir of [folder, keepers]) await fs.mkdir(dir, { recursive: true });
   for (let i = 1; i <= 5; i++) {
     const source = await fs.readFile(path.resolve('../webapp/public/samples', i + '.webp'));
     await fs.writeFile(path.join(folder, i + 'a.webp'), source);
@@ -24,21 +22,7 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     }
   }
 
-  const packaged = info.project.name === 'packaged';
-  const app = await electron.launch({
-    executablePath: packaged ? packagedPath() : undefined,
-    args: [`--user-data-dir=${home}`, ...(packaged ? [] : [path.resolve('.')])],
-    env: {
-      ...process.env,
-      UV_CACHE_DIR: process.env.UV_CACHE_DIR || path.join(homedir(), '.cache', 'uv'),
-      HOME: home,
-      USERPROFILE: home,
-      NODE_ENV: info.project.name === 'development' ? 'development' : 'test',
-      VITE_DEV_SERVER_URL: 'http://127.0.0.1:5174',
-      OPENROUTER_API_KEY: '',
-      PHOTO_SCORE_API_URL: 'http://127.0.0.1:1',
-    },
-  });
+  const app = await launchDesktop(info);
   const errors: string[] = [];
   let loggedPhotoRequest = false;
   for (const stream of [app.process().stdout, app.process().stderr]) {

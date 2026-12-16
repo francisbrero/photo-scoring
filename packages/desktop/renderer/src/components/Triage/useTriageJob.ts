@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { saveForReload, type ResumedTriage } from './session';
+import { clearReviewDraft, saveForReload, type ResumedTriage } from './session';
 import {
   startTriage,
   getTriageStatus,
@@ -89,6 +89,7 @@ export function useTriageJob(resumed: ResumedTriage | null, setError: (message: 
     ending.current = null;
     setStatus(null);
     const data = await startTriage(config);
+    clearReviewDraft();
     setJob(data);
   }
 
@@ -103,8 +104,7 @@ export function useTriageJob(resumed: ResumedTriage | null, setError: (message: 
       setJob({ ...job });
       throw error;
     }
-    setJob(null);
-    setStatus(null);
+    resetJob();
   }
 
   function toggle(id: string) {
@@ -117,6 +117,7 @@ export function useTriageJob(resumed: ResumedTriage | null, setError: (message: 
   }
 
   function resetJob() {
+    clearReviewDraft();
     setJob(null);
     setResults(null);
     setSelected(new Set());

@@ -25,10 +25,17 @@ export function saveForReload(draft: ReviewDraft | { jobId: string }) {
   }
 }
 
-function takeDraft(): ReviewDraft | { jobId: string } | undefined {
+export function clearReviewDraft() {
+  try {
+    sessionStorage.removeItem(key);
+  } catch {
+    // Storage can be disabled.
+  }
+}
+
+function readDraft(): ReviewDraft | { jobId: string } | undefined {
   try {
     const data = JSON.parse(sessionStorage.getItem(key) ?? 'null');
-    sessionStorage.removeItem(key);
     if (typeof data?.jobId !== 'string') return;
     if (Object.keys(data).length === 1) return { jobId: data.jobId };
     if (
@@ -44,8 +51,11 @@ function takeDraft(): ReviewDraft | { jobId: string } | undefined {
 }
 
 export async function reconnectTriage(): Promise<ResumedTriage | null> {
-  const draft = takeDraft();
+  // Keep the ID and choices if /active is interrupted by another reload.
+  // Explicit close, New Triage and a missing job retire the draft.
+  const draft = readDraft();
   const job = await activeTriage(draft?.jobId);
+  if (!job || job.job_id !== draft?.jobId) clearReviewDraft();
   if (!job) return null;
   return { job, draft: draft?.jobId === job.job_id && 'checked' in draft ? draft : undefined };
 }

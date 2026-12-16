@@ -1,14 +1,12 @@
-import { homedir, release } from 'os';
-import { test, expect, _electron as electron } from '@playwright/test';
+import { release } from 'os';
+import { test, expect } from '@playwright/test';
 import * as path from 'path';
 import * as fs from 'fs/promises';
-import { packagedPath } from './packaged';
+import { launchDesktop } from './desktop';
 
 test('desktop opens a folder, scores locally and shows the full review', async () => {
   const info = test.info();
-  const home = info.outputPath('profile');
   const folder = info.outputPath('photos');
-  await fs.mkdir(home, { recursive: true });
   await fs.mkdir(folder);
   await fs.copyFile(
     path.resolve('../webapp/public/samples/1.webp'),
@@ -16,20 +14,7 @@ test('desktop opens a folder, scores locally and shows the full review', async (
   );
   const packaged = info.project.name === 'packaged';
   const development = info.project.name === 'development';
-  const app = await electron.launch({
-    executablePath: packaged ? packagedPath() : undefined,
-    args: [`--user-data-dir=${home}`, ...(packaged ? [] : [path.resolve('.')])],
-    env: {
-      ...process.env,
-      UV_CACHE_DIR: process.env.UV_CACHE_DIR || path.join(homedir(), '.cache', 'uv'),
-      HOME: home,
-      USERPROFILE: home,
-      NODE_ENV: development ? 'development' : 'test',
-      VITE_DEV_SERVER_URL: 'http://127.0.0.1:5174',
-      OPENROUTER_API_KEY: '',
-      PHOTO_SCORE_API_URL: 'http://127.0.0.1:1',
-    },
-  });
+  const app = await launchDesktop(info);
   try {
     expect(await app.evaluate(({ app }) => app.isPackaged)).toBe(packaged);
     await app.evaluate(({ dialog }, selected) => {

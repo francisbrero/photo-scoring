@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Cloud,
   Cpu,
@@ -18,7 +18,7 @@ import { Settings } from './components/Settings';
 import { LocalModel } from './components/LocalModel';
 import { useLocalAI } from './hooks/useLocalAI';
 import { TriageView } from './components/Triage/TriageView';
-import { reconnectTriage, type ResumedTriage } from './components/Triage/session';
+import { clearReviewDraft, reconnectTriage, type ResumedTriage } from './components/Triage/session';
 import { usePhotos } from './hooks/usePhotos';
 import { useSelection } from './hooks/useSelection';
 import {
@@ -34,6 +34,10 @@ function App() {
   const [appleVision, setAppleVision] = useState(false);
   const [panel, setPanel] = useState<'settings' | 'triage' | 'test' | null>(null);
   const [resumed, setResumed] = useState<ResumedTriage | null>(null);
+  const [initialized, setInitialized] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
+  const deferredDirectory = useRef<string | null>(null);
+  const reviewing = panel === 'triage' || panel === 'test' || !!resumed;
   const [account, setAccount] = useState<AuthStatus | null>(null);
   const [hasKey, setHasKey] = useState<boolean | null>(null);
   const setup = useLocalAI(ready === true);
@@ -53,8 +57,6 @@ function App() {
     scoringAll,
     stopScoring,
     getLastDirectory,
-    initialized,
-    setInitialized,
     folderLibrary,
     removeFromLibrary,
   } = usePhotos();
@@ -107,24 +109,54 @@ function App() {
     };
   }, [ready, backend, panel]);
 
-  useEffect(() => {
-    if (ready && !initialized) {
+  const restore = useCallback(
+    (review: ResumedTriage | null) => {
+      // Loading the library can reveal cached scores and record a first look.
+      // A resumed test must get its own results before that happens.
+      setResumed(review);
       setInitialized(true);
-      // Reload and macOS window reopen keep the original engine running.
-      void reconnectTriage()
-        .then(setResumed)
-        .catch(() => setResumed(null));
+      setReconnecting(false);
       const lastDir = getLastDirectory();
-      if (lastDir) loadPhotos(lastDir);
+      if (review) {
+        setPanel(null);
+        deferredDirectory.current = lastDir;
+      } else if (lastDir) {
+        void loadPhotos(lastDir);
+      }
+    },
+    [getLastDirectory, loadPhotos],
+  );
+
+  useEffect(() => {
+    if (!ready || initialized) return;
+    let active = true;
+    let retry: ReturnType<typeof setTimeout>;
+    function reconnect() {
+      void reconnectTriage()
+        .then((review) => {
+          if (active) restore(review);
+        })
+        .catch(() => {
+          if (!active) return;
+          setReconnecting(true);
+          retry = setTimeout(reconnect, 1000);
+        });
     }
-  }, [ready, initialized, setInitialized, getLastDirectory, loadPhotos]);
+    reconnect();
+    return () => {
+      active = false;
+      clearTimeout(retry);
+    };
+  }, [ready, initialized, restore]);
 
   const openFolder = useCallback(async () => {
     const directory = await window.electron.dialog.openDirectory();
     if (directory) loadPhotos(directory);
   }, [loadPhotos]);
 
-  useEffect(() => window.electron.onOpenFolder(openFolder), [openFolder]);
+  useEffect(() => {
+    if (initialized && !reviewing) return window.electron.onOpenFolder(openFolder);
+  }, [initialized, reviewing, openFolder]);
   useEffect(
     () =>
       window.electron.sidecar.onRestart(() => {
@@ -133,9 +165,10 @@ function App() {
         setReady(true);
         void refreshLocalAI();
         void refreshCurator();
-        if (currentDirectory) loadPhotos(currentDirectory);
+        if (reviewing && currentDirectory) deferredDirectory.current = currentDirectory;
+        else if (currentDirectory) void loadPhotos(currentDirectory);
       }),
-    [currentDirectory, loadPhotos, refreshLocalAI, refreshCurator],
+    [currentDirectory, reviewing, loadPhotos, refreshLocalAI, refreshCurator],
   );
 
   const scoring = scoringAll || photos.some((p) => p.isScoring);
@@ -148,25 +181,45 @@ function App() {
     (backend === 'cloud' && !account?.authenticated) ||
     (backend === 'openrouter' && !hasKey);
   const close = () => {
+    if (reviewing) clearReviewDraft();
     setPanel(null);
     setResumed(null);
+    if (deferredDirectory.current) {
+      void loadPhotos(deferredDirectory.current);
+      deferredDirectory.current = null;
+    }
   };
 
   return (
     <Layout
       onSettingsClick={() => setPanel('settings')}
       onTriageClick={() => setPanel('triage')}
-      busy={scoring || isLoading || !ready}
+      busy={scoring || isLoading || !ready || !initialized}
     >
-      {!ready ? (
+      {!ready || !initialized ? (
         <div
           role="status"
           className="flex flex-col gap-3 items-center justify-center h-full text-gray-300"
         >
           <LoaderCircle className="text-violet-300 animate-spin" size={32} />
-          {ready === null
-            ? 'Starting scoring engine…'
-            : 'Waiting for the local scoring engine. If it stays offline, restart PhotoScore.'}
+          {ready && reconnecting ? (
+            <>
+              Reconnecting to your previous review…
+              <button
+                className="control"
+                onClick={() => {
+                  clearReviewDraft();
+                  restore(null);
+                }}
+              >
+                Skip recovery and open library
+              </button>
+            </>
+          ) : ready !== false ? (
+            'Starting scoring engine…'
+          ) : (
+            'Waiting for the local scoring engine. If it stays offline, restart PhotoScore.'
+          )}
         </div>
       ) : (
         <div className="flex h-full">
@@ -358,7 +411,7 @@ function App() {
       {panel === 'settings' && (
         <Settings onClose={close} setup={setup} curator={curator} busy={scoring} />
       )}
-      {(panel === 'triage' || panel === 'test' || resumed) && (
+      {reviewing && (
         <TriageView
           resumed={resumed}
           startTest={panel === 'test'}
@@ -369,6 +422,7 @@ function App() {
           initialDirectory={currentDirectory}
           initialCount={new Set(photos.map((photo) => photo.image_id)).size}
           onReviewed={(folder, mode, showScores) => {
+            deferredDirectory.current = null;
             if (showScores) selection.setFilter('all');
             changeBackend(mode, folder);
           }}

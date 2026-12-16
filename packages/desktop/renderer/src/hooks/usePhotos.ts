@@ -72,7 +72,6 @@ export function usePhotos() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [currentDirectory, setCurrentDirectory] = useState<string | null>(null);
-  const [initialized, setInitialized] = useState(false);
   const [folderLibrary, setFolderLibrary] = useState<FolderInfo[]>(loadFolderLibrary);
 
   const stopScoring = useCallback(() => {
@@ -222,8 +221,6 @@ export function usePhotos() {
     scoringAll,
     stopScoring,
     getLastDirectory,
-    initialized,
-    setInitialized,
     folderLibrary,
     removeFromLibrary,
   };

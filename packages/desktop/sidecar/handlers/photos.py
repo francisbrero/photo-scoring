@@ -21,7 +21,7 @@ from photo_score.ingestion.discover import (
 from photo_score.ingestion.metadata import extract_exif
 from photo_score.triage.reference import check_separate_folders
 
-from .copying import copy_originals
+from .copying import CopyRequest, copy_originals
 
 router = APIRouter()
 # Limit full-resolution image decoding even on very large contact sheets.
@@ -42,13 +42,6 @@ class DiscoverResponse(BaseModel):
 
     images: list[ImageRecord]
     total: int
-
-
-class CopyRequest(BaseModel):
-    directory: Path
-    destination: Path
-    selected: dict[str, str]  # relative path to the content hash at review time
-    keeper_folder: Path | None = None
 
 
 @router.post("/copy")

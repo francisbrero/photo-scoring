@@ -55,6 +55,56 @@ def test_favorites_verify_original_and_keep_destination(folder, tmp_path):
     assert client.post("/api/photos/copy", json=body).status_code == 400
 
 
+@pytest.mark.parametrize("restart", [False, True])
+def test_cli_shortlist_export_uses_discovery_and_verified_bytes(
+    folder, tmp_path, restart
+):
+    client = TestClient(app)
+    original = folder / "photo-01.png"
+    album = tmp_path / "shortlist"
+    keys = tmp_path / "keepers"
+    dest = tmp_path / "copies"
+    album.mkdir()
+    keys.mkdir()
+    (keys / "reference.png").write_bytes(original.read_bytes())
+    link = album / "001.png"
+    try:
+        link.symlink_to(original)
+        (album / "hidden").symlink_to(folder, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f"Cannot create test links here: {exc}")
+    config = {"directory": str(album), "keeper_folder": str(keys), "target": "1"}
+    job = client.post(BASE + "/start", json=config).json()["job_id"]
+    route = f"{BASE}/{job}/copy-reviewed"
+    digest = triage.discover_images(album)[0].image_id
+    body = {
+        "directory": str(album),
+        "keeper_folder": str(keys),
+        "destination": str(dest),
+        "selected": {link.name: digest},
+    }
+    assert client.post(route, json=body).status_code == 409
+    assert client.get(f"{BASE}/{job}/results").status_code == 200
+    if restart:
+        triage._triage_jobs.clear()
+    # Arbitrary favorites retain their original containment check.
+    assert client.post("/api/photos/copy", json=body).status_code == 400
+    for path in (str(original), "../frames/photo-01.png", "hidden/photo-01.png"):
+        invalid = {**body, "selected": {link.name: digest, path: digest}}
+        assert client.post(route, json=invalid).status_code == 409
+    nested = {**body, "destination": str(keys / "more")}
+    assert client.post(route, json=nested).status_code == 400
+    assert not dest.exists() and not (keys / "more").exists()
+    assert client.post(route, json=body).json()["copied"] == 1
+    copied = dest / link.name
+    assert not copied.is_symlink() and copied.read_bytes() == original.read_bytes()
+    link.unlink()
+    link.symlink_to(folder / "photo-02.png")
+    assert client.post(route, json=body).status_code == 409
+    assert list(dest.iterdir()) == [copied]
+    assert copied.read_bytes() == original.read_bytes()
+
+
 def test_local_selection_and_copy_only_checked(folder, tmp_path):
     (folder / "duplicate.png").write_bytes((folder / "photo-01.png").read_bytes())
     client = TestClient(app)

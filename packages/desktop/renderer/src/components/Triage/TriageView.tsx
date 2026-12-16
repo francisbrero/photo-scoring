@@ -8,7 +8,7 @@ import { useTriageJob } from './useTriageJob';
 import type { ModelSetup } from '../../hooks/useLocalAI';
 import {
   discoverPhotos,
-  copyFavorites,
+  copyPhotos,
   copyKeepers,
   getBlindCollection,
   sealChoices,
@@ -251,12 +251,10 @@ export function TriageView({
       ...results.unscored_photos,
     ].filter((item) => selected.has(item.image_id));
     if (photos.length !== selected.size) throw new Error('Review your selection before copying.');
-    const copied = await copyFavorites(
-      directory,
-      dest,
-      photos,
-      comparison?.kind === 'folder' ? comparison.path : undefined,
-    );
+    const copied = await copyPhotos(directory, dest, photos, {
+      jobId: results.job_id,
+      keeperFolder: comparison?.kind === 'folder' ? comparison.path : undefined,
+    });
     alert(`Copied ${copied} photos to ${dest}`);
   }
 

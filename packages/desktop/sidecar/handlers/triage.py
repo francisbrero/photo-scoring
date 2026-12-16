@@ -56,7 +56,7 @@ from photo_score.triage.selection import KEEPER_MODES, keeper_ratings, rank_phot
 from photo_score.triage.selector import TriageSelector, interleave
 
 from .auth import get_auth_token
-from .copying import copy_originals
+from .copying import CopyRequest, copy_originals
 from .local_ai import curator, local_ai
 
 router = APIRouter()
@@ -734,6 +734,36 @@ async def cancel_triage(job_id: str):
     job.status = "cancelled"
     del _triage_jobs[job_id]
     return {"message": "Triage job cancelled"}
+
+
+@router.post("/{job_id}/copy-reviewed")
+def copy_reviewed(job_id: str, request: CopyRequest):
+    """Resolve explicit choices against discovery, including CLI shortlist links."""
+    job = _triage_jobs.get(job_id)
+    if job is not None:
+        if not job.delivered or Path(job.config.directory) != request.directory:
+            raise HTTPException(409, "Open the completed shortlist before copying.")
+        records = job.records
+        keepers = job.config.keeper_folder
+    else:
+        # A restarted engine has no job. Never join arbitrary request paths
+        # onto the root or follow directory links the scanner skipped.
+        records = _records(request.directory, strict=True)
+        keepers = request.keeper_folder
+    if keepers is not None:
+        try:
+            check_separate_folders(request.directory, keepers, request.destination)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+    files = {
+        r.file_path: r.image_id
+        for r in records
+        if request.selected.get(r.relative_path) == r.image_id
+    }
+    if not files or len(files) != len(request.selected):
+        raise HTTPException(409, "The selection changed. Reopen the folder.")
+    # Verify the bytes again while copying, even when reusing live records.
+    return copy_originals(files, request.destination)
 
 
 @router.post("/{job_id}/copy-selected")

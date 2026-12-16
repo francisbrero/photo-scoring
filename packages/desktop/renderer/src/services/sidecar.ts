@@ -65,21 +65,24 @@ export function detailUrl(
   return `${base}/api/photos/detail?${query}`;
 }
 
-export async function copyFavorites(
+export async function copyPhotos(
   directory: string,
   destination: string,
   photos: ImageRecord[],
-  keeperFolder?: string,
+  review?: { jobId: string; keeperFolder?: string },
 ): Promise<number> {
   const base = await getBaseUrl();
   const selected = Object.fromEntries(photos.map((p) => [p.relative_path, p.image_id]));
-  const response = await fetch(base + '/api/photos/copy', {
+  const path = review
+    ? `/api/triage/${encodeURIComponent(review.jobId)}/copy-reviewed`
+    : '/api/photos/copy';
+  const response = await fetch(base + path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ directory, destination, selected, keeper_folder: keeperFolder }),
+    body: JSON.stringify({ directory, destination, selected, keeper_folder: review?.keeperFolder }),
   });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.detail || 'Failed to copy favorites.');
+  if (!response.ok) throw new Error(result.detail || 'Failed to copy photos.');
   return result.copied;
 }
 
@@ -391,7 +394,9 @@ export interface ActiveTriage extends TriageJob {
 
 export async function activeTriage(jobId?: string): Promise<ActiveTriage | null> {
   const query = jobId ? '?resume=' + encodeURIComponent(jobId) : '';
-  const response = await fetch((await getBaseUrl()) + '/api/triage/active' + query);
+  const response = await fetch((await getBaseUrl()) + '/api/triage/active' + query, {
+    signal: AbortSignal.timeout(10000),
+  });
   if (!response.ok) throw new Error('Could not reconnect to triage.');
   return response.json();
 }
