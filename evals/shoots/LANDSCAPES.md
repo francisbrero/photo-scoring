@@ -17,7 +17,7 @@ For each gallery preview require exactly one matching exposure independently at 
 
 ## Experimental results
 
-The two **Standout** rankings each recovered nine exact selections at the fixed 37 and 265 slots. Their distribution across the two projects differed. Grouping helped Curator get one more than either, but it increased the number of photos needed to find 90% of the choices. No ranking met the goal on either project.
+The two **Standout** rankings each recovered nine exact selections at the fixed 37 and 265 slots. They agreed on 197 photos including seven keepers. Each found two keepers the other missed. Reviewing both would have cost 407 reviews for 11 of 22 choices. Grouping helped Curator find ten keepers but increased the number of photos needed to find 90%. No ranking met the goal on either project.
 
 The last two columns repeat the test with **Show one per burst first**. Each “To 90%” value adds the two shortest prefixes needed to find at least eight and thirteen choices respectively. The additional Qwen and grouping results are retrospective. All 1,011 local Qwen reviews completed.
 

@@ -109,6 +109,21 @@ Before running Qwen on any of the nine published projects, fix a diagnostic comp
 
 Leave the Qwen library scores unchanged. To consider a separate ranking in the product require at least five percentage points of improvement over the mixed Standout ranking on all nine shoots combined, at least as many hits in total as Curator, and more shoots improved than harmed. Qwen has a much larger download and compute cost. A close tie with a smaller, faster option is insufficient to change the default.
 
+**Outcome.** The check fixed at `83c6f58` failed. The [model-only ranking](../../evals/selection/qwen.py) improved six shoots, lost two and tied one, but gained only four of 91 picks (4.4 percentage points) and fell seven picks short of Curator. Keep it in the evaluation tools only.
+
+| Study | Review slots | Picks | Qwen Standout | Model alone | Curator |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Four published shoots | 226 | 42 | 10 | 12 | 19 |
+| Two landscapes | 302 | 22 | 9 | 10 | 7 |
+| Three other assignments | 133 | 27 | 7 | 8 | 11 |
+| All nine | 661 | 91 | 26 | 30 | 37 |
+| Owner ratings, development | 410 | 205 | 70 | 101 | 126 |
+| Owner ratings, second split | 438 | 143 | 52 | 69 | 81 |
+| Contact sheet pilot | 25 | 10 | 5 | 3 | 2 |
+| Crowd burst winners | 148 | 152 | 51 | 47 | 53 |
+
+Across the nine shoots, reaching 90% in each one required 1,966 reviews with Qwen Standout, 1,967 with the model alone and 1,554 with Curator out of 2,220 photos. Both Qwen variants missed one invalid review in Gallery. A low-detail frame in Pavement received only pixel estimates. The model-only ranking omitted that frame too. All original inputs and picks still count. Reproduce from each populated evaluation cache with `uv run --frozen --offline python -m evals.selection.qwen --study assignments --data "$assignments"`, substituting the study name and its directory.
+
 ## Other local candidates
 
 These are exploratory engineering checks on development data only, excluded from the app and from independent claims.
