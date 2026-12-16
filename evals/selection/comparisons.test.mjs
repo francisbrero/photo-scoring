@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseComparison, compareCollections } from './comparisons.mjs';
+import { parseComparison, compareCollections, pct } from './comparisons.mjs';
 
 const methods = ['Qwen · Standout', 'Technical quality'];
 const headers =
@@ -12,6 +12,14 @@ const second = [19, 3, 0, 0, 1, 3, 5, methods[1], 0, 0, 1, 8];
 const line = (row) => row.map((field) => '"' + field + '"').join(',');
 const csv = (...rows) => [headers, ...rows].map(line).join('\r\n');
 const read = (...rows) => parseComparison(csv(...rows), methods);
+
+test('percentages cannot round a near miss into an apparent success', () => {
+  assert.equal(pct(359 / 399), '<90%');
+  assert.equal(pct(301 / 1003), '>30%');
+  assert.equal(pct(9999 / 10000), '<100%');
+  assert.equal(pct(0.9), '90%');
+  assert.equal(pct(0.3), '30%');
+});
 
 test('the exact comparison header and either CLI or desktop line endings work', () => {
   const desktop = read(first, second);

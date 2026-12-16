@@ -873,11 +873,11 @@ def triage(
     if report is not None:
         if exploratory:
             typer.echo(_LATE_REFERENCE)
-        precision = f"{report.precision:.1%}" if report.precision is not None else "n/a"
+        precision = _test_percent(report.precision)
         typer.echo(
             f"Keeper recall: {report.hits}/{report.keeper_count} "
-            f"({report.recall:.1%}) in {report.reviewed}/{report.total_input} "
-            f"photos ({report.review_fraction:.1%}). Precision: {precision}."
+            f"({_test_percent(report.recall)}) in {report.reviewed}/{report.total_input} "
+            f"photos ({_test_percent(report.review_fraction)}). Precision: {precision}."
         )
         verdict = "met" if report.passed else "missed"
         if exploratory:
@@ -896,6 +896,20 @@ def triage(
             rank = report.keeper_ranks[key]
             position = f"rank {rank}" if rank else "unscored"
             typer.echo(f"Missed keeper: {by_id[key].relative_path} ({position})")
+
+
+def _test_percent(fraction: float | None) -> str:
+    """Keep rounding from implying that an exact review threshold was met."""
+    if fraction is None:
+        return "n/a"
+    text = f"{fraction:.1%}"
+    if fraction < 0.9 and text == "90.0%":
+        return "<90%"
+    if fraction > 0.3 and text == "30.0%":
+        return ">30%"
+    if fraction < 1 and text == "100.0%":
+        return "<100%"
+    return text
 
 
 _LATE_REFERENCE = (
@@ -1018,7 +1032,7 @@ def compare(
     for r in rows:
         typer.echo(
             f"{r.method:26} {r.hits_at_10:6} {r.hits_at_20:6} {r.hits_at_30:6}"
-            f" {r.hits_at_30 / n:15.1%} {r.min_review_for_90:8}"
+            f" {_test_percent(r.hits_at_30 / n):>15} {r.min_review_for_90:8}"
         )
 
 

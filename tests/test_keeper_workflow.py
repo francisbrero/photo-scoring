@@ -18,6 +18,14 @@ from photo_score.triage.comparison import builtin_methods, score_builtin
 from photo_score.triage.reference import collection_id, reference_for
 
 
+def test_display_does_not_round_a_miss_into_a_passing_percentage():
+    assert cli._test_percent(359 / 399) == "<90%"
+    assert cli._test_percent(301 / 1003) == ">30%"
+    assert cli._test_percent(9999 / 10000) == "<100%"
+    assert cli._test_percent(0.9) == "90.0%"
+    assert cli._test_percent(0.3) == "30.0%"
+
+
 def test_output_alias_on_case_insensitive_volumes(tmp_path):
     from photo_score.triage.reference import check_separate_folders
 

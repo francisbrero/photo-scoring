@@ -13,7 +13,8 @@ interface Props {
   groupSimilar: boolean;
 }
 
-const percent = (n: number) => (n * 100).toFixed(1).replace(/\.0$/, '') + '%';
+// Two decimals keep a miss like 359/399 below 90% throughout the 2,000-photo limit.
+const percent = (n: number) => (n * 100).toFixed(2).replace(/\.?0+$/, '') + '%';
 
 export function Shortlist({ results, selected, toggle, keeperCopy, groupSimilar }: Props) {
   const {
@@ -218,6 +219,11 @@ export function Shortlist({ results, selected, toggle, keeperCopy, groupSimilar 
             exploratory={results.exploratory}
           />
         </section>
+      )}
+      {!results.final_selected && !report && (
+        <p role="alert" className="mb-2 text-amber-200">
+          No photos could be scored. Check the original files or try another mode.
+        </p>
       )}
       {skipped.length > 0 && (
         <button

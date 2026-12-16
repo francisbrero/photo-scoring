@@ -337,7 +337,19 @@ def test_zero_usable_photos_still_reports_every_missed_keeper(client, tmp_path):
     for i in range(5):
         (album / f"{i}.jpg").write_bytes(bytes([i]))
     (keepers / "selected.jpg").write_bytes(bytes([0]))
+    plain = _run(client, album)
+    assert not plain["selected_photos"] and plain["keeper_report"] is None
+    assert len(plain["unscored_photos"]) == 5
+    assert not _reference(client, album)["previously_ranked"]
+    copied = client.post(
+        f"{BASE}/{plain['job_id']}/copy-selected",
+        params={"destination": str(tmp_path / "inspect")},
+        json=[plain["unscored_photos"][0]["image_id"]],
+    )
+    assert copied.json()["copied"] == 1
+    assert not _reference(client, album)["previously_ranked"]
     result = _run(client, album, keeper_folder=str(keepers))
+    assert not result["exploratory"]
     report = result["keeper_report"]
     assert not result["selected_photos"]
     assert len(result["unscored_photos"]) == 5

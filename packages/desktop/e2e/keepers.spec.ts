@@ -369,6 +369,21 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await extras.getByRole('button', { name: 'Close comparison' }).click();
     await inspectSkipped.click();
     await expect(dialog.getByText(/Including extra frames opened/)).toContainText('4 of 4');
+    const damaged = info.outputPath('damaged');
+    await fs.mkdir(damaged);
+    await fs.writeFile(path.join(damaged, 'unreadable.webp'), Buffer.from([9]));
+    await dialog.getByRole('button', { name: 'New Triage' }).click();
+    await dialog.getByTitle('Remove comparison').click();
+    await app.evaluate(({ dialog }, dir) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] });
+    }, damaged);
+    await dialog.getByRole('button', { name: 'Browse' }).click();
+    await expect(dialog.getByText('1 distinct photo', { exact: true })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Start Triage' }).click();
+    await expect(dialog.getByRole('alert')).toContainText('No photos could be scored');
+    await expect(dialog.getByRole('button', { name: 'Copy to Folder' })).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Inspect 1 skipped photo' }).click();
+    await expect(extras.getByText('unreadable.webp')).toBeVisible();
     expect(errors).toEqual([]);
     expect(loggedPhotoRequest).toBe(false);
   } finally {

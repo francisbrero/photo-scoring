@@ -136,8 +136,8 @@ export function SavedRankings({ jobId, report, total, groupSimilar, exploratory 
                   {rows.map((row) => {
                     const value =
                       ((100 * row.hits_at_30) / report.keeper_count)
-                        .toFixed(1)
-                        .replace(/\.0$/, '') + '%';
+                        .toFixed(2)
+                        .replace(/\.?0+$/, '') + '%';
                     return (
                       <tr key={row.method}>
                         <th scope="row" className="py-2 text-left font-medium">

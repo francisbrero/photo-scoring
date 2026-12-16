@@ -17,6 +17,14 @@ const header = [
   .map((s) => '"' + s + '"')
   .join(',');
 
+export function pct(ratio) {
+  const value = (ratio * 100).toFixed(1).replace(/\.0$/, '') + '%';
+  if (value === '90%' && ratio < 0.9) return '<90%';
+  if (value === '30%' && ratio > 0.3) return '>30%';
+  if (value === '100%' && ratio < 1) return '<100%';
+  return value;
+}
+
 export function parseComparison(csv, methods) {
   function check(condition) {
     if (!condition) throw new Error('Expected an unedited Photo Scorer comparison CSV.');

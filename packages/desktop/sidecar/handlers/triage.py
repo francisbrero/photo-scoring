@@ -275,6 +275,13 @@ class Job:
     unscored: list[ImageRecord] = field(default_factory=list)
     alternatives: dict[str, list[ImageRecord]] = field(default_factory=dict)
 
+    def record_exposure(self) -> bool:
+        # If all reviews failed, an ordinary result just identifies the files
+        # to check. There is no ranking to influence a future blind review.
+        if not self.picks and not self.keeper_ids:
+            return False
+        return Cache().record_ranking(collection_id(self.records), self.keeper_ids)
+
     def advance(self, phase: str, done: int, total: int, message: str) -> None:
         percentage = done * 100 / total
         if not self.config.on_device and self.config.passes == 2:
@@ -548,7 +555,7 @@ async def run_triage_background(job: Job):
                 paths = await _grid_pass(job, paths, True, selector)
             picks = [records[path] for path in paths[: job.target]]
         if job.status != "cancelled":
-            if not picks and job.keeper_report is None:
+            if not picks and not job.unscored:
                 raise RuntimeError("No usable photos were scored.")
             job.picks = picks
             job.status = "completed"
@@ -612,7 +619,7 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
     _get_job(job_id, completed=True)
     missed = job.keeper_report.missed_ids if job.keeper_report else []
     records = {r.image_id: r for r in job.records}
-    exploratory = Cache().record_ranking(collection_id(job.records), job.keeper_ids)
+    exploratory = job.record_exposure()
     return TriageResultsResponse(
         job_id=job_id,
         status=job.status,
@@ -691,6 +698,6 @@ def copy_selected_photos(
     # A direct client can export the automatic picks without fetching results.
     # Even a partial export has then revealed part of the shortlist.
     def record_first_copy() -> None:
-        Cache().record_ranking(collection_id(job.records), job.keeper_ids)
+        job.record_exposure()
 
     return copy_originals(files, Path(destination), on_first_copy=record_first_copy)
