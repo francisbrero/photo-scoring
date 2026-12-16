@@ -1,0 +1,36 @@
+# Photographer selections on four complete published shoots
+
+Which exact exposures would the photographers choose to print? Three photographers published contact sheets and their selections for coursework. Their decisions predate this app. Each shoot gets its own [keeper budget](../../docs/plans/keeper-recall.md) even when two shoots have the same author. The 42 targets are specific final selections from 760 published frames.
+
+| Shoot | Photographer | Frames | Chosen | Review limit | Hits for 90% | Shortest edge |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Bicycles | Chas Bedford | 153 | 9 | 45 | 9 | 237 px |
+| Pavement | Chas Bedford | 318 | 8 | 95 | 8 | 239 px |
+| Lully | Darryl Godfrey | 52 | 11 | 15 | 10 | 649 px |
+| Gallery | Holli Kalina | 237 | 14 | 71 | 13 | 151 px |
+
+- **Bicycles.** Use Bedford’s [eight unmarked sheets](https://chasbedfordocablog.wordpress.com/2016/03/30/collecting-%e2%80%a2-drivetrains-contact-sheets/) and [nine April prints](https://chasbedfordocablog.wordpress.com/2016/04/13/collecting-%e2%80%a2-drivetrains-final-selection/), including the two substitutions. Bicycle drivetrain frame numbering has gaps. Use only the 153 captioned frames. Ignore the composite of the prints.
+- **Pavement.** Bedford shot [318 frames of wet pavement at night](https://chasbedfordocablog.wordpress.com/2016/10/17/assignment-4-whittling-them-down/). Use only his first ten unmarked 1a sheets. His annotated 1b sheets corroborate the eight individual frames in his [original October submission](https://chasbedfordocablog.wordpress.com/2016/10/19/assignment-4-submission-and-reflection/), including duplicate-upload suffixes. The [November rework](https://chasbedfordocablog.wordpress.com/2016/11/12/assignment-4-rework-getting-crafty/) followed tutor feedback and changed format.
+- **Lully.** Godfrey’s [walk](https://darrylgodfrey.wordpress.com/2015/09/22/assignment-1-contact-sheet/) has 52 consecutive frames on five sheets. Of the [eleven selected](https://darrylgodfrey.wordpress.com/2015/09/22/assignment-1-photos/), the edited file ending in `011-edit` corresponds to frame 011.
+- **Gallery.** Use Kalina’s [five sheets and fourteen revised picks](https://holliwomble2.home.blog/2019/08/19/a1-2-revised-image-presentation/). Her [workflow](https://holliwomble2.home.blog/2019/08/19/from-250-to-14-images-my-selection-workflow/) describes approximately 250 exposures before deleting any failures. The published sheets number 237. Six of the first seven frames made the selection, so scoring in source order could leak information.
+
+## Safeguards and limits
+
+The [source list](sheets.json) fixes the 28 unmarked JPEGs by URL, byte length and SHA-256. Each entry gives the printed caption and half-open pixel bounds. A uniform two-pixel inset removes page edges. Captions, marks, page order, timestamps, gallery JPEGs and author comments never reach the model. The same lossless PNG encoding applies to every tile. Each photo takes its SHA-256 as filename and ties use that order. The [reference links](prints.tsv) identify the captions by each photographer’s published selection. The harness verifies all four collections, ranks each independently, then opens the separate answer key. Skips remain in the denominator. Credit only exact IDs within floor(0.30 × collection size).
+
+Case selection required complete unmarked published sheets, a clear gallery with individually identifiable prints, and caption-to-image matches. Exclude marked-only sheets and sets with visible processing applied specifically to final selections. All 760 decoded crops were distinct. Resized thumbnails limit technical judgments, especially on the narrow portraits. The assignments have specific briefs, print counts and editorial feedback. A photo missing from a final presentation might still be a personal keeper. These four small studies cannot determine one person's recall on a different shoot.
+
+No redistribution grant was verified. Keep sheets, extracted images, links to local files, individual predictions and caches outside version control. The preparation step downloads about 82 MB of public contact sheets. It does not retrieve the final gallery files. All inference is local.
+
+## Reproduce
+
+Run from the checkout using the locked dependencies. The input and answer digests detect changes in the source files or pixel decoding. The verified build used Pillow 12.0.0.
+
+```sh
+work="$(mktemp -d)"
+uv run --frozen python -m evals.shoots.prepare "$work"
+uv run --frozen --offline python -m evals.shoots.prepare "$work" --offline
+uv run --frozen --offline python -m evals.shoots --data "$work" --backend quick
+```
+
+For other methods, choose `--backend apple` on macOS 15+ or [install a model](../../README.md#shortlist-a-folder) and use `uv run --frozen --offline --extra curator` with `--backend curator` or `--backend apple-curator`. Qwen uses `--extra local` with `--backend local`. The Quick and Qwen default in this benchmark is Portfolio. Specify `--criteria standout` for the visual score. Add `--group-similar` for the optional visual grouping pass.

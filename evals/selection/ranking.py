@@ -50,15 +50,8 @@ def rank_collections(
     return rankings
 
 
-def rank_opaque(
-    root: Path,
-    collection: str,
-    count: int,
-    backend: str,
-    criterion: str,
-    grouped: bool,
-) -> tuple[list[str], list[str]]:
-    """Rank one verified collection before reading any scene labels or picks."""
+def opaque_photos(root: Path, collection: str, count: int) -> list[ImageRecord]:
+    """Verify contents, discovery order and the absence of source filenames."""
     photos = discover_images(root / "opaque", strict=True)
     if (
         len(photos) != count
@@ -69,6 +62,19 @@ def rank_opaque(
         )
     ):
         raise ValueError(f"Prepare the exact {count} unmarked photos before ranking.")
+    return photos
+
+
+def rank_opaque(
+    root: Path,
+    collection: str,
+    count: int,
+    backend: str,
+    criterion: str,
+    grouped: bool,
+) -> tuple[list[str], list[str]]:
+    """Rank one verified collection before reading any scene labels or picks."""
+    photos = opaque_photos(root, collection, count)
     order = rank_collections(root, [("frames", photos)], backend, criterion, grouped)[
         "frames"
     ]
