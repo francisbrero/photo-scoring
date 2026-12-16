@@ -11,6 +11,7 @@ import httpx
 
 INDEX = Path(__file__).with_name("manifest.json")
 MANIFEST_SHA256 = "9ca998f92a58ce517283742c8de86d6b252b5d100e467df0c032cdaa6d95f544"
+COLLECTION = "034658da30841500abfe29d18a1af57d97d8ee5d68a52a1759bc37cf534a71f1"
 MAX_SIZE = 8_000_000
 
 

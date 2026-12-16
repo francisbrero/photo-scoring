@@ -17,6 +17,8 @@ Each method ranked 449 photographs with no skips. A uniform random ranking would
 
 Curator alone rose from 11/27 to 13/27. The secondary Mac method went from 15/27 to 17/27, including **9/10 at 45/152** for the cottage. It still missed seven of nine selections in Les Junies. The Mac result suggests a [separate confirmation](../../docs/plans/keeper-recall.md#confirming-the-mac-result). Three series with different purposes provide limited evidence for a new user.
 
+The cottage was unusually amenable to technical selection. When we later checked the app's Technical quality order, it recovered **10/10** there, including nine in the first 24, but only 2/9 in Les Junies and 2/8 on the river walk. Choosing a ranking after seeing which method won a particular shoot would overstate what it can do on a new collection.
+
 ## How we separated the inputs from the answers
 
 A separate reviewer identified unmarked sheets, checked all published selections and supplied a summary of the intent. The ranking evaluator chose one short description per photographer from that summary without inspecting the gallery. No final image, title, caption, timestamp, file path or camera number reached the models. The authors’ accounts are retrospective and could reflect their final choices. In particular, we cannot establish what each author would have written before editing.
@@ -49,3 +51,5 @@ uv run --frozen --offline --extra curator --with tokenizers==0.22.2 python -m ev
 uv run --frozen --offline --extra curator --with tokenizers==0.22.2 python -m evals.shoots.assignments \
   "$assignments" --weights "$text_weights"
 ```
+
+For the app's other methods without a description, use the standard [shoot comparison](README.md#reproduce) with the flag `--assignments`. For example, `uv run --frozen --offline python -m evals.shoots --data "$assignments" --assignments --backend quick --criteria quality` reproduces the technical control.

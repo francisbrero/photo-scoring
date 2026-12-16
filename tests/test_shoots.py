@@ -169,6 +169,33 @@ def test_refuse_absent_or_tampered_shoot_before_ranking(tmp_path):
         prepare.verified(bad, prepare.PRINTS)
 
 
+@pytest.mark.parametrize("study", ["shoots", "landscapes", "assignments"])
+def test_unguided_shoot_order_precedes_access_to_answers(study, tmp_path):
+    for i in range(10):
+        Image.new("RGB", (25, 25), (i, 3, 7)).save(tmp_path / f"{i}.png")
+    images = {"example": discover_images(tmp_path)}
+    ids = [r.image_id for r in images["example"]]
+    with (
+        patch("evals.shoots.__main__.inputs", return_value=images) as inputs,
+        patch(
+            "evals.shoots.__main__.answers", return_value={"example": ids[:2]}
+        ) as answers,
+        patch("evals.shoots.__main__.rank_collections") as rank,
+    ):
+
+        def rank_first(root, collections, method, criterion, grouped):
+            answers.assert_not_called()
+            assert dict(collections) == images
+            return {"example": ids[1:]}
+
+        rank.side_effect = rank_first
+        summary = run(tmp_path, "quick", "portfolio", False, study=study)["example"]
+        inputs.assert_called_once_with(tmp_path, study)
+        answers.assert_called_once_with(tmp_path, study)
+    assert summary["hits"] == summary["unscored"] == 1
+    assert summary["min_review_for_90"] is None
+
+
 def test_landscape_pdfs_cover_both_complete_studies():
     path = Path(landscapes.__file__).with_name("landscape-sources.json")
     sources = json.loads(prepare.verified(path, landscapes.SOURCES))

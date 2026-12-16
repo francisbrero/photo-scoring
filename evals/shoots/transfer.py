@@ -5,49 +5,11 @@ import base64
 import json
 from pathlib import Path
 
-from evals.bursts.prepare import COLLECTION_IDS, REFERENCE_SHA256
-from evals.selection.dataset import albums, records, references
-from evals.selection.ranking import opaque_photos
+from evals.selection.public import answers, inputs
 from evals.selection.views import view_scores
 from photo_score.inference.local import curator
 from photo_score.storage.cache import Cache
-from photo_score.storage.models import ImageRecord
 from photo_score.triage.keepers import evaluate_keepers
-
-from . import landscapes
-from .prepare import SELECTION, SHOOTS, verified
-
-
-def inputs(root: Path, study: str) -> dict[str, list[ImageRecord]]:
-    if study in ("dev", "holdout"):
-        return {name: records(root, name) for name in albums(study)}
-    if study == "bursts":
-        return {"series": opaque_photos(root, COLLECTION_IDS["test"], 494)}
-    projects = landscapes.PROJECTS if study == "landscapes" else SHOOTS
-    return {
-        name: opaque_photos(root / name, collection, n)
-        for name, (collection, n) in projects.items()
-    }
-
-
-def answers(root: Path, study: str) -> dict[str, list[str]]:
-    if study in ("dev", "holdout"):
-        return {
-            name: [k for k, v in references(root, name).items() if v == 5]
-            for name in albums(study)
-        }
-    if study == "bursts":
-        data = verified(root / "private" / "reference.json", REFERENCE_SHA256["test"])
-        return {
-            "series": [
-                p["id"]
-                for s in json.loads(data)["scenes"]
-                for p in s["candidates"]
-                if p["rank"] == 1
-            ]
-        }
-    key = landscapes.SELECTION if study == "landscapes" else SELECTION
-    return json.loads(verified(root / "selection.json", key))
 
 
 def transfer(

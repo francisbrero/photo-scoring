@@ -4,30 +4,18 @@ import argparse
 import json
 from pathlib import Path
 
-from evals.selection.ranking import (
-    BACKENDS,
-    KEEPER_BACKENDS,
-    opaque_photos,
-    rank_collections,
-)
+from evals.selection.public import answers, inputs
+from evals.selection.ranking import BACKENDS, KEEPER_BACKENDS, rank_collections
 from photo_score.triage.keepers import evaluate_keepers
 from photo_score.triage.local import CRITERIA
 
-from . import landscapes
-from .prepare import SELECTION, SHOOTS, verified
-
 
 def run(
-    root: Path, backend: str, criteria: str, grouped: bool, *, second: bool = False
+    root: Path, backend: str, criteria: str, grouped: bool, *, study: str = "shoots"
 ) -> dict:
-    studies = landscapes.PROJECTS if second else SHOOTS
-    images = {
-        name: opaque_photos(root / name, collection, n)
-        for name, (collection, n) in studies.items()
-    }
+    images = inputs(root, study)
     rankings = rank_collections(root, images.items(), backend, criteria, grouped)
-    digest = landscapes.SELECTION if second else SELECTION
-    labels = json.loads(verified(root / "selection.json", digest))
+    labels = answers(root, study)
     summaries = {}
     for name, records in images.items():
         metrics = evaluate_keepers(
@@ -43,8 +31,21 @@ if __name__ == "__main__":
     parser.add_argument("--backend", choices=BACKENDS, required=True)
     parser.add_argument("--criteria", choices=CRITERIA)
     parser.add_argument("--group-similar", action="store_true")
-    parser.add_argument(
-        "--landscapes", action="store_true", help="Use the second, two-project holdout."
+    study = parser.add_mutually_exclusive_group()
+    parser.set_defaults(study="shoots")
+    study.add_argument(
+        "--landscapes",
+        action="store_const",
+        dest="study",
+        const="landscapes",
+        help="Use the second, two-project holdout.",
+    )
+    study.add_argument(
+        "--assignments",
+        action="store_const",
+        dest="study",
+        const="assignments",
+        help="Rank the new projects without a description.",
     )
     args = parser.parse_args()
     criterion = args.criteria or (
@@ -57,7 +58,7 @@ if __name__ == "__main__":
                 args.backend,
                 criterion,
                 args.group_similar,
-                second=args.landscapes,
+                study=args.study,
             ),
             indent=2,
         )

@@ -9,6 +9,7 @@ from statistics import median
 from evals.selection.assets import digest
 from evals.selection.ranking import opaque_photos, rank_collections
 from photo_score.storage.cache import Cache
+from photo_score.storage.models import ImageRecord
 from photo_score.triage.keepers import evaluate_keepers
 
 from . import briefs
@@ -30,13 +31,17 @@ def prepare(root: Path, *, offline: bool) -> dict[str, dict[str, str]]:
     return extract_sheets(root, pages, groups, offline=offline)
 
 
+def inputs(root: Path) -> dict[str, list[ImageRecord]]:
+    return {
+        name: opaque_photos(root / name, group["collection"], group["count"])
+        for name, group in studies().items()
+    }
+
+
 def rank(root: Path, weights: Path, *, with_vision: bool) -> dict:
     """Rank the full inputs first and verify unguided orders against the app."""
     projects = studies()
-    pool = {
-        name: opaque_photos(root / name, group["collection"], group["count"])
-        for name, group in projects.items()
-    }
+    pool = inputs(root)
     method = "apple-curator" if with_vision else "curator"
     baseline = rank_collections(root, pool.items(), method, "keepers")
     cache = Cache(root / "eval.db")

@@ -16,8 +16,6 @@ from photo_score.storage.models import ImageRecord
 from photo_score.triage.keepers import evaluate_keepers
 from photo_score.triage.selection import blend, saved_rating
 
-from .transfer import answers, inputs
-
 BRIEFS = {
     "bicycles": "the mechanical detail of bicycle drivetrains",
     "pavement": "reflections of lights in wet pavement at night",
@@ -159,6 +157,8 @@ def measure(orders: dict, labels: dict) -> dict:
 
 
 if __name__ == "__main__":
+    from evals.selection.public import answers, inputs
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--weights", type=Path, required=True)
     parser.add_argument("--download", action="store_true")

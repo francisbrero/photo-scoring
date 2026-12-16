@@ -8,9 +8,7 @@ from evals.selection.ranking import BACKENDS, KEEPER_BACKENDS, rank_opaque
 from photo_score.triage.local import CRITERIA
 
 from .measure import measure
-from .prepare import manifest
-
-COLLECTION = "034658da30841500abfe29d18a1af57d97d8ee5d68a52a1759bc37cf534a71f1"
+from .prepare import COLLECTION, manifest
 
 
 def run(root: Path, backend: str, criterion: str, grouped: bool) -> dict:
