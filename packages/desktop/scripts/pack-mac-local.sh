@@ -22,8 +22,11 @@ if [ ! -e "$shortcut" ] && [ ! -L "$shortcut" ]; then
   ln -s "../desktop/$app" "$shortcut"
 fi
 archive='Photo-Scorer-mac-arm64.zip'
+report='Photo-Scorer-Selection-Eval.html'
 staging=$(mktemp -d 'release/archive.XXXXXXXX')
+cp dist/renderer/selection-report.html "$staging/$report"
 ditto -c -k --sequesterRsrc --keepParent "$app" "$staging/$archive"
 mv "$staging/$archive" "../release/$archive"
+mv "$staging/$report" "../release/$report"
 rmdir "$staging"
-printf 'Built %s and %s\n' "$app" "../release/$archive"
+printf 'Built %s, %s and %s\n' "$app" "../release/$archive" "../release/$report"

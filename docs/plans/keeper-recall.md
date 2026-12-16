@@ -8,6 +8,22 @@ For each collection, hash the contents of every supported file and count exact c
 
 Report hits, misses, size of K, actual review fraction, precision, recall and the smallest prefix required for 90% recall. Count failed decodes in the denominator and report them. A collection with no labels or no positive examples is unmeasured. If the budget cannot hold ceil(0.90 × |K|) photos, flag the target as infeasible. A minimum-one shortcut can exceed the strict budget on fewer than four images. Such a run cannot pass.
 
+## Current answer
+
+**Use the shortlist as a starting point. Keep the rest of the shoot.** We have not demonstrated the goal. The [offline report](../../evals/selection/REPORT.md) lets you compare the same eight rankings and change the budget separately for each study.
+
+- **Published photographer choices.** Fourteen photographers chose 153 exposures from 2,924 candidates across 16 shoots. The per-shoot budgets add up to 869 photos. The primary Apple Vision + Curator ranking found 66 picks (43.1%). Getting to 90% on each shoot would have required 2,246 reviews (76.8%), even knowing where to stop. Curator alone found 69 in budget. Deferring similar frames helped Curator on this set and hurt the blend.
+- **Personal taste.** On the seven reserved owner albums, the blend recovered 92 of 143 five-star photos (64.3%) in 438 reviews. None of those albums reached 90%. Five-star ratings are only a proxy for a final edit.
+- **Human choices and AI judgments differ.** An independent AI editor picked 20 of the 36 submitted frames on the last four projects. It saw every candidate. A rating or an editor's judgment cannot substitute for the photographer's own decisions.
+
+The 16-shoot summary combines studies conducted at different times. Some were used for development, others were held back until after specific predictions were frozen. Use the individual studies below for those comparisons. Once a result has been inspected, use it for regression checks only.
+
+### Next personal test
+
+1. Use **Check my picks** on a fresh collection. Provide previously chosen original copies or complete a blind pass. Start with Apple Vision at 30%, grouping off, on supported Macs. It requires no download. For a second opinion, install Curator and include it in the comparison.
+2. Record the initial verdict, exact missed frames and minimum review length. Check whether misses are mainly the wrong frame from a burst, a distinct moment that never appeared, or an unscored file. **Gained / lost** reveals what another ranking would change. Count any extra photos opened.
+3. Use **Export comparison** to save aggregate counts and open them in **Your tests**. Choose any proposed change on development shoots, freeze that choice and test on separate unseen shoots. Report the result of each shoot, including failures. Do not select a different winning ranking after reading the answers.
+
 ## Plan
 
 1. **Establish the baseline.** Reproduce the existing estimates and local Qwen rankings with a fixed set of keeper IDs and a separate review budget. On the 60-photo DIV2K regression set the AI editor’s top 12 Portfolio picks are fixed. Both shipping methods found 7 of those 12 in 18 picks. This is a regression test for editorial agreement.
@@ -117,9 +133,13 @@ Leave the Qwen library scores unchanged. To consider a separate ranking in the p
 | Two landscapes | 302 | 22 | 9 | 10 | 7 |
 | Three other assignments | 133 | 27 | 7 | 8 | 11 |
 | All nine | 661 | 91 | 26 | 30 | 37 |
+| Follow-up assignments | 77 | 26 | 5 | 9 | 15 |
+| Four additional shoots | 131 | 36 | 17 | 17 | 17 |
+| All sixteen, retrospective | 869 | 153 | 48 | 56 | 69 |
 | Owner ratings, development | 410 | 205 | 70 | 101 | 126 |
 | Owner ratings, second split | 438 | 143 | 52 | 69 | 81 |
 | Contact sheet pilot | 25 | 10 | 5 | 3 | 2 |
+| Crowd bursts, development | 58 | 60 | 17 | 19 | 21 |
 | Crowd burst winners | 148 | 152 | 51 | 47 | 53 |
 
 Across the nine shoots, reaching 90% in each one required 1,966 reviews with Qwen Standout, 1,967 with the model alone and 1,554 with Curator out of 2,220 photos. Both Qwen variants missed one invalid review in Gallery. A low-detail frame in Pavement received only pixel estimates. The model-only ranking omitted that frame too. All original inputs and picks still count. Reproduce from each populated evaluation cache with `uv run --frozen --offline python -m evals.selection.qwen --study assignments --data "$assignments"`, substituting the study name and its directory.

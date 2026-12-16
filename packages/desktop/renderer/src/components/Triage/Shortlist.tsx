@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, ChevronDown, ChevronUp, ExternalLink, Layers, Maximize2 } from 'lucide-react';
 import { getBaseUrl, type TriagePhoto, type TriageResults } from '../../services/sidecar';
-import { KeeperPosition, ReviewImage, ReviewPreview } from './ReviewPreview';
+import { KeeperPosition, ReviewImage, ReviewPreview, type PreviewSelection } from './ReviewPreview';
 import { SavedRankings } from './SavedRankings';
 import { saveForReload, type ReviewDraft } from './session';
 
@@ -36,7 +36,7 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
   const [previewError, setPreviewError] = useState(false);
   const verified = useRef(new Set<string>());
   const [allLoaded, setAllLoaded] = useState(false);
-  const [detail, setDetail] = useState<{ photos: TriagePhoto[]; initial: number } | null>(null);
+  const [detail, setDetail] = useState<PreviewSelection | null>(null);
   const extraPanel = useRef<HTMLElement>(null);
   const reviewCount = results.final_selected + seen.size;
   const budget = Math.floor((results.total_input * 3) / 10);
@@ -116,6 +116,22 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
 
   function countExtras(photos: TriagePhoto[]) {
     setSeen((existing) => new Set([...existing, ...photos.map((p) => p.image_id)]));
+  }
+
+  function countIfNew(photo: TriagePhoto) {
+    if (!results.selected_photos.some((p) => p.image_id === photo.image_id)) {
+      countExtras([photo]);
+    }
+  }
+
+  function inspectDifference(ids: string[], foundBy: string, missedBy: string) {
+    // Keep an unchecked or previously missed original available for copying.
+    // Charge only the keeper currently opened, never the whole difference.
+    const byId = new Map([...results.selected_photos, ...missed].map((p) => [p.image_id, p]));
+    const photos = ids.flatMap((id) => byId.get(id) ?? []);
+    if (!photos.length) return;
+    countIfNew(photos[0]);
+    setDetail({ photos, initial: 0, difference: { foundBy, missedBy } });
   }
 
   function reveal(id: string, photos: TriagePhoto[]) {
@@ -211,6 +227,8 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
       {detail && (
         <ReviewPreview
           {...detail}
+          reviewCount={reviewCount}
+          onInspect={countIfNew}
           report={report}
           keeperRanks={results.saved_keeper_ranks}
           base={base}
@@ -271,7 +289,11 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
             {keeperCopy}
           </div>
           <SavedRankings
+            primary={results.primary_ranking}
+            inspect={inspectDifference}
+            reviewCount={reviewCount}
             rows={results.saved_rankings}
+            keeperRanks={results.saved_keeper_ranks}
             report={report}
             total={results.total_input}
             groupSimilar={groupSimilar}

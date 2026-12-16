@@ -89,7 +89,13 @@ The [goal](../../docs/plans/keeper-recall.md) is to see at least 90% of the phot
 
 If an extra model is taking too long, choose **Skip extra comparisons**. The app finishes the current photo, opens the main shortlist and saves completed reviews. Use **New Triage** and run the same test to finish the comparisons later.
 
+With two or more rankings, choose a reference in the table. **Gained / lost** counts keepers another ranking found that the reference missed, and vice versa, at 30%. Two rankings can find the same number of keepers and have none in common. Choose a **+** or **−** count and use **←** and **→** to see those keepers one at a time. Your review count increases only for new photos you open. In the grid, **Matched** and **Missed** refer to your original shortlist at its original budget.
+
 Open any matched or missed keeper and choose **Compare ranks**. The preview shows each complete method's rank for that photo. A check mark means that method would include it at the 30% limit. Use the arrow keys to inspect another photo within the same group.
+
+Choose **Explore results** beside **Export comparison** to see how changing the ranking or review budget affects your keeper count. The [offline report](../../evals/selection/REPORT.md) opens at 30%. Try other budgets from 5% to 100% without viewing extra photos. Your original result stays visible above the chart. Only summary counts, ranking names and settings are passed to it. Close it to return to the same shortlist.
+
+To explore published examples before starting, choose **Selection benchmarks** on the welcome screen or in **Settings**. In **Your tests**, you can combine several exports. Use one CSV per independent shoot and keep the same burst setting. Imported results stay in the open report until you clear them or close it.
 
 After sealing, **Copy my keepers** saves every original you chose in the blind review, including any the app misses. You can do this before running a model or from the test results. Choose a separate empty destination if you want to use those originals as a keeper folder later. **Copy to Folder** in the footer saves the checked photos from the current shortlist and any alternatives you selected.
 
@@ -130,4 +136,4 @@ npm run pack:mac:local
 PHOTO_SCORE_TEST_PACKAGED=1 npm run test:e2e
 ```
 
-The output is `release/mac-arm64/Photo Scorer.app`. At the repository level, `packages/release` contains a shortcut to that app and a standalone `Photo-Scorer-mac-arm64.zip`. The archive excludes weights and PyTorch. Ad hoc signing is suitable for local testing. Distribution needs a separate signing and notarization process. Verify each target OS before shipping.
+The output is `release/mac-arm64/Photo Scorer.app`. At the repository level, `packages/release` contains a shortcut to that app, a standalone `Photo-Scorer-mac-arm64.zip` and `Photo-Scorer-Selection-Eval.html`. The archive excludes weights and PyTorch. Ad hoc signing is suitable for local testing. Distribution needs a separate signing and notarization process. Verify each target OS before shipping.

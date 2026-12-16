@@ -58,6 +58,49 @@ test('a blind pass survives reload and is checked against the initial shortlist'
       await dialog.getByRole('button', { name: 'Blind review' }).click();
     }
     await expect(window.getByText('Library', { exact: true })).toBeVisible({ timeout: 20000 });
+    const report = window.getByRole('dialog', { name: 'Offline selection report' });
+    const frame = report.frameLocator('iframe[title="Selection results"]');
+    await window.getByRole('button', { name: 'Selection benchmarks' }).click();
+    await expect(
+      frame.getByRole('heading', { name: 'Which photos make the shortlist?' }),
+    ).toBeVisible();
+    await expect(frame.locator('#personal')).toBeHidden();
+    await expect(frame.locator('#album option:checked')).toHaveText('All 16 collections');
+    await expect(frame.locator('#random')).toHaveText(
+      'Random shortlists average 45.1 of 153. At least 95% find 35–56.',
+    );
+    await frame.locator('#pair summary').click();
+    await expect(frame.locator('#pairCommon')).toHaveText('30');
+    await expect(frame.locator('#pairNeither')).toHaveText('66');
+    await expect(frame.locator('#firstOnly')).toHaveText('36');
+    await expect(frame.locator('#secondOnly')).toHaveText('21');
+    await frame.locator('#other').selectOption({ label: 'Curator' });
+    await expect(frame.locator('#pairCommon')).toHaveText('43');
+    await expect(frame.locator('#pairCost')).toContainText('459 photos');
+    await frame.locator('#method').selectOption({ label: 'Curator' });
+    await expect(frame.locator('#other')).toHaveValue('Apple Vision + Curator');
+    await expect(frame.locator('#firstOnly')).toHaveText('26');
+    await expect(frame.locator('#secondOnly')).toHaveText('23');
+    await frame.locator('#group').check();
+    await expect(frame.locator('#pairCommon')).toHaveText('39');
+    await frame.locator('#budget').press('End');
+    await expect(frame.locator('#pairCommon')).toHaveText('153');
+    await expect(frame.locator('#pairNeither')).toHaveText('0');
+    await frame.locator('#reset').click();
+    await frame.locator('#pair summary').click();
+    expect(
+      await frame.locator('body').evaluate(() => {
+        try {
+          void window.parent.document;
+          return false;
+        } catch {
+          return !('electron' in window);
+        }
+      }),
+    ).toBe(true);
+    await window.screenshot({ path: info.outputPath('benchmarks.png'), scale: 'css' });
+    await report.getByRole('button', { name: 'Close report' }).click();
+    await expect(report).toHaveCount(0);
     await openReview(true);
     const keep = dialog.getByRole('button', { name: 'Keep', exact: true });
     const pass = dialog.getByRole('button', { name: 'Pass', exact: true });
@@ -192,6 +235,50 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await expect(table).toContainText('Technical quality');
     await expect(table).not.toContainText('Qwen');
     await expect(comparison).toContainText('One per burst first.');
+    const benchmark = comparison.getByLabel('Keepers gained and lost at 30% compared with');
+    await expect(benchmark).toHaveValue('Quick · Standout');
+    const standoutRow = table.getByRole('row', { name: /Quick · Standout/ });
+    await expect(standoutRow).toContainText('Reference');
+    await benchmark.selectOption({ label: 'Technical quality' });
+    await expect(standoutRow).toContainText('Both missed all');
+    await expect(table.getByRole('row', { name: /Technical quality/ })).toContainText('Reference');
+    // The overlap control must never change the ranking under evaluation.
+    await comparison.getByRole('button', { name: 'Explore results' }).click();
+    await expect(frame.locator('#personalResults')).toBeVisible();
+    await expect(frame.locator('#personalMethod')).toHaveText('Quick · Standout');
+    await expect(frame.locator('#personalHits')).toHaveText('0 of 2 found · 2 missed');
+    await expect(frame.locator('#personalScope')).toHaveText('Current test · 10 photos');
+    await expect(frame.locator('#personalRankings button')).toHaveCount(3);
+    await expect(frame.locator('#personalTotal')).toHaveText('3 of 10 photos to review');
+    await expect(frame.locator('#personalRandom')).toContainText(
+      'Random shortlists average 0.6 of 2.',
+    );
+    await expect(frame.locator('#groupMode')).toHaveText('One per detected group first');
+    await expect(frame.locator('#personalPlot')).toBeVisible();
+    await expect(frame.locator('#personalBudget')).toBeHidden();
+    await window.screenshot({ path: info.outputPath('inline.png'), scale: 'css' });
+    const budget = frame.locator('#testBudget');
+    await budget.press('ArrowRight');
+    await expect(frame.locator('#testBudgetLabel')).toHaveText('35%');
+    await expect(frame.locator('#personalTotal')).toHaveText('3 of 10 photos to review');
+    await expect(frame.locator('#personalVerdict')).toHaveText('Below 90% recall');
+    await budget.press('ArrowRight');
+    await expect(frame.locator('#personalHits')).toHaveText('1 of 2 found · 1 missed');
+    await expect(frame.locator('#personalPlot')).toHaveAttribute(
+      'aria-label',
+      /^50% recall with a 40%/,
+    );
+    await expect(frame.locator('#personalVerdict')).toHaveText('Over the 30% limit');
+    await budget.press('End');
+    await expect(frame.locator('#personalHits')).toHaveText('2 of 2 found · 0 missed');
+    await frame.getByRole('button', { name: 'Reset to 30%' }).click();
+    await expect(frame.locator('#personalHits')).toHaveText('0 of 2 found · 2 missed');
+    await frame.getByRole('button', { name: 'Photographer picks' }).click();
+    await frame.getByRole('button', { name: 'Your tests' }).click();
+    await expect(frame.locator('#personalResults')).toBeVisible();
+    await window.keyboard.press('Escape');
+    await expect(report).toHaveCount(0);
+    await expect(table).toBeVisible();
     const summary = info.outputPath('keeper-comparison.csv');
     await app.evaluate(({ session }, file) => {
       session.defaultSession.once('will-download', (_event, item) => item.setSavePath(file));

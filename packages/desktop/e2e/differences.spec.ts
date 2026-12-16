@@ -1,0 +1,115 @@
+import * as fs from 'fs/promises';
+import * as path from 'path';
+import { test, expect } from '@playwright/test';
+import { launchDesktop } from './desktop';
+
+test('a tied comparison can reveal different keepers one photo at a time', async () => {
+  const info = test.info();
+  const album = info.outputPath('album');
+  const keepers = info.outputPath('keepers');
+  const copies = info.outputPath('copies');
+  for (const dir of [album, keepers, copies]) await fs.mkdir(dir, { recursive: true });
+
+  // Technical and Standout each pick two of these four exact originals
+  // at 30%. The two sets of keepers are disjoint.
+  for (let i = 1; i <= 10; i++) {
+    const source = await fs.readFile(path.resolve('../webapp/public/samples', i + '.webp'));
+    for (const variant of ['a', 'b']) {
+      const file = i + variant + '.webp';
+      const data = variant === 'a' ? source : Buffer.concat([source, Buffer.from('1')]);
+      await fs.writeFile(path.join(album, file), data);
+      if ([2, 4].includes(i)) await fs.writeFile(path.join(keepers, file), data);
+    }
+  }
+
+  const app = await launchDesktop(info);
+  const choose = (dir: string) =>
+    app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+    }, dir);
+  try {
+    const window = await app.firstWindow();
+    const dialog = window.getByRole('dialog', { name: 'Photo Triage' });
+    const keeperTest = dialog.getByRole('region', { name: 'Keeper test' });
+    const preview = window.getByRole('dialog', { name: 'Inspect photo' });
+    const button = (name: string) => dialog.getByRole('button', { name, exact: true });
+    const seen = new Set<string>();
+    window.on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.pathname.endsWith('/photos/preview') && url.searchParams.get('size') === '2400') {
+        seen.add(url.href);
+      }
+    });
+    await choose(album);
+    await window.getByRole('button', { name: 'Check my picks' }).click({ timeout: 20000 });
+    await dialog.getByLabel('Triage mode').selectOption('quick');
+    await button('Browse').click();
+    await expect(dialog.getByText('20 distinct photos')).toBeVisible();
+    await choose(keepers);
+    await button('Choose keeper folder').click();
+    await button('Start Triage').click();
+    await expect(keeperTest).toContainText('2 of 4 keepers found', { timeout: 20000 });
+    await button('Compare saved rankings').click();
+    const technical = keeperTest.getByRole('row', { name: /^Technical quality/ });
+    const gain = technical.getByRole('button', {
+      name: /Show 2 keepers found by Technical quality/,
+    });
+    const loss = technical.getByRole('button', {
+      name: /Show 2 keepers found by Quick · Standout/,
+    });
+    await expect(gain).toHaveText('+2');
+    await expect(loss).toHaveText('−2');
+    await dialog.locator('img').evaluateAll(async (images: HTMLImageElement[]) => {
+      await Promise.all(images.map((image) => image.decode()));
+    });
+    await window.screenshot({ path: info.outputPath('gains.png'), scale: 'css' });
+    await gain.click();
+    await expect(preview.getByRole('status')).toContainText('7 of 20 shown · Over 30% budget');
+    // The original shortlist can have a different budget or a third ranking.
+    await expect(preview.getByText(/^(Matched|Missed) ·/)).toHaveCount(0);
+    await expect(preview).toContainText('At 30%, Technical quality found this keeper.');
+    await expect(preview.getByRole('region', { name: 'Ranks for this keeper' })).toBeVisible();
+    await expect(preview.locator('img')).toHaveAttribute('alt', /^2[ab]\.webp$/);
+    const chosen = (await preview.locator('img').getAttribute('alt'))!;
+    await preview.locator('img').evaluate((img: HTMLImageElement) => img.decode());
+    expect(seen.size).toBe(1);
+    await window.keyboard.press('Space');
+    await window.screenshot({ path: info.outputPath('gain-detail.png'), scale: 'css' });
+    await window.keyboard.press('ArrowRight');
+    await expect(preview.getByRole('status')).toContainText('8 of 20 shown');
+    await expect(preview.locator('img')).not.toHaveAttribute('alt', chosen);
+    await window.keyboard.press('ArrowLeft');
+    await expect(preview.getByRole('status')).toContainText('8 of 20 shown');
+    await window.keyboard.press('Escape');
+    await loss.click();
+    await expect(preview.locator('img')).toHaveAttribute('alt', /^4[ab]\.webp$/);
+    await expect(preview.getByRole('status')).toContainText('8 of 20 shown');
+    await window.keyboard.press('Escape');
+    await expect(keeperTest).toContainText('2 of 4 keepers found');
+    await button('Explore results').click();
+    const frame = window.frameLocator('iframe[title="Selection results"]');
+    await expect(frame.locator('#original')).toContainText(
+      '2 of 4 found in 6 · 2 extra shown · Over 30% budget',
+    );
+    await frame
+      .locator('#personalRankings')
+      .getByRole('button', { name: 'Technical quality' })
+      .click();
+    await expect(frame.locator('#original')).toContainText('Your Quick · Standout shortlist');
+    await window.getByRole('button', { name: 'Close report' }).click();
+
+    // Reopening the missed set or an earlier frame must not double count it.
+    await window.reload();
+    await expect(dialog.getByText('7 selected · 1 extra')).toBeVisible({ timeout: 15000 });
+    await button('See 2 missed keepers').click();
+    await expect(dialog.getByRole('status')).toContainText('8 of 20');
+    await choose(copies);
+    await button('Copy to Folder').click();
+    await expect.poll(async () => (await fs.readdir(copies)).length).toBe(7);
+    expect(await fs.readFile(path.join(copies, chosen))).toEqual(
+      await fs.readFile(path.join(album, chosen)),
+    );
+  } finally {
+    await app.close();
+  }
+});

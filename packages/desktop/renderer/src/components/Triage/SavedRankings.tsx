@@ -1,21 +1,81 @@
 import { useState } from 'react';
 import { ChartNoAxesColumn, ChevronDown, ChevronUp, Download } from 'lucide-react';
-import { downloadCsv } from '../../../../../shared/review';
-import type { ComparisonRow, KeeperReport } from '../../services/sidecar';
+import { csvText, downloadCsv } from '../../../../../shared/review';
+import type { ComparisonRow, KeeperReport, TriageResults } from '../../services/sidecar';
+import { SelectionReport } from './SelectionReport';
 
 interface Props {
+  primary: string;
   rows: ComparisonRow[];
+  keeperRanks: TriageResults['saved_keeper_ranks'];
+  inspect: (ids: string[], foundBy: string, missedBy: string) => void;
+  reviewCount: number;
   report: KeeperReport;
   total: number;
   groupSimilar: boolean;
   exploratory: boolean;
 }
 
-export function SavedRankings({ rows, report, total, groupSimilar, exploratory }: Props) {
+export function SavedRankings({
+  primary,
+  rows,
+  keeperRanks,
+  inspect,
+  reviewCount,
+  report,
+  total,
+  groupSimilar,
+  exploratory,
+}: Props) {
   const [open, setOpen] = useState(false);
+  const [baseline, setBaseline] = useState(primary);
+  const reference = rows.find((row) => row.method === baseline) ?? rows[0];
+  const keepers = Object.values(keeperRanks);
 
-  function exportCounts() {
-    if (!rows?.length) return;
+  function inspectButton(count: number, foundBy: string, missedBy: string, sign: string) {
+    if (!count) return <span className="text-gray-400">{sign}0</span>;
+    const label = `Show ${count} ${count === 1 ? 'keeper' : 'keepers'} found by ${foundBy} and missed by ${missedBy} at 30%`;
+    return (
+      <button
+        type="button"
+        className="px-1 py-1 text-violet-300 underline underline-offset-2 hover:text-white"
+        aria-label={label}
+        title={label}
+        onClick={() => {
+          const ids = Object.keys(keeperRanks)
+            .filter(
+              (id) =>
+                keeperRanks[id][foundBy] <= report.budget &&
+                keeperRanks[id][missedBy] > report.budget,
+            )
+            .sort((a, b) => keeperRanks[a][foundBy] - keeperRanks[b][foundBy]);
+          inspect(ids, foundBy, missedBy);
+        }}
+      >
+        {sign}
+        {count}
+      </button>
+    );
+  }
+
+  function difference(row: ComparisonRow) {
+    if (row === reference) return 'Reference';
+    const shared = keepers.filter(
+      (ranks) => ranks[row.method] <= report.budget && ranks[reference.method] <= report.budget,
+    ).length;
+    if (shared === row.hits_at_30 && shared === reference.hits_at_30) {
+      return shared ? 'Same keepers' : 'Both missed all';
+    }
+    return (
+      <>
+        {inspectButton(row.hits_at_30 - shared, row.method, reference.method, '+')}
+        {' / '}
+        {inspectButton(reference.hits_at_30 - shared, reference.method, row.method, '−')}
+      </>
+    );
+  }
+
+  function reportRows() {
     const counts = [
       total,
       report.keeper_count,
@@ -25,33 +85,45 @@ export function SavedRankings({ rows, report, total, groupSimilar, exploratory }
       Math.floor(total / 5),
       report.budget,
     ];
-    downloadCsv(
+    return [
       [
-        [
-          'total_input',
-          'keeper_count',
-          'group_similar',
-          'exploratory',
-          'budget_at_10',
-          'budget_at_20',
-          'budget_at_30',
-          'method',
-          'hits_at_10',
-          'hits_at_20',
-          'hits_at_30',
-          'min_review_for_90',
-        ],
-        ...rows.map((r) => [
-          ...counts,
-          r.method,
-          r.hits_at_10,
-          r.hits_at_20,
-          r.hits_at_30,
-          r.min_review_for_90,
-        ]),
+        'total_input',
+        'keeper_count',
+        'group_similar',
+        'exploratory',
+        'budget_at_10',
+        'budget_at_20',
+        'budget_at_30',
+        'method',
+        'hits_at_10',
+        'hits_at_20',
+        'hits_at_30',
+        'min_review_for_90',
       ],
-      'keeper-comparison.csv',
+      ...rows.map((r) => [
+        ...counts,
+        r.method,
+        r.hits_at_10,
+        r.hits_at_20,
+        r.hits_at_30,
+        r.min_review_for_90,
+      ]),
+    ];
+  }
+
+  function summary() {
+    const curves = rows.map(({ method }) =>
+      Array.from({ length: 20 }, (_, i) => {
+        const limit = Math.floor((total * (i + 1)) / 20);
+        return keepers.filter((ranks) => ranks[method] <= limit).length;
+      }),
     );
+    return {
+      primary,
+      counts: csvText(reportRows()),
+      curves,
+      initial: { hits: report.hits, reviewed: report.reviewed, shown: reviewCount },
+    };
   }
 
   return (
@@ -76,6 +148,20 @@ export function SavedRankings({ rows, report, total, groupSimilar, exploratory }
               Keepers found in the first {Math.floor(total / 10)}, {Math.floor(total / 5)} and{' '}
               {report.budget} photos. Each ranking uses its own review budget.
             </p>
+            {rows.length > 1 && (
+              <label className="mt-2 flex flex-wrap items-center gap-2 text-xs text-gray-300">
+                Keepers gained and lost at 30% compared with
+                <select
+                  className="rounded-md border border-gray-600 bg-gray-800 px-2 py-1 text-white"
+                  value={reference.method}
+                  onChange={(event) => setBaseline(event.target.value)}
+                >
+                  {rows.map(({ method }) => (
+                    <option key={method}>{method}</option>
+                  ))}
+                </select>
+              </label>
+            )}
             <div className="overflow-x-auto">
               <table
                 aria-label="Saved rankings"
@@ -98,6 +184,11 @@ export function SavedRankings({ rows, report, total, groupSimilar, exploratory }
                     <th scope="col" className="font-medium">
                       Recall at 30%
                     </th>
+                    {rows.length > 1 && (
+                      <th scope="col" className="font-medium">
+                        Gained / lost
+                      </th>
+                    )}
                     <th scope="col" className="font-medium">
                       Photos to 90%
                     </th>
@@ -128,6 +219,9 @@ export function SavedRankings({ rows, report, total, groupSimilar, exploratory }
                             <span className="w-12">{value}</span>
                           </div>
                         </td>
+                        {rows.length > 1 && (
+                          <td className="whitespace-nowrap pl-2">{difference(row)}</td>
+                        )}
                         <td>{row.min_review_for_90}</td>
                       </tr>
                     );
@@ -135,17 +229,18 @@ export function SavedRankings({ rows, report, total, groupSimilar, exploratory }
                 </tbody>
               </table>
             </div>
-            <div className="flex items-center justify-between gap-3 mt-2 text-xs text-gray-400">
-              <p>
+            <div className="flex items-center flex-wrap gap-3 mt-2 text-xs text-gray-400">
+              <p className="grow basis-64">
                 Complete offline reviews only.{' '}
-                {groupSimilar ? 'One per burst first.' : 'Grouping is off.'} No models run during
-                this comparison.
+                {groupSimilar ? 'One per burst first.' : 'Grouping is off.'} Select a gain or loss
+                to review those keepers. Each new photo counts toward your budget.
               </p>
+              <SelectionReport summary={summary} />
               <button
                 type="button"
                 title="Save aggregate counts without photos, filenames or IDs"
                 className="inline-flex items-center gap-1 shrink-0 text-violet-300 hover:underline"
-                onClick={exportCounts}
+                onClick={() => downloadCsv(reportRows(), 'keeper-comparison.csv')}
               >
                 <Download size={14} /> Export comparison
               </button>

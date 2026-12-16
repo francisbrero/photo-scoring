@@ -62,12 +62,16 @@ export function exportCsv(items: ExportRow[]) {
   downloadCsv(rows, 'photo-scores.csv');
 }
 
-export function downloadCsv(rows: (string | number | null | undefined)[][], filename: string) {
+export function csvText(rows: (string | number | null | undefined)[][]) {
   const quote = (value: string | number | null | undefined) => {
     const text = String(value ?? '');
     return '"' + (/^\s*[=+@-]/.test(text) ? "'" : '') + text.replaceAll('"', '""') + '"';
   };
-  const blob = new Blob([rows.map((row) => row.map(quote).join(',')).join('\r\n')], {
+  return rows.map((row) => row.map(quote).join(',')).join('\r\n');
+}
+
+export function downloadCsv(rows: (string | number | null | undefined)[][], filename: string) {
+  const blob = new Blob([csvText(rows)], {
     type: 'text/csv;charset=utf-8',
   });
   const link = document.createElement('a');

@@ -71,22 +71,31 @@ export function KeeperPosition({
   );
 }
 
-interface Props {
+export interface PreviewSelection {
+  photos: TriagePhoto[];
+  initial: number;
+  difference?: { foundBy: string; missedBy: string };
+}
+
+interface Props extends PreviewSelection {
   base: string;
   report: KeeperReport | null;
   keeperRanks: TriageResults['saved_keeper_ranks'];
-  photos: TriagePhoto[];
-  initial: number;
+  reviewCount: number;
+  onInspect: (photo: TriagePhoto) => void;
   selected: ReadonlySet<string>;
   toggle: (id: string) => void;
   close: () => void;
 }
 
-// Navigation never exposes photos beyond the currently visible shortlist or group.
+// Only request the frame in view. Comparing two rankings can reveal new keepers.
 export function ReviewPreview({
   base,
   photos,
   initial,
+  difference,
+  reviewCount,
+  onInspect,
   selected,
   toggle,
   close,
@@ -96,7 +105,7 @@ export function ReviewPreview({
   const dialog = useRef<HTMLDialogElement>(null);
   const [index, setIndex] = useState(initial);
   const [detail, setDetail] = useState<Point | null>(null);
-  const [comparing, setComparing] = useState(false);
+  const [comparing, setComparing] = useState(!!difference);
   const zoom = () => setDetail(detail ? null : center);
   const photo = photos[index];
   const checked = selected.has(photo.image_id);
@@ -118,7 +127,10 @@ export function ReviewPreview({
   }, [index, detail]);
 
   function move(delta: number) {
-    setIndex((i) => Math.max(0, Math.min(photos.length - 1, i + delta)));
+    const next = index + delta;
+    if (!photos[next]) return;
+    if (difference) onInspect(photos[next]);
+    setIndex(next);
   }
 
   return (
@@ -149,7 +161,7 @@ export function ReviewPreview({
       <div className="h-full flex flex-col">
         <header className="flex items-center px-5 py-3 gap-3 bg-gray-800">
           <span className="text-sm font-semibold truncate mr-auto">{photo.filename}</span>
-          <KeeperPosition report={report} photo={photo} />
+          {!difference && <KeeperPosition report={report} photo={photo} />}
           {ranks.length > 0 && (
             <button
               type="button"
@@ -180,6 +192,18 @@ export function ReviewPreview({
             <X size={20} />
           </button>
         </header>
+        {difference && report && (
+          <div className="bg-gray-900 flex flex-wrap items-center justify-between gap-2 px-5 py-2 text-sm text-gray-200">
+            <p>
+              At 30%, <strong>{difference.foundBy}</strong> found this keeper.{' '}
+              <strong>{difference.missedBy}</strong> missed it.
+            </p>
+            <p role="status" className={reviewCount > report.budget ? 'text-amber-200' : ''}>
+              {reviewCount} of {report.total_input} shown
+              {reviewCount > report.budget && ' · Over 30% budget'}
+            </p>
+          </div>
+        )}
         <div className="relative min-h-0 flex-1">
           <ReviewImage
             key={base + photo.image_id}

@@ -50,6 +50,12 @@ test('desktop opens a folder, scores locally and shows the full review', async (
       ? download
       : download.or(window.getByText(/^Qwen requires .*macOS 14 or later/));
     await expect(qwenSetup).toBeVisible();
+    const settings = window.getByRole('dialog', { name: 'Settings' });
+    await settings.getByRole('button', { name: 'Selection benchmarks' }).click();
+    const report = window.getByRole('dialog', { name: 'Offline selection report' });
+    await expect(report).toBeVisible();
+    await window.keyboard.press('Escape');
+    await expect(report).toHaveCount(0);
     await expect(window.getByLabel('OpenRouter API key')).toBeVisible();
     await window.keyboard.press('Escape');
     const port = await window.evaluate(() => window.electron.sidecar.getPort());

@@ -15,8 +15,8 @@ export class SidecarManager {
   constructor(private readonly onRestart: () => void) {}
 
   authorizeRenderer(contents: WebContents): void {
-    // Keep credentials out of page JavaScript and URLs. Only this window can
-    // access the API on the port assigned to our own child process.
+    // Keep credentials out of page JavaScript, URLs and child frames. Only
+    // the main renderer needs access to our sidecar.
     const owner = contents.id;
     contents.session.webRequest.onBeforeSendHeaders(
       { urls: ['http://127.0.0.1/*'] },
@@ -24,6 +24,7 @@ export class SidecarManager {
         const headers = details.requestHeaders;
         if (
           details.webContentsId === owner &&
+          details.frame === contents.mainFrame &&
           this.isRunning() &&
           details.url.startsWith(`http://127.0.0.1:${this.port}/api/`)
         ) {

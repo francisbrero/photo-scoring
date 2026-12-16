@@ -36,7 +36,7 @@ npm run build
 npm start
 ```
 
-For a self-contained macOS build see [local Apple Silicon packaging](packages/desktop/README.md#local-apple-silicon-package). A local build puts a shortcut and ZIP in `packages/release`. The browser's **Settings → Get desktop app** link checks GitHub for published installers.
+For a self-contained macOS build see [local Apple Silicon packaging](packages/desktop/README.md#local-apple-silicon-package). A local build puts an app shortcut, ZIP and offline selection report in `packages/release`. The browser's **Settings → Get desktop app** link checks GitHub for published installers.
 
 ## Work from the command line
 
@@ -136,6 +136,18 @@ uv run --frozen --offline photo-score compare -i ./photos --check-blind --group-
 To investigate a miss, open a keeper in the desktop preview and choose **Compare ranks**. The CLI equivalent, `--keeper-ranks`, lists the relative path of each keeper and the position it received from each method, starting at rank 1. This is a private, local view.
 
 Use **Export comparison** or `--csv` to save just the counts and method names. Each row includes two 0/1 flags. `group_similar` records the burst setting. `exploratory` flags a late or changed answer key on this device. These files contain no photos, paths, identifiers or individual decisions.
+
+### Evaluate selection quality
+
+Treat a shortlist as a first pass. Across 16 published shoots at the 30% budget, Apple Vision found 61 of 153 photographer picks, Apple Vision + Curator found 66 and Curator found 69. The blend did better on a different task, finding 92 of 143 five-star photos on seven owner-rated albums. **We have not reached 90% keeper recall.** Keep access to your originals. The [evaluation plan](docs/plans/keeper-recall.md) explains the evidence and the next personal test.
+
+Choose **Selection benchmarks** on the desktop welcome screen to explore [published photographer choices](evals/selection/REPORT.md), owner ratings and burst preferences. After a keeper test, choose **Compare saved rankings → Explore results** for the same charts with your counts. Open **Your tests** to compare local CSV exports across several independent shoots.
+
+The same report runs in any modern browser. Open `packages/release/Photo-Scorer-Selection-Eval.html` or rebuild it from the saved counts without running any models.
+
+```sh
+uv run --frozen --offline python -m evals.selection.report --out packages/release/Photo-Scorer-Selection-Eval.html
+```
 
 For a photo-by-photo comparison, open `packages/release/Photo-Scorer-Triage-Eval.html` if available. To rebuild the offline report from the saved ratings, run `uv run --frozen python -m evals.triage.report --out packages/release/Photo-Scorer-Triage-Eval.html`. The [evaluation instructions](evals/triage/README.md#reproduce-the-comparison) explain how to include public photo previews.
 

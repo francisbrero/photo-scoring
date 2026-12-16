@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Cloud, KeyRound, X } from 'lucide-react';
 import { LocalModel } from '../LocalModel';
+import { SelectionReport } from '../Triage/SelectionReport';
 import type { ModelSetup } from '../../hooks/useLocalAI';
 import {
   getAuthStatus,
@@ -87,6 +88,7 @@ export function Settings({
       <div className="space-y-3">
         <LocalModel setup={setup} settings busy={busy} />
         <LocalModel setup={curator} settings busy={busy} />
+        <SelectionReport />
       </div>
       <section className="border-t border-gray-700 pt-5 mt-5 space-y-3">
         <h3 className="text-base font-semibold flex gap-2 items-center">

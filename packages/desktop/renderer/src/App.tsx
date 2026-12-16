@@ -18,6 +18,7 @@ import { Settings } from './components/Settings';
 import { LocalModel } from './components/LocalModel';
 import { useLocalAI } from './hooks/useLocalAI';
 import { TriageView } from './components/Triage/TriageView';
+import { SelectionReport } from './components/Triage/SelectionReport';
 import { clearReviewDraft, reconnectTriage, type ResumedTriage } from './components/Triage/session';
 import { usePhotos } from './hooks/usePhotos';
 import { useSelection } from './hooks/useSelection';
@@ -292,6 +293,10 @@ function App() {
                             ? 'Manage Local AI'
                             : 'Set up Local AI'}
                       </button>
+                      <span className="mx-1 text-gray-500" aria-hidden="true">
+                        ·
+                      </span>
+                      <SelectionReport />
                     </div>
                   </section>
                 </div>

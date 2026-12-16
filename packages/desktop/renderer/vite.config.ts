@@ -1,10 +1,40 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { readFileSync } from 'node:fs';
 import path from 'path';
 
+// Keep the report independent of the renderer's privileges and sidecar.
+// Generate the same standalone file as evals.selection.report in Python.
+function selectionReport(): Plugin {
+  const fileName = 'selection-report.html';
+  const read = (file: string) =>
+    readFileSync(path.resolve(__dirname, '../../../evals/selection', file), 'utf8').replaceAll(
+      '\r\n',
+      '\n',
+    );
+  const render = () =>
+    read('report.template.html')
+      .replace('__COMPARISONS__', () => read('comparisons.mjs'))
+      .replace('__BENCHMARK__', () =>
+        JSON.stringify(JSON.parse(read('results.json'))).replaceAll('<', '\\u003c'),
+      );
+  return {
+    name: 'selection-report',
+    configureServer(server) {
+      server.middlewares.use('/' + fileName, (_req, res) => {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.end(render());
+      });
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName, source: render() });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), selectionReport()],
   root: __dirname,
   base: './',
   build: {
