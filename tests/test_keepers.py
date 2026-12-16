@@ -1,0 +1,121 @@
+"""Verify exact keeper recall without photos, network access or model weights."""
+
+import pytest
+
+from evals.triage.keepers import saved_reports, table
+from photo_score.triage.keepers import evaluate_keepers
+
+
+def test_exact_goal_boundary_and_cost_of_an_extra_frame():
+    inputs = [str(i) for i in range(190)]
+    keepers = inputs[:50]
+    ranked = inputs[:44] + inputs[50:62] + inputs[44:50] + inputs[62:]
+    exact = evaluate_keepers(inputs, keepers, ranked)
+    assert exact.passed and exact.feasible
+    assert exact.hits == exact.needed_hits == 45
+    assert exact.reviewed == exact.budget == exact.min_review_for_90 == 57
+    assert exact.misses == 5 and exact.missed_ids == keepers[45:]
+    assert exact.review_fraction == 0.3 and exact.recall == 0.9
+    assert exact.precision == 45 / 57
+
+    fewer = evaluate_keepers(inputs, keepers, ranked, reviewed=56)
+    more = evaluate_keepers(inputs, keepers, ranked, reviewed=58)
+    assert fewer.hits == 44 and not fewer.passed
+    assert more.hits == 46 and not more.passed
+    assert fewer.keeper_count == more.keeper_count == 50
+    assert fewer.min_review_for_90 == more.min_review_for_90 == 57
+
+
+def test_undecodable_keeper_is_a_miss_and_a_similar_frame_gets_no_credit():
+    inputs = ["burst-1", "burst-2", "blurred", "other", "broken", "last", "later"]
+    result = evaluate_keepers(inputs, ["burst-2", "broken"], ["burst-1", "burst-2"])
+    assert result.total_input == 7 and result.reviewed == result.budget == 2
+    assert result.unscored == 5 and result.unscored_ids == inputs[2:]
+    assert result.hits == 1 and result.recall == result.precision == 0.5
+    assert result.missed_ids == ["broken"] and result.min_review_for_90 is None
+    assert result.feasible and not result.passed
+    early = evaluate_keepers(inputs, ["burst-2"], ["burst-1"])
+    assert early.hits == 0 and early.review_fraction == 1 / 7
+    assert early.reviewed == 1 and early.budget == 2
+
+
+def test_tiny_collections_cannot_pass_by_rounding_up():
+    photos = ["a", "b", "c"]
+    strict = evaluate_keepers(photos, ["a"], photos)
+    assert strict.reviewed == strict.budget == 0 and strict.precision is None
+    assert strict.recall == 0 and not strict.feasible
+    first = evaluate_keepers(photos, ["a"], photos, reviewed=1)
+    assert first.recall == 1 and first.min_review_for_90 == 1 and not first.passed
+    assert "infeasible" in table({"Tiny": [first]})
+
+
+def test_no_positives_and_no_scores_have_distinct_meanings():
+    inputs = ["a", "b", "c", "d"]
+    empty = evaluate_keepers(inputs, [], inputs)
+    assert empty.keeper_count == 0 and empty.reviewed == 1
+    assert empty.precision is empty.recall is empty.min_review_for_90 is None
+    assert empty.feasible is empty.passed is None
+    assert "unmeasured" in table({"Empty": [empty]})
+
+    failed = evaluate_keepers(inputs, ["a"], [])
+    assert failed.recall == 0 and failed.reviewed == 0
+    assert failed.unscored == 4 and failed.misses == 1
+    assert failed.min_review_for_90 is None and failed.passed is False
+
+
+@pytest.mark.parametrize(
+    ("inputs", "keepers", "ranked"),
+    [
+        ([], [], []),
+        (["a", "a"], [], []),
+        (["a"], ["a", "a"], []),
+        (["a"], ["a"], ["a", "a"]),
+        (["a"], ["unknown"], ["a"]),
+        (["a"], ["a"], ["unknown"]),
+        ([" "], [], []),
+        (["a"], [None], []),
+        (["a"], [], "a"),
+    ],
+)
+def test_invalid_or_duplicate_ids_fail_instead_of_changing_the_budget(
+    inputs, keepers, ranked
+):
+    with pytest.raises(ValueError):
+        evaluate_keepers(inputs, keepers, ranked)
+
+
+@pytest.mark.parametrize("count", [-1, 2, 0.5, True])
+def test_review_count_must_match_an_actual_prefix(count):
+    with pytest.raises(ValueError, match="Reviewed"):
+        evaluate_keepers(["a", "b"], ["b"], ["a"], reviewed=count)
+
+
+def test_saved_portfolio_reproduces_the_fixed_reference_curve():
+    reports = saved_reports()
+    assert [r.hits for r in reports["Estimates"]] == [4, 5, 7, 7, 9, 11]
+    assert [r.hits for r in reports["Local AI"]] == [4, 5, 7, 7, 11, 11]
+    assert [r.hits for r in reports["Qwen aesthetics"]] == [2, 5, 7, 8, 11, 12]
+    for method, rows in reports.items():
+        assert {r.keeper_count for r in rows} == {12}
+        assert {r.needed_hits for r in rows} == {11}
+        assert {r.min_review_for_90 for r in rows} == {
+            48 if method == "Estimates" else 40
+        }
+        assert rows[2].recall == 7 / 12 and rows[2].reviewed == 18
+        assert all(r.passed is False for r in rows)
+    assert table(reports).count("58.3% | 38.9%") == 3
+
+
+def test_stress_budgets_exclude_generated_copies_and_always_round_down():
+    reports = saved_reports(split="stress", keepers=25, review=[0, 30, 100])
+    for empty, budget, full in reports.values():
+        assert budget.total_input == 24 and budget.reviewed == 7
+        assert empty.precision is None and empty.hits == 0
+        assert full.keeper_count == full.hits == 6 and not full.passed
+
+
+def test_public_command_rejects_invalid_percentages():
+    with pytest.raises(ValueError, match="keeper"):
+        saved_reports(keepers=0)
+    with pytest.raises(ValueError, match="review"):
+        saved_reports(review=[30, 101])

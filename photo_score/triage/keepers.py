@@ -1,0 +1,93 @@
+"""Measure exact keeper recovery against a fixed, independent selection."""
+
+from pydantic import BaseModel
+
+
+class KeeperReport(BaseModel):
+    """Fractions use the 0–1 scale. No positive labels means no verdict."""
+
+    total_input: int
+    keeper_count: int
+    budget: int
+    reviewed: int
+    hits: int
+    misses: int
+    unscored: int
+    needed_hits: int
+    missed_ids: list[str]
+    unscored_ids: list[str]
+    review_fraction: float
+    recall: float | None
+    precision: float | None
+    min_review_for_90: int | None
+    feasible: bool | None
+    passed: bool | None
+
+
+def _unique_ids(ids: list[str], name: str) -> set[str]:
+    if not isinstance(ids, list) or any(
+        not isinstance(item, str) or not item.strip() for item in ids
+    ):
+        raise ValueError(f"{name} must be a list of non-empty photo IDs.")
+    unique = set(ids)
+    if len(unique) != len(ids):
+        raise ValueError(f"{name} contains duplicate photo IDs.")
+    return unique
+
+
+def evaluate_keepers(
+    input_ids: list[str],
+    keeper_ids: list[str],
+    ranked_ids: list[str],
+    *,
+    reviewed: int | None = None,
+) -> KeeperReport:
+    """Compare a prefix of a full ranking with a completed keeper selection.
+
+    Count each distinct input once, including photos that failed scoring. Supply
+    every scored ID in display order. An explicit reviewed count can exceed the
+    30% budget for diagnostics. Feasibility measures whether the budget could
+    fit the required hits even with perfect scoring. The minimum prefix is
+    unknown when too many keepers went unscored.
+    """
+    inputs = _unique_ids(input_ids, "input_ids")
+    keepers = _unique_ids(keeper_ids, "keeper_ids")
+    ranked = _unique_ids(ranked_ids, "ranked_ids")
+    if not inputs:
+        raise ValueError("Provide at least one distinct input photo.")
+    if not keepers <= inputs or not ranked <= inputs:
+        raise ValueError("Every keeper and ranked photo must belong to the input.")
+
+    # Use integer arithmetic at both boundaries, even for very small albums.
+    budget = len(inputs) * 3 // 10
+    needed = (len(keepers) * 9 + 9) // 10
+    if reviewed is None:
+        reviewed = min(budget, len(ranked))
+    if type(reviewed) is not int or not 0 <= reviewed <= len(ranked):
+        raise ValueError("Reviewed count must be between zero and the ranked count.")
+
+    seen = set(ranked_ids[:reviewed])
+    missed = [photo for photo in keeper_ids if photo not in seen]
+    unscored = [photo for photo in input_ids if photo not in ranked]
+    hits = len(keepers) - len(missed)
+    positions = [i for i, photo in enumerate(ranked_ids, 1) if photo in keepers]
+    return KeeperReport(
+        total_input=len(inputs),
+        keeper_count=len(keepers),
+        budget=budget,
+        reviewed=reviewed,
+        hits=hits,
+        misses=len(missed),
+        unscored=len(unscored),
+        needed_hits=needed,
+        missed_ids=missed,
+        unscored_ids=unscored,
+        review_fraction=reviewed / len(inputs),
+        recall=hits / len(keepers) if keepers else None,
+        precision=hits / reviewed if keepers and reviewed else None,
+        min_review_for_90=positions[needed - 1]
+        if 0 < needed <= len(positions)
+        else None,
+        feasible=needed <= budget if keepers else None,
+        passed=reviewed <= budget and hits >= needed if keepers else None,
+    )
