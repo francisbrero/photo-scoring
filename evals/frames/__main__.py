@@ -4,10 +4,8 @@ import argparse
 import json
 from pathlib import Path
 
-from evals.selection.ranking import BACKENDS, rank_collections
-from photo_score.ingestion.discover import discover_images
+from evals.selection.ranking import BACKENDS, rank_opaque
 from photo_score.triage.local import CRITERIA
-from photo_score.triage.reference import collection_id
 from photo_score.triage.selection import KEEPER_MODES
 
 from .measure import measure
@@ -17,17 +15,7 @@ COLLECTION = "034658da30841500abfe29d18a1af57d97d8ee5d68a52a1759bc37cf534a71f1"
 
 
 def run(root: Path, backend: str, criterion: str, grouped: bool) -> dict:
-    photos = discover_images(root / "opaque", strict=True)
-    if (
-        len(photos) != 86
-        or collection_id(photos) != COLLECTION
-        or any(p.filename != f"{p.image_id}.jpg" for p in photos)
-    ):
-        raise ValueError("Prepare the exact 86 unmarked photos before ranking.")
-    order = rank_collections(root, [("frames", photos)], backend, criterion, grouped)[
-        "frames"
-    ]
-    missing = sorted({p.image_id for p in photos} - set(order))
+    order, missing = rank_opaque(root, COLLECTION, 86, backend, criterion, grouped)
     return measure(manifest()["scenes"], order, missing)
 
 

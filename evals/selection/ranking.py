@@ -5,12 +5,14 @@ from contextlib import nullcontext
 from pathlib import Path
 
 from photo_score.config import get_default_config
+from photo_score.ingestion.discover import discover_images
 from photo_score.inference.factory import create_inference_client
 from photo_score.inference.local.curator import Curator
 from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord
 from photo_score.triage.local import CRITERIA, photo_scores, rating
+from photo_score.triage.reference import collection_id
 from photo_score.triage.selection import KEEPER_MODES, keeper_ratings, rank_photos
 
 BACKENDS = ("quick", "local", *KEEPER_MODES)
@@ -46,3 +48,29 @@ def rank_collections(
             result = rank_photos(photos, ratings, cache, group_similar=group_similar)
             rankings[album] = [r.image_id for r in result.ordered]
     return rankings
+
+
+def rank_opaque(
+    root: Path,
+    collection: str,
+    count: int,
+    backend: str,
+    criterion: str,
+    grouped: bool,
+) -> tuple[list[str], list[str]]:
+    """Rank one verified collection before reading any scene labels or picks."""
+    photos = discover_images(root / "opaque", strict=True)
+    if (
+        len(photos) != count
+        or collection_id(photos) != collection
+        or any(
+            p.relative_path not in (p.image_id + ".jpg", p.image_id + ".png")
+            for p in photos
+        )
+    ):
+        raise ValueError(f"Prepare the exact {count} unmarked photos before ranking.")
+    order = rank_collections(root, [("frames", photos)], backend, criterion, grouped)[
+        "frames"
+    ]
+    missing = sorted({p.image_id for p in photos} - set(order))
+    return order, missing
