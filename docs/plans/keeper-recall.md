@@ -15,6 +15,7 @@ Report hits, misses, size of K, actual review fraction, precision, recall and th
 - **Published photographer choices.** Fourteen photographers chose 153 exposures from 2,924 candidates across 16 shoots. The per-shoot budgets add up to 869 photos. The primary Apple Vision + Curator ranking found 66 picks (43.1%). Getting to 90% on each shoot would have required 2,246 reviews (76.8%), even knowing where to stop. Curator alone found 69 in budget. Deferring similar frames helped Curator on this set and hurt the blend.
 - **Personal taste.** On the seven reserved owner albums, the blend recovered 92 of 143 five-star photos (64.3%) in 438 reviews. None of those albums reached 90%. Five-star ratings are only a proxy for a final edit.
 - **Human choices and AI judgments differ.** An independent AI editor picked 20 of the 36 submitted frames on the last four projects. It saw every candidate. A rating or an editor's judgment cannot substitute for the photographer's own decisions.
+- **People can disagree on the same task.** Even with access to every answer in a [six-city study](#can-one-list-meet-the-goal-for-different-people), a single 30-photo shortlist per city could meet the target for at most 95 of 152 individual selections.
 - **Look beyond retakes.** The [one-for-one replacement test](../../evals/selection/NEIGHBORS.md#would-perfect-choices-among-retakes-be-enough) found that even perfect swaps at 0.85 similarity would leave the blend 55 picks short of the per-shoot requirements. At least 27 additional submissions would have to come from outside the union of all eight ungrouped 30% lists, even with perfect reranking.
 
 The 16-shoot summary combines studies conducted at different times. Some were used for development, others were held back until after specific predictions were frozen. Use the individual studies below for those comparisons. Once a result has been inspected, use it for regression checks only.
@@ -292,3 +293,22 @@ The [ScoreLens study](https://arxiv.org/abs/2612.18041) conditions a visual enco
 1. Evaluate the three aesthetic domains TAD66K, AVA and Flickr-AES with the supplied resize bounds. Average their within-collection percentiles, using ascending midranks minus 0.5 divided by the number of inputs. Use only this average for a standalone ranking. As a second candidate, average this number equally with the existing Mac blend on the same scale. Use no grouping. Resolve ties by content hash.
 2. Compare the first candidate with Curator and the second with the Mac blend. On the first four shoots, seven owner development albums and 60 development bursts, require at least as many hits on each set and five percentage points more on at least one. Require no increase in total review length to 90% on either the four shoots or the seven albums. Report individual domains, first in burst and the contact sheet pilot as diagnostics only.
 3. Only a qualifying candidate can advance to the other twelve already examined shoots, seven owners and 152 bursts. Keep the four new projects out of this screen. The training images may overlap public photography datasets. This is an engineering check and would require fresh photographer tests before a release.
+
+## Can one list meet the goal for different people?
+
+The [Visual Storygraphs summary set](https://hucvl.github.io/visual-storygraphs/) gives multiple human answers for the same photos. Each person chose ten images to represent a city. We use every complete summary in the [published archive](https://hucvl.github.io/visual-storygraphs/summary-set.zip). The archive has more than the stated 20 summaries for two cities and lists 101 photos for Paris. All choices match published IDs. Each city has 30 slots, and each individual target requires nine exact matches.
+
+| City | Summaries | Other voters | Maximum pooled hits | Most summaries at 90% | Fewest slots for everyone |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Amsterdam | 20 | 162.8 | 180/200 | 17 | 34 |
+| Istanbul | 34 | 219.3 | 254/340 | 16 | 56 |
+| New York | 38 | 215.9 | 264/380 | 15 | 63 |
+| Paris | 20 | 173.2 | 183/200 | 18 | 34 |
+| Tokyo | 20 | 147.1 | 165/200 | 12 | 45 |
+| Venice | 20 | 161.5 | 178/200 | 17 | 38 |
+
+**Other voters** holds each summary out in turn, ranks photos by votes among the others, and averages uniformly over ties at the cutoff. The expected total is 1,079.8 of 1,520 choices (71.0%). It uses a different ranking for each holdout. The last three columns use all the answers and optimize three separate objectives. A list that maximizes total hits can still miss the goal for several people. Even in Amsterdam, where pooled recall can reach 90%, three or more summaries must fall short.
+
+The [calculation](../../evals/selection/agreement.py) counts votes for the pooled maximum, solves a binary integer program to maximize the number of summaries with at least nine matches and another to minimize the number of reviews satisfying all summaries. We checked all four calculations by exhaustive enumeration on 36 small synthetic examples. Reproduce from the downloaded archive with `uv run evals/selection/agreement.py /path/to/summary-set.zip`. It uses no source photos, app models or personal data.
+
+These are judgments about representative images. The results only bound a shared ranking for those particular judgments. They give no upper bound for a single photographer. That is why the personal test needs individual choices on fresh collections.
