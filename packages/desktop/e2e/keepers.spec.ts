@@ -162,6 +162,10 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await dialog.getByRole('button', { name: 'Start Triage' }).click();
     await expect(dialog.getByRole('alert')).toContainText('The folder changed');
     await fs.unlink(changed);
+    let starts = 0;
+    window.on('request', (request) => {
+      if (request.url().endsWith('/api/triage/start')) starts++;
+    });
     let release!: () => void;
     const readingResults = new Promise<void>((ready) => {
       release = ready;
@@ -180,6 +184,11 @@ test('a blind pass survives reload and is checked against the initial shortlist'
       await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
       await window.keyboard.press('Escape');
       await expect(dialog.getByText('Preparing shortlist…')).toBeVisible();
+      // Reload before the first results request reaches the sidecar.
+      // The window must reconnect to that job, without starting a second one.
+      await window.reload();
+      await expect(dialog.getByText('3 of 3 selected')).toBeVisible({ timeout: 15000 });
+      expect(starts).toBe(1);
     } finally {
       release();
     }
@@ -328,6 +337,11 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await expect(more).toHaveCount(0);
     await expect(dialog.getByRole('status')).toContainText('10 of 10');
     await expect(dialog.getByText('4 selected · 1 extra')).toBeVisible();
+    await window.reload();
+    await expect(dialog.getByText('4 selected · 1 extra')).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByRole('status')).toContainText('10 of 10');
+    await expect(more).toHaveCount(0);
+    expect(starts).toBe(1);
     await expect(comparison).toContainText('30% to review');
     await checkExport('after-ranking');
     await dialog.getByRole('button', { name: 'New Triage' }).click();

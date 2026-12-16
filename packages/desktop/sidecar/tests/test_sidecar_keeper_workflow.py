@@ -287,6 +287,7 @@ def test_optional_comparisons_keep_the_same_shortlist_and_report_failures(
     assert before["selected_photos"] == after["selected_photos"]
     assert before["keeper_report"] == after["keeper_report"]
     rows = client.get(f"{BASE}/{after['job_id']}/comparison").json()
+    assert after["saved_rankings"] == rows
     names = {row["method"] for row in rows}
     if fail:
         assert after["comparison_notes"] == [
@@ -299,6 +300,39 @@ def test_optional_comparisons_keep_the_same_shortlist_and_report_failures(
         assert {"Curator", "Qwen · Standout", "Qwen · Portfolio"} <= names
         _run(client, album, check_blind=True, **options)
         assert calls == ["curator"] * 6 + ["qwen"] * 6
+
+
+def test_checked_results_copy_after_engine_restart_protects_the_answer_key(
+    client, album, tmp_path
+):
+    keepers = tmp_path / "chosen"
+    keepers.mkdir()
+    (keepers / "first.png").write_bytes((album / "a.png").read_bytes())
+    reviewed = _run(client, album, keeper_folder=str(keepers))
+    selected = reviewed["selected_photos"][:1] + reviewed["remaining_photos"][-1:]
+    triage._triage_jobs.clear()
+    body = {
+        "directory": str(album),
+        "keeper_folder": str(keepers),
+        "selected": {p["relative_path"]: p["image_id"] for p in selected},
+    }
+    for path in (keepers, keepers / "nested"):
+        assert (
+            client.post(
+                "/api/photos/copy", json={**body, "destination": str(path)}
+            ).status_code
+            == 400
+        )
+    assert len(list(keepers.iterdir())) == 1
+    destination = tmp_path / "checked"
+    response = client.post(
+        "/api/photos/copy", json={**body, "destination": str(destination)}
+    )
+    assert response.json()["copied"] == 2
+    for photo in selected:
+        assert (destination / photo["filename"]).read_bytes() == (
+            album / photo["relative_path"]
+        ).read_bytes()
 
 
 def test_builtins_fill_a_fresh_comparison_without_changing_picks(

@@ -154,7 +154,13 @@ export function ReviewPreview({ base, photos, initial, selected, toggle, close, 
           </button>
         </header>
         <div className="relative min-h-0 flex-1">
-          <ReviewImage key={photo.image_id} base={base} photo={photo} large inspect={setDetail} />
+          <ReviewImage
+            key={base + photo.image_id}
+            base={base}
+            photo={photo}
+            large
+            inspect={setDetail}
+          />
           {detail && (
             <PhotoDetail
               key={`detail-${photo.image_id}`}

@@ -3,8 +3,10 @@ import { Check, ChevronDown, ChevronUp, ExternalLink, Layers, Maximize2 } from '
 import { getBaseUrl, type TriagePhoto, type TriageResults } from '../../services/sidecar';
 import { KeeperPosition, ReviewImage, ReviewPreview } from './ReviewPreview';
 import { SavedRankings } from './SavedRankings';
+import { saveForReload, type ReviewDraft } from './session';
 
 interface Props {
+  draft?: ReviewDraft;
   results: TriageResults;
   selected: ReadonlySet<string>;
   toggle: (id: string) => void;
@@ -15,7 +17,7 @@ interface Props {
 // Two decimals keep a miss like 359/399 below 90% throughout the 2,000-photo limit.
 const percent = (n: number) => (n * 100).toFixed(2).replace(/\.?0+$/, '') + '%';
 
-export function Shortlist({ results, selected, toggle, keeperCopy, groupSimilar }: Props) {
+export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupSimilar }: Props) {
   const {
     alternatives,
     missed_keepers: missed,
@@ -23,9 +25,12 @@ export function Shortlist({ results, selected, toggle, keeperCopy, groupSimilar 
     keeper_report: report,
   } = results;
   const [base, setBase] = useState('');
-  const [expanded, setExpanded] = useState('');
-  const [seen, setSeen] = useState<Set<string>>(new Set());
-  const [more, setMore] = useState<TriagePhoto[]>([]);
+  const [expanded, setExpanded] = useState(draft?.expanded ?? '');
+  const [seen, setSeen] = useState(() => new Set(draft?.seen));
+  const [more, setMore] = useState<TriagePhoto[]>(() => {
+    const additional = new Set(draft?.more);
+    return results.remaining_photos.filter((p) => additional.has(p.image_id));
+  });
   const [batchStart, setBatchStart] = useState(0);
   const nextCard = useRef<HTMLButtonElement | null>(null);
   const [previewError, setPreviewError] = useState(false);
@@ -73,9 +78,29 @@ export function Shortlist({ results, selected, toggle, keeperCopy, groupSimilar 
   }
 
   useEffect(() => {
-    void getBaseUrl()
-      .then(setBase)
-      .catch(() => setPreviewError(true));
+    const save = () =>
+      saveForReload({
+        jobId: results.job_id,
+        checked: [...selected],
+        seen: [...seen],
+        more: more.map((p) => p.image_id),
+        expanded,
+      });
+    window.addEventListener('pagehide', save);
+    return () => window.removeEventListener('pagehide', save);
+  }, [results.job_id, selected, seen, more, expanded]);
+
+  useEffect(() => {
+    const refresh = () => {
+      verified.current.clear();
+      setPreviewError(false);
+      setAllLoaded(false);
+      void getBaseUrl()
+        .then(setBase)
+        .catch(() => setPreviewError(true));
+    };
+    refresh();
+    return window.electron.sidecar.onRestart(refresh);
   }, []);
 
   useEffect(() => {
@@ -120,6 +145,7 @@ export function Shortlist({ results, selected, toggle, keeperCopy, groupSimilar 
         >
           <div className="relative">
             <ReviewImage
+              key={base}
               base={base}
               photo={photo}
               onPreview={initial ? (ready) => verifyPreview(photo.image_id, ready) : undefined}
@@ -244,7 +270,7 @@ export function Shortlist({ results, selected, toggle, keeperCopy, groupSimilar 
             </p>
           ))}
           <SavedRankings
-            jobId={results.job_id}
+            rows={results.saved_rankings}
             report={report}
             total={results.total_input}
             groupSimilar={groupSimilar}

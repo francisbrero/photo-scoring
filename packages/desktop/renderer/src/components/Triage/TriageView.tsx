@@ -3,6 +3,7 @@ import { Copy, FolderOpen, Heart, Images, LoaderCircle, X } from 'lucide-react';
 import { LocalModel } from '../LocalModel';
 import { BlindReview } from './BlindReview';
 import { Shortlist } from './Shortlist';
+import { saveForReload, type ResumedTriage } from './session';
 import type { ModelSetup } from '../../hooks/useLocalAI';
 import {
   startTriage,
@@ -11,7 +12,7 @@ import {
   getTriageResults,
   TriageConflict,
   cancelTriage,
-  copySelectedPhotos,
+  copyFavorites,
   copyKeepers,
   getBlindCollection,
   sealChoices,
@@ -26,6 +27,7 @@ type LocalMode = 'quick' | 'local';
 type Comparison =
   { kind: 'blind'; count: number; collectionId: string } | { kind: 'folder'; path: string };
 interface TriageViewProps {
+  resumed: ResumedTriage | null;
   startTest: boolean;
   appleVision: boolean;
   setup: ModelSetup;
@@ -47,6 +49,7 @@ const criteriaOptions = [
 ];
 
 export function TriageView({
+  resumed,
   startTest,
   appleVision,
   setup,
@@ -61,23 +64,39 @@ export function TriageView({
   onClose,
 }: TriageViewProps) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [directory, setDirectory] = useState(initialDirectory);
-  const [count, setCount] = useState(initialCount);
+  const previous = resumed?.job.config;
+  const previousCriteria = previous?.criteria ?? 'standout';
+  const [directory, setDirectory] = useState(previous?.directory ?? initialDirectory);
+  const [count, setCount] = useState(resumed?.job.photo_count ?? initialCount);
   const [mode, setMode] = useState<TriageConfig['mode']>(
-    appleVision && initialMode === 'quick' ? 'apple' : initialMode,
+    previous?.mode ?? (appleVision && initialMode === 'quick' ? 'apple' : initialMode),
   );
-  const [chosenTarget, setTarget] = useState<string | null>(null);
-  const [criteria, setCriteria] = useState('standout');
-  const [groupSimilar, setGroupSimilar] = useState(false);
-  const [includeBuiltins, setIncludeBuiltins] = useState(true);
-  const [includeCurator, setIncludeCurator] = useState(false);
-  const [includeQwen, setIncludeQwen] = useState(false);
+  const [chosenTarget, setTarget] = useState<string | null>(previous?.target ?? null);
+  const standard = criteriaOptions.some(({ value }) => value === previousCriteria);
+  const [criteria, setCriteria] = useState(standard ? previousCriteria : 'standout');
+  const [groupSimilar, setGroupSimilar] = useState(previous?.group_similar ?? false);
+  const [includeBuiltins, setIncludeBuiltins] = useState(previous?.include_builtins ?? true);
+  const [includeCurator, setIncludeCurator] = useState(previous?.include_curator ?? false);
+  const [includeQwen, setIncludeQwen] = useState(previous?.include_qwen ?? false);
   const [testing, setTesting] = useState(startTest);
-  const [comparison, setComparison] = useState<Comparison | null>(null);
+  const [comparison, setComparison] = useState<Comparison | null>(() => {
+    if (previous?.keeper_folder) return { kind: 'folder', path: previous.keeper_folder };
+    if (previous?.check_blind && resumed) {
+      return {
+        kind: 'blind',
+        count: resumed.job.keeper_count,
+        collectionId: resumed.job.collection_id,
+      };
+    }
+    return null;
+  });
   const [blind, setBlind] = useState<BlindCollection | null>(null);
-  const [customCriteria, setCustomCriteria] = useState('');
-  const [passes, setPasses] = useState<1 | 2>(2);
-  const [job, setJob] = useState<TriageJob | null>(null);
+  const [customCriteria, setCustomCriteria] = useState(
+    standard || previousCriteria === 'keepers' ? '' : previousCriteria,
+  );
+  const [passes, setPasses] = useState<1 | 2>(previous?.passes ?? 2);
+  const [job, setJob] = useState<TriageJob | null>(resumed?.job ?? null);
+  const draft = resumed?.draft?.jobId === job?.job_id ? resumed?.draft : undefined;
   const [status, setStatus] = useState<TriageStatus | null>(null);
   const ending = useRef<'results' | 'cancel' | null>(null);
   const [error, setError] = useState('');
@@ -150,6 +169,10 @@ export function TriageView({
   useEffect(() => {
     if (!job || results) return;
     let active = true;
+    // The engine may finish sending results between pagehide and the next
+    // renderer's first request. Reconnect by ID even if it marked them read.
+    const save = () => saveForReload(draft ?? { jobId: job.job_id });
+    window.addEventListener('pagehide', save);
     let failures = 0;
     let timer: ReturnType<typeof setTimeout>;
     const stopped = () => !active || ending.current === 'cancel';
@@ -167,7 +190,7 @@ export function TriageView({
           if (stopped()) return;
           setError('');
           setResults(data);
-          setSelected(new Set(data.selected_photos.map((p) => p.image_id)));
+          setSelected(new Set(draft?.checked ?? data.selected_photos.map((p) => p.image_id)));
         } else if (next.status === 'cancelled') {
           setJob(null);
           setStatus(null);
@@ -200,10 +223,11 @@ export function TriageView({
     }
     void poll(job.job_id);
     return () => {
+      window.removeEventListener('pagehide', save);
       active = false;
       clearTimeout(timer);
     };
-  }, [job, results]);
+  }, [job, results, draft]);
 
   async function run(action: () => Promise<void>) {
     if (busy) return;
@@ -317,11 +341,22 @@ export function TriageView({
   }
 
   async function copy() {
-    if (!results) return;
+    if (!directory || !results) return;
     const dest = await window.electron.dialog.openDirectory(true);
     if (!dest) return;
-    const response = await copySelectedPhotos(results.job_id, dest, [...selected]);
-    alert(`Copied ${response.copied} photos to ${response.destination}`);
+    const photos = [
+      ...results.selected_photos,
+      ...results.remaining_photos,
+      ...results.unscored_photos,
+    ].filter((item) => selected.has(item.image_id));
+    if (photos.length !== selected.size) throw new Error('Review your selection before copying.');
+    const copied = await copyFavorites(
+      directory,
+      dest,
+      photos,
+      comparison?.kind === 'folder' ? comparison.path : undefined,
+    );
+    alert(`Copied ${copied} photos to ${dest}`);
   }
 
   async function copyBlindChoices() {
@@ -403,6 +438,7 @@ export function TriageView({
                   {onDevice && groupSimilar && ' · One per burst first'}
                 </p>
                 <Shortlist
+                  draft={draft}
                   results={results}
                   selected={selected}
                   toggle={toggle}

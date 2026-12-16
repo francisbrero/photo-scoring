@@ -122,6 +122,7 @@ class TriagePhoto(BaseModel):
 
     image_id: str
     file_path: str
+    relative_path: str
     filename: str
     thumbnail: str | None = None  # base64 encoded
     rating: float | None = None
@@ -140,6 +141,7 @@ class TriageResultsResponse(BaseModel):
     target: str
     criteria: str
     keeper_report: KeeperReport | None
+    saved_rankings: list[ComparisonRow]
     comparison_notes: list[str]
     exploratory: bool
     missed_keepers: list[ImageRecord]
@@ -270,6 +272,7 @@ class Job:
     records: list[ImageRecord]
     target: int
     status: str = "pending"
+    delivered: bool = False
     progress: TriageProgress | None = None
     error: str | None = None
     survivors: int = 0
@@ -305,6 +308,23 @@ class Job:
 
 
 _triage_jobs: dict[str, Job] = {}
+
+
+@router.get("/active")
+async def active_triage(resume: str | None = None):
+    """Reconnect to a running job without creating work or revealing its order."""
+    for job_id, job in _triage_jobs.items():
+        if job.status in ("pending", "processing") or (
+            job.status == "completed" and (not job.delivered or resume == job_id)
+        ):
+            return {
+                "job_id": job_id,
+                "photo_count": len(job.records),
+                "config": job.config,
+                "keeper_count": len(job.keeper_ids or []),
+                "collection_id": collection_id(job.records),
+            }
+    return None
 
 
 def _get_job(job_id: str, completed: bool = False) -> Job:
@@ -632,6 +652,7 @@ def _result_photos(job: Job, thumbnails: bool) -> list[TriagePhoto]:
             TriagePhoto(
                 image_id=record.image_id,
                 file_path=str(record.file_path),
+                relative_path=record.relative_path,
                 filename=record.filename,
                 thumbnail=thumbnail,
                 rating=job.ratings.get(record.image_id),
@@ -644,6 +665,17 @@ def _result_photos(job: Job, thumbnails: bool) -> list[TriagePhoto]:
 async def get_triage_results(job_id: str, thumbnails: bool = True):
     job = _get_job(job_id, completed=True)
     photos = await asyncio.to_thread(_result_photos, job, thumbnails)
+    # Keep aggregate counts with the open review. A sidecar restart should
+    # never require another inference pass or change the comparison.
+    rankings = []
+    if job.keeper_ids:
+        rankings = await asyncio.to_thread(
+            compare_saved,
+            job.records,
+            job.keeper_ids,
+            Cache(),
+            group_similar=job.config.group_similar,
+        )
     # Cancel and start also run on this loop. Recheck after the file work
     # and publish without yielding, so a deleted job cannot taint a blind test.
     _get_job(job_id, completed=True)
@@ -651,7 +683,7 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
     records = {r.image_id: r for r in job.records}
     exploratory = job.record_exposure()
     cutoff = len(job.picks)
-    return TriageResultsResponse(
+    results = TriageResultsResponse(
         job_id=job_id,
         status=job.status,
         selected_photos=photos[:cutoff],
@@ -662,12 +694,15 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
         target=job.config.target,
         criteria=job.config.criteria,
         keeper_report=job.keeper_report,
+        saved_rankings=rankings,
         comparison_notes=job.comparison_notes,
         exploratory=exploratory,
         missed_keepers=[records[key] for key in missed],
         unscored_photos=job.unscored,
         alternatives=job.alternatives,
     )
+    job.delivered = True
+    return results
 
 
 @router.get("/{job_id}/comparison", response_model=list[ComparisonRow])

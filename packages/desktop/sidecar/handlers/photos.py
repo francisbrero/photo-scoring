@@ -19,6 +19,7 @@ from photo_score.ingestion.discover import (
     image_record,
 )
 from photo_score.ingestion.metadata import extract_exif
+from photo_score.triage.reference import check_separate_folders
 
 from .copying import copy_originals
 
@@ -47,12 +48,18 @@ class CopyRequest(BaseModel):
     directory: Path
     destination: Path
     selected: dict[str, str]  # relative path to the content hash at review time
+    keeper_folder: Path | None = None
 
 
 @router.post("/copy")
 def copy_favorites(request: CopyRequest):
     """Only copy reviewed originals inside the selected folder."""
     root = request.directory.resolve()
+    if request.keeper_folder is not None:
+        try:
+            check_separate_folders(root, request.keeper_folder, request.destination)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
     files = {}
     for relative, image_id in request.selected.items():
         src = root / relative

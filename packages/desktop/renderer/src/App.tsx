@@ -18,6 +18,7 @@ import { Settings } from './components/Settings';
 import { LocalModel } from './components/LocalModel';
 import { useLocalAI } from './hooks/useLocalAI';
 import { TriageView } from './components/Triage/TriageView';
+import { reconnectTriage, type ResumedTriage } from './components/Triage/session';
 import { usePhotos } from './hooks/usePhotos';
 import { useSelection } from './hooks/useSelection';
 import {
@@ -32,6 +33,7 @@ function App() {
   const [ready, setReady] = useState<boolean | null>(null);
   const [appleVision, setAppleVision] = useState(false);
   const [panel, setPanel] = useState<'settings' | 'triage' | 'test' | null>(null);
+  const [resumed, setResumed] = useState<ResumedTriage | null>(null);
   const [account, setAccount] = useState<AuthStatus | null>(null);
   const [hasKey, setHasKey] = useState<boolean | null>(null);
   const setup = useLocalAI(ready === true);
@@ -108,6 +110,10 @@ function App() {
   useEffect(() => {
     if (ready && !initialized) {
       setInitialized(true);
+      // Reload and macOS window reopen keep the original engine running.
+      void reconnectTriage()
+        .then(setResumed)
+        .catch(() => setResumed(null));
       const lastDir = getLastDirectory();
       if (lastDir) loadPhotos(lastDir);
     }
@@ -141,7 +147,10 @@ function App() {
     (backend === 'local' && !setup.available) ||
     (backend === 'cloud' && !account?.authenticated) ||
     (backend === 'openrouter' && !hasKey);
-  const close = () => setPanel(null);
+  const close = () => {
+    setPanel(null);
+    setResumed(null);
+  };
 
   return (
     <Layout
@@ -349,8 +358,9 @@ function App() {
       {panel === 'settings' && (
         <Settings onClose={close} setup={setup} curator={curator} busy={scoring} />
       )}
-      {(panel === 'triage' || panel === 'test') && (
+      {(panel === 'triage' || panel === 'test' || resumed) && (
         <TriageView
+          resumed={resumed}
           startTest={panel === 'test'}
           appleVision={appleVision}
           setup={setup}

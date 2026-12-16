@@ -81,6 +81,15 @@ function ReviewSession({
     if (image?.complete) setPreview(image.naturalWidth ? 'ready' : 'failed');
   }, []);
 
+  useEffect(
+    () =>
+      window.electron.sidecar.onRestart(() => {
+        setBase('');
+        setPreview('loading');
+      }),
+    [],
+  );
+
   useEffect(() => {
     if (base || preview !== 'loading') return;
     let active = true;
@@ -299,7 +308,7 @@ function ReviewSession({
                     onClick={() => move(i)}
                     className="bg-gray-900 rounded-lg overflow-hidden border border-gray-700 hover:border-violet-300 focus-visible:border-violet-300"
                   >
-                    <ReviewImage base={base} photo={photo} />
+                    <ReviewImage key={base} base={base} photo={photo} />
                     <span className="flex items-center gap-2 justify-between text-xs px-2 py-2">
                       <span className="truncate">{photo.filename}</span>
                       <span className={kept ? 'text-violet-300' : 'text-gray-400'}>

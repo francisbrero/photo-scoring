@@ -69,13 +69,14 @@ export async function copyFavorites(
   directory: string,
   destination: string,
   photos: ImageRecord[],
+  keeperFolder?: string,
 ): Promise<number> {
   const base = await getBaseUrl();
   const selected = Object.fromEntries(photos.map((p) => [p.relative_path, p.image_id]));
   const response = await fetch(base + '/api/photos/copy', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ directory, destination, selected }),
+    body: JSON.stringify({ directory, destination, selected, keeper_folder: keeperFolder }),
   });
   const result = await response.json();
   if (!response.ok) throw new Error(result.detail || 'Failed to copy favorites.');
@@ -382,6 +383,19 @@ export interface TriageJob {
   status: string;
 }
 
+export interface ActiveTriage extends TriageJob {
+  config: TriageConfig;
+  keeper_count: number;
+  collection_id: string;
+}
+
+export async function activeTriage(jobId?: string): Promise<ActiveTriage | null> {
+  const query = jobId ? '?resume=' + encodeURIComponent(jobId) : '';
+  const response = await fetch((await getBaseUrl()) + '/api/triage/active' + query);
+  if (!response.ok) throw new Error('Could not reconnect to triage.');
+  return response.json();
+}
+
 export interface TriageProgress {
   percentage: number;
   message: string;
@@ -397,10 +411,7 @@ export interface TriageStatus {
   progress?: TriageProgress;
 }
 
-export interface TriagePhoto {
-  image_id: string;
-  filename: string;
-  file_path: string;
+export interface TriagePhoto extends ImageRecord {
   thumbnail?: string;
   rating?: number | null;
 }
@@ -413,6 +424,7 @@ export interface TriageResults {
   selected_photos: TriagePhoto[];
   remaining_photos: TriagePhoto[];
   keeper_report: KeeperReport | null;
+  saved_rankings: ComparisonRow[];
   comparison_notes: string[];
   exploratory: boolean;
   missed_keepers: ImageRecord[];
@@ -458,13 +470,6 @@ export interface ComparisonRow {
   min_review_for_90: number;
 }
 
-export async function compareSavedRankings(jobId: string): Promise<ComparisonRow[]> {
-  const response = await fetch(`${await getBaseUrl()}/api/triage/${jobId}/comparison`);
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.detail || 'Could not compare saved rankings.');
-  return data;
-}
-
 export async function getTriageResults(jobId: string): Promise<TriageResults> {
   const baseUrl = await getBaseUrl();
   const response = await fetch(`${baseUrl}/api/triage/${jobId}/results?thumbnails=false`);
@@ -488,29 +493,6 @@ export async function cancelTriage(jobId: string): Promise<void> {
     const error = await response.json();
     throw new Error(error.detail || 'Failed to cancel triage');
   }
-}
-
-export async function copySelectedPhotos(
-  jobId: string,
-  destination: string,
-  ids: string[],
-): Promise<{ copied: number; destination: string }> {
-  const baseUrl = await getBaseUrl();
-  const response = await fetch(
-    `${baseUrl}/api/triage/${jobId}/copy-selected?destination=${encodeURIComponent(destination)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(ids),
-    },
-  );
-
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.detail || 'Failed to copy photos');
-  }
-
-  return response.json();
 }
 
 // Settings API - OpenRouter API Key

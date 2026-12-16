@@ -151,6 +151,29 @@ async def test_cancellation_stops_before_processing(folder):
 
 
 @pytest.mark.asyncio
+async def test_resume_only_offers_live_or_unread_jobs_without_revealing_scores(folder):
+    assert await triage.active_triage() is None
+    tasks = BackgroundTasks()
+    request = triage.TriageConfig(
+        directory=str(folder), target="25%", group_similar=True
+    )
+    job = await triage.start_triage(request, tasks)
+    live = await triage.active_triage()
+    assert live["job_id"] == job.job_id and live["config"] == request
+    assert live["photo_count"] == 22 and live["keeper_count"] == 0
+    await tasks()
+    assert await triage.active_triage() == live
+    assert not triage.Cache().has_baseline(live["collection_id"])
+    result = await triage.get_triage_results(job.job_id, False)
+    assert result.final_selected == 5
+    assert await triage.active_triage() is None
+    assert await triage.active_triage("old") is None
+    assert await triage.active_triage(job.job_id) == live
+    await triage.cancel_triage(job.job_id)
+    assert await triage.active_triage(job.job_id) is None
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("replace", [False, True])
 async def test_cancelled_or_replaced_result_does_not_count_as_seen(folder, replace):
     config = triage.TriageConfig(directory=str(folder))

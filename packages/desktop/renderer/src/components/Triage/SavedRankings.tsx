@@ -1,24 +1,18 @@
 import { useState } from 'react';
 import { ChartNoAxesColumn, ChevronDown, ChevronUp, Download } from 'lucide-react';
 import { downloadCsv } from '../../../../../shared/review';
-import {
-  compareSavedRankings,
-  type ComparisonRow,
-  type KeeperReport,
-} from '../../services/sidecar';
+import type { ComparisonRow, KeeperReport } from '../../services/sidecar';
 
 interface Props {
-  jobId: string;
+  rows: ComparisonRow[];
   report: KeeperReport;
   total: number;
   groupSimilar: boolean;
   exploratory: boolean;
 }
 
-export function SavedRankings({ jobId, report, total, groupSimilar, exploratory }: Props) {
-  const [rows, setRows] = useState<ComparisonRow[] | null>(null);
+export function SavedRankings({ rows, report, total, groupSimilar, exploratory }: Props) {
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState('');
 
   function exportCounts() {
     if (!rows?.length) return;
@@ -60,41 +54,18 @@ export function SavedRankings({ jobId, report, total, groupSimilar, exploratory 
     );
   }
 
-  async function toggle() {
-    setOpen(!open);
-    if (open || rows) return;
-    setError('');
-    try {
-      setRows(await compareSavedRankings(jobId));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not compare saved rankings.');
-      setOpen(false);
-    }
-  }
-
   return (
     <div className="mt-3 border-t border-gray-700 pt-3">
       <button
         className="inline-flex items-center gap-1.5 text-sm text-violet-300 hover:underline"
         aria-expanded={open}
-        onClick={toggle}
-        disabled={open && !rows}
+        onClick={() => setOpen(!open)}
       >
         <ChartNoAxesColumn size={16} />
-        {open
-          ? rows
-            ? 'Hide saved rankings'
-            : 'Reading saved reviews…'
-          : 'Compare saved rankings'}
+        {open ? 'Hide saved rankings' : 'Compare saved rankings'}
         {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
       </button>
-      {error && (
-        <p role="alert" className="mt-2 text-sm text-amber-200">
-          {error}
-        </p>
-      )}
       {open &&
-        rows &&
         (rows.length === 0 ? (
           <p className="mt-2 text-xs text-gray-300">
             No ranking has a saved score for every photo. Review skipped photos before comparing.
