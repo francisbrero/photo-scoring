@@ -12,13 +12,20 @@ from typer.testing import CliRunner
 
 from evals.selection import qwen
 from photo_score import cli
+from photo_score.config import get_default_config
 from photo_score.inference.local import apple, curator
 from photo_score.inference.local.qwen_client import QwenLocalClient
 from photo_score.inference.quick import QuickClient
 from photo_score.ingestion.discover import discover_images
+from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.storage import cache
-from photo_score.storage.models import NormalizedAttributes, PhotoChangedError
+from photo_score.storage.models import (
+    ImageMetadata,
+    NormalizedAttributes,
+    PhotoChangedError,
+)
 from photo_score.triage.comparison import compare_saved
+from photo_score.triage.local import photo_scores, shortlist
 from photo_score.triage.reference import collection_id
 
 
@@ -157,6 +164,32 @@ def test_one_damaged_local_rating_only_excludes_its_own_model(saved):
     assert len(rows) == 6
     assert not any(row.method.startswith("Qwen") for row in rows)
     assert next(r.hits_at_30 for r in rows if r.method == "Quick · Portfolio") == 2
+    assert db.get_keepers(collection_id(records)) == sorted(picks)
+
+
+def test_invalid_metadata_cannot_change_shortlist_or_trigger_new_requests(saved):
+    db, _, records, picks = saved
+    version = f"{QuickClient.model_name}@{QuickClient.model_version}"
+    for record in records:
+        db.store_metadata(record.image_id, ImageMetadata(description="saved"), version)
+    with sqlite3.connect(db.db_path) as connection:
+        connection.execute(
+            "UPDATE image_metadata SET date_taken = 'bad date', latitude = 'unknown' "
+            "WHERE image_id = ?",
+            (picks[-1],),
+        )
+    with patch.object(QuickClient, "analyze_metadata", side_effect=AssertionError):
+        pipeline = ScoringPipeline(get_default_config(), db, QuickClient())
+        scores = photo_scores(records, pipeline)
+    assert len(scores) == pipeline.hits == len(records)
+    chosen = {r.image_id for r in shortlist(scores, "standout", 3)}
+    row = next(
+        r for r in compare_saved(records, picks, db) if r.method == "Quick · Standout"
+    )
+    assert len(chosen.intersection(picks)) == row.hits_at_30 == 2
+    assert db.get_metadata(picks[-1], version) == ImageMetadata(description="saved")
+    bulk = db.list_all_metadata_for(picks, version)
+    assert bulk == dict.fromkeys(picks, ImageMetadata(description="saved"))
     assert db.get_keepers(collection_id(records)) == sorted(picks)
 
 

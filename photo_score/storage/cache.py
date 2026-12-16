@@ -8,6 +8,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
+from pydantic import ValidationError
+
 from photo_score.storage.models import (
     NormalizedAttributes,
     RawInferenceResult,
@@ -27,6 +29,21 @@ def _reference_hash(keeper_ids: list[str] | None) -> str | None:
     if not keeper_ids:
         return None
     return hashlib.sha256("\n".join(sorted(keeper_ids)).encode()).hexdigest()
+
+
+def _metadata_from_row(row: sqlite3.Row) -> ImageMetadata:
+    """Keep valid fields even if one optional value is unreadable.
+
+    An existing row with damaged EXIF still counts as a cache hit. Returning
+    None here could trigger a new metadata request for an already rated photo.
+    """
+    fields = {name: row[name] for name in ImageMetadata.model_fields}
+    try:
+        return ImageMetadata.model_validate(fields)
+    except ValidationError as exc:
+        for error in exc.errors(include_input=False):
+            fields.pop(error["loc"][0], None)
+        return ImageMetadata.model_validate(fields)
 
 
 class Cache:
@@ -588,18 +605,8 @@ class Cache:
                 )
 
             for row in cursor.fetchall():
-                date_taken = None
-                if row["date_taken"]:
-                    date_taken = datetime.fromisoformat(row["date_taken"])
                 # When no model filter, last row wins (one per image_id)
-                result[row["image_id"]] = ImageMetadata(
-                    date_taken=date_taken,
-                    latitude=row["latitude"],
-                    longitude=row["longitude"],
-                    description=row["description"],
-                    location_name=row["location_name"],
-                    location_country=row["location_country"],
-                )
+                result[row["image_id"]] = _metadata_from_row(row)
         return result
 
     def has_attributes(
@@ -654,21 +661,7 @@ class Cache:
                 )
 
             row = cursor.fetchone()
-            if row is None:
-                return None
-
-            date_taken = None
-            if row["date_taken"]:
-                date_taken = datetime.fromisoformat(row["date_taken"])
-
-            return ImageMetadata(
-                date_taken=date_taken,
-                latitude=row["latitude"],
-                longitude=row["longitude"],
-                description=row["description"],
-                location_name=row["location_name"],
-                location_country=row["location_country"],
-            )
+            return _metadata_from_row(row) if row is not None else None
 
     def store_metadata(
         self,
