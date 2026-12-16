@@ -1,5 +1,6 @@
 """Check the frozen comparison using synthetic features and no Apple frameworks."""
 
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -49,18 +50,52 @@ def test_feature_vectors_are_normalized_and_checked(np):
         neighbors.adjust([0, 1], [0, 1], [1], matrix)
 
 
+@pytest.mark.parametrize("median,switched", [(0.91, False), (0.911, True), (1, True)])
+def test_switch_only_defers_retakes_above_threshold(np, median, switched):
+    ids = list("abcd")
+    records = [SimpleNamespace(image_id=i) for i in reversed(ids)]
+    descending = dict(zip(ids, [4, 3, 2, 1], strict=True))
+    ascending = dict(zip(ids, [1, 2, 3, 4], strict=True))
+    scores = {
+        neighbors.REFERENCE: descending,
+        "Curator": ascending,
+        "Apple Vision": descending,
+        "Technical quality": ascending,
+        "Quick · Portfolio": descending,
+    }
+    with (
+        patch.object(neighbors, "saved_scores", return_value=scores),
+        patch.object(
+            neighbors, "visual_similarity", return_value=np.full((4, 4), median)
+        ),
+        patch.object(neighbors, "visual_groups", return_value=[["a", "b"], ["d", "c"]]),
+    ):
+        original, _ = neighbors.orders(records, None)
+        ranked, changed = neighbors.orders(records, None, adaptive=True)
+    assert changed is switched
+    assert len(original) == 6 and len(ranked) == 8
+    assert all(ranked[name] == order for name, order in original.items())
+    assert ranked[neighbors.REFERENCE] == ids
+    assert ranked[neighbors.GROUPED] == list("dbca")
+    assert ranked[neighbors.ADAPTIVE] == (list("dbca") if switched else ids)
+
+
 @pytest.mark.parametrize("score", [False, True])
-def test_order_commitment_does_not_consult_reference_ids(tmp_path, score):
+@pytest.mark.parametrize("adaptive", [False, True])
+def test_order_commitment_does_not_consult_reference_ids(tmp_path, score, adaptive):
     (tmp_path / "eval.db").touch()
     tables = {"method": ["b", "a"]}
     with (
         patch.object(neighbors, "inputs", return_value={"photos": []}),
-        patch.object(neighbors, "orders", return_value=tables),
+        patch.object(neighbors, "orders", return_value=(tables, adaptive)),
         patch.object(neighbors, "answers", side_effect=AssertionError),
         patch.object(neighbors, "rank_collections") as rank,
     ):
-        result = neighbors.run(tmp_path, "neighbors", freeze=True, score=score)
+        result = neighbors.run(
+            tmp_path, "neighbors", freeze=True, score=score, adaptive=adaptive
+        )
     assert [c.args[2:] for c in rank.call_args_list] == (
         [("quick", "portfolio"), ("apple-curator", "keepers")] if score else []
     )
-    assert result == {"photos": neighbors.commitment(tables)}
+    data = {"orders": tables, "switched": True} if adaptive else tables
+    assert result == {"photos": neighbors.commitment(data)}

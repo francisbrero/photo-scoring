@@ -12,6 +12,7 @@ from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord
 from photo_score.triage.comparison import saved_scores
 from photo_score.triage.keepers import evaluate_keepers
+from photo_score.triage.selection import prioritize_groups, visual_groups
 
 from .public import BURST_STUDIES, answers, inputs
 from .ranking import rank_collections
@@ -19,6 +20,8 @@ from .ranking import rank_collections
 FEATURES = "eval/apple-feature-print-v2"
 REFERENCE = "Apple Vision + Curator"
 CANDIDATE = "Neighbor comparison"
+ADAPTIVE = "Adaptive ranking"
+GROUPED = "Curator with grouping"
 
 
 def feature_print(cache: Cache, record: ImageRecord) -> bytes:
@@ -67,32 +70,46 @@ def similarity(vectors: list[bytes]):
     return unit @ unit.T
 
 
-def adjust(scores: list[float], appeal: list[float], technical: list[float], pairs):
-    """Reward a relative win only in collections with frequent retakes."""
+def _votes(appeal: list[float], technical: list[float], pairs):
+    """Return each frame's adjustment and whether the shoot has frequent retakes."""
     import numpy as np
 
-    n = len(scores)
+    n = len(appeal)
     if (
         n < 2
-        or len(appeal) != n
         or len(technical) != n
         or pairs.shape != (n, n)
         or not np.isfinite(pairs).all()
     ):
         raise ValueError("Need a complete comparison of at least two photographs.")
-    pairs = pairs.copy()
+    pairs = pairs.astype(np.result_type(pairs, np.float32))
     np.fill_diagonal(pairs, -np.inf)
     nearest = np.argmax(pairs, axis=1)
     proximity = pairs.max(axis=1)
     strength = np.clip((proximity - 0.80) / 0.04, 0, 1)
-    prevalence = np.clip((np.median(proximity) - 0.91) / 0.05, 0, 1)
+    median = np.median(proximity)
+    prevalence = np.clip((median - 0.91) / 0.05, 0, 1)
 
     def preference(values):
         array = np.asarray(values)
         return np.sign(array - array[nearest])
 
     vote = (2 * preference(appeal) + preference(technical)) / 3
-    return (np.asarray(ranks(scores)) - 0.5) / n + 0.4 * strength * prevalence * vote
+    return 0.4 * strength * prevalence * vote, bool(prevalence > 0)
+
+
+def _percentiles(scores: list[float]):
+    import numpy as np
+
+    return (np.asarray(ranks(scores)) - 0.5) / len(scores)
+
+
+def adjust(scores: list[float], appeal: list[float], technical: list[float], pairs):
+    """Reward a relative win only in collections with frequent retakes."""
+    if len(scores) != len(appeal):
+        raise ValueError("Need a complete comparison of at least two photographs.")
+    votes, _ = _votes(appeal, technical, pairs)
+    return _percentiles(scores) + votes
 
 
 def visual_similarity(photos: list[ImageRecord], cache: Cache):
@@ -110,7 +127,9 @@ def visual_similarity(photos: list[ImageRecord], cache: Cache):
     ) / 2
 
 
-def orders(records: list[ImageRecord], cache: Cache) -> dict[str, list[str]]:
+def orders(
+    records: list[ImageRecord], cache: Cache, *, adaptive: bool = False
+) -> tuple[dict[str, list[str]], bool]:
     """Construct all orders without reading labels. Break ties in content order."""
     photos = sorted(records, key=lambda p: p.image_id)
     scores = dict(saved_scores(photos, cache))
@@ -125,15 +144,44 @@ def orders(records: list[ImageRecord], cache: Cache) -> dict[str, list[str]]:
         raise ValueError("Run Quick and Apple Vision + Curator on the full set first.")
     pairs = visual_similarity(photos, cache)
     ids = [r.image_id for r in photos]
-    columns = [[scores[m][key] for key in ids] for m in required[:3]]
-    scores[CANDIDATE] = dict(zip(ids, adjust(*columns, pairs), strict=True))
-    return {
+
+    def column(method: str) -> list[float]:
+        return [scores[method][key] for key in ids]
+
+    appeal, technical = column("Curator"), column("Technical quality")
+    votes, frequent = _votes(appeal, technical, pairs)
+    normal = _percentiles(column(REFERENCE)) + votes
+    scores[CANDIDATE] = dict(zip(ids, normal, strict=True))
+    ranked = {
         method: sorted(ids, key=scores[method].get, reverse=True)
         for method in (*required, CANDIDATE)
     }
+    if not adaptive:
+        return ranked, False
+
+    groups = visual_groups(photos, cache)
+    ranked[GROUPED], _ = prioritize_groups(ranked["Curator"], groups)
+    if not frequent:
+        ranked[ADAPTIVE] = ranked[REFERENCE]
+        return ranked, False
+
+    columns = (column("Apple Vision"), appeal, technical)
+    values = sum(_percentiles(row) for row in columns) / 3 + votes
+    # Equal ranks can differ by one rounding step in floating point.
+    ratings = dict(zip(ids, values.round(12), strict=True))
+    ordered = sorted(ids, key=ratings.get, reverse=True)
+    ranked[ADAPTIVE], _ = prioritize_groups(ordered, groups)
+    return ranked, True
 
 
-def run(root: Path, study: str, *, freeze: bool = False, score: bool = False) -> dict:
+def run(
+    root: Path,
+    study: str,
+    *,
+    freeze: bool = False,
+    score: bool = False,
+    adaptive: bool = False,
+) -> dict:
     images = inputs(root, study)
     if score:
         rank_collections(root, images.items(), "quick", "portfolio")
@@ -141,13 +189,21 @@ def run(root: Path, study: str, *, freeze: bool = False, score: bool = False) ->
     if not (root / "eval.db").is_file():
         raise ValueError("Cache the predictions before testing.")
     cache = Cache(root / "eval.db")
-    ranked = {name: orders(photos, cache) for name, photos in images.items()}
+    ranked = {
+        name: orders(photos, cache, adaptive=adaptive)
+        for name, photos in images.items()
+    }
     if freeze:
-        return {name: commitment(methods) for name, methods in ranked.items()}
+        return {
+            name: commitment(
+                {"orders": methods, "switched": switched} if adaptive else methods
+            )
+            for name, (methods, switched) in ranked.items()
+        }
 
     references = answers(root, study)
     report = {}
-    for name, methods in ranked.items():
+    for name, (methods, switched) in ranked.items():
         ids = [r.image_id for r in images[name]]
         report[name] = {
             label: evaluate_keepers(ids, references[name], order).model_dump(
@@ -161,6 +217,8 @@ def run(root: Path, study: str, *, freeze: bool = False, score: bool = False) ->
             )
             for label, order in methods.items()
         }
+        if adaptive:
+            report[name][ADAPTIVE]["switched"] = switched
     return report
 
 
@@ -188,6 +246,17 @@ if __name__ == "__main__":
         action="store_true",
         help="Commit the orders without reading labels.",
     )
+    parser.add_argument(
+        "--adaptive",
+        action="store_true",
+        help="Also test the fixed switch for frequent retakes and grouped Curator.",
+    )
     args = parser.parse_args()
-    result = run(args.data, args.study, freeze=args.freeze, score=args.score)
+    result = run(
+        args.data,
+        args.study,
+        freeze=args.freeze,
+        score=args.score,
+        adaptive=args.adaptive,
+    )
     print(json.dumps(result, indent=2))

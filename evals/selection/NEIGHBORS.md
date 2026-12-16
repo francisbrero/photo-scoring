@@ -116,6 +116,25 @@ for study in shoots landscapes assignments confirmation neighbors bursts; do
 done
 ```
 
+## Switching rankings when retakes are frequent
+
+The [next experiment](../../docs/plans/keeper-recall.md#can-we-tell-when-to-use-a-different-combination-of-scores) changes the starting score as well as the comparison. If median nearest similarity is above 0.91, average the percentiles for Vision, Curator and Technical quality. Add the same adjustment as before, round the final value to 12 decimal places to remove numerical tie noise and apply the app’s single-photo-per-burst pass. Otherwise return the ungrouped Apple Vision + Curator ranking unchanged.
+
+These are **retrospective checks**. The first four shoots, development owners and development bursts were used to choose the method. Each result shows exact hits in the same 30% budget. The last three columns count photos needed for 90%, summed across shoots.
+
+| Study | Switched | Picks | Blend | Grouped Curator | Switch | Blend to 90% | Grouped to 90% | Switch to 90% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| First four | 4/4 | 42 | 20 | 22 | 24 | 611 | 488 | 544 |
+| Landscapes | 2/2 | 22 | 5 | 10 | 9 | 800 | 808 | 611 |
+| Assignments | 3/3 | 27 | 15 | 11 | 14 | 275 | 258 | 321 |
+| Follow-up assignments | 3/3 | 26 | 10 | 13 | 12 | 227 | 169 | 197 |
+| Four more photographers | 2/4 | 36 | 16 | 19 | 20 | 333 | 303 | 266 |
+| **All 16** | **14/16** | **153** | **66** | **75** | **79** | **2,246** | **2,026** | **1,939** |
+
+No shoot reached the goal using the switch. No owner album triggered it. It ranked 76/152 crowd burst winners first versus 68 for the blend and 77 for Curator alone. The pooled burst budget of 148 frames contained 57, 52 and 53 winners respectively. This is a reason to run a [separate confirmation](../../docs/plans/keeper-recall.md#confirmation-on-new-photographers).
+
+Add `--adaptive` to the neighbor command below to run this experiment. It reports the switch decision on each collection and the grouped Curator control. With `--freeze` the digest covers all eight complete orders **and** the decision. Omitting `--adaptive` retains the original six-order digest.
+
 ## Reproduce
 
 Use the [shoot instructions](../shoots/README.md), [owner albums](README.md), [burst instructions](../bursts/README.md) or [pilot](../frames/README.md). Run Quick and Apple Vision + Curator for the entire collection first. The command below uses the offline ratings and generates [Apple Vision feature prints](https://developer.apple.com/documentation/vision/vngenerateimagefeatureprintrequest) for the unmarked candidates, stored only in the benchmark cache. We used macOS 26.7.3 on arm64, feature print revision 2 with scale fill, and the same Curator vectors and technical ratings as the app.
