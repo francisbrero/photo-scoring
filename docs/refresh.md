@@ -30,6 +30,12 @@ The first local trials produced many ties. The model also assigned low noise-con
 - **Keep local data separate.** A private browser workspace stores downsized JPEGs and scores in its origin’s IndexedDB. Store previews as bytes when the browser rejects blobs, as observed in private WebKit sessions. Desktop selections are local content hashes. The CLI viewer serves listed files on loopback. Account uploads can persist full originals in Supabase Storage. Personal scores, credentials, EXIF and originals are outside source control.
 - **Support local distribution.** Build [Electron 45.7.0](https://releases.electronjs.org/release/v45.7.0) with a native Python 3.11 sidecar. The Apple Silicon app is ad hoc signed for local testing. Developer ID signing, notarization, publication and deployment are separate release steps.
 
+## Desktop 0.5 and personal keeper tests · 2026-12-16
+
+- **Measure exact choices.** The [keeper recovery plan](plans/keeper-recall.md) sets separate targets for recall and review effort. Treat public contact sheets, owner ratings, AI editing and crowd preferences as different checks. None establishes a new photographer’s own recall. Keep personally selected originals, sealed reviews and generated shortlists on the local machine.
+- **Preserve affordable defaults.** Use Apple Vision for the initial desktop shortlist on supported Macs. It needs no separate weights. Other systems start with Quick. Keep the existing CLI Quick default and offer explicit Apple Vision, Curator and combined rankings in both places. The desktop library still starts with pixel estimates. Keep burst deferral optional because its benefit varies by collection.
+- **Separate delivery from experiments.** The refreshed app and conflict resolution belong to the existing pull request. The selection work builds on that branch. Keep experiments that fail their predeclared checks in the evaluation tools and documentation. No paid calls, public distribution, automatic training or changes to original photos are needed to run a keeper test.
+
 ## Desktop 0.4 and triage evaluation
 
 - **Use the desktop UI for local Qwen.** The browser workspace remains independent. It links to desktop setup from the AI review dialog. The desktop library and triage dialog both offer the model. Restore a previous local choice on startup. Require an explicit selection for paid services.

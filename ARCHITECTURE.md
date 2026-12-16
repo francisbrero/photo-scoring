@@ -10,7 +10,8 @@ The basic unit of work is an image review. It contains six normalized attributes
 | CLI quick mode | Local Pillow measurements | SQLite and exported CSV |
 | CLI local AI | Qwen3-VL for aesthetics and feedback, Pillow for technical measurements | SQLite and exported CSV |
 | CLI cloud | Resized JPEG to OpenRouter | SQLite and exported CSV |
-| Desktop | Local estimates by default. Optional offline Qwen for reviews and triage. The OpenRouter key mode sends a resized JPEG directly. Cloud AI sends a resized JPEG and original hash to FastAPI. | SQLite, Electron preferences and favorites, plus account cache for hosted results |
+| Desktop library | Local estimates by default. Optional offline Qwen for reviews. The OpenRouter key mode sends a resized JPEG directly. Cloud AI sends a resized JPEG and original hash to FastAPI. | SQLite, Electron preferences and favorites, plus account cache for hosted results |
+| Offline triage in desktop and CLI | Quick, Qwen, Apple Vision, Curator, or the two aesthetic rankings combined | Local SQLite ratings and optional sealed choices. Electron holds blind drafts. Desktop copies selected originals on request. The CLI writes symbolic links. |
 | Account web app at `/cloud` | Hosted upload to Supabase Storage. FastAPI sends a resized image to OpenRouter. | Cloud storage and account-scoped Postgres rows |
 | CSV viewer | Python serves listed files and scores on loopback. | In-memory favorites and score adjustments until reload or export |
 
@@ -28,6 +29,8 @@ The default score is 100 × (0.6 × aesthetic + 0.4 × technical). Sharpness bel
 | --- | --- | --- |
 | Quick CLI and desktop | `local/pillow` | `quick-v3` |
 | Local AI CLI and desktop | `local/qwen3-vl-2b-instruct` | `local-review-v5` |
+| Apple Vision triage | `apple/vision-aesthetics` | `vision-v1b-` followed by the macOS version and CPU architecture |
+| Curator triage | `local/clip-vit-l14-ava` | `curator-v1` |
 | Direct OpenRouter CLI and desktop | `google/gemini-3.1-flash-lite` by default | `review-v2` |
 | Hosted account and desktop cloud | `google/gemini-3.1-flash-lite` | `cloud-v2` |
 
@@ -44,13 +47,21 @@ The default score is 100 × (0.6 × aesthetic + 0.4 × technical). Sharpness bel
 
 ## On-device review and triage
 
-The [desktop installer](packages/desktop/sidecar/handlers/local_ai.py) bundles uv, the root dependency lockfile and the [worker](packages/desktop/sidecar/ai_worker.py). Only an explicit setup action installs a managed Python 3.11 interpreter and the locked local dependencies under `~/.photo_score/local-ai`. It reuses the [CLI model directory](photo_score/inference/local/model_manager.py), checks the SHA256 of the pinned weights, tests the processor and records the device and installation identity. Changing the runtime lock or weights requires setup again.
+The [desktop installer](packages/desktop/sidecar/handlers/local_ai.py) bundles uv, the root dependency lockfile and the [worker](packages/desktop/sidecar/ai_worker.py). An explicit setup action installs a managed Python 3.11 interpreter and the locked dependencies under `~/.photo_score/local-ai` for Qwen or `~/.photo_score/curator` for Curator. Each runtime reuses the [CLI model directory](photo_score/inference/local/model_manager.py), checks the SHA256 of the pinned weights, tests the processor and records the device and installation identity. The 0.5 lock retains the 0.4 Qwen installation identity because its packages and hashes are unchanged.
 
 The scoring worker starts on the first uncached review and communicates over private pipes. It loads local files with the Hub offline, receives no API credentials and exits after three minutes idle. The sidecar validates reviews, uses the CLI cache identity and handles a bad photo separately from a failed model. No local mode falls back to a hosted review.
 
-[Local triage](photo_score/triage/local.py) ranks distinct images by cached aesthetic, technical or default combined scores. Stable file order breaks ties. The [evaluation](evals/triage/README.md) runs this same code and verifies that the saved ratings reproduce the actual shortlist. Remote contact sheets require choosing a paid backend explicitly.
+[Local triage](photo_score/triage/local.py) reuses the library’s aesthetic, technical or default combined scores for Quick and Qwen. The [original editorial comparison](evals/triage/README.md) preserves its historical file order for exact reproduction. Current desktop and CLI rankings break ties by ascending content hash. Remote contact sheets require choosing a paid backend explicitly.
 
 `quick-v3` measures fine detail relative to coarse edges, the distribution of quiet and detailed regions, tonal spread, noise and clipping. For `local-review-v5`, Qwen supplies three integer ratings from 0 to 100. The client divides each by 100 and averages it with the corresponding aesthetic estimate. Both local backends measure technical attributes on a preview made directly from the oriented original, limited to 512 pixels on the long side. The longer Qwen preview is limited to 768 pixels.
+
+[Apple Vision](photo_score/inference/local/apple.py) uses the system aesthetics request on macOS 15+. [Curator](photo_score/inference/local/curator.py) runs an ONNX image encoder and an aesthetic prediction head on the CPU. These models produce standalone ratings and leave the six library attributes unchanged. The cache also holds Curator embeddings. The [blended ranking](photo_score/triage/selection.py) uses the two models’ average ranks for tied scores, with 75% weight on Vision. It is recomputed for the current photos. Optional [burst grouping](photo_score/triage/groups.py) compares cached visual fingerprints in content order. The best photo in each group keeps its place relative to other representatives. Alternatives move to the end and remain available for inspection.
+
+## Testing a shortlist
+
+The [keeper test](docs/plans/keeper-recall.md) fixes a separate review limit of floor(30% × distinct photos) for each collection. [Reference validation](photo_score/triage/reference.py) matches the bytes of previously chosen originals, or looks up a completed blind review by the digest of all distinct photo IDs. The blind review requires one keep or pass for each photo. SQLite retains the positive IDs under `keeper_tests` and the first reference digest under `keeper_baselines`. If a ranking was exposed without a reference, its baseline is empty. Later or changed choices are marked exploratory. The check cannot detect exposure to another app, computer or overlapping collection.
+
+The ranking code has no access to the reference decisions. [Exact recall](photo_score/triage/keepers.py) uses the actual display order, counts an unscored keeper as missed and assigns no credit to a similar frame. Opening additional frames in desktop increases the review count. [Comparison](photo_score/triage/comparison.py) reconstructs complete orders from cached measurements, with an option to fill missing built-in ratings locally. Both interfaces export the same counts-only CSV. No personal decisions enter desktop sync or model training.
 
 ## Maintenance
 
