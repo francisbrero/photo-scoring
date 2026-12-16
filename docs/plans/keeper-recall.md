@@ -291,6 +291,8 @@ Use the first four shoots, seven owner development albums and 60 development bur
 
 Only the direct rating qualified under `8fe2f91`. The combination lost three five-star photos. For the direct rating, measure the other 12 projects (643 reviews), seven owners (438) and 152 series (148). Compare the same ungrouped cutoffs, lengths for 90% and first place in each series. The four newest projects stay out. To justify seeking a fresh test, require at least the Curator totals of 50/111, 81/143 and 53/152 and a gain of five percentage points over Qwen Portfolio on each set. Reuse the exact prompt, image size, model and token scoring.
 
+The direct rating found more five-star photos than the shipping Qwen Portfolio ranking on all seven development albums. Both found 59 of the same picks. The direct rating gained 73, lost 15 and missed another 58 in common. It outperformed the Mac blend on just one of these seven albums. The [replay command](../../evals/selection/README.md#direct-five-word-ratings) reproduced all 13 development orders from saved scores. Three fresh Qwen passes on Bicycles (positions 1, 6 and 10 in content order) reproduced both numbers exactly.
+
 ### Can the rest of the shoot give Qwen useful context?
 
 The [Highlight4U study](https://link.springer.com/chapter/10.1007/978-3-032-36984-0_21) uses a set of likely highlights to put other photos in context. The [research release](https://github.com/naninasm/Finding-Highlight-Images-In-Your-Albums-From-Benchmark-To-MLLM) uses adapters trained for an 8B model on public judgments. Access to the owner selections requires external evaluation. We will test the idea locally with the 2B model already in the app, without training or sharing data. This is a separate experiment.
