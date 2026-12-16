@@ -392,9 +392,6 @@ export function TriageView({
                   {mode === 'quick' && 'Quick · '}
                   {mode === 'local' && 'Qwen · '}
                   {criteriaLabel} · {results.final_selected} of {results.total_input} shortlisted
-                  {onDevice &&
-                    results.pass1_survivors < results.total_input &&
-                    ` · ${results.total_input - results.pass1_survivors} skipped`}
                   {onDevice && groupSimilar && ' · One per burst first'}
                 </p>
                 <Shortlist

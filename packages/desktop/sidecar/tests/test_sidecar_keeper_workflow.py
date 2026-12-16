@@ -340,6 +340,7 @@ def test_zero_usable_photos_still_reports_every_missed_keeper(client, tmp_path):
     result = _run(client, album, keeper_folder=str(keepers))
     report = result["keeper_report"]
     assert not result["selected_photos"]
+    assert len(result["unscored_photos"]) == 5
     assert report["hits"] == 0 and report["unscored"] == 5
     assert report["precision"] is None and report["recall"] == 0
     assert report["passed"] is False
@@ -415,13 +416,23 @@ def test_references_change_only_the_report_and_extra_copies_are_explicit(
     (keepers / "renamed.png").write_bytes((album / "flat-0.png").read_bytes())
 
     plain = _run(client, album)
+    saved = tmp_path / "saved-unscored"
+    copied = client.post(
+        f"{BASE}/{plain['job_id']}/copy-selected",
+        params={"destination": str(saved)},
+        json=[ids["bad.jpg"]],
+    )
+    assert copied.status_code == 200 and copied.json()["copied"] == 1
+    assert (saved / "bad.jpg").read_bytes() == (album / "bad.jpg").read_bytes()
+
     imported = _run(client, album, keeper_folder=str(keepers))
     blind = _run(client, album, check_blind=True)
     assert plain["keeper_report"] is None and plain["missed_keepers"] == []
     assert imported["keeper_report"]["passed"]
     assert imported["exploratory"] and not blind["exploratory"]
-    for result in (imported, blind):
+    for result in (plain, imported, blind):
         assert result["selected_photos"] == plain["selected_photos"]
+        assert [p["image_id"] for p in result["unscored_photos"]] == [ids["bad.jpg"]]
     report = blind["keeper_report"]
     assert report["total_input"] == 7 and report["reviewed"] == report["budget"] == 2
     assert not report["passed"] and report["hits"] == 0

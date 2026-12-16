@@ -814,6 +814,9 @@ def triage(
                 ratings = {row.image_id: rating(row, criteria) for row in scored}
             selection = rank_photos(images, ratings, cache, group_similar=group_similar)
             chosen = selection.ordered[:target_count]
+            for record in images:
+                if record.image_id not in ratings:
+                    typer.echo(f"Could not score: {record.relative_path}", err=True)
             if not chosen and reference is None:
                 raise InferenceError("No photos could be reviewed.")
             typer.echo(f"Cached reviews: {hits}")

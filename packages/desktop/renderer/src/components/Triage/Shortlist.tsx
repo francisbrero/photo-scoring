@@ -16,7 +16,12 @@ interface Props {
 const percent = (n: number) => (n * 100).toFixed(1).replace(/\.0$/, '') + '%';
 
 export function Shortlist({ results, selected, toggle, keeperCopy, groupSimilar }: Props) {
-  const { alternatives, missed_keepers: missed, keeper_report: report } = results;
+  const {
+    alternatives,
+    missed_keepers: missed,
+    unscored_photos: skipped,
+    keeper_report: report,
+  } = results;
   const [base, setBase] = useState('');
   const [expanded, setExpanded] = useState('');
   const [seen, setSeen] = useState<Set<string>>(new Set());
@@ -26,7 +31,12 @@ export function Shortlist({ results, selected, toggle, keeperCopy, groupSimilar 
   const [detail, setDetail] = useState<{ photos: TriagePhoto[]; initial: number } | null>(null);
   const extraPanel = useRef<HTMLElement>(null);
   const reviewCount = results.final_selected + seen.size;
-  const extra = expanded === 'missed' ? missed : (alternatives[expanded] ?? []);
+  const extra =
+    expanded === 'missed'
+      ? missed
+      : expanded === 'skipped'
+        ? skipped
+        : (alternatives[expanded] ?? []);
   const winner = results.selected_photos.find((p) => p.image_id === expanded);
   const comparison = winner ? [winner, ...extra] : extra;
   const overBudget = report && reviewCount > report.budget;
@@ -209,6 +219,17 @@ export function Shortlist({ results, selected, toggle, keeperCopy, groupSimilar 
           />
         </section>
       )}
+      {skipped.length > 0 && (
+        <button
+          className="mb-3 inline-flex items-center gap-1 text-sm text-amber-200 hover:underline"
+          onClick={() => reveal('skipped', skipped)}
+          aria-expanded={expanded === 'skipped'}
+        >
+          {expanded === 'skipped' ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+          {expanded === 'skipped' ? 'Hide' : 'Inspect'} {skipped.length} skipped{' '}
+          {skipped.length === 1 ? 'photo' : 'photos'}
+        </button>
+      )}
       {seen.size > 0 && (
         <p role="status" className="mb-3 text-xs text-gray-300">
           Including extra frames opened · {reviewCount} of {results.total_input} (
@@ -224,11 +245,22 @@ export function Shortlist({ results, selected, toggle, keeperCopy, groupSimilar 
           className="mb-4 rounded-xl border border-gray-700 p-3 bg-gray-900"
         >
           <div className="flex items-center justify-between mb-3">
-            <h3 className="font-medium">{winner ? 'Compare similar frames' : 'Missed keepers'}</h3>
+            <h3 className="font-medium">
+              {winner
+                ? 'Compare similar frames'
+                : expanded === 'skipped'
+                  ? 'Skipped photos'
+                  : 'Missed keepers'}
+            </h3>
             <button className="control" onClick={() => setExpanded('')}>
               Close comparison
             </button>
           </div>
+          {expanded === 'skipped' && (
+            <p className="mb-3 text-xs text-gray-300">
+              These photos could not be scored. Check the originals before deciding what to keep.
+            </p>
+          )}
           {expanded === 'missed' && (
             <p className="mb-3 text-xs text-gray-300">
               {results.final_selected

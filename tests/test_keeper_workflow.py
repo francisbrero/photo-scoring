@@ -353,6 +353,8 @@ def test_cli_sealed_and_folder_references_change_metrics_only(album, tmp_path):
         from_folder, imported = check("imported", "--keepers", str(keepers))
     from_blind, sealed = check("sealed", "--check-blind")
     assert baseline == from_folder == from_blind
+    for output in (plain, imported, sealed):
+        assert "Could not score: bad.jpg" in output
     assert "Keeper recall" not in plain
     assert "1/2 (50.0%) in 2/7" in imported and "Unscored: 1" in imported
     assert "Missed keeper: bad.jpg (unscored)" in imported and "unreachable" in imported

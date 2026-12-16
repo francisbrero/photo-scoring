@@ -138,6 +138,7 @@ class TriageResultsResponse(BaseModel):
     keeper_report: KeeperReport | None
     exploratory: bool
     missed_keepers: list[ImageRecord]
+    unscored_photos: list[ImageRecord]
     alternatives: dict[str, list[ImageRecord]]
 
 
@@ -271,6 +272,7 @@ class Job:
     ratings: dict[str, float] = field(default_factory=dict)
     keeper_ids: list[str] | None = None
     keeper_report: KeeperReport | None = None
+    unscored: list[ImageRecord] = field(default_factory=list)
     alternatives: dict[str, list[ImageRecord]] = field(default_factory=dict)
 
     def advance(self, phase: str, done: int, total: int, message: str) -> None:
@@ -444,6 +446,7 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
         cancelled=cancelled,
     )
     job.ratings = selection.ratings
+    job.unscored = [r for r in job.records if r.image_id not in ratings]
     picks = selection.ordered[: job.target]
     records = {r.image_id: r for r in selection.ordered}
     shown = {r.image_id for r in picks}
@@ -622,6 +625,7 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
         keeper_report=job.keeper_report,
         exploratory=exploratory,
         missed_keepers=[records[key] for key in missed],
+        unscored_photos=job.unscored,
         alternatives=job.alternatives,
     )
 
@@ -673,6 +677,7 @@ def copy_selected_photos(
         else {p.image_id for p in job.picks}
     )
     available = {r.image_id for r in job.picks}
+    available.update(r.image_id for r in job.unscored)
     for alternatives in job.alternatives.values():
         available.update(r.image_id for r in alternatives)
     if job.keeper_report:

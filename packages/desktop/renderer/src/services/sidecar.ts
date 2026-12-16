@@ -412,6 +412,7 @@ export interface TriageResults {
   keeper_report: KeeperReport | null;
   exploratory: boolean;
   missed_keepers: ImageRecord[];
+  unscored_photos: ImageRecord[];
   alternatives: Record<string, ImageRecord[]>;
 }
 

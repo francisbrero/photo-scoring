@@ -280,7 +280,10 @@ test('a blind pass survives reload and is checked against the initial shortlist'
       await Promise.all(images.map((image) => image.decode()));
     });
     await window.screenshot({ path: info.outputPath('misses.png'), scale: 'css' });
-    await extras.getByTitle(/^Inspect /).first().click();
+    await extras
+      .getByTitle(/^Inspect /)
+      .first()
+      .click();
     const enlarged = dialog.getByRole('dialog', { name: 'Inspect photo' });
     await expect(enlarged.getByText(positions[0])).toBeVisible();
     await window.keyboard.press('ArrowRight');
@@ -355,7 +358,17 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await dialog.getByTitle('Inspect scene.webp').click();
     await expect(enlarged.getByText('Matched · Rank 1')).toBeVisible();
     await window.keyboard.press('Escape');
-    await expect(dialog.getByText(/3 skipped/)).toBeVisible();
+    const inspectSkipped = dialog.getByRole('button', { name: 'Inspect 3 skipped photos' });
+    await inspectSkipped.click();
+    await expect(comparison).toContainText('Over 30% budget');
+    await expect(comparison).not.toContainText('Target met');
+    await expect(dialog.getByText(/Including extra frames opened/)).toContainText('4 of 4');
+    await expect(extras.getByText(/Preview unavailable/)).toHaveCount(3);
+    await extras.getByRole('button', { name: '0.webp', exact: true }).click();
+    await expect(dialog.getByText('2 selected · 1 extra')).toBeVisible();
+    await extras.getByRole('button', { name: 'Close comparison' }).click();
+    await inspectSkipped.click();
+    await expect(dialog.getByText(/Including extra frames opened/)).toContainText('4 of 4');
     expect(errors).toEqual([]);
     expect(loggedPhotoRequest).toBe(false);
   } finally {
