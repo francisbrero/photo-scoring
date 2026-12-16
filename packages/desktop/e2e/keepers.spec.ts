@@ -61,9 +61,15 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     const pass = dialog.getByRole('button', { name: 'Pass', exact: true });
     await expect(keep).toBeEnabled();
     await expect(dialog.getByText('Start Triage')).toHaveCount(0);
+    const nextPhoto = dialog.locator('img[hidden]');
+    await expect(nextPhoto).toHaveCount(1);
+    await expect(nextPhoto).toBeHidden();
+    await nextPhoto.evaluate((image: HTMLImageElement) => image.decode());
+    const preloaded = await nextPhoto.elementHandle();
     await window.screenshot({ path: info.outputPath('blind.png'), scale: 'css' });
     await window.keyboard.press('k');
     await expect(dialog.getByText('1 kept')).toBeVisible();
+    expect(await preloaded?.isVisible()).toBe(true);
     await window.reload();
     await expect(window.getByText('Library', { exact: true })).toBeVisible({ timeout: 20000 });
     await openReview();
@@ -76,6 +82,24 @@ test('a blind pass survives reload and is checked against the initial shortlist'
       await expect(pass).toBeEnabled();
       await window.keyboard.press('p');
     }
+    const choices = dialog.getByRole('group', { name: 'Your choices' });
+    await expect(choices.getByRole('button')).toHaveCount(2);
+    await dialog.getByLabel('Include passed photos').check();
+    await expect(choices.getByRole('button')).toHaveCount(10);
+    await choices.getByRole('button', { name: 'Reconsider 3a.webp, passed' }).click();
+    await expect(dialog.getByText('Photo 5 of 10')).toBeVisible();
+    await keep.click();
+    await expect(dialog.getByText('3 kept')).toBeVisible();
+    await choices.getByRole('button', { name: 'Reconsider 3a.webp, kept' }).click();
+    await pass.click();
+    await expect(dialog.getByText('2 kept')).toBeVisible();
+    await expect(choices.locator('img')).toHaveCount(10);
+    await choices
+      .locator('img')
+      .evaluateAll((images) =>
+        Promise.all(images.map((image) => (image as HTMLImageElement).decode())),
+      );
+    await window.screenshot({ path: info.outputPath('decisions.png'), scale: 'css' });
     await dialog.getByRole('button', { name: 'Seal choices' }).click();
     await expect(dialog.getByText('Testing against 2 sealed keepers')).toBeVisible();
     await dialog.getByLabel(/Show one per burst/).check();

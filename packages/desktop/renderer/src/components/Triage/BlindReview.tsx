@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { ImageRecord } from '../../types/photo';
 import { getBaseUrl, previewUrl } from '../../services/sidecar';
+import { ReviewImage } from './ReviewPreview';
 
 interface BlindReviewProps {
   photos: ImageRecord[];
@@ -52,6 +53,7 @@ function ReviewSession({ photos, collectionId, onBack, onFinish }: BlindReviewPr
   const [base, setBase] = useState('');
   const [preview, setPreview] = useState<'loading' | 'ready' | 'failed' | 'manual'>('loading');
   const [saving, setSaving] = useState(false);
+  const [includePassed, setIncludePassed] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
   const [error, setError] = useState('');
   const current = photos[index];
@@ -59,9 +61,17 @@ function ReviewSession({ photos, collectionId, onBack, onFinish }: BlindReviewPr
   const completed = Object.keys(choices).length;
   const canDecide = current && (preview === 'ready' || preview === 'manual');
   const canFinish = !current && completed === photos.length && keepers.length > 0;
+  const allDecided = completed === photos.length;
+  const showAll = includePassed || !keepers.length;
+  const nextPhoto = !allDecided && preview === 'ready' ? photos[index + 1] : undefined;
+  // The next preview may already have loaded while hidden. Promote the same
+  // element so it never needs a second decode or another trip to the sidecar.
+  const checkPreview = useCallback((image: HTMLImageElement | null) => {
+    if (image?.complete) setPreview(image.naturalWidth ? 'ready' : 'failed');
+  }, []);
 
   useEffect(() => {
-    if (!current || base || preview !== 'loading') return;
+    if (base || preview !== 'loading') return;
     let active = true;
     getBaseUrl()
       .then((url) => {
@@ -91,7 +101,7 @@ function ReviewSession({ photos, collectionId, onBack, onFinish }: BlindReviewPr
     } catch {
       setUnsaved(true);
     }
-    move(index + 1);
+    move(allDecided ? photos.length : index + 1);
   }
 
   async function finish() {
@@ -120,8 +130,10 @@ function ReviewSession({ photos, collectionId, onBack, onFinish }: BlindReviewPr
     if (!['k', 'p', 'backspace', 'escape'].includes(code)) return;
     event.preventDefault();
     if (saving || event.repeat) return;
-    if (code === 'escape') onBack();
-    else if (code === 'backspace') {
+    if (code === 'escape') {
+      if (current && allDecided) move(photos.length);
+      else onBack();
+    } else if (code === 'backspace') {
       if (index > 0) move(index - 1);
     } else choose(code === 'k');
   });
@@ -194,28 +206,76 @@ function ReviewSession({ photos, collectionId, onBack, onFinish }: BlindReviewPr
               {preview === 'loading' && (
                 <LoaderCircle aria-label="Loading photo" className="animate-spin text-gray-400" />
               )}
-              {base && (
-                <img
-                  key={current.image_id}
-                  alt={current.filename}
-                  draggable={false}
-                  className="absolute inset-0 w-full h-full object-contain"
-                  src={previewUrl(base, current, 1800, true)}
-                  onLoad={() => setPreview('ready')}
-                  onError={() => setPreview('failed')}
-                />
-              )}
+              {base &&
+                [current, nextPhoto].map((photo) => {
+                  if (!photo) return null;
+                  const visible = photo === current;
+                  return (
+                    <img
+                      key={photo.image_id}
+                      ref={visible ? checkPreview : undefined}
+                      alt={visible ? photo.filename : ''}
+                      hidden={!visible}
+                      draggable={false}
+                      className="absolute inset-0 w-full h-full object-contain"
+                      src={previewUrl(base, photo, 1800, true)}
+                      onLoad={visible ? () => setPreview('ready') : undefined}
+                      onError={visible ? () => setPreview('failed') : undefined}
+                    />
+                  );
+                })}
             </>
           )
         ) : (
-          <div className="text-center max-w-md px-5 space-y-3">
-            <Lock className="mx-auto text-violet-300" size={26} />
-            <h3 className="text-2xl font-semibold">Seal your choices?</h3>
-            <p className="text-gray-300 leading-relaxed">
-              {keepers.length
-                ? `You kept ${keepers.length} of ${photos.length}. Sealing locks these choices for this test. You can still go back to revise them now.`
-                : 'You passed on every photo. The test needs at least one keeper to measure recall. You can go back or leave this review unfinished.'}
-            </p>
+          <div className="flex flex-col w-full h-full min-h-0 p-5 gap-4">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <h3 className="text-lg font-semibold">Check your choices</h3>
+                <p className="text-gray-300 text-sm">
+                  {keepers.length
+                    ? 'Open any photo to reconsider. Sealing locks your choices for this test.'
+                    : 'You passed on every photo. A keeper test needs at least one pick.'}
+                </p>
+              </div>
+              {keepers.length > 0 && keepers.length < completed && (
+                <label className="flex items-center gap-2 text-sm shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={includePassed}
+                    className="accent-violet-400"
+                    onChange={(event) => setIncludePassed(event.target.checked)}
+                  />
+                  Include passed photos
+                </label>
+              )}
+            </div>
+            <div
+              role="group"
+              aria-label="Your choices"
+              className="min-h-0 overflow-auto grid gap-3 content-start grid-cols-[repeat(auto-fill,minmax(170px,1fr))]"
+            >
+              {photos.map((photo, i) => {
+                const kept = choices[photo.image_id];
+                if (!showAll && !kept) return null;
+                return (
+                  <button
+                    key={photo.image_id}
+                    aria-label={`Reconsider ${photo.filename}, ${kept ? 'kept' : 'passed'}`}
+                    disabled={saving}
+                    onClick={() => move(i)}
+                    className="bg-gray-900 rounded-lg overflow-hidden border border-gray-700 hover:border-violet-300 focus-visible:border-violet-300"
+                  >
+                    <ReviewImage base={base} photo={photo} />
+                    <span className="flex items-center gap-2 justify-between text-xs px-2 py-2">
+                      <span className="truncate">{photo.filename}</span>
+                      <span className={kept ? 'text-violet-300' : 'text-gray-400'}>
+                        {kept ? 'Kept' : 'Passed'}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>
