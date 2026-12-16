@@ -95,15 +95,16 @@ def test_saved_portfolio_reproduces_the_fixed_reference_curve():
     assert [r.hits for r in reports["Estimates"]] == [4, 5, 7, 7, 9, 11]
     assert [r.hits for r in reports["Local AI"]] == [4, 5, 7, 7, 11, 11]
     assert [r.hits for r in reports["Qwen aesthetics"]] == [2, 5, 7, 8, 11, 12]
+    assert [r.hits for r in reports["Curator"]] == [3, 5, 7, 11, 12, 12]
     for method, rows in reports.items():
         assert {r.keeper_count for r in rows} == {12}
         assert {r.needed_hits for r in rows} == {11}
         assert {r.min_review_for_90 for r in rows} == {
-            48 if method == "Estimates" else 40
+            {"Estimates": 48, "Curator": 28}.get(method, 40)
         }
         assert rows[2].recall == 7 / 12 and rows[2].reviewed == 18
         assert all(r.passed is False for r in rows)
-    assert table(reports).count("58.3% | 38.9%") == 3
+    assert table(reports).count("58.3% | 38.9%") == 4
 
 
 def test_stress_budgets_exclude_generated_copies_and_always_round_down():

@@ -8,6 +8,7 @@ from pathlib import Path
 from photo_score.triage.keepers import KeeperReport, evaluate_keepers
 from photo_score.triage.local import CRITERIA
 
+from .curator import compare_saved
 from .dataset import HERE, SPLITS
 from .metrics import read_scores, summarize
 
@@ -34,10 +35,13 @@ def saved_reports(
         raise ValueError("Choose review percentages from 0 to 100.")
 
     reports = {}
-    for label, method in METHODS.items():
-        scores = read_scores(folder / f"{method}-{split}.tsv")
+    for label, method in {**METHODS, "Curator": None}.items():
+        if method is None:
+            row = compare_saved(folder, split, criteria)
+        else:
+            scores = read_scores(folder / f"{method}-{split}.tsv")
+            row = summarize(scores, split, 100)[criteria]
         # The ideal order comes exclusively from the frozen reference table.
-        row = summarize(scores, split, 100)[criteria]
         inputs = row["ideal"]
         fixed = inputs[: max(1, len(inputs) * keepers // 100)]
         reports[label] = [
