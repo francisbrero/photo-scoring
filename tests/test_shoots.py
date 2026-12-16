@@ -14,7 +14,7 @@ from PIL import Image, ImageChops
 from evals.selection import views
 from evals.shoots import assignments, briefs, editor, landscapes, prepare, transfer
 from evals.shoots.__main__ import run
-from evals.shoots.projects import LATER, NEIGHBORS
+from evals.shoots.projects import DENSE, LATER, NEIGHBORS, SHEET_STUDIES
 from photo_score.inference.local import apple, curator
 from photo_score.ingestion.discover import discover_images
 from photo_score.storage.cache import Cache
@@ -260,20 +260,23 @@ def test_published_inputs_pin_the_entire_set_and_orders(study, counts):
         committed = {"all": committed}
     else:
         assert set(committed) == {"curator", "apple-curator"}
-    if study is NEIGHBORS:
-        choices = editor.saved_choices()
-        assert projects.keys() == choices.keys() == counts.keys()
-        assert sum(len(v) for v in choices.values()) == 131
-        for key, numbers in choices.items():
-            n = projects[key]["count"]
-            assert len(numbers) == 3 * n // 10
-            assert (
-                numbers == sorted(set(numbers))
-                and 1 <= min(numbers) <= max(numbers) <= n
-            )
     for order in committed.values():
         assert order.keys() == counts.keys()
         assert all(len(bytes.fromhex(value)) == 32 for value in order.values())
+
+
+@pytest.mark.parametrize(("study", "budget"), [(NEIGHBORS, 131), (DENSE, 299)])
+def test_blind_editor_uses_exact_review_budget_per_shoot(study, budget):
+    projects = SHEET_STUDIES[study.prefix].projects()
+    choices = editor.saved_choices(study.prefix)
+    assert projects.keys() == choices.keys()
+    assert sum(len(v) for v in choices.values()) == budget
+    for key, numbers in choices.items():
+        n = projects[key]["count"]
+        assert len(numbers) == 3 * n // 10
+        assert (
+            numbers == sorted(set(numbers)) and 1 <= min(numbers) <= max(numbers) <= n
+        )
 
 
 def test_assignment_freeze_never_accesses_the_selections(tmp_path):
