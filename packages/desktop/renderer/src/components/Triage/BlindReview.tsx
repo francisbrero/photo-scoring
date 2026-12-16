@@ -47,18 +47,25 @@ export function BlindReview(props: BlindReviewProps) {
 }
 
 function ReviewSession({
-  photos,
+  photos: files,
   collectionId,
   previouslyRanked,
   onBack,
   onFinish,
 }: BlindReviewProps) {
   const key = `photoscore:blind:v1:${collectionId}`;
-  const [choices, setChoices] = useState(() => readDraft(key, photos));
-  const [index, setIndex] = useState(() => {
-    const next = photos.findIndex((p) => !Object.hasOwn(choices, p.image_id));
-    return next === -1 ? photos.length : next;
+  const [choices, setChoices] = useState(() => readDraft(key, files));
+  const [photos] = useState(() => {
+    // Keep completed decisions in draft order for Backspace. Renames can move
+    // unseen files ahead of them in the freshly discovered list.
+    const position = new Map(Object.keys(choices).map((id, i) => [id, i]));
+    if (!position.size) return files;
+    return [...files].sort(
+      (a, b) =>
+        (position.get(a.image_id) ?? files.length) - (position.get(b.image_id) ?? files.length),
+    );
   });
+  const [index, setIndex] = useState(() => Object.keys(choices).length);
   const [base, setBase] = useState('');
   const [detail, setDetail] = useState<Point | null>(null);
   const zoom = () => setDetail(detail ? null : center);

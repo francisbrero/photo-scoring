@@ -533,3 +533,48 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await app.close();
   }
 });
+
+test('a renamed file cannot put a completed decision back into a blind pass', async () => {
+  const info = test.info();
+  const folder = info.outputPath('draft');
+  await fs.mkdir(folder);
+  for (const name of ['1.webp', '2.webp', '3.webp']) {
+    await fs.copyFile(path.resolve('../webapp/public/samples', name), path.join(folder, name));
+  }
+  const app = await launchDesktop(info);
+  try {
+    const window = await app.firstWindow();
+    await app.evaluate(({ dialog }, dir) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] });
+    }, folder);
+    const dialog = window.getByRole('dialog', { name: 'Photo Triage' });
+    const button = (name: string) => dialog.getByRole('button', { name, exact: true });
+    async function resume() {
+      await window.getByRole('button', { name: 'Check my picks' }).click({ timeout: 20000 });
+      await button('Browse').click();
+      await expect(dialog.getByText('3 distinct photos')).toBeVisible();
+      await button('Blind review').click();
+      await expect(button('Keep')).toBeEnabled();
+    }
+    await resume();
+    await button('Keep').click();
+    await button('Pass').click();
+    await expect(dialog.getByText('3.webp', { exact: true })).toBeVisible();
+    await window.reload();
+    await fs.rename(path.join(folder, '1.webp'), path.join(folder, 'last.webp'));
+    await fs.rename(path.join(folder, '3.webp'), path.join(folder, '0.webp'));
+    await resume();
+    await expect(dialog.getByText('0.webp', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('Photo 3 of 3')).toBeVisible();
+    await window.keyboard.press('Backspace');
+    await expect(dialog.getByText('2.webp', { exact: true })).toBeVisible();
+    await button('Pass').click();
+    await button('Keep').click();
+    const choices = dialog.getByRole('group', { name: 'Your choices' });
+    await expect(choices.getByRole('button')).toHaveCount(2);
+    await expect(button('Reconsider last.webp, kept')).toBeVisible();
+    await expect(button('Reconsider 0.webp, kept')).toBeVisible();
+  } finally {
+    await app.close();
+  }
+});
