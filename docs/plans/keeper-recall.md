@@ -293,6 +293,19 @@ Only the direct rating qualified under `8fe2f91`. The combination lost three fiv
 
 The direct rating found more five-star photos than the shipping Qwen Portfolio ranking on all seven development albums. Both found 59 of the same picks. The direct rating gained 73, lost 15 and missed another 58 in common. It outperformed the Mac blend on just one of these seven albums. The [replay command](../../evals/selection/README.md#direct-five-word-ratings) reproduced all 13 development orders from saved scores. Three fresh Qwen passes on Bicycles (positions 1, 6 and 10 in content order) reproduced both numbers exactly.
 
+**Regression outcome.** The direct rating found more picks than Qwen Portfolio in all three groups. It missed two requirements from `26272d1`. On the second owner split it trailed Curator by two hits. In the 148 burst slots it gained four over Qwen Portfolio, short of the eight needed. Keep this method in [evaluations](../../evals/selection/levels.py).
+
+| Ranking | 12 shoots, 643 slots | Reviews for 90% | 7 albums, 438 slots | Reviews for 90% | Bursts, 148 slots | Reviews for 90% | First in burst |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Qwen Portfolio | 38/111 | 1,676 | 54/143 | 1,151 | 50/152 | 426 | 59/152 |
+| Curator | 50/111 | 1,538 | 81/143 | 1,006 | 53/152 | 423 | 77/152 |
+| Mac blend | 46/111 | 1,635 | 92/143 | 927 | 52/152 | 407 | 68/152 |
+| Five words | 53/111 | 1,729 | 79/143 | 1,052 | 54/152 | 433 | 61/152 |
+
+On the twelve projects the direct rating improved eight, tied one and lost three against Qwen Portfolio. It found 32 submissions that Portfolio missed and lost 17 that Portfolio found. It needed **53 more reviews** in total to reach 90% on each shoot. No project or album reached the target with the direct rating. A better first cut can still leave important photos farther down the list.
+
+All 4,124 inputs produced scores. The five tokens accounted for 99.54% of first-token probability on average. Reconstructing the expected scores independently from the five logits reproduced all 20 full orders. The photos and selections were already known from earlier work. These are regression results.
+
 ### Can the rest of the shoot give Qwen useful context?
 
 The [Highlight4U study](https://link.springer.com/chapter/10.1007/978-3-032-36984-0_21) uses a set of likely highlights to put other photos in context. The [research release](https://github.com/naninasm/Finding-Highlight-Images-In-Your-Albums-From-Benchmark-To-MLLM) uses adapters trained for an 8B model on public judgments. Access to the owner selections requires external evaluation. We will test the idea locally with the 2B model already in the app, without training or sharing data. This is a separate experiment.
