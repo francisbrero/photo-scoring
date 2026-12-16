@@ -363,11 +363,16 @@ class Job:
 
 
 _triage_jobs: dict[str, Job] = {}
+_starting: asyncio.Event | None = None
 
 
 @router.get("/active")
 async def active_triage(resume: str | None = None):
     """Reconnect to a running job without creating work or revealing its order."""
+    # A reload can beat the original request's scan of the source and keepers.
+    # Defer restoring the library until we know if a job was registered.
+    while _starting is not None:
+        await _starting.wait()
     for job_id, job in _triage_jobs.items():
         if job.status in ("pending", "processing") or (
             job.status == "completed" and (not job.delivered or resume == job_id)
@@ -393,6 +398,20 @@ def _get_job(job_id: str, completed: bool = False) -> Job:
 
 @router.post("/start", response_model=TriageStartResponse)
 async def start_triage(config: TriageConfig, background_tasks: BackgroundTasks):
+    global _starting
+    if _starting is not None or any(
+        job.status in ("pending", "processing") for job in _triage_jobs.values()
+    ):
+        raise HTTPException(409, "Triage is already running")
+    ready = _starting = asyncio.Event()
+    try:
+        return await _prepare_triage(config, background_tasks)
+    finally:
+        _starting = None
+        ready.set()
+
+
+async def _prepare_triage(config: TriageConfig, background_tasks: BackgroundTasks):
     directory = Path(config.directory)
     if config.keeper_folder_id is not None and config.keeper_folder is None:
         raise HTTPException(400, "Select a keeper folder for this comparison.")
@@ -459,9 +478,7 @@ async def start_triage(config: TriageConfig, background_tasks: BackgroundTasks):
         if config.passes == 2:
             grids += math.ceil(min(target * 2.5, len(records)) / 16)
 
-    # Keep one active job and discard past results when starting the next one.
-    if any(job.status in ("pending", "processing") for job in _triage_jobs.values()):
-        raise HTTPException(409, "Triage is already running")
+    # Discard previous results only after a new scan succeeds.
     _triage_jobs.clear()
     job_id = str(uuid.uuid4())
     job = Job(config, records, target, keeper_ids=keepers)

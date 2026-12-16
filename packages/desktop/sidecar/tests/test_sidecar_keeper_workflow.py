@@ -5,7 +5,7 @@ import threading
 
 import httpx
 import pytest
-from fastapi import BackgroundTasks
+from fastapi import BackgroundTasks, HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image, ImageEnhance
 
@@ -64,6 +64,46 @@ def _run(client, album, **options):
     url = f"{BASE}/{start.json()['job_id']}"
     assert client.get(url + "/status").json()["status"] == "completed"
     return client.get(url + "/results").json()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("valid", [True, False])
+async def test_reload_during_discovery_waits_for_the_original_start(
+    client, album, monkeypatch, valid
+):
+    discover = triage._records
+    entered, finish = threading.Event(), threading.Event()
+
+    def scan(*args, **kwargs):
+        entered.set()
+        assert finish.wait(5)
+        return discover(*args, **kwargs)
+
+    monkeypatch.setattr(triage, "_records", scan)
+    tasks = BackgroundTasks()
+    config = triage.TriageConfig(
+        directory=str(album), target="30%" if valid else "invalid"
+    )
+    start = asyncio.create_task(triage.start_triage(config, tasks))
+    assert await asyncio.to_thread(entered.wait, 5)
+    reloaded = asyncio.create_task(triage.active_triage())
+    try:
+        await asyncio.sleep(0)
+        assert not reloaded.done()
+        with pytest.raises(HTTPException) as second:
+            await triage.start_triage(config, BackgroundTasks())
+        assert second.value.status_code == 409
+    finally:
+        finish.set()
+        await asyncio.gather(start, reloaded, return_exceptions=True)
+    if valid:
+        assert reloaded.result()["job_id"] == start.result().job_id
+        assert len(tasks.tasks) == 1
+    else:
+        assert isinstance(start.exception(), HTTPException)
+        assert start.exception().status_code == 400
+        assert reloaded.result() is None and not tasks.tasks
+        assert _run(client, album)["final_selected"] == 2
 
 
 @pytest.mark.parametrize("grouped", [False, True])
