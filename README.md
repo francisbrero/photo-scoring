@@ -106,6 +106,8 @@ uv run --frozen --offline --extra curator photo-score triage \
 
 Add `--keepers ./my-original-picks` to compare with unedited originals you previously picked, or `--check-blind` to use the completed desktop review of this exact collection. Both leave the ranking unchanged. Add `--group-similar` to see one high-rated representative per burst first. It can hide a preferred frame, so it is optional. Compare [owner-rated albums](evals/selection/README.md) and [published photographer choices](evals/frames/README.md) before relying on a ranking. Keep your originals.
 
+With grouping on, the keeper test also shows how many slots changed relative to the same ratings without grouping. Both lists use your actual cutoff. The CLI lists the keepers that entered or left and their old and new ranks. In the app, click **Gained** or **Lost** to inspect them one at a time. Opening another photo counts toward your review budget.
+
 The CLI lists missed keepers by their position in the full ranking. Unscored originals appear last. The desktop also marks the matches, so you can see which of your keepers made the cut. In both places the position reflects the chosen burst setting. Even without a keeper test, the CLI prints the relative paths of any files it couldn’t score. In the app, choose **Inspect skipped photos** to check those files.
 
 Scroll to the end of the desktop shortlist to continue reviewing in batches from the same ranking. You keep your selections. The app shows the effect on the review budget before opening the next batch. On the CLI, use a larger `--top` value and a new output directory to see a longer prefix from the cached scores.

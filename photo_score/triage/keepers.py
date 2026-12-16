@@ -3,6 +3,14 @@
 from pydantic import BaseModel
 
 
+class GroupingEffect(BaseModel):
+    """Keepers crossing the original cutoff, with their ranks before grouping."""
+
+    replaced: int
+    gained: dict[str, int]
+    lost: dict[str, int]
+
+
 class KeeperReport(BaseModel):
     """Fractions use the 0–1 scale. No positive labels means no verdict."""
 
@@ -23,6 +31,7 @@ class KeeperReport(BaseModel):
     min_review_for_90: int | None
     feasible: bool | None
     passed: bool | None
+    grouping: GroupingEffect | None = None
 
 
 def _unique_ids(ids: list[str], name: str) -> set[str]:
@@ -42,6 +51,7 @@ def evaluate_keepers(
     ranked_ids: list[str],
     *,
     reviewed: int | None = None,
+    before_grouping: list[str] | None = None,
 ) -> KeeperReport:
     """Compare a prefix of a full ranking with a completed keeper selection.
 
@@ -66,6 +76,27 @@ def evaluate_keepers(
         reviewed = min(budget, len(ranked))
     if type(reviewed) is not int or not 0 <= reviewed <= len(ranked):
         raise ValueError("Reviewed count must be between zero and the ranked count.")
+
+    grouping = None
+    if before_grouping is not None:
+        if _unique_ids(before_grouping, "before_grouping") != ranked:
+            raise ValueError("Grouping must preserve the set of scored photos.")
+        previous = {key: i for i, key in enumerate(before_grouping, 1)}
+        initial = set(before_grouping[:reviewed])
+        shown = set(ranked_ids[:reviewed])
+        grouping = GroupingEffect(
+            replaced=len(initial - shown),
+            gained={
+                key: previous[key]
+                for key in ranked_ids[:reviewed]
+                if key in keepers and key not in initial
+            },
+            lost={
+                key: previous[key]
+                for key in before_grouping[:reviewed]
+                if key in keepers and key not in shown
+            },
+        )
 
     # Keep one-based positions in the actual display order, including any
     # burst deferrals. List near misses first and unscored originals last.
@@ -95,4 +126,5 @@ def evaluate_keepers(
         else None,
         feasible=needed <= budget if keepers else None,
         passed=reviewed <= budget and hits >= needed if keepers else None,
+        grouping=grouping,
     )

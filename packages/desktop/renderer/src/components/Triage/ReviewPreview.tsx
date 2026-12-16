@@ -71,7 +71,7 @@ export function KeeperPosition({
   );
 }
 
-export type RankDifference = { foundBy: string; missedBy: string } | 'missed-by-all';
+export type RankDifference = { foundBy: string; missedBy: string } | 'missed-by-all' | 'grouping';
 
 export interface PreviewSelection {
   photos: TriagePhoto[];
@@ -107,10 +107,12 @@ export function ReviewPreview({
   const dialog = useRef<HTMLDialogElement>(null);
   const [index, setIndex] = useState(initial);
   const [detail, setDetail] = useState<Point | null>(null);
-  const [comparing, setComparing] = useState(!!difference);
+  const [comparing, setComparing] = useState(!!difference && difference !== 'grouping');
   const zoom = () => setDetail(detail ? null : center);
   const photo = photos[index];
   const checked = selected.has(photo.image_id);
+  const previousRank =
+    report?.grouping?.gained[photo.image_id] ?? report?.grouping?.lost[photo.image_id];
   const ranks = Object.entries(keeperRanks[photo.image_id] ?? {}).sort((a, b) => a[1] - b[1]);
 
   useEffect(() => {
@@ -203,6 +205,12 @@ export function ReviewPreview({
           <div className="bg-gray-900 flex flex-wrap items-center justify-between gap-2 px-5 py-2 text-sm text-gray-200">
             {difference === 'missed-by-all' ? (
               <p>Every complete ranking missed this keeper at 30%.</p>
+            ) : difference === 'grouping' ? (
+              <p>
+                Burst grouping moved this keeper from rank <strong>{previousRank}</strong> to{' '}
+                <strong>{report.keeper_ranks[photo.image_id]}</strong>. The cutoff was rank{' '}
+                {report.reviewed}.
+              </p>
             ) : (
               <p>
                 At 30%, <strong>{difference.foundBy}</strong> found this keeper.{' '}

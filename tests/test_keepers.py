@@ -6,6 +6,29 @@ from evals.triage.keepers import saved_reports, table
 from photo_score.triage.keepers import evaluate_keepers
 
 
+def test_grouping_counts_crossings_at_the_actual_cutoff_even_when_recall_ties():
+    ids = list("abcdefghijklmnopqrst")
+    keepers = list("bdght")
+    grouped = list("acfghbdeijklmnopqrs")
+    report = evaluate_keepers(
+        ids, keepers, grouped, reviewed=5, before_grouping=ids[:-1]
+    )
+    assert report.hits == 2 and report.reviewed == 5 and report.budget == 6
+    assert report.unscored_ids == ["t"]
+    assert report.grouping.model_dump() == {
+        "replaced": 3,
+        "gained": {"g": 7, "h": 8},
+        "lost": {"b": 2, "d": 4},
+    }
+    assert report.keeper_ranks["b"] == 6 and report.keeper_ranks["h"] == 5
+    assert evaluate_keepers(ids, keepers, grouped).grouping is None
+    same = evaluate_keepers(ids, keepers, grouped, reviewed=8, before_grouping=ids[:-1])
+    assert same.grouping.replaced == 0
+    assert not same.grouping.gained and not same.grouping.lost
+    with pytest.raises(ValueError, match="preserve"):
+        evaluate_keepers(ids, keepers, grouped, before_grouping=ids)
+
+
 def test_exact_goal_boundary_and_cost_of_an_extra_frame():
     inputs = [str(i) for i in range(190)]
     keepers = inputs[:50]

@@ -128,6 +128,7 @@ class Selection:
     ordered: list[ImageRecord]
     ratings: dict[str, float]
     groups: list[list[str]]
+    before_grouping: list[str] | None = None
 
 
 def _fingerprint(record: ImageRecord, cache: Cache) -> Fingerprint | None:
@@ -203,5 +204,6 @@ def rank_photos(
     if not groups:
         return Selection([], {}, [])
     by_id = {r.image_id: r for r in ordered}
-    order, stacks = prioritize_groups(list(by_id), groups)
-    return Selection([by_id[key] for key in order], dict(ratings), stacks)
+    original = list(by_id)
+    order, stacks = prioritize_groups(original, groups)
+    return Selection([by_id[key] for key in order], dict(ratings), stacks, original)

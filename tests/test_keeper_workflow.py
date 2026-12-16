@@ -111,6 +111,26 @@ def _triage(album, output, *options, top="30%"):
     )
 
 
+def test_cli_explains_changes_from_grouping_at_a_fixed_budget(album, tmp_path):
+    keepers = tmp_path / "chosen"
+    keepers.mkdir()
+    for path in album.glob("*.png"):
+        (keepers / path.name).write_bytes(path.read_bytes())
+    run = _triage(
+        album, tmp_path / "group", "--keepers", str(keepers), "--group-similar"
+    )
+    assert run.exit_code == 0, run.output
+    assert (
+        "Burst grouping replaced 1 of 2 photos. Keepers gained: 1. Lost: 1."
+        in run.output
+    )
+    assert "Lost keeper (rank 2 to 6)" in run.output
+    assert "Gained keeper (rank 3 to 2)" in run.output
+    plain = _triage(album, tmp_path / "plain", "--keepers", str(keepers))
+    assert plain.exit_code == 0, plain.output
+    assert "Burst grouping" not in plain.output
+
+
 @pytest.mark.parametrize(
     ("task", "works", "exposed"),
     [

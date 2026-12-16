@@ -140,6 +140,19 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
     setDetail({ photos, initial: 0, difference });
   }
 
+  function changedKeepers(label: string, ranks: Record<string, number>) {
+    const ids = Object.keys(ranks);
+    if (!ids.length) return null;
+    return (
+      <button
+        className="text-violet-300 hover:underline"
+        onClick={() => inspectDifference(ids, 'grouping')}
+      >
+        {label} {ids.length} {ids.length === 1 ? 'keeper' : 'keepers'}
+      </button>
+    );
+  }
+
   function reveal(id: string, photos: TriagePhoto[]) {
     setExpanded((previous) => (previous === id ? '' : id));
     countExtras(photos);
@@ -299,6 +312,21 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
             )}
             {keeperCopy}
           </div>
+          {report.grouping && (
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-300">
+              <span>
+                {report.grouping.replaced
+                  ? `Burst grouping replaced ${report.grouping.replaced} of ${report.reviewed} photos.`
+                  : 'Burst grouping kept the same shortlist.'}
+                {report.grouping.replaced > 0 &&
+                  !Object.keys(report.grouping.gained).length &&
+                  !Object.keys(report.grouping.lost).length &&
+                  ' The same keepers made the cut.'}
+              </span>
+              {changedKeepers('Gained', report.grouping.gained)}
+              {changedKeepers('Lost', report.grouping.lost)}
+            </div>
+          )}
           <SavedRankings
             primary={results.primary_ranking}
             previews={

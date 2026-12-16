@@ -579,6 +579,7 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
             job.keeper_ids,
             order,
             reviewed=len(picks),
+            before_grouping=selection.before_grouping,
         )
         # Snapshot rankings with the shortlist. Cache changes in another
         # process must never change this test when the window reloads.

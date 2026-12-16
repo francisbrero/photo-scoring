@@ -118,6 +118,24 @@ test('a tied comparison can reveal different keepers one photo at a time', async
     expect(await fs.readFile(path.join(copies, chosen))).toEqual(
       await fs.readFile(path.join(album, chosen)),
     );
+
+    // Same exact hits count, different keepers. Opening a newly gained
+    // keeper is free within this shortlist. The lost keeper costs one.
+    await button('New Triage').click();
+    await dialog.getByLabel('Show one per burst first').check();
+    await button('Start Triage').click();
+    await expect(keeperTest).toContainText('Burst grouping replaced 3 of 6 photos.');
+    await expect(keeperTest).toContainText('2 of 4 keepers found');
+    await button('Gained 1 keeper').click();
+    await expect(preview).toContainText('from rank 7 to 4. The cutoff was rank 6.');
+    await expect(preview.getByRole('status')).toContainText('6 of 20 shown');
+    await window.keyboard.press('Escape');
+    await button('Lost 1 keeper').click();
+    await expect(preview).toContainText('from rank 2 to 11. The cutoff was rank 6.');
+    await expect(preview.getByRole('status')).toContainText('7 of 20 shown');
+    await window.keyboard.press('Escape');
+    await button('Lost 1 keeper').click();
+    await expect(preview.getByRole('status')).toContainText('7 of 20 shown');
   } finally {
     await app.close();
   }

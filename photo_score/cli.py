@@ -830,6 +830,7 @@ def triage(
                     reference,
                     [r.image_id for r in selection.ordered],
                     reviewed=len(chosen),
+                    before_grouping=selection.before_grouping,
                 )
             result = TriageResult(
                 total_input=len(images),
@@ -917,6 +918,17 @@ def triage(
             f"Unscored: {report.unscored}."
         )
         by_id = {record.image_id: record for record in images}
+        if effect := report.grouping:
+            typer.echo(
+                f"Burst grouping replaced {effect.replaced} of {report.reviewed} photos. "
+                f"Keepers gained: {len(effect.gained)}. Lost: {len(effect.lost)}."
+            )
+            for label, changed in (("Gained", effect.gained), ("Lost", effect.lost)):
+                for key, before in changed.items():
+                    typer.echo(
+                        f"  {label} keeper (rank {before} to {report.keeper_ranks[key]}): "
+                        f"{by_id[key].relative_path}"
+                    )
         for key in report.missed_ids:
             rank = report.keeper_ranks[key]
             position = f"rank {rank}" if rank else "unscored"

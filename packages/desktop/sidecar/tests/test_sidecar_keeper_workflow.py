@@ -719,6 +719,15 @@ def test_saved_comparison_replays_the_jobs_burst_setting(client, album):
             1,
             row["min_review_for_90"],
         ]
+        effect = trial["keeper_report"]["grouping"]
+        if grouped:
+            assert effect == {"replaced": 0, "gained": {}, "lost": {}}
+        else:
+            assert effect is None
+    two = _run(client, album, group_similar=True, check_blind=True, target="2")
+    report = two["keeper_report"]
+    last = next(key for key in keepers if report["keeper_ranks"][key] == 6)
+    assert report["grouping"] == {"replaced": 1, "gained": {}, "lost": {last: 2}}
 
 
 def test_zero_usable_photos_still_reports_every_missed_keeper(client, tmp_path):
