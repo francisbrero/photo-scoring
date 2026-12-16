@@ -37,6 +37,14 @@ The first local trials produced many ties. The model also assigned low noise-con
 - **Keep the rest accessible.** Published photographer choices often fall below the initial cutoff. Offer another 10% of the offline ranking at a time, stopping at the review budget before crossing it. Require an explicit action to see additional frames. Count each extra frame once, keep the initial result fixed and exclude any session over budget from a passing verdict.
 - **Separate delivery from experiments.** The refreshed app and conflict resolution belong to the existing pull request. The selection work builds on that branch. Keep experiments that fail their predeclared checks in the evaluation tools and documentation. No paid calls, public distribution, automatic training or changes to original photos are needed to run a keeper test.
 
+### Memory use on Apple Silicon
+
+A long public Qwen run caused memory pressure on a 24 GB Mac. The local client now releases unused Metal buffers after processing the prompt, every 16 generated tokens and after each review. The callback returns the original score tensor unchanged. The model stays loaded. CPU and CUDA generation are unchanged.
+
+On nine public examples, the largest [Metal driver allocation](https://docs.pytorch.org/docs/2.11/generated/torch.mps.driver_allocated_memory.html) sampled at token boundaries fell from 13.55 GB to 6.05 GB with the periodic [cache release](https://docs.pytorch.org/docs/2.11/generated/torch.mps.empty_cache.html). Measurements include cached memory. They are not a system-wide peak or minimum hardware requirement. The nine responses were byte-identical. One exceeded the token budget while repeating its critique and still counted as an invalid review. No retry or estimate replaced it.
+
+The check used native arm64, Torch 2.11, Transformers 5.3 and `local-review-v5`. The one-based input positions in ascending content order were Gallery 106 and 100, Lully 12, Pavement 281 and Six walks 17, 86, 714, 718 and 720. The first example exercised the full 384 tokens. The other eight averaged 4.31 seconds before the change and 4.25 seconds with periodic release on this machine. Both measurements started each subsequent photo with unused buffers released. Timing is descriptive.
+
 ## Desktop 0.4 and triage evaluation
 
 - **Use the desktop UI for local Qwen.** The browser workspace remains independent. It links to desktop setup from the AI review dialog. The desktop library and triage dialog both offer the model. Restore a previous local choice on startup. Require an explicit selection for paid services.

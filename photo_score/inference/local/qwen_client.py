@@ -1,7 +1,9 @@
 """One local Qwen3-VL review for aesthetics, pixel estimates for technique."""
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
+from typing import Self, TypeVar
 
 from PIL import Image
 
@@ -31,6 +33,25 @@ Return only a flat JSON object, in this order:
   "tip": "one concrete change addressing the distraction, at most 14 words"
 }
 Use the full 0 to 100 scale for each independent score. 25 means a serious flaw. 50 is an ordinary record of a scene. 65 is competent but familiar. 80 deserves a shortlist. Reserve 95 for rare, unforgettable work."""
+
+
+_Scores = TypeVar("_Scores")
+
+
+class _ReleaseMPSCache:
+    """Release unused Metal buffers during decoding, leaving token scores intact."""
+
+    def __init__(self, release: Callable[[], None]) -> None:
+        self.release = release
+        self.step = 0
+
+    def __call__(self, input_ids: object, scores: _Scores) -> _Scores:
+        # A long response can retain several GB of differently sized buffers
+        # before generate() returns. Release after prefill and every 16 tokens.
+        if self.step % 16 == 0:
+            self.release()
+        self.step += 1
+        return scores
 
 
 class QwenLocalClient:
@@ -93,9 +114,13 @@ class QwenLocalClient:
             return_dict=True,
             return_tensors="pt",
         ).to(self._device)
+        processors = None
+        if self._device == "mps":
+            processors = [_ReleaseMPSCache(torch.mps.empty_cache)]
         with torch.inference_mode():
             output = self._model.generate(
                 **inputs,
+                logits_processor=processors,
                 max_new_tokens=384,
                 do_sample=False,
                 temperature=None,
@@ -140,6 +165,11 @@ class QwenLocalClient:
                 )
             try:
                 response = self._run_inference(rgb)
+                if self._device == "mps":
+                    import torch
+
+                    # The desktop worker may sit idle between photographs.
+                    torch.mps.empty_cache()
             except (ImportError, OSError, RuntimeError, KeyError, ValueError) as exc:
                 raise LocalInferenceError(
                     f"Local Qwen inference failed: {exc}"
@@ -189,7 +219,7 @@ class QwenLocalClient:
             elif self._device == "mps":
                 torch.mps.empty_cache()
 
-    def __enter__(self) -> "QwenLocalClient":
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *args) -> None:

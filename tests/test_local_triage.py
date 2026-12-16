@@ -3,8 +3,10 @@
 import hashlib
 import json
 from collections import Counter
+from contextlib import nullcontext
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
@@ -102,7 +104,7 @@ def test_saved_ratings_reproduce_the_same_picks():
             if split == "stress":
                 assert len(summary[key]["original_wins"]) == 4
         with pytest.raises(ValueError, match="shortlist"):
-            summarize(ratings, split, 20, dict.fromkeys(CRITERIA, []))
+            summarize(ratings, split, 20, {key: [] for key in CRITERIA})
         with pytest.raises(ValueError, match="exactly once"):
             summarize(dict(list(ratings.items())[1:]), split, 20)
 
@@ -232,6 +234,44 @@ def test_local_quality_matches_quick_and_errors_are_distinct(tmp_path):
     ):
         client.review(path)
     assert not isinstance(err.value, InvalidReview)
+
+
+@pytest.mark.parametrize("device", ["mps", "cpu", "cuda"])
+def test_qwen_releases_unused_metal_buffers_without_changing_token_scores(
+    tmp_path, device
+):
+    photo = tmp_path / "gradient.png"
+    Image.linear_gradient("L").save(photo)
+    mps = MagicMock()
+    torch = SimpleNamespace(inference_mode=nullcontext, mps=mps)
+    client = QwenLocalClient(tmp_path, device)
+    client._model = MagicMock()
+    client._processor = MagicMock()
+    client._processor.apply_chat_template.return_value.to.return_value = {
+        "input_ids": SimpleNamespace(shape=(1, 4))
+    }
+    client._processor.batch_decode.side_effect = [[_review(0.8)], ["not JSON"]]
+
+    def generate(**options):
+        processors = options["logits_processor"]
+        if device == "mps":
+            (processor,) = processors
+            scores = object()
+            for step in range(33):
+                assert processor(None, scores) is scores
+                assert mps.empty_cache.call_count == 1 + step // 16
+        else:
+            assert processors is None
+        return MagicMock()
+
+    client._model.generate.side_effect = generate
+    with patch.dict("sys.modules", torch=torch):
+        client.review(photo)
+        assert mps.empty_cache.call_count == (4 if device == "mps" else 0)
+        mps.reset_mock()
+        with pytest.raises(InvalidReview):
+            client.review(photo)
+        assert mps.empty_cache.call_count == (4 if device == "mps" else 0)
 
 
 def test_stop_after_photo_and_stable_ties(folder):
