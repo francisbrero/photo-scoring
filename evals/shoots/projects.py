@@ -71,11 +71,18 @@ LATER = Study(
     "7066629504f2510a4d91b6a63c957028153f6c9fe86e6ef92e23b8e3e9925abc",
 )
 
+DENSE = Study(
+    "dense",
+    "a9fc820eb7d700edf5c2ba4c4082c8950aaea04492b957d2c8e77d84eea23293",
+    "b3a7bc6e81d1396b7dd47d34cc0979f0f915a0423e370c6bccf778ceac14c219",
+)
+
 SHEET_STUDIES = {
     "assignments": FIRST,
     "confirmation": CONFIRMATION,
     "neighbors": NEIGHBORS,
     "later": LATER,
+    "dense": DENSE,
 }
 
 
