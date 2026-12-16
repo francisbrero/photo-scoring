@@ -2,7 +2,10 @@
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from pathlib import Path
 
+from photo_score.inference.errors import InvalidReview
+from photo_score.inference.local.curator import MODEL, REVISION, Assessment
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord
 from photo_score.triage.groups import (
@@ -13,6 +16,37 @@ from photo_score.triage.groups import (
 )
 
 FINGERPRINT_MODEL = "local/visual-groups"
+
+
+def curator_ratings(
+    records: list[ImageRecord],
+    cache: Cache,
+    assess: Callable[[Path], Assessment],
+    *,
+    progress: Callable[[int, int], None] | None = None,
+    cancelled: Callable[[], bool] | None = None,
+) -> tuple[dict[str, float], int]:
+    """Score only cache misses, keeping every valid result across cancellation."""
+    ratings = {}
+    hits = 0
+    for index, record in enumerate(records):
+        if cancelled and cancelled():
+            break
+        if progress:
+            progress(index, len(records))
+        key = (record.image_id, MODEL, REVISION)
+        previous = cache.get_inference(*key)
+        if previous is not None:
+            result = Assessment.model_validate(previous.raw_response)
+            hits += 1
+        else:
+            try:
+                result = assess(record.file_path)
+            except InvalidReview:
+                continue
+            cache.store_inference(*key, result.model_dump())
+        ratings[record.image_id] = 100 * result.score
+    return ratings, hits
 
 
 @dataclass

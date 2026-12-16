@@ -578,14 +578,14 @@ def triage(
         typer.Option(
             "--criteria",
             "-c",
-            help="Pick standout, quality, portfolio, or custom text for cloud grids.",
+            help="Pick standout, quality, portfolio, keepers (Curator) or custom text for cloud grids.",
         ),
-    ] = "standout",
+    ] = "",
     backend: Annotated[
         str,
         typer.Option(
             "--backend",
-            help="Use quick pixel estimates, local Qwen, or paid cloud grids.",
+            help="Use quick estimates, curator (CLIP), local Qwen, or paid cloud grids.",
         ),
     ] = "quick",
     group_similar: Annotated[
@@ -645,6 +645,9 @@ def triage(
         # Select top 10% of photos with stand-out potential
         photo-score triage -i ./vacation -o ./best --top 10%
 
+        # Check the offline Curator against previously chosen originals
+        photo-score triage -i ./vacation -o ./best --top 30% --backend curator --keepers ./chosen
+
         # Select the best 50 photos using offline Qwen reviews
         photo-score triage -i ./vacation -o ./best --top 50 --backend local -c portfolio
 
@@ -664,14 +667,17 @@ def triage(
         contains_directory,
         reference_for,
     )
-    from photo_score.triage.selection import rank_photos
+    from photo_score.triage.selection import curator_ratings, rank_photos
     from photo_score.triage.selector import TriageResult, TriageSelector
 
     setup_logging(verbose)
     logger = logging.getLogger(__name__)
 
-    if backend not in ("quick", "local", "cloud"):
-        raise typer.BadParameter("--backend must be quick, local, or cloud.")
+    if backend not in ("quick", "local", "curator", "cloud"):
+        raise typer.BadParameter("--backend must be quick, local, curator, or cloud.")
+    criteria = criteria or ("keepers" if backend == "curator" else "standout")
+    if backend == "curator" and criteria != "keepers":
+        raise typer.BadParameter("Curator ranks for keepers. Omit --criteria.")
     if backend == "cloud" and (group_similar or keepers or check_blind):
         raise typer.BadParameter("Grouping and keeper checks require a local mode.")
     if keepers and check_blind:
@@ -683,7 +689,7 @@ def triage(
             check_separate_folders(input_dir, keepers, output_dir)
         except ValueError as exc:
             raise typer.BadParameter(str(exc)) from exc
-    if backend != "cloud" and criteria not in CRITERIA:
+    if backend in ("quick", "local") and criteria not in CRITERIA:
         raise typer.BadParameter(
             "Choose standout, quality or portfolio for local triage."
         )
@@ -759,23 +765,27 @@ def triage(
         else:
             cache = Cache()
             reference = reference_for(images, cache, folder=keepers, sealed=check_blind)
-            with create_inference_client(backend=backend) as client:
-                pipeline = ScoringPipeline(get_default_config(), cache, client)
-                scored = photo_scores(
-                    images,
-                    pipeline,
-                    progress=lambda i, n: typer.echo(f"Reviewing {i + 1}/{n}"),
+
+            def progress(i: int, n: int) -> None:
+                typer.echo(f"Reviewing {i + 1}/{n}")
+
+            if backend == "curator":
+                from photo_score.inference.local.curator import Curator
+
+                ratings, hits = curator_ratings(
+                    images, cache, Curator().assess, progress=progress
                 )
-            selection = rank_photos(
-                images,
-                {row.image_id: rating(row, criteria) for row in scored},
-                cache,
-                group_similar=group_similar,
-            )
+            else:
+                with create_inference_client(backend=backend) as client:
+                    pipeline = ScoringPipeline(get_default_config(), cache, client)
+                    scored = photo_scores(images, pipeline, progress=progress)
+                ratings = {row.image_id: rating(row, criteria) for row in scored}
+                hits = pipeline.hits
+            selection = rank_photos(images, ratings, cache, group_similar=group_similar)
             chosen = selection.ordered[:target_count]
             if not chosen:
                 raise InferenceError("No photos could be reviewed.")
-            typer.echo(f"Cached reviews: {pipeline.hits}")
+            typer.echo(f"Cached reviews: {hits}")
             if group_similar:
                 typer.echo(f"Groups of similar photos: {len(selection.groups)}")
             if reference is not None:
@@ -806,7 +816,7 @@ def triage(
                         typer.echo(f"Missed keeper: {record.relative_path}")
             result = TriageResult(
                 total_input=len(images),
-                pass1_survivors=len(scored),
+                pass1_survivors=len(ratings),
                 final_selected=len(chosen),
                 selected_paths=[item.file_path for item in chosen],
                 grids_processed=0,
@@ -859,25 +869,36 @@ def models_cmd(
         str,
         typer.Argument(help="Action: 'list', 'download', or 'delete'."),
     ],
+    curator: Annotated[
+        bool, typer.Option("--curator", help="Manage Curator weights instead of Qwen.")
+    ] = False,
 ) -> None:
     """Manage local inference models."""
+    from photo_score.inference.local.curator import TOTAL_BYTES, CuratorManager
     from photo_score.inference.local.model_manager import ModelManager
 
-    manager = ModelManager()
+    manager = CuratorManager() if curator else ModelManager()
 
     if action == "list":
-        models_list = manager.list_models()
-        if not models_list:
+        models_list = [] if curator else manager.list_models()
+        dedicated = CuratorManager()
+        if dedicated.is_model_available():
+            typer.echo(f"  Curator ({TOTAL_BYTES / 1e6:.0f} MB) - {dedicated.path}")
+        elif not models_list:
             typer.echo("No local models downloaded.")
-            typer.echo("Run: photo-score models download")
-        else:
-            for m in models_list:
-                typer.echo(f"  {m.model_id} ({m.size_gb:.1f} GB) - {m.path}")
+            typer.echo(
+                "Run: photo-score models download --curator or photo-score models download"
+            )
+        for m in models_list:
+            typer.echo(f"  {m.model_id} ({m.size_gb:.1f} GB) - {m.path}")
     elif action == "download":
-        if manager.is_model_available():
+        if not curator and manager.is_model_available():
             typer.echo("Model already downloaded.")
             return
-        typer.echo(f"Downloading {manager.model_id} (about 4 GB)...")
+        if curator:
+            typer.echo(f"Installing Curator ({TOTAL_BYTES / 1e6:.0f} MB)...")
+        else:
+            typer.echo(f"Downloading {manager.model_id} (about 4 GB)...")
         try:
             path = manager.download_model()
         except ImportError as exc:
@@ -888,7 +909,7 @@ def models_cmd(
             raise typer.Exit(1) from exc
         typer.echo(f"Model downloaded to: {path}")
     elif action == "delete":
-        if not manager.is_model_available():
+        if not manager.path.exists():
             typer.echo("No model to delete.")
             return
         manager.delete_model()

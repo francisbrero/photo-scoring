@@ -18,6 +18,12 @@ We fixed the split and the 5/5 threshold before running predictions. The input a
 - Report each album, overall recall and the unweighted mean of owner recalls. `To 90%` gives the shortest prefix that contains at least 90% of the owner’s five-star photos. The random baseline sums the number of five-star images times the reviewed fraction within each album. ρ is Spearman correlation between displayed order and all five rating levels with average ranks for tied labels. Incomplete rankings omit ρ and show the unscored count.
 - Freeze methods using development albums only. Open the holdout once for a final comparison. Once inspected, those owners serve as regression cases. Future independent claims need new albums. These small, resized photographs cannot establish full-resolution focus detection or performance on an unseen personal collection.
 
+### Methods fixed before opening the holdout
+
+The primary comparison uses Quick Portfolio (`quick-v3`), Qwen Portfolio (`local-review-v5`) and Curator (`curator-v1`). Each ranks by a single photo’s rating. No grouping, owner feedback, metadata boost or selection from another method enters those rankings. Quick and Qwen Standout are additional checks for the original UI settings. Measure grouping separately with the same cached scores.
+
+On development albums we compared general visual embeddings, dedicated aesthetics heads and simple combinations. The candidate selected for evaluation is one [quantized CLIP ViT-L/14 encoder](https://huggingface.co/Xenova/clip-vit-large-patch14/tree/c307790166907339eed5a9a53a249af534102536) with the [AVA+Logos ReLU head](https://github.com/christophschuhmann/improved-aesthetic-predictor/tree/6934dd81792f086e613a121dbce43082cb8be85e). The [implementation](../../photo_score/inference/local/curator.py) pins both artifacts by SHA-256. It resizes the full upright frame to 224 × 224, applies CLIP normalization, normalizes the embedding, divides the output by ten and clips it to [0, 1]. Solid-color frames rank last. The result is a relative aesthetic rating. It cannot tell us the probability the owner would keep the photograph.
+
 ## Reproduce
 
 From the repository root, prepare the data once and run offline. A clean preparation requires about 85 MB including the archive.
