@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import sqlite3
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -29,6 +30,39 @@ def _reference_hash(keeper_ids: list[str] | None) -> str | None:
     if not keeper_ids:
         return None
     return hashlib.sha256("\n".join(sorted(keeper_ids)).encode()).hexdigest()
+
+
+def _exposure_keys(image_ids: Iterable[str]) -> list[bytes]:
+    # Keep one local digest per distinct photo. No paths, timestamps, ranks,
+    # group memberships or links to the answer keys.
+    return [hashlib.sha256(i.encode()).digest() for i in set(image_ids)]
+
+
+def _any_exposed(conn: sqlite3.Connection, keys: list[bytes]) -> bool:
+    for start in range(0, len(keys), 500):
+        batch = keys[start : start + 500]
+        placeholders = ",".join("?" for _ in batch)
+        if conn.execute(
+            f"SELECT 1 FROM keeper_exposures WHERE digest IN ({placeholders}) LIMIT 1",
+            batch,
+        ).fetchone():
+            return True
+    return False
+
+
+def _first_reference(
+    conn: sqlite3.Connection, collection_id: str, digest: str | None, keys: list[bytes]
+) -> None:
+    # Insert first to serialize concurrent sealing and scoring. An existing
+    # reference stays valid even when another folder later reuses a photo.
+    inserted = conn.execute(
+        "INSERT OR IGNORE INTO keeper_baselines VALUES (?, ?)", (collection_id, digest)
+    )
+    if inserted.rowcount and digest and _any_exposed(conn, keys):
+        conn.execute(
+            "UPDATE keeper_baselines SET reference_hash = NULL WHERE collection_id = ?",
+            (collection_id,),
+        )
 
 
 def _metadata_from_row(row: sqlite3.Row) -> ImageMetadata:
@@ -71,7 +105,13 @@ class Cache:
             ).fetchone()[0]
         return {"total_entries": count, "cache_size_bytes": self.db_path.stat().st_size}
 
-    def save_keepers(self, collection_id: str, keeper_ids: list[str]) -> None:
+    def save_keepers(
+        self,
+        collection_id: str,
+        keeper_ids: list[str],
+        *,
+        image_ids: Iterable[str] = (),
+    ) -> None:
         """Seal personal decisions locally. Retrying the same write is safe."""
         encoded = json.dumps(sorted(keeper_ids))
         with sqlite3.connect(self.db_path) as conn:
@@ -87,9 +127,11 @@ class Cache:
                 raise ValueError("This collection already has a sealed keeper test.")
             # A reference sealed before any suggestions remains independent even
             # when the first run doesn't ask to see its test results.
-            conn.execute(
-                "INSERT OR IGNORE INTO keeper_baselines VALUES (?, ?)",
-                (collection_id, _reference_hash(keeper_ids)),
+            _first_reference(
+                conn,
+                collection_id,
+                _reference_hash(keeper_ids),
+                _exposure_keys([*keeper_ids, *image_ids]),
             )
 
     def get_keepers(self, collection_id: str) -> list[str] | None:
@@ -100,7 +142,9 @@ class Cache:
             ).fetchone()
         return json.loads(row[0]) if row else None
 
-    def has_baseline(self, collection_id: str) -> bool:
+    def has_baseline(
+        self, collection_id: str, *, image_ids: Iterable[str] = ()
+    ) -> bool:
         with sqlite3.connect(self.db_path) as conn:
             return (
                 conn.execute(
@@ -108,26 +152,35 @@ class Cache:
                     (collection_id,),
                 ).fetchone()
                 is not None
-            )
+            ) or _any_exposed(conn, _exposure_keys(image_ids))
 
-    def record_ranking(self, collection_id: str, keeper_ids: list[str] | None) -> bool:
+    def record_ranking(
+        self,
+        collection_id: str,
+        keeper_ids: list[str] | None,
+        *,
+        image_ids: Iterable[str],
+    ) -> bool:
         """Return whether these picks arrived after scores or a different test.
 
-        Store only a one-way digest of the first reference, or NULL if there
-        was none. No filenames or suggestions are retained. The scorer never
-        reads this table.
+        The first reference and prior photo exposure are checked separately.
+        Neither table supplies information to any ranking.
         """
         digest = _reference_hash(keeper_ids)
+        keys = _exposure_keys(image_ids)
         with sqlite3.connect(self.db_path) as conn:
-            conn.execute(
-                "INSERT OR IGNORE INTO keeper_baselines VALUES (?, ?)",
-                (collection_id, digest),
+            _first_reference(conn, collection_id, digest, keys)
+            conn.executemany(
+                "INSERT OR IGNORE INTO keeper_exposures VALUES (?)",
+                ((key,) for key in keys),
             )
+            if digest is None:
+                return False
             previous = conn.execute(
                 "SELECT reference_hash FROM keeper_baselines WHERE collection_id = ?",
                 (collection_id,),
             ).fetchone()
-        return digest is not None and previous[0] != digest
+        return previous[0] != digest
 
     def _ensure_dir(self) -> None:
         """Keep the app's private choices, features and credentials owner-only."""
@@ -165,6 +218,11 @@ class Cache:
                     collection_id TEXT PRIMARY KEY,
                     reference_hash TEXT
                 )
+            """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS keeper_exposures (
+                    digest BLOB PRIMARY KEY
+                ) WITHOUT ROWID
             """)
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS inference_results (

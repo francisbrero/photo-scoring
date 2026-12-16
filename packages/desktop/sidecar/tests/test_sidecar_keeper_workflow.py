@@ -534,6 +534,37 @@ def test_builtins_fill_a_fresh_comparison_without_changing_picks(
     }
 
 
+@pytest.mark.parametrize("sealed_first", [True, False])
+def test_shared_photos_are_only_independent_if_sealed_before_suggestions(
+    client, album, tmp_path, sealed_first
+):
+    shared = tmp_path / "other"
+    shared.mkdir()
+    (shared / "renamed.png").write_bytes((album / "a.png").read_bytes())
+    for i in range(5):
+        Image.new("RGB", (29, 22), (25 * i, 120, 110)).save(shared / f"{i}.png")
+    task = _reference(client, shared)
+    assert not task["previously_ranked"]
+    # Include the overlapping photo among the passes to catch checks that
+    # only consider the positive labels.
+    keepers = [task["photos"][0]["image_id"]]
+    choices = {
+        "directory": str(shared),
+        "collection_id": task["collection_id"],
+        "keeper_ids": keepers,
+        "passed_ids": [p["image_id"] for p in task["photos"][1:]],
+    }
+    if sealed_first:
+        assert client.post(REFERENCE, json=choices).status_code == 200
+        assert not _reference(client, album)["previously_ranked"]
+    _run(client, album)
+    if not sealed_first:
+        assert _reference(client, shared)["previously_ranked"]
+        assert client.post(REFERENCE, json=choices).status_code == 200
+    assert _run(client, shared, check_blind=True)["exploratory"] is not sealed_first
+    assert _run(client, shared, check_blind=True)["exploratory"] is not sealed_first
+
+
 def test_prior_suggestions_make_a_late_review_exploratory(client, album):
     assert not _reference(client, album)["previously_ranked"]
     prior = _run(client, album)

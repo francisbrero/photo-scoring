@@ -187,7 +187,8 @@ def blind_review(directory: Path):
         "collection_id": key,
         "photos": records,
         "saved_count": len(saved) if saved is not None else None,
-        "previously_ranked": saved is None and cache.has_baseline(key),
+        "previously_ranked": saved is None
+        and cache.has_baseline(key, image_ids=(r.image_id for r in records)),
     }
 
 
@@ -203,7 +204,7 @@ def seal_blind_review(request: BlindReviewRequest):
             r.image_id for r in records
         }:
             raise ValueError("Choose keep or pass exactly once for every photo.")
-        Cache().save_keepers(request.collection_id, keepers)
+        Cache().save_keepers(request.collection_id, keepers, image_ids=choices)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     return {"saved_count": len(keepers)}
@@ -296,7 +297,11 @@ class Job:
         # to check. There is no ranking to influence a future blind review.
         if not self.picks and not self.keeper_ids:
             return False
-        return Cache().record_ranking(collection_id(self.records), self.keeper_ids)
+        return Cache().record_ranking(
+            collection_id(self.records),
+            self.keeper_ids,
+            image_ids=(r.image_id for r in self.records),
+        )
 
     def advance(self, phase: str, done: int, total: int, message: str) -> None:
         percentage = done * 100 / total

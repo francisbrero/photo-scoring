@@ -13,6 +13,38 @@ from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageMetadata, NormalizedAttributes
 
 
+def test_exposure_history_tracks_overlap_without_paths_or_membership(tmp_path):
+    database = tmp_path / "cache.db"
+    local = Cache(database)
+    photos = [f"private-{i}" for i in range(2003)]
+    local.save_keepers("sealed", [photos[0]], image_ids=photos)
+    assert not local.has_baseline("another", image_ids=photos)
+    assert not local.record_ranking("shown", None, image_ids=[photos[-1]] * 2)
+    assert local.has_baseline("another", image_ids=photos)
+    assert not local.has_baseline("subset", image_ids=photos[:-1])
+    assert not local.record_ranking("sealed", [photos[0]], image_ids=photos)
+    assert local.record_ranking("larger", ["new"], image_ids=[*photos, "new"])
+    assert not local.record_ranking("fresh", ["unrelated"], image_ids=["unrelated"])
+    with sqlite3.connect(database) as conn:
+        rows = conn.execute("SELECT * FROM keeper_exposures").fetchall()
+    assert len(rows) == len(photos) + 2
+    assert all(len(row) == 1 and len(row[0]) == 32 for row in rows)
+
+
+def test_upgrading_an_exact_set_cache_preserves_original_baselines(tmp_path):
+    database = tmp_path / "cache.db"
+    earlier = Cache(database)
+    earlier.save_keepers("before", ["pick"])
+    earlier.record_ranking("late", None, image_ids=["other"])
+    with sqlite3.connect(database) as conn:
+        conn.execute("DROP TABLE keeper_exposures")
+    upgraded = Cache(database)
+    assert upgraded.get_keepers("before") == ["pick"]
+    assert not upgraded.record_ranking("before", ["pick"], image_ids=["pick"])
+    assert upgraded.record_ranking("late", ["other"], image_ids=["other"])
+    assert upgraded.record_ranking("reused", ["other"], image_ids=["other", "new"])
+
+
 @pytest.mark.skipif(os.name != "posix", reason="POSIX file permissions")
 def test_default_cache_private_on_creation_and_upgrade(tmp_path, monkeypatch):
     folder = tmp_path / ".photo_score"

@@ -178,7 +178,9 @@ def _result(
     if request and request.library_ids:
         if attrs.image_id not in request.library_ids:
             raise HTTPException(409, "The photo changed. Refresh your folder.")
-        cache.record_ranking(collection_digest(request.library_ids), None)
+        cache.record_ranking(
+            collection_digest(request.library_ids), None, image_ids=[attrs.image_id]
+        )
     return result
 
 
@@ -348,7 +350,11 @@ def get_cached_scores(request: CachedScoreRequest):
         except (HTTPException, OSError):
             scores[name] = None
     if any(scores.values()):
-        cache.record_ranking(collection_digest(ids), None)
+        cache.record_ranking(
+            collection_digest(ids),
+            None,
+            image_ids=(s.image_id for s in scores.values() if s is not None),
+        )
     return CachedScoreResponse(scores=scores)
 
 

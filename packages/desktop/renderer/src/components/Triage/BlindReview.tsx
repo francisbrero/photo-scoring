@@ -185,7 +185,8 @@ function ReviewSession({
           <h2 className="font-semibold text-lg">Blind review</h2>
           {previouslyRanked ? (
             <p className="text-amber-200 text-xs">
-              Previously ranked on this device. These results will be exploratory.
+              Previously ranked on this device, in part or in full. These results will be
+              exploratory.
             </p>
           ) : (
             <p className="text-gray-400 text-xs">

@@ -1,5 +1,6 @@
 """Verify offline triage against independent content IDs and real output links."""
 
+import csv
 from pathlib import Path
 from unittest.mock import patch
 
@@ -120,6 +121,57 @@ def test_benchmark_only_marks_the_exported_set_when_ratings_exist(
     db = cache.Cache()
     assert db.has_baseline(collection_id(photos[:4])) is exposed
     assert not db.has_baseline(collection_id(photos))
+    # A larger album includes these scored files. A disjoint set is clean.
+    assert (
+        db.has_baseline(collection_id(photos), image_ids=(p.image_id for p in photos))
+        is exposed
+    )
+    assert not db.has_baseline(
+        collection_id(photos[4:]), image_ids=(p.image_id for p in photos[4:])
+    )
+
+
+@pytest.mark.parametrize("prior", ["triage", "run", "compare"])
+def test_adding_a_photo_does_not_make_previous_suggestions_blind(
+    album, tmp_path, prior
+):
+    (album / "bad.jpg").unlink()
+    chosen = tmp_path / "chosen"
+    chosen.mkdir()
+    (chosen / "original.png").write_bytes((album / "a.png").read_bytes())
+    first = tmp_path / "first"
+    if prior == "triage":
+        initial = _triage(album, first)
+    elif prior == "run":
+        initial = CliRunner().invoke(
+            cli.app, ["run", "-i", str(album), "-o", str(first.with_suffix(".csv"))]
+        )
+    else:
+        initial = CliRunner().invoke(
+            cli.app,
+            [
+                "compare",
+                "-i",
+                str(album),
+                "--keepers",
+                str(chosen),
+                "--include-builtins",
+            ],
+        )
+    assert initial.exit_code == 0, initial.output
+    (album / "a.png").rename(album / "renamed.png")
+    Image.new("RGB", (37, 21), "yellow").save(album / "extra.png")
+    check = _triage(album, tmp_path / "second", "--keepers", str(chosen))
+    assert check.exit_code == 0, check.output
+    assert "Exploratory comparison" in check.output
+    report = CliRunner().invoke(
+        cli.app,
+        ["compare", "-i", str(album), "--keepers", str(chosen), "--csv"],
+    )
+    assert report.exit_code == 0, report.output
+    assert {r["exploratory"] for r in csv.DictReader(report.stdout.splitlines())} == {
+        "1"
+    }
 
 
 @pytest.mark.parametrize("vision", [False, True])

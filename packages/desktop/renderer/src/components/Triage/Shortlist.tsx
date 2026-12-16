@@ -241,8 +241,8 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
           </div>
           {results.exploratory && (
             <p className="mt-2 text-sm text-amber-200">
-              These picks differ from the first test or arrived after scores were shown. For an
-              independent test, choose keepers before ranking a new collection.
+              The first picks differed, or some photos were ranked before you chose. For an
+              independent test, make your picks before viewing suggestions in any folder.
             </p>
           )}
           <div className="flex items-center flex-wrap gap-x-5 gap-y-2 text-sm text-gray-300 mt-2">

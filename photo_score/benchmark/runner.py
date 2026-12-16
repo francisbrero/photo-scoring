@@ -48,6 +48,7 @@ class BenchmarkResult:
     images: list[str] = field(default_factory=list)
     results: list[ModelResult] = field(default_factory=list)
     collection_id: str | None = None
+    rated_ids: set[str] = field(default_factory=set, repr=False)
 
 
 class BenchmarkRunner:
@@ -156,6 +157,12 @@ class BenchmarkRunner:
                         task_prompts[task],
                     )
                     benchmark.results.append(result)
+                    if (
+                        result.success
+                        and result.response
+                        and task in ("aesthetic", "technical")
+                    ):
+                        benchmark.rated_ids.add(image.image_id)
 
                     # Small delay to avoid rate limiting
                     time.sleep(0.5)

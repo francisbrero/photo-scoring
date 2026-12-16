@@ -215,7 +215,9 @@ def run(
     # Write output
     if results:
         write_csv(results, output_file, config)
-        pipeline.cache.record_ranking(collection_id(images), None)
+        pipeline.cache.record_ranking(
+            collection_id(images), None, image_ids=(r.image_id for r in results)
+        )
         typer.echo(f"\nResults written to {output_file}")
         typer.echo(f"Processed: {len(results)} images")
         typer.echo(f"Cache hits: {pipeline.hits}, Cache misses: {pipeline.misses}")
@@ -302,7 +304,9 @@ def rescore(
     # Write output
     if results:
         write_csv(results, output_file, config)
-        pipeline.cache.record_ranking(collection_id(images), None)
+        pipeline.cache.record_ranking(
+            collection_id(images), None, image_ids=(r.image_id for r in results)
+        )
         typer.echo(f"\nResults written to {output_file}")
         typer.echo(f"Scored: {len(results)} images")
         if missing:
@@ -387,6 +391,8 @@ def calibrate(
         typer.echo(str(exc), err=True)
         raise typer.Exit(1)
     results = []
+    cache = Cache()
+    collection = collection_id(images)
 
     try:
         for i, image in enumerate(images):
@@ -398,8 +404,7 @@ def calibrate(
                 typer.echo(f"Skipped {image.filename}: {exc}", err=True)
                 continue
             result.image_path = image.relative_path
-            if not results:
-                Cache().record_ranking(collection_id(images), None)
+            cache.record_ranking(collection, None, image_ids=[image.image_id])
             results.append(result)
 
             # Print summary
@@ -546,11 +551,8 @@ def benchmark(
         )
 
     runner.save_results(result, output_file)
-    if result.collection_id and any(
-        row.success and row.response and row.task in ("aesthetic", "technical")
-        for row in result.results
-    ):
-        Cache().record_ranking(result.collection_id, None)
+    if result.collection_id and result.rated_ids:
+        Cache().record_ranking(result.collection_id, None, image_ids=result.rated_ids)
     runner.print_summary(result)
 
 
@@ -842,7 +844,9 @@ def triage(
 
     def record_exposure() -> None:
         nonlocal exploratory
-        exploratory = cache.record_ranking(collection_id(images), reference)
+        exploratory = cache.record_ranking(
+            collection_id(images), reference, image_ids=(r.image_id for r in images)
+        )
 
     if result.selected_paths:
         try:
@@ -918,8 +922,9 @@ def _test_percent(fraction: float | None) -> str:
 
 
 _LATE_REFERENCE = (
-    "Exploratory comparison. These picks differ from the first test or arrived "
-    "after scores were shown. For an independent test, choose keepers before ranking."
+    "Exploratory comparison. The first picks differed, or some photos were "
+    "already scored or ranked on this device. Choose keepers before viewing "
+    "suggestions, including in overlapping folders."
 )
 
 
@@ -1023,7 +1028,9 @@ def compare(
         raise typer.Exit(1)
     total = len(records)
     n = len(reference)
-    exploratory = cache.record_ranking(collection_id(records), reference)
+    exploratory = cache.record_ranking(
+        collection_id(records), reference, image_ids=(r.image_id for r in records)
+    )
     if csv_output:
         import csv
         import sys
