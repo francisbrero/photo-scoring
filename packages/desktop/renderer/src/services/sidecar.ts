@@ -133,7 +133,7 @@ export async function scorePhoto(
   imagePath: string,
   backend: Backend,
   configPath?: string,
-  libraryIds?: string[],
+  imageId?: string,
 ): Promise<ScoreResult> {
   const baseUrl = await getBaseUrl();
   const response = await fetch(`${baseUrl}/api/inference/${scoreRoutes[backend]}`, {
@@ -142,7 +142,7 @@ export async function scorePhoto(
     body: JSON.stringify({
       image_path: imagePath,
       config_path: configPath,
-      library_ids: libraryIds,
+      image_id: imageId,
     }),
   });
 

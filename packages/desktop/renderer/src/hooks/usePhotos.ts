@@ -64,7 +64,6 @@ export function usePhotos() {
     localStorage.getItem('photo-scoring-mode') === 'local' ? 'local' : 'quick',
   );
   const generation = useRef(0);
-  const scoresShown = useRef(false);
   const batch = useRef<AbortController | null>(null);
   const [scoringAll, setScoringAll] = useState(false);
   const scoring = useRef(new Set<string>());
@@ -82,7 +81,6 @@ export function usePhotos() {
     async (directory: string, mode = backend) => {
       stopScoring();
       const run = ++generation.current;
-      scoresShown.current = false;
       setIsLoading(true);
       setError(null);
 
@@ -102,7 +100,6 @@ export function usePhotos() {
         if (images.length) {
           const scores = await getCachedScores(images, mode);
           if (run !== generation.current) return;
-          scoresShown.current = Object.values(scores).some(Boolean);
           setPhotos(
             entries.map((entry) => ({ ...entry, score: scores[entry.file_path] ?? undefined })),
           );
@@ -137,11 +134,9 @@ export function usePhotos() {
       );
 
       try {
-        const ids = scoresShown.current ? undefined : photos.map((p) => p.image_id);
-        const result = await scorePhoto(photo.file_path, backend, undefined, ids);
+        const result = await scorePhoto(photo.file_path, backend, undefined, imageId);
         if (run !== generation.current) return;
         if (result.image_id !== imageId) throw new Error('Photo changed. Refresh your folder.');
-        scoresShown.current = true;
         setPhotos((prev) =>
           prev.map((p) => (p.image_id === imageId ? { ...p, score: result, isScoring: false } : p)),
         );

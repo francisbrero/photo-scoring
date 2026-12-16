@@ -31,6 +31,18 @@ def test_exposure_history_tracks_overlap_without_paths_or_membership(tmp_path):
     assert all(len(row) == 1 and len(row[0]) == 32 for row in rows)
 
 
+def test_individual_scores_count_only_after_they_are_revealed(tmp_path):
+    database = tmp_path / "cache.db"
+    local = Cache(database)
+    local.save_keepers("before", ["keep"], image_ids=["keep", "pass"])
+    local.record_scores(["first"])
+    assert not local.has_baseline("after", image_ids=["pass", "other"])
+    local.record_scores(["pass", "pass"])
+    assert local.has_baseline("after", image_ids=["pass", "other"])
+    assert not local.record_ranking("before", ["keep"], image_ids=["keep", "pass"])
+    assert local.record_ranking("after", ["other"], image_ids=["pass", "other"])
+
+
 def test_upgrading_an_exact_set_cache_preserves_original_baselines(tmp_path):
     database = tmp_path / "cache.db"
     earlier = Cache(database)

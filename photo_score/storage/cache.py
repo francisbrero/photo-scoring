@@ -38,6 +38,13 @@ def _exposure_keys(image_ids: Iterable[str]) -> list[bytes]:
     return [hashlib.sha256(i.encode()).digest() for i in set(image_ids)]
 
 
+def _record_exposures(conn: sqlite3.Connection, keys: list[bytes]) -> None:
+    conn.executemany(
+        "INSERT OR IGNORE INTO keeper_exposures VALUES (?)",
+        ((key,) for key in keys),
+    )
+
+
 def _any_exposed(conn: sqlite3.Connection, keys: list[bytes]) -> bool:
     for start in range(0, len(keys), 500):
         batch = keys[start : start + 500]
@@ -154,6 +161,13 @@ class Cache:
                 is not None
             ) or _any_exposed(conn, _exposure_keys(image_ids))
 
+    def record_scores(self, image_ids: Iterable[str]) -> None:
+        """Record visible scores even when no collection was ranked."""
+        keys = _exposure_keys(image_ids)
+        if keys:
+            with sqlite3.connect(self.db_path) as conn:
+                _record_exposures(conn, keys)
+
     def record_ranking(
         self,
         collection_id: str,
@@ -170,10 +184,7 @@ class Cache:
         keys = _exposure_keys(image_ids)
         with sqlite3.connect(self.db_path) as conn:
             _first_reference(conn, collection_id, digest, keys)
-            conn.executemany(
-                "INSERT OR IGNORE INTO keeper_exposures VALUES (?)",
-                ((key,) for key in keys),
-            )
+            _record_exposures(conn, keys)
             if digest is None:
                 return False
             previous = conn.execute(

@@ -13,6 +13,7 @@ from handlers import triage
 from photo_score.inference.errors import InvalidReview, ModelNotAvailableError
 from photo_score.inference.local import apple, curator
 from photo_score.inference.local.qwen_client import QwenLocalClient
+from photo_score.inference.quick import QuickClient
 from photo_score.storage import cache
 from server import app
 
@@ -98,7 +99,7 @@ def test_offline_continuation_keeps_original_order_and_cutoff(
 
 
 @pytest.mark.parametrize("cached", [True, False])
-def test_library_scores_mark_later_picks_exploratory(client, album, cached):
+def test_library_scores_mark_later_picks_exploratory(client, album, tmp_path, cached):
     before = _reference(client, album)
     ids = {p["file_path"]: p["image_id"] for p in before["photos"]}
     ids[str(album / "duplicate.png")] = ids[str(album / "a.png")]
@@ -106,17 +107,73 @@ def test_library_scores_mark_later_picks_exploratory(client, album, cached):
     endpoint = "/api/inference/cached-scores"
     assert not any(client.post(endpoint, json=request).json()["scores"].values())
     assert not _reference(client, album)["previously_ranked"]
-    score = {"image_path": str(album / "a.png")}
-    if not cached:
-        score["library_ids"] = list(ids.values())
-    response = client.post("/api/inference/quick-score", json=score)
-    assert response.status_code == 200
+    first = album / "a.png"
+    first_id = ids[str(first)]
+    score = "/api/inference/quick-score"
     if cached:
+        # A cache write alone doesn't reveal anything to the photographer.
+        cache.Cache().store_attributes(
+            QuickClient().analyze_image(first_id, first, QuickClient.model_version)
+        )
         assert not _reference(client, album)["previously_ranked"]
         assert any(client.post(endpoint, json=request).json()["scores"].values())
+    else:
+        assert (
+            client.post(
+                score, json={"image_path": str(first), "image_id": first_id}
+            ).status_code
+            == 200
+        )
     assert _reference(client, album)["previously_ranked"]
-    cache.Cache().save_keepers(before["collection_id"], [response.json()["image_id"]])
+
+    # Score All sends later photos separately. Opening a test directly on
+    # another folder can bypass any further cached-scores request.
+    later = album / "b.png"
+    shared = tmp_path / "overlap"
+    shared.mkdir()
+    (shared / "renamed.png").write_bytes(later.read_bytes())
+    assert not _reference(client, shared)["previously_ranked"]
+    assert client.post(score, json={"image_path": str(later)}).status_code == 200
+    assert _reference(client, shared)["previously_ranked"]
+
+    cache.Cache().save_keepers(
+        before["collection_id"], [first_id], image_ids=ids.values()
+    )
     assert _run(client, album, mode="quick", check_blind=True)["exploratory"]
+
+
+def test_exposing_only_cached_attributes_also_counts(client, album):
+    task = _reference(client, album)
+    record = task["photos"][0]
+    cache.Cache().store_attributes(
+        QuickClient().analyze_image(
+            record["image_id"], album / record["filename"], QuickClient.model_version
+        )
+    )
+    endpoint = "/api/inference/attributes"
+    query = {"path": record["file_path"]}
+    assert client.get(endpoint, params=query).json() is None
+    assert not _reference(client, album)["previously_ranked"]
+    response = client.get(endpoint, params={**query, "backend": "quick"})
+    assert response.json()["image_id"] == record["image_id"]
+    assert _reference(client, album)["previously_ranked"]
+
+
+@pytest.mark.parametrize(
+    "route", ["quick-score", "local-score", "openrouter-score", "score", "rescore"]
+)
+def test_replaced_library_photo_is_rejected_before_review(client, album, route):
+    task = _reference(client, album)
+    original = task["photos"][0]
+    (album / original["filename"]).write_bytes((album / "b.png").read_bytes())
+    response = client.post(
+        "/api/inference/" + route,
+        json={"image_path": original["file_path"], "image_id": original["image_id"]},
+    )
+    assert response.status_code == 409
+    assert "changed" in response.json()["detail"]
+    assert cache.Cache().get_stats()["total_entries"] == 0
+    assert not _reference(client, album)["previously_ranked"]
 
 
 def test_blind_review_exposes_no_predictions_and_seals_one_content_set(client, album):
