@@ -9,6 +9,7 @@ import { useTriageJob } from './useTriageJob';
 import type { ModelSetup } from '../../hooks/useLocalAI';
 import {
   discoverPhotos,
+  checkKeeperFolder,
   copyPhotos,
   copyKeepers,
   getBlindCollection,
@@ -20,7 +21,8 @@ import {
 
 type LocalMode = 'quick' | 'local';
 type Comparison =
-  { kind: 'blind'; count: number; collectionId: string } | { kind: 'folder'; path: string };
+  | { kind: 'blind'; count: number; collectionId: string }
+  | { kind: 'folder'; count: number; path: string; folderId: string };
 interface TriageViewProps {
   resumed: ResumedTriage | null;
   startTest: boolean;
@@ -77,7 +79,14 @@ export function TriageView({
     startTest || !!(previous?.check_blind || previous?.keeper_folder),
   );
   const [comparison, setComparison] = useState<Comparison | null>(() => {
-    if (previous?.keeper_folder) return { kind: 'folder', path: previous.keeper_folder };
+    if (previous?.keeper_folder && previous.keeper_folder_id && resumed) {
+      return {
+        kind: 'folder',
+        path: previous.keeper_folder,
+        folderId: previous.keeper_folder_id,
+        count: resumed.job.keeper_count,
+      };
+    }
     if (previous?.check_blind && resumed) {
       return {
         kind: 'blind',
@@ -115,9 +124,7 @@ export function TriageView({
     mode === 'curator' || mode === 'apple-curator' ? curator : mode === 'local' ? setup : null;
   const target = chosenTarget ?? (onDevice ? '30%' : '10%');
   const keep = targetSize(target, count);
-  const warning =
-    comparison &&
-    budgetWarning(count, keep, comparison.kind === 'blind' ? comparison.count : undefined);
+  const warning = comparison && budgetWarning(count, keep, comparison.count);
   const receiving = status?.status === 'completed';
   const comparing = status?.progress?.phase === 'comparison';
   const finishing = status?.progress?.phase === 'finishing';
@@ -203,8 +210,19 @@ export function TriageView({
   }
 
   async function useFolder() {
+    if (!directory) return;
     const folder = await window.electron.dialog.openDirectory();
-    if (folder) setComparison({ kind: 'folder', path: folder });
+    if (!folder) return;
+    setComparison(null);
+    setTesting(true);
+    const matched = await checkKeeperFolder(directory, folder);
+    setCount(matched.total_input);
+    setComparison({
+      kind: 'folder',
+      path: folder,
+      count: matched.keeper_count,
+      folderId: matched.keeper_folder_id,
+    });
   }
 
   async function start() {
@@ -223,6 +241,7 @@ export function TriageView({
       blind_collection_id:
         onDevice && comparison?.kind === 'blind' ? comparison.collectionId : undefined,
       keeper_folder: onDevice && comparison?.kind === 'folder' ? comparison.path : undefined,
+      keeper_folder_id: onDevice && comparison?.kind === 'folder' ? comparison.folderId : undefined,
     });
   }
 
@@ -292,6 +311,7 @@ export function TriageView({
     >
       {blind && directory ? (
         <BlindReview
+          directory={directory}
           photos={blind.photos}
           collectionId={blind.collection_id}
           previouslyRanked={blind.previously_ranked}
@@ -619,6 +639,20 @@ export function TriageView({
                             ? `Testing against ${comparison.count} sealed ${comparison.count === 1 ? 'keeper' : 'keepers'}`
                             : `Testing against ${comparison.path.split(/[\\/]/).pop()}`}
                         </span>
+                        {comparison.kind === 'folder' && (
+                          <>
+                            <span className="shrink-0 text-gray-200">
+                              {comparison.count} matched{' '}
+                              {comparison.count === 1 ? 'keeper' : 'keepers'}
+                            </span>
+                            <button
+                              className="text-sm shrink-0 text-violet-300 hover:underline"
+                              onClick={() => run(useFolder)}
+                            >
+                              Change folder
+                            </button>
+                          </>
+                        )}
                         {keeperCopy}
                         <button
                           className="tool"

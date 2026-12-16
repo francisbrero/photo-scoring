@@ -28,6 +28,44 @@ def test_display_does_not_round_a_miss_into_a_passing_percentage():
     assert cli._test_percent(0.3) == "30.0%"
 
 
+def test_folder_counts_renamed_originals_and_does_not_hide_a_missed_keeper(tmp_path):
+    from photo_score.triage.keepers import evaluate_keepers
+
+    album = tmp_path / "source"
+    keepers = tmp_path / "keepers"
+    album.mkdir()
+    keepers.mkdir()
+    for i in range(30):
+        Image.new("RGB", (22, 18), (i * 8, 41, 106)).save(album / f"{i:02}.jpg")
+    records = discover_images(album)
+    ids = [r.image_id for r in records]
+    for record in records[:8]:
+        (keepers / record.filename).write_bytes(record.file_path.read_bytes())
+    candidate = keepers / "missed.jfif"
+    candidate.write_bytes(records[-1].file_path.read_bytes())
+    (keepers / "also-a-copy").write_bytes(records[0].file_path.read_bytes())
+    (keepers / "notes.xmp").write_text("unrelated metadata")
+    db = cache.Cache()
+    for name in ("missed.jfif", "no-extension", "new-name.bin"):
+        candidate = candidate.rename(keepers / name)
+        picks = reference_for(records, db, folder=keepers)
+        report = evaluate_keepers(ids, picks, ids)
+        assert report.hits == 8 and report.keeper_count == 9
+        assert not report.passed and report.missed_ids == [ids[-1]]
+    Image.new("RGB", (10, 10), (1, 25, 45)).save(candidate, "JPEG")
+    with pytest.raises(ValueError, match="do not match"):
+        reference_for(records, db, folder=keepers)
+
+
+def test_renamed_unscorable_bytes_still_count(album, tmp_path):
+    folder = tmp_path / "selected"
+    folder.mkdir()
+    (folder / "no-suffix").write_bytes((album / "bad.jpg").read_bytes())
+    records = discover_images(album)
+    ids = reference_for(records, cache.Cache(), folder=folder)
+    assert ids == [r.image_id for r in records if r.filename == "bad.jpg"]
+
+
 def test_output_alias_on_case_insensitive_volumes(tmp_path):
     from photo_score.triage.reference import check_separate_folders
 

@@ -769,6 +769,48 @@ def test_lazy_results_and_previews_never_show_a_replaced_original(client, album)
     assert client.get("/api/photos/preview", params=params).status_code == 409
 
 
+@pytest.mark.parametrize("changed", ["input", "keeper"])
+def test_folder_preview_requires_the_same_picks_before_reveal(
+    client, album, tmp_path, changed
+):
+    keepers = tmp_path / "chosen"
+    keepers.mkdir()
+    pick = keepers / "first.jfif"
+    pick.write_bytes((album / "a.png").read_bytes())
+    (keepers / "another").write_bytes(pick.read_bytes())
+    (keepers / "notes.xmp").write_text("sidecar")
+    config = {"directory": str(album), "keeper_folder": str(keepers)}
+    response = client.post(REFERENCE + "/folder", json=config)
+    assert response.status_code == 200
+    data = response.json()
+    assert set(data) == {"total_input", "keeper_count", "keeper_folder_id"}
+    assert (data["total_input"], data["keeper_count"]) == (7, 1)
+    assert not _reference(client, album)["previously_ranked"]
+    wrong = {"keeper_folder_id": data["keeper_folder_id"], "directory": str(album)}
+    assert client.post(BASE + "/start", json=wrong).status_code == 400
+    (keepers / "another").unlink()
+    if changed == "input":
+        (album / "flat-1.png").write_bytes(b"replaced")
+    else:
+        pick.write_bytes((album / "b.png").read_bytes())
+    stale = client.post(BASE + "/start", json={**config, **wrong})
+    assert stale.status_code == 409 and "changed" in stale.json()["detail"]
+    assert not _reference(client, album)["previously_ranked"]
+    assert cache.Cache().get_stats()["total_entries"] == 0
+    refreshed = client.post(REFERENCE + "/folder", json=config).json()
+    assert refreshed["keeper_count"] == 1
+    assert refreshed["keeper_folder_id"] != data["keeper_folder_id"]
+    pick.rename(keepers / "renamed")
+    result = _run(
+        client,
+        album,
+        keeper_folder=str(keepers),
+        keeper_folder_id=refreshed["keeper_folder_id"],
+    )
+    assert not result["exploratory"]
+    assert result["keeper_report"]["keeper_count"] == 1
+
+
 def test_copy_cannot_change_a_keeper_folder_or_its_subfolders(client, album, tmp_path):
     keepers = tmp_path / "previous"
     keepers.mkdir()

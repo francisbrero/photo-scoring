@@ -15,7 +15,8 @@ test('a first keeper-folder test stays independent through interrupted reloads',
     // CLI shortlists contain links to originals. Windows may require privileges.
     if (process.platform === 'win32') await fs.copyFile(source, entry);
     else await fs.symlink(source, entry);
-    if (i === 1) await fs.copyFile(source, path.join(keepers, 'keeper.webp'));
+    if (i === 1) await fs.copyFile(source, path.join(keepers, 'renamed'));
+    if (i === 2) await fs.copyFile(source, path.join(keepers, 'second.jfif'));
   }
   const app = await launchDesktop(info);
   const choose = (dir: string) =>
@@ -34,6 +35,13 @@ test('a first keeper-folder test stays independent through interrupted reloads',
     await choose(keepers);
     await dialog.getByRole('button', { name: 'Choose keeper folder' }).click();
     await expect(dialog.getByText('Testing against keepers')).toBeVisible();
+    await expect(dialog.getByText('2 matched keepers')).toBeVisible();
+    await expect(dialog.getByRole('status')).toContainText('needs at least 2 of your picks');
+    await fs.unlink(path.join(keepers, 'second.jfif'));
+    await dialog.getByRole('button', { name: 'Start Triage' }).click();
+    await expect(dialog.getByRole('alert')).toContainText('keeper choices changed');
+    await dialog.getByRole('button', { name: 'Change folder' }).click();
+    await expect(dialog.getByText('1 matched keeper')).toBeVisible();
     const target = dialog.getByLabel('Number or percentage to keep');
     await target.fill('40%');
     await expect(dialog.getByText(/would exceed the 30% limit/)).toBeVisible();

@@ -316,6 +316,7 @@ export interface TriageConfig {
   check_blind?: boolean;
   blind_collection_id?: string;
   keeper_folder?: string;
+  keeper_folder_id?: string;
 }
 
 export interface BlindCollection {
@@ -347,6 +348,20 @@ export async function getBlindCollection(directory: string): Promise<BlindCollec
   const response = await fetch(`${await getBaseUrl()}/api/triage/reference?${query}`);
   const data = await response.json();
   if (!response.ok) throw new Error(data.detail || 'Could not open this collection.');
+  return data;
+}
+
+export async function checkKeeperFolder(
+  directory: string,
+  keeper_folder: string,
+): Promise<{ total_input: number; keeper_count: number; keeper_folder_id: string }> {
+  const response = await fetch(`${await getBaseUrl()}/api/triage/reference/folder`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ directory, keeper_folder }),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || 'Could not match the keeper folder.');
   return data;
 }
 

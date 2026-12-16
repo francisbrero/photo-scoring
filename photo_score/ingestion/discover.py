@@ -3,7 +3,7 @@
 import hashlib
 import logging
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from photo_score.storage.models import ImageRecord, PhotoChangedError
@@ -52,6 +52,7 @@ def discover_images(
     strict: bool = False,
     exclude: Path | None = None,
     relative_paths: set[str] | None = None,
+    include_extra: Callable[[Path], bool] | None = None,
 ) -> list[ImageRecord]:
     """Recursively discover all images under root_path.
 
@@ -62,6 +63,7 @@ def discover_images(
         strict: Fail an evaluation if any supported file cannot be hashed.
         exclude: Existing output folder to skip before reading any of its links.
         relative_paths: Hash only these exact paths found by the directory walk.
+        include_extra: Optionally recognize files outside the extension list.
 
     Returns:
         List of ImageRecord, sorted by relative path for determinism.
@@ -76,7 +78,8 @@ def discover_images(
     images: list[ImageRecord] = []
 
     for file_path in _paths(root_path, strict, exclude):
-        if file_path.suffix.lower() not in extensions:
+        known = file_path.suffix.lower() in extensions
+        if not known and include_extra is None:
             continue
 
         relative = str(file_path.relative_to(root_path))
@@ -84,8 +87,10 @@ def discover_images(
             continue
         try:
             if not file_path.is_file():
-                if strict:
+                if strict and known:
                     raise ValueError(f"Could not read {relative} for the keeper test.")
+                continue
+            if not known and include_extra and not include_extra(file_path):
                 continue
             images.append(image_record(file_path, relative))
         except (OSError, PhotoChangedError) as exc:

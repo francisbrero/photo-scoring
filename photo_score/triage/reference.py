@@ -4,7 +4,9 @@ import hashlib
 from collections.abc import Iterable
 from pathlib import Path
 
-from photo_score.ingestion.discover import discover_images
+from PIL import Image, UnidentifiedImageError
+
+from photo_score.ingestion.discover import compute_image_id, discover_images
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord
 from photo_score.triage.local import unique_photos
@@ -63,6 +65,34 @@ def validate_keepers(records: list[ImageRecord], keepers: list[str]) -> list[str
     return keepers
 
 
+def folder_keepers(records: list[ImageRecord], folder: Path) -> list[str]:
+    """Match original copies even after renaming, without counting sidecar files."""
+    if not folder.is_dir():
+        raise ValueError("Select a folder of keepers.")
+    original_ids = {r.image_id for r in records}
+    sizes: set[int] = set()
+
+    def renamed(path: Path) -> bool:
+        # Also validate unmatched images. Ignoring an edited keeper could turn
+        # a failure into a pass. Image.open only needs the header here.
+        try:
+            with Image.open(path):
+                return True
+        except Image.DecompressionBombError:
+            return True
+        except UnidentifiedImageError:
+            # Even an undecodable original belongs in the denominator. Avoid
+            # hashing large unrelated files unless their size matches a source.
+            if not sizes:
+                sizes.update(r.file_path.stat().st_size for r in records)
+            return (
+                path.stat().st_size in sizes and compute_image_id(path) in original_ids
+            )
+
+    copies = unique_photos(discover_images(folder, strict=True, include_extra=renamed))
+    return validate_keepers(records, [r.image_id for r in copies])
+
+
 def reference_for(
     records: list[ImageRecord],
     cache: Cache,
@@ -74,10 +104,7 @@ def reference_for(
     if folder is not None and sealed:
         raise ValueError("Choose a saved test or a keeper folder.")
     if folder is not None:
-        if not folder.is_dir():
-            raise ValueError("Select a folder of keepers.")
-        copies = unique_photos(discover_images(folder, strict=True))
-        return validate_keepers(records, [r.image_id for r in copies])
+        return folder_keepers(records, folder)
     if sealed:
         ids = cache.get_keepers(collection_id(records))
         if ids is None:

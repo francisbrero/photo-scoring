@@ -47,7 +47,9 @@ from photo_score.triage.prompts import (
 )
 from photo_score.triage.reference import (
     check_separate_folders,
+    collection_digest,
     collection_id,
+    folder_keepers,
     reference_for,
     validate_keepers,
 )
@@ -78,6 +80,7 @@ class TriageConfig(BaseModel):
     include_curator: bool = False
     include_qwen: bool = False
     keeper_folder: Path | None = None
+    keeper_folder_id: str | None = None
     check_blind: bool = False
     blind_collection_id: str | None = None
 
@@ -174,6 +177,32 @@ class CopyKeepersRequest(BaseModel):
     directory: Path
     collection_id: str
     destination: Path
+
+
+class KeeperFolderRequest(BaseModel):
+    directory: Path
+    keeper_folder: Path
+
+
+def _folder_id(records: list[ImageRecord], keepers: list[str]) -> str:
+    """Bind the preview to both sets of contents, allowing moves and renames."""
+    return f"{collection_id(records)}:{collection_digest(keepers)}"
+
+
+@router.post("/reference/folder")
+def check_keeper_folder(request: KeeperFolderRequest):
+    """Show the matched count before scoring, without exposing any ranking."""
+    try:
+        check_separate_folders(request.directory, request.keeper_folder)
+        records = _records(request.directory, strict=True)
+        keepers = folder_keepers(records, request.keeper_folder)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {
+        "total_input": len(records),
+        "keeper_count": len(keepers),
+        "keeper_folder_id": _folder_id(records, keepers),
+    }
 
 
 @router.get("/reference")
@@ -350,6 +379,8 @@ def _get_job(job_id: str, completed: bool = False) -> Job:
 @router.post("/start", response_model=TriageStartResponse)
 async def start_triage(config: TriageConfig, background_tasks: BackgroundTasks):
     directory = Path(config.directory)
+    if config.keeper_folder_id is not None and config.keeper_folder is None:
+        raise HTTPException(400, "Select a keeper folder for this comparison.")
     if config.blind_collection_id is not None and not config.check_blind:
         raise HTTPException(400, "A sealed collection requires a blind check.")
     checking = config.keeper_folder is not None or config.check_blind
@@ -399,6 +430,14 @@ async def start_triage(config: TriageConfig, background_tasks: BackgroundTasks):
             )
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
+    if config.keeper_folder is not None and keepers is not None:
+        stamp = _folder_id(records, keepers)
+        if config.keeper_folder_id is not None and config.keeper_folder_id != stamp:
+            raise HTTPException(
+                409,
+                "The photos or keeper choices changed. Choose the keeper folder again.",
+            )
+        config.keeper_folder_id = stamp
     grids = 0
     if not config.on_device:
         grids = math.ceil(len(records) / 400)

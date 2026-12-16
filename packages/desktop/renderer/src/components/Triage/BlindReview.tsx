@@ -10,12 +10,13 @@ import {
   Undo2,
 } from 'lucide-react';
 import type { ImageRecord } from '../../types/photo';
-import { getBaseUrl, previewUrl } from '../../services/sidecar';
+import { getBaseUrl, getBlindCollection, previewUrl } from '../../services/sidecar';
 import { ReviewImage } from './ReviewPreview';
 import { PhotoDetail, ZoomButton } from './PhotoDetail';
 import { center, photoPoint, type Point } from './photoPoint';
 
 interface BlindReviewProps {
+  directory: string;
   photos: ImageRecord[];
   collectionId: string;
   previouslyRanked: boolean;
@@ -47,6 +48,7 @@ export function BlindReview(props: BlindReviewProps) {
 }
 
 function ReviewSession({
+  directory,
   photos: files,
   collectionId,
   previouslyRanked,
@@ -55,7 +57,7 @@ function ReviewSession({
 }: BlindReviewProps) {
   const key = `photoscore:blind:v1:${collectionId}`;
   const [choices, setChoices] = useState(() => readDraft(key, files));
-  const [photos] = useState(() => {
+  const [photos, setPhotos] = useState(() => {
     // Keep completed decisions in draft order for Backspace. Renames can move
     // unseen files ahead of them in the freshly discovered list.
     const position = new Map(Object.keys(choices).map((id, i) => [id, i]));
@@ -77,7 +79,7 @@ function ReviewSession({
   const current = photos[index];
   const keepers = photos.filter((p) => choices[p.image_id]).map((p) => p.image_id);
   const completed = Object.keys(choices).length;
-  const canDecide = current && (preview === 'ready' || preview === 'manual');
+  const canDecide = current && !saving && (preview === 'ready' || preview === 'manual');
   const canFinish = !current && completed === photos.length && keepers.length > 0;
   const allDecided = completed === photos.length;
   const showAll = includePassed || !keepers.length;
@@ -120,7 +122,7 @@ function ReviewSession({
   }
 
   function choose(keep: boolean) {
-    if (!canDecide || saving) return;
+    if (!canDecide) return;
     const next = { ...choices, [current.image_id]: keep };
     setChoices(next);
     try {
@@ -130,6 +132,34 @@ function ReviewSession({
       setUnsaved(true);
     }
     move(allDecided ? photos.length : index + 1);
+  }
+
+  async function showOriginal() {
+    // A failed preview can mean the file was moved or replaced. Resolve the
+    // current content ID again before enabling a manual keep/pass decision.
+    setSaving(true);
+    setError('');
+    setPreview('failed');
+    try {
+      const fresh = await getBlindCollection(directory);
+      if (fresh.collection_id !== collectionId || fresh.saved_count !== null) {
+        throw Error('This collection changed. Return to triage and reopen the blind review.');
+      }
+      const byId = new Map(fresh.photos.map((p) => [p.image_id, p]));
+      const updated = photos.map((p) => byId.get(p.image_id)!);
+      setPhotos(updated);
+      if (updated[index].file_path !== current.file_path) {
+        move(index);
+        setError('This photo moved. Its preview and file name have been refreshed.');
+        return;
+      }
+      window.electron.shell.showItemInFolder(current.file_path);
+      setPreview('manual');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not verify the original.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function finish() {
@@ -224,22 +254,18 @@ function ReviewSession({
               <div className="flex gap-3 justify-center">
                 <button
                   className="control"
+                  disabled={saving}
                   onClick={() => {
+                    setError('');
                     setBase('');
                     setPreview('loading');
                   }}
                 >
                   Retry preview
                 </button>
-                <button
-                  className="control"
-                  onClick={() => {
-                    window.electron.shell.showItemInFolder(current.file_path);
-                    setPreview('manual');
-                  }}
-                >
+                <button className="control" disabled={saving} onClick={showOriginal}>
                   <FolderOpen size={16} />
-                  Show in folder
+                  {saving ? 'Checking original…' : 'Show in folder'}
                 </button>
               </div>
             </div>
