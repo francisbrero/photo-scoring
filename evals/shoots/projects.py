@@ -65,10 +65,17 @@ NEIGHBORS = Study(
     "01488908a78668cf1c55f2bbad3e24e5cbc9703adb4c92a92f3d2f70adee595f",
 )
 
+LATER = Study(
+    "later",
+    "3df3b70f54261a56adbde00a8c202003102777607420fb394c390fb50774b568",
+    "",
+)
+
 SHEET_STUDIES = {
     "assignments": FIRST,
     "confirmation": CONFIRMATION,
     "neighbors": NEIGHBORS,
+    "later": LATER,
 }
 
 

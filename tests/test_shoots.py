@@ -121,6 +121,24 @@ def test_embedded_jpegs_use_the_same_geometry_and_exclude_page_text():
         prepare.sheet_image(buf.getvalue(), {**page, "jpeg_ranges": ranges[:1]})
 
 
+def test_lossless_pdf_stream_requires_exact_rgb_dimensions():
+    pixels = bytes(range(18))
+    payload = zlib.compress(pixels)
+    raw = b"before" + payload + b"after"
+    span = [6, 6 + len(payload), 3, 2]
+    with prepare.embedded_photo(raw, span) as image:
+        assert image.size == (3, 2) and image.tobytes() == pixels
+    for stop, width in [
+        (span[1], 0),
+        (span[1], 2),
+        (span[1], 4),
+        (span[1] - 1, 3),
+        (span[1] + 1, 3),
+    ]:
+        with pytest.raises(ValueError):
+            prepare.embedded_photo(raw, [6, stop, width, 2])
+
+
 def test_split_jpeg_tiles_are_joined_before_inset_and_rotation():
     buf = BytesIO()
     strips = []

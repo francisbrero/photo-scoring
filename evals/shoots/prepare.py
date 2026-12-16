@@ -67,8 +67,23 @@ def embedded_jpeg(data: bytes, start: int, stop: int) -> Image.Image:
         return source.copy()
 
 
+def embedded_photo(data: bytes, span: list[int]) -> Image.Image:
+    """Decode a JPEG or the one lossless RGB stream in the street project."""
+    if len(span) == 2:
+        return embedded_jpeg(data, *span)
+    start, stop, width, height = span
+    if width <= 0 or height <= 0:
+        raise ValueError("Invalid embedded photo dimensions.")
+    length = width * height * 3
+    decoder = zlib.decompressobj()
+    pixels = decoder.decompress(data[start:stop], length + 1)
+    if len(pixels) != length or not decoder.eof or decoder.unused_data:
+        raise ValueError("Unexpected lossless RGB stream.")
+    return Image.frombytes("RGB", (width, height), pixels)
+
+
 def sheet_image(data: bytes, page: dict) -> Image.Image:
-    """Rebuild the pinned PDF grids from their literal JPEG byte ranges."""
+    """Rebuild the pinned PDF grids from their literal image byte ranges."""
     if "jpeg_ranges" not in page and "jpeg_strips" not in page:
         return Image.open(BytesIO(data))
     boxes = page["boxes"]
@@ -80,11 +95,11 @@ def sheet_image(data: bytes, page: dict) -> Image.Image:
             sheet.paste(embedded_jpeg(data, start, stop), (x, y))
         return sheet
 
-    # Poppler identified the embedded JPEGs in page order. Use the same cell
-    # size for every exposure, regardless of the embedded JPEG resolution.
+    # Poppler identified the embedded photos in page order. Use the same cell
+    # size for every exposure, regardless of the embedded image resolution.
     for cell, span in zip(boxes, page["jpeg_ranges"], strict=True):
         _, x, y, right, bottom = cell
-        source = embedded_jpeg(data, *span)
+        source = embedded_photo(data, span)
         tile = source.resize((right - x, bottom - y), Image.Resampling.LANCZOS)
         sheet.paste(tile, (x, y))
     start, stop = page["icc_range"]
