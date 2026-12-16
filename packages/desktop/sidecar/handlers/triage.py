@@ -275,6 +275,7 @@ class Job:
     target: int
     status: str = "pending"
     delivered: bool = False
+    skip_comparisons: bool = False
     progress: TriageProgress | None = None
     error: str | None = None
     survivors: int = 0
@@ -423,7 +424,7 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
     def progress(i: int, total: int, stage: int = 0) -> None:
         label = f"Comparing {extra[stage - 1]}" if stage else "Scoring photo"
         job.advance(
-            "local",
+            "comparison" if stage else "local",
             stage * total + i,
             (1 + len(extra)) * total,
             f"{label} {i + 1} of {total}",
@@ -459,6 +460,8 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
     for stage, method in enumerate(extra, 1):
         if cancelled():
             return []
+        if job.skip_comparisons:
+            break
         try:
             skipped = await asyncio.to_thread(
                 score_comparison,
@@ -468,7 +471,7 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
                 assess_curator=curator.assess,
                 qwen=local_ai,
                 progress=lambda i, total, n=stage: progress(i, total, n),
-                cancelled=cancelled,
+                cancelled=lambda: cancelled() or job.skip_comparisons,
             )
         except LocalInferenceError:
             # A secondary model failing must not invalidate the primary order.
@@ -476,10 +479,15 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
                 f"{method} unavailable. Check the model and retry."
             )
         else:
-            if skipped:
+            if skipped and not job.skip_comparisons:
                 job.comparison_notes.append(
                     f"{method} incomplete. Missing {skipped} of {len(job.records)} reviews."
                 )
+    job.advance("ranking", 1, 1, "Ordering photos…")
+    if job.skip_comparisons:
+        job.comparison_notes.append(
+            "You stopped extra comparisons. Run the same test to reuse saved reviews and finish."
+        )
     selection = await asyncio.to_thread(
         rank_photos,
         job.records,
@@ -609,13 +617,39 @@ async def run_triage_background(job: Job):
             selector.close()
 
 
+@router.post("/{job_id}/skip-comparisons")
+async def skip_comparisons(job_id: str):
+    """Finish the primary shortlist after the current optional review."""
+    job = _get_job(job_id)
+    if not job.config.on_device or not job.keeper_ids:
+        raise HTTPException(400, "Only offline keeper tests have extra comparisons.")
+    if job.status == "completed" or (
+        job.progress and job.progress.phase in ("ranking", "grouping")
+    ):
+        # The last comparison finished before the button press arrived.
+        return {"skipped": False}
+    if (
+        job.status != "processing"
+        or job.progress is None
+        or job.progress.phase != "comparison"
+    ):
+        raise HTTPException(409, "Wait for the main ranking to finish.")
+    job.skip_comparisons = True
+    return {"skipped": True}
+
+
 @router.get("/{job_id}/status", response_model=TriageStatusResponse)
 def get_triage_status(job_id: str):
     job = _get_job(job_id)
+    progress = job.progress if job.status == "processing" else None
+    if progress and progress.phase == "comparison" and job.skip_comparisons:
+        progress = progress.model_copy(
+            update={"phase": "finishing", "message": "Finishing the current photo…"}
+        )
     return TriageStatusResponse(
         job_id=job_id,
         status=job.status,
-        progress=job.progress if job.status == "processing" else None,
+        progress=progress,
         total_input=len(job.records),
         pass1_survivors=job.survivors,
         final_selected=len(job.picks),

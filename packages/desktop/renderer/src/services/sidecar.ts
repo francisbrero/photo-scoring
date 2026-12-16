@@ -402,6 +402,7 @@ export async function activeTriage(jobId?: string): Promise<ActiveTriage | null>
 }
 
 export interface TriageProgress {
+  phase: string;
   percentage: number;
   message: string;
 }
@@ -487,6 +488,17 @@ export async function getTriageResults(jobId: string): Promise<TriageResults> {
   }
 
   return response.json();
+}
+
+export async function skipComparisons(jobId: string): Promise<void> {
+  const base = await getBaseUrl();
+  const response = await fetch(`${base}/api/triage/${jobId}/skip-comparisons`, {
+    method: 'POST',
+  });
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.detail || 'Could not stop extra comparisons.');
+  }
 }
 
 export async function cancelTriage(jobId: string): Promise<void> {

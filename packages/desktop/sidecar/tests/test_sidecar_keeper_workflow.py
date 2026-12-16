@@ -1,7 +1,11 @@
 """Exercise blind reviews and exact keeper comparisons through the desktop API."""
 
+import asyncio
+import threading
+
 import httpx
 import pytest
+from fastapi import BackgroundTasks
 from fastapi.testclient import TestClient
 from PIL import Image, ImageEnhance
 
@@ -302,14 +306,84 @@ def test_optional_comparisons_keep_the_same_shortlist_and_report_failures(
         assert calls == ["curator"] * 6 + ["qwen"] * 6
 
 
+@pytest.mark.asyncio
+async def test_stop_extra_reviews_keeps_the_primary_shortlist_and_allows_resume(
+    client, album, monkeypatch
+):
+    (album / "bad.jpg").unlink()
+    reference = _reference(client, album)
+    key = reference["collection_id"]
+    cache.Cache().save_keepers(key, [reference["photos"][0]["image_id"]])
+    entered, finish = threading.Event(), threading.Event()
+    requests = []
+
+    def assess(path):
+        requests.append(path)
+        entered.set()
+        assert finish.wait(5)
+        return curator.Assessment(score=0.25, embedding="A" * 4096)
+
+    class UnexpectedQwen(triage.QuickClient):
+        model_name = QwenLocalClient.model_name
+        model_version = QwenLocalClient.model_version
+
+        def analyze_image(self, *args):
+            pytest.fail("Started another optional ranking after stopping")
+
+    monkeypatch.setattr(triage.curator, "assess", assess)
+    monkeypatch.setattr(triage, "local_ai", UnexpectedQwen())
+    tasks = BackgroundTasks()
+    config = triage.TriageConfig(
+        directory=str(album),
+        check_blind=True,
+        group_similar=True,
+        target="30%",
+        include_curator=True,
+        include_qwen=True,
+    )
+    response = await triage.start_triage(config, tasks)
+    url = f"{BASE}/{response.job_id}"
+    skip = url + "/skip-comparisons"
+    assert client.post(skip).status_code == 409
+    runner = asyncio.create_task(tasks())
+    try:
+        assert await asyncio.to_thread(entered.wait, 5)
+        assert client.get(url + "/status").json()["progress"]["phase"] == "comparison"
+        assert client.post(skip).json() == {"skipped": True}
+        assert client.get(url + "/status").json()["progress"]["phase"] == "finishing"
+        assert client.get(url + "/results").status_code == 400
+    finally:
+        finish.set()
+        await runner
+
+    assert len(requests) == 1
+    assert client.post(skip).json() == {"skipped": False}
+    result = client.get(url + "/results").json()
+    assert len(result["comparison_notes"]) == 1
+    assert "stopped extra comparisons" in result["comparison_notes"][0]
+    assert all(row["method"] != "Curator" for row in result["saved_rankings"])
+    # Resume in a fresh job. Do not rank the interrupted, partial Curator set.
+    rerun = _run(client, album, check_blind=True, include_curator=True)
+    assert len(requests) == len(set(requests)) == 6
+    assert "Curator" in {r["method"] for r in rerun["saved_rankings"]}
+    assert result["selected_photos"] == rerun["selected_photos"]
+    assert result["keeper_report"] == rerun["keeper_report"]
+
+
+@pytest.mark.parametrize("from_shortlist", [True, False])
 def test_checked_results_copy_after_engine_restart_protects_the_answer_key(
-    client, album, tmp_path
+    client, album, tmp_path, from_shortlist
 ):
     keepers = tmp_path / "chosen"
     keepers.mkdir()
     (keepers / "first.png").write_bytes((album / "a.png").read_bytes())
     reviewed = _run(client, album, keeper_folder=str(keepers))
     selected = reviewed["selected_photos"][:1] + reviewed["remaining_photos"][-1:]
+    route = (
+        f"{BASE}/{reviewed['job_id']}/copy-reviewed"
+        if from_shortlist
+        else "/api/photos/copy"
+    )
     triage._triage_jobs.clear()
     body = {
         "directory": str(album),
@@ -317,17 +391,11 @@ def test_checked_results_copy_after_engine_restart_protects_the_answer_key(
         "selected": {p["relative_path"]: p["image_id"] for p in selected},
     }
     for path in (keepers, keepers / "nested"):
-        assert (
-            client.post(
-                "/api/photos/copy", json={**body, "destination": str(path)}
-            ).status_code
-            == 400
-        )
+        response = client.post(route, json={**body, "destination": str(path)})
+        assert response.status_code == 400
     assert len(list(keepers.iterdir())) == 1
     destination = tmp_path / "checked"
-    response = client.post(
-        "/api/photos/copy", json={**body, "destination": str(destination)}
-    )
+    response = client.post(route, json={**body, "destination": str(destination)})
     assert response.json()["copied"] == 2
     for photo in selected:
         assert (destination / photo["filename"]).read_bytes() == (

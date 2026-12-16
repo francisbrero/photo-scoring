@@ -36,8 +36,23 @@ export async function compareInstalled(
   await extra.check();
   await window.screenshot({ path: test.info().outputPath('compare-setup.png'), scale: 'css' });
   await dialog.getByRole('button', { name: 'Start Triage' }).click();
-  await dialog.getByRole('button', { name: 'Compare saved rankings' }).click({ timeout: 1200000 });
+  const saved = dialog.getByRole('button', { name: 'Compare saved rankings' });
   const table = dialog.getByRole('table', { name: 'Saved rankings' });
+  if (model === 'Qwen') {
+    // Two photos still need real inference. Keep the primary shortlist and
+    // reuse the completed reviews when we rerun the same comparison.
+    await expect(dialog.getByRole('status').filter({ hasText: 'Comparing Qwen' })).toBeVisible({
+      timeout: 120000,
+    });
+    await dialog.getByRole('button', { name: 'Skip extra comparisons' }).click();
+    await expect(dialog.getByText(/stopped extra comparisons/)).toBeVisible({ timeout: 1200000 });
+    await saved.click();
+    await expect(table.getByText('Quick · Standout')).toBeVisible();
+    await dialog.getByRole('button', { name: 'New Triage' }).click();
+    await expect(extra).toBeChecked();
+    await dialog.getByRole('button', { name: 'Start Triage' }).click();
+  }
+  await saved.click({ timeout: 1200000 });
   await expect(table.getByText('Quick · Standout')).toBeVisible();
   await expect(
     table.getByText(model === 'Curator' ? model : 'Qwen · Standout', { exact: true }),

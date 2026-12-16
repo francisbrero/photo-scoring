@@ -13,6 +13,7 @@ import {
   copyKeepers,
   getBlindCollection,
   sealChoices,
+  skipComparisons,
   type BlindCollection,
   type TriageConfig,
 } from '../../services/sidecar';
@@ -118,6 +119,8 @@ export function TriageView({
     comparison &&
     budgetWarning(count, keep, comparison.kind === 'blind' ? comparison.count : undefined);
   const receiving = status?.status === 'completed';
+  const comparing = status?.progress?.phase === 'comparison';
+  const finishing = status?.progress?.phase === 'finishing';
   const saved = selected.size > 0 && [...selected].every((id) => favorites.has(id));
   const smallList = results && results.final_selected <= 3;
   const added = results
@@ -411,17 +414,40 @@ export function TriageView({
                 value={receiving ? 100 : status?.progress?.percentage || 0}
               />
               <p className="text-gray-400">
-                {mode === 'local'
-                  ? 'Qwen runs on this device. The first review loads the model. Completed reviews are saved.'
-                  : keeperMode
-                    ? `${rankers[mode]} ranks your photos offline and saves completed reviews.`
-                    : mode === 'quick'
-                      ? 'Checking local estimates and saved scores.'
-                      : 'Reviewing contact sheets.'}
+                {finishing
+                  ? 'Opening your main shortlist after this photo. Completed reviews are saved.'
+                  : comparing
+                    ? 'Your main ranking is ready. Skip the remaining comparisons to open it after this photo. Completed reviews are saved.'
+                    : mode === 'local'
+                      ? 'Qwen runs on this device. The first review loads the model. Completed reviews are saved.'
+                      : keeperMode
+                        ? `${rankers[mode]} ranks your photos offline and saves completed reviews.`
+                        : mode === 'quick'
+                          ? 'Checking local estimates and saved scores.'
+                          : 'Reviewing contact sheets.'}
               </p>
-              <button disabled={busy || receiving} className="control" onClick={() => run(cancel)}>
-                {mode === 'local' ? 'Stop after this photo' : 'Cancel'}
-              </button>
+              <div className="flex items-center gap-3">
+                {status && (comparing || finishing) && (
+                  <button
+                    className="control primary"
+                    disabled={busy || finishing}
+                    onClick={() => run(() => skipComparisons(status.job_id))}
+                  >
+                    Skip extra comparisons
+                  </button>
+                )}
+                <button
+                  disabled={busy || receiving}
+                  className="control"
+                  onClick={() => run(cancel)}
+                >
+                  {comparing || finishing
+                    ? 'Cancel triage'
+                    : mode === 'local'
+                      ? 'Stop after this photo'
+                      : 'Cancel'}
+                </button>
+              </div>
             </div>
           ) : (
             <>
