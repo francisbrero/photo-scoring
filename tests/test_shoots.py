@@ -1,5 +1,6 @@
 """Verify the frozen public source list without retrieving any photographer data."""
 
+import base64
 import csv
 import json
 from io import BytesIO
@@ -9,8 +10,12 @@ from unittest.mock import patch
 import pytest
 from PIL import Image, ImageChops
 
-from evals.shoots import prepare
+from evals.selection import views
+from evals.shoots import landscapes, prepare, transfer
 from evals.shoots.__main__ import run
+from photo_score.inference.local import apple, curator
+from photo_score.ingestion.discover import discover_images
+from photo_score.storage.cache import Cache
 
 
 def test_source_sheets_cover_all_prints_and_have_no_overlapping_bounds():
@@ -67,3 +72,89 @@ def test_refuse_absent_or_tampered_shoot_before_ranking(tmp_path):
     bad.write_text("invalid")
     with pytest.raises(ValueError):
         prepare.verified(bad, prepare.PRINTS)
+
+
+def test_landscape_pdfs_cover_both_complete_studies():
+    path = Path(landscapes.__file__).with_name("landscape-sources.json")
+    sources = json.loads(prepare.verified(path, landscapes.SOURCES))
+    assert set(sources) == set(landscapes.PROJECTS) == {"night", "walks"}
+    for name, spec in sources.items():
+        expected = 8 if name == "night" else 14
+        assert len({p["sha256"] for p in spec["previews"]}) == expected
+        assert sum(p["count"] for p in spec["pdfs"]) == landscapes.PROJECTS[name][1]
+        for item in spec["pdfs"] + spec["previews"]:
+            assert item["size"] > 0 and item["url"].startswith("https://")
+        for pdf in spec["pdfs"]:
+            positions = [n for group in pdf["transforms"].values() for n in group]
+            assert len(positions) == len(set(positions))
+            assert all(1 <= n <= pdf["count"] for n in positions)
+
+
+def test_gallery_registration_requires_unique_whole_frame_matches(tmp_path):
+    a = Image.linear_gradient("L").convert("RGB")
+    b = a.transpose(Image.Transpose.ROTATE_90)
+    a.save(tmp_path / "a.png")
+    b.save(tmp_path / "b.png")
+    assert landscapes.match(tmp_path, [b.resize((320, 220))]) == ["b"]
+    for missing in ([], [b, b], [Image.new("RGB", (240, 240))]):
+        with pytest.raises(ValueError):
+            landscapes.match(tmp_path, missing)
+    b.save(tmp_path / "also-b.png")
+    with pytest.raises(ValueError, match="Ambiguous"):
+        landscapes.match(tmp_path, [b])
+
+
+def test_three_view_order_reuses_measurements_and_average_ranks(tmp_path):
+    for i in range(3):
+        Image.new("RGB", (1024, 512), (i, 1, 2)).save(tmp_path / f"{i}.png")
+    cache = Cache(tmp_path / "eval.db")
+    photos = discover_images(tmp_path)
+    for i, photo in enumerate(photos):
+        cache.store_inference(
+            photo.image_id,
+            apple.MODEL,
+            apple.revision(),
+            {"score": i / 2, "utility": False},
+        )
+        cache.store_inference(
+            photo.image_id,
+            curator.MODEL,
+            curator.REVISION,
+            {"score": 1.0 - i / 2, "embedding": "A" * 4096},
+        )
+
+    def preview(path):
+        with Image.open(path) as image:
+            assert image.size == (512, 256)
+        return apple.VisionRating(score=0.25, utility=False)
+
+    with patch.object(apple, "assess", side_effect=preview) as native:
+        first = views.view_scores(cache, photos)
+        assert first == views.view_scores(cache, photos[::-1])
+        assert native.call_count == len(photos)
+        assert list(first["three views"].values()) == [2.0] * 3
+    with pytest.raises(ValueError, match="first"):
+        views.view_scores(Cache(tmp_path / "empty.db"), photos)
+
+
+def test_history_never_uses_target_picks_and_rejects_shared_inputs(tmp_path):
+    np = pytest.importorskip("numpy", reason="Run with --extra curator.")
+    cache = Cache(tmp_path / "eval.db")
+    history = ["first", "second", "third"]
+    target = {"right": 2.0, "left": 2.0}
+    for name, direction in zip([*history, *target], [1, -1, -1, -1, 1], strict=True):
+        vector = np.zeros(768, dtype="<f4")
+        vector[0] = direction
+        cache.store_inference(
+            name,
+            curator.MODEL,
+            curator.REVISION,
+            {"score": 0.5, "embedding": base64.b64encode(vector).decode()},
+        )
+    result = transfer.transfer(cache, history, ["first"], target)
+    assert len(result) == 1000 and result[0] == ["left", "right"]
+    assert transfer.transfer(cache, history, ["first"], target) == result
+    assert any(order[0] == "right" for order in result)
+    for earlier, picks in ((history, ["left"]), (history + ["right"], ["first"])):
+        with pytest.raises(ValueError, match="separate"):
+            transfer.transfer(cache, earlier, picks, target)

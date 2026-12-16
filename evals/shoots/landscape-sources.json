@@ -1,0 +1,178 @@
+{
+  "night": {
+    "pdfs": [
+      {
+        "name": "night.pdf",
+        "url": "https://drive.google.com/uc?export=download&id=1H-klSzwhPrsSQs2C1ZNHLbCXp798euIT",
+        "sha256": "e6052935be2c70aad14586ec94bd7385a425fb99429e5641cc06da466fa86ffc",
+        "size": 19647658,
+        "count": 126,
+        "transforms": {
+          "flip_horizontal": [
+            8,
+            22,
+            96,
+            110,
+            112,
+            118,
+            124
+          ]
+        }
+      }
+    ],
+    "previews": [
+      {
+        "url": "https://stoneintheway.wordpress.com/wp-content/uploads/2022/01/hp5plus_2021-12-29-0018-2.jpg?w=525",
+        "sha256": "0ff7a2cd9774e9f9395ebe1fff8ac08e8dad2cab72396e36bf9b92569ee70048",
+        "size": 30001
+      },
+      {
+        "url": "https://stoneintheway.wordpress.com/wp-content/uploads/2022/01/hp5plus_2021-12-29-0012.jpg?w=525",
+        "sha256": "860121fea3af0cf81f83d730ed06e2aacc6f6b36259f6c2c93eeb5eb170223f0",
+        "size": 50197
+      },
+      {
+        "url": "https://stoneintheway.wordpress.com/wp-content/uploads/2022/01/hp5plus_2021-12-29-0010.jpg?w=525",
+        "sha256": "fca3f4812284c34a981bf3a324a16c0ad64f4efbd63cc5baf4eec55e8795c0b5",
+        "size": 37726
+      },
+      {
+        "url": "https://stoneintheway.wordpress.com/wp-content/uploads/2022/01/hp5plus_2021-12-30-0004.jpg?w=525",
+        "sha256": "d699d910884a6d127c96f8127bd754f8807172af18f5c429cdee3cd1e999e9db",
+        "size": 28484
+      },
+      {
+        "url": "https://stoneintheway.wordpress.com/wp-content/uploads/2022/01/hp5plus_2021-12-29-0006.jpg?w=525",
+        "sha256": "9026ffe676fe01d500274f5a93bdbd38f44348a31e71615b205d75b7cd3faab7",
+        "size": 41920
+      },
+      {
+        "url": "https://stoneintheway.wordpress.com/wp-content/uploads/2022/01/hp5plus_0007_2022-01-16-0006.jpg?w=525",
+        "sha256": "052f8a9de3b13e6829b8be19d78e9852f2e709eb128becca5169d1583195699f",
+        "size": 43475
+      },
+      {
+        "url": "https://stoneintheway.wordpress.com/wp-content/uploads/2022/01/hp5plus_0008_2022-01-16-0007.jpg?w=525",
+        "sha256": "fce0296242aae94f7b6236b67134dea33b1a5e32fd0a504c08fc0c748fea77b7",
+        "size": 45838
+      },
+      {
+        "url": "https://stoneintheway.wordpress.com/wp-content/uploads/2022/01/hp5plus_0008_2022-01-16-0009.jpg?w=525",
+        "sha256": "3c090d3ca5bb9b3b526c4d9fefe0c0accb09e260843cd08aea012e13b7d7557b",
+        "size": 51539
+      }
+    ]
+  },
+  "walks": {
+    "pdfs": [
+      {
+        "name": "digital.pdf",
+        "url": "https://drive.google.com/uc?export=download&id=1hUEa6BCIrbYhLjzOmHQ8vDEIxD_T_BX6",
+        "sha256": "25d0fe4d96704159e3b5bd8c6b114b08fe79e71e98bfe1e8a77d5b26c854d8e1",
+        "size": 29245391,
+        "count": 823,
+        "transforms": {
+          "rotate_90_clockwise": [
+            45,
+            87,
+            88,
+            186,
+            187,
+            188,
+            189,
+            190,
+            191,
+            382,
+            544,
+            555,
+            556,
+            557,
+            558,
+            559,
+            560
+          ]
+        }
+      },
+      {
+        "name": "film.pdf",
+        "url": "https://drive.google.com/uc?export=download&id=1bKFFeCZodqqHHZoMNBy4GklVlGjeUOA_",
+        "sha256": "37b937ed085ad9602997edd71e76d01cd4585a4bbafcb20d4cf42521e5ce4212",
+        "size": 2072057,
+        "count": 62,
+        "transforms": {}
+      }
+    ],
+    "previews": [
+      {
+        "url": "https://stoneintheway.wordpress.com/wp-content/uploads/2022/04/l1008239-1.jpg?w=525",
+        "sha256": "e467792e65a277d112c683fbd7d912e7142be23b210fd0da126bad7d4cc8c388",
+        "size": 31542
+      },
+      {
+        "url": "https://stoneintheway.wordpress.com/wp-content/uploads/2022/04/l1008266-1.jpg?w=525",
+        "sha256": "02f93be83cc2f3e8fc49f7dbb118d554db36ca2849c35c247f9566ca4514c5aa",
+        "size": 84012
+      },
+      {
+        "url": "https://stoneintheway.wordpress.com/wp-content/uploads/2022/04/l1008464-2-1.jpg?w=525",
+        "sha256": "8540baaf02735dc04859bb8a3309df7d08e5b4cd843079ed17847c653c99c2e9",
+        "size": 40284
+      },
+      {
+        "url": "https://stoneintheway.wordpress.com/wp-content/uploads/2022/04/l1008496-1.jpg?w=525",
+        "sha256": "0152614c6b417e5de4238470ccca929180f78587db9cbf7219295b8c17c15917",
+        "size": 42901
+      },
+      {
+        "url": "https://stoneintheway.wordpress.com/wp-content/uploads/2022/04/l1008517-1.jpg?w=525",
+        "sha256": "fed85276883033cc13d1332f0aa62515bd8b86078e361be0bb6211371313d1e5",
+        "size": 36209
+      },
+      {
+        "url": "https://stoneintheway.wordpress.com/wp-content/uploads/2022/04/l1008631-1.jpg?w=525",
+        "sha256": "50bb341efd0b9158819e1b55296810b36f1aa007a2cf5161d47f84af45aab389",
+        "size": 31886
+      },
+      {
+        "url": "https://stoneintheway.wordpress.com/wp-content/uploads/2022/04/l1008662-1.jpg?w=525",
+        "sha256": "66684ca4a31abd179e2cc7992a3c698667798277de3a4c946283d1c5794e7450",
+        "size": 37806
+      },
+      {
+        "url": "https://stoneintheway.wordpress.com/wp-content/uploads/2022/04/l1008670-1.jpg?w=525",
+        "sha256": "ce1cb3317804b040039f4fd246b6e6e3f38520e1e1ab31385225a8f933cd362c",
+        "size": 50639
+      },
+      {
+        "url": "https://stoneintheway.wordpress.com/wp-content/uploads/2022/04/l1008700-1.jpg?w=525",
+        "sha256": "50f01afc7836d7040cde9eec7045811bf45d0e4f4e6641e81a611b69d682b3bc",
+        "size": 24001
+      },
+      {
+        "url": "https://stoneintheway.wordpress.com/wp-content/uploads/2022/04/l1008838-1.jpg?w=525",
+        "sha256": "8dd0449671bd998e76e5ee8aade40072e58f040773b5e9ba71fbcce5938782bf",
+        "size": 69335
+      },
+      {
+        "url": "https://stoneintheway.wordpress.com/wp-content/uploads/2022/04/l1008921-1.jpg?w=525",
+        "sha256": "dc5aad3cf4094c0847618606c94f7e73a12e644a733e025abffe0193b624bc1f",
+        "size": 36000
+      },
+      {
+        "url": "https://stoneintheway.wordpress.com/wp-content/uploads/2022/04/l1009004-1.jpg?w=525",
+        "sha256": "40084bccb6ec56707317fddd64527528421664d7cc02b812788bdfc7b7830804",
+        "size": 31451
+      },
+      {
+        "url": "https://stoneintheway.wordpress.com/wp-content/uploads/2022/04/l1009027-1.jpg?w=525",
+        "sha256": "8b79f99755a57da29eada94f83932021eecf2a987b3a875aec1996065669b064",
+        "size": 41446
+      },
+      {
+        "url": "https://stoneintheway.wordpress.com/wp-content/uploads/2022/04/l1009047-1.jpg?w=750",
+        "sha256": "df4a86ed9658facfd9ac1274efd8b04c6c6b39ab618d26bff7fdce4351d8c5b7",
+        "size": 366495
+      }
+    ]
+  }
+}
