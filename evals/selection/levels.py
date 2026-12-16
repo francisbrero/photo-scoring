@@ -16,9 +16,8 @@ from photo_score.inference.image_utils import load_oriented_image
 from photo_score.inference.local.model_manager import LOCAL_MODEL_REVISION
 from photo_score.inference.local.qwen_client import QwenLocalClient
 from photo_score.storage.cache import Cache
-from photo_score.triage.keepers import evaluate_keepers
 
-from .public import answers, inputs
+from .public import answers, counts, inputs
 
 STUDIES = (
     "shoots",
@@ -138,20 +137,7 @@ def run(root: Path, study: str, *, freeze: bool, cache_only: bool) -> dict:
     # The answer key stays closed until every collection has a complete order.
     labels = answers(root, study)
     for name, order in orders.items():
-        report = evaluate_keepers(
-            [r.image_id for r in cases[name]], labels[name], order
-        )
-        results[name].update(
-            report.model_dump(
-                include={
-                    "budget",
-                    "keeper_count",
-                    "hits",
-                    "min_review_for_90",
-                    "passed",
-                }
-            )
-        )
+        results[name].update(counts(root, study, cases[name], labels[name], order))
     return results
 
 

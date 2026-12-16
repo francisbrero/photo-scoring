@@ -326,6 +326,20 @@ The [ScoreLens study](https://arxiv.org/abs/2612.18041) conditions a visual enco
 
 On the other twelve shoots, seven albums and 152 series, apply the same criteria to each qualifying variant and its original comparator. Only a repeat that satisfies the criteria warrants looking for a new independent test. A five-point gain requires six more hits on the shoots, eight on the albums or eight on the series. Summed lengths must be no higher for the shoots and albums separately. Keep the weights and processing identical to the screening run. Report how many individual collections reach 90% in budget.
 
+**Screening outcome.** Only the combination qualified under `b020979`. Compared with the Mac blend it added one submission, three owner picks and four burst winners. It reached 90% on album 9 with 26 of 27 five-star photos in 59 reviews. No other owner or shoot passed. The standalone specialist needed seven more reviews than Curator to reach 90% on the shoots and found one fewer burst winner in budget.
+
+| Ranking | Shoots, 226 slots | Reviews for 90% | Albums, 410 slots | Reviews for 90% | Bursts, 58 slots | First in burst | Pilot, 25 slots |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Curator | 19/42 | 548 | 126/205 | 866 | 21/60 | 23/60 | 2/10 |
+| Mac blend | 20/42 | 611 | 142/205 | 851 | 16/60 | 26/60 | 2/10 |
+| TAD66K | 16/42 | 543 | 130/205 | 766 | 22/60 | 37/60 | 2/10 |
+| AVA | 21/42 | 581 | 135/205 | 826 | 21/60 | 28/60 | 2/10 |
+| Flickr-AES | 19/42 | 550 | 126/205 | 772 | 23/60 | 31/60 | 2/10 |
+| Specialist | 21/42 | 555 | 133/205 | 724 | 20/60 | 39/60 | 3/10 |
+| Combined | 21/42 | 480 | 145/205 | 738 | 20/60 | 31/60 | 3/10 |
+
+The [offline replay](../../evals/selection/README.md#specialist-ratings) matched all 91 development orders. Its calculation used exact fractions. A separate calculation used integer ranks with a common denominator. Neither model saw earlier keeper decisions.
+
 ## Can one list meet the goal for different people?
 
 The [Visual Storygraphs summary set](https://hucvl.github.io/visual-storygraphs/) gives multiple human answers for the same photos. Each person chose ten images to represent a city. We use every complete summary in the [published archive](https://hucvl.github.io/visual-storygraphs/summary-set.zip). The archive has more than the stated 20 summaries for two cities and lists 101 photos for Paris. All choices match published IDs. Each city has 30 slots, and each individual target requires nine exact matches.

@@ -9,6 +9,7 @@ from evals.shoots import landscapes
 from evals.shoots.prepare import SELECTION, SHOOTS, verified
 from evals.shoots.projects import SHEET_STUDIES
 from photo_score.storage.models import ImageRecord
+from photo_score.triage.keepers import evaluate_keepers
 
 from .dataset import albums, records, references
 from .ranking import opaque_photos
@@ -34,6 +35,35 @@ def inputs(root: Path, study: str) -> dict[str, list[ImageRecord]]:
     }
 
 
+def _series(root: Path, study: str) -> list[dict]:
+    split, _ = BURST_STUDIES[study]
+    data = verified(root / "private" / "reference.json", REFERENCE_SHA256[split])
+    return json.loads(data)["scenes"]
+
+
+def counts(
+    root: Path,
+    study: str,
+    records: list[ImageRecord],
+    labels: list[str],
+    order: list[str],
+) -> dict:
+    """Keep global review budgets separate from first place within a burst."""
+    report = evaluate_keepers([r.image_id for r in records], labels, order)
+    if report.unscored:
+        raise ValueError("This comparison needs one rating per photo.")
+    result = report.model_dump(
+        include={"budget", "keeper_count", "hits", "min_review_for_90", "passed"}
+    )
+    if study in BURST_STUDIES:
+        position = {key: i for i, key in enumerate(order)}
+        result["first_in_burst"] = sum(
+            min(scene["candidates"], key=lambda p: position[p["id"]])["rank"] == 1
+            for scene in _series(root, study)
+        )
+    return result
+
+
 def answers(root: Path, study: str) -> dict[str, list[str]]:
     if study in ("dev", "holdout"):
         return {
@@ -41,12 +71,10 @@ def answers(root: Path, study: str) -> dict[str, list[str]]:
             for name in albums(study)
         }
     if study in BURST_STUDIES:
-        split, _ = BURST_STUDIES[study]
-        data = verified(root / "private" / "reference.json", REFERENCE_SHA256[split])
         return {
             "series": [
                 p["id"]
-                for s in json.loads(data)["scenes"]
+                for s in _series(root, study)
                 for p in s["candidates"]
                 if p["rank"] == 1
             ]

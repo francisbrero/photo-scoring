@@ -106,6 +106,27 @@ The first command reports the digest of each order without opening the answer ke
 
 Use `--study holdout` for the second set of owners. The [other public studies](REPORT.md#recompute-from-the-source-material) use their corresponding input directory and study name. For the 60 development bursts, use `--study burst-dev` and the separately prepared development directory. The four newest shoots stay out of this experiment.
 
+### Specialist ratings
+
+The [ScoreLens comparison](../../docs/plans/keeper-recall.md#can-a-specialist-trained-on-several-kinds-of-ratings-do-better) tests the three aesthetic domains of the [six-domain checkpoint](https://huggingface.co/Ray2627/ScoreLens/tree/797e07684909e9e00b0e1b55db56a8e7fb5dc978/ScoreLens). It is an offline research experiment. The [loader](scorelens.py) verifies the two SHA256 values before loading any tensors. It uses no Python code from the checkpoint. The desktop app does not download this model.
+
+On a native Apple Silicon Mac, prepare the [public inputs and Mac blend](REPORT.md#recompute-from-the-source-material) first. Use the same environment, OS and CPU architecture for replay. Put `config.json` and `model.safetensors` from the linked folder in a separate directory outside the checkout. The weights take about 768 MB. With `data` set to the prepared owner directory, run the following from the repository root.
+
+```sh
+checkpoint=/path/to/ScoreLens
+uv sync --frozen --extra local --extra curator
+uv run --offline --no-sync python -m evals.selection.scorelens \
+  --study dev --data "$data" --checkpoint "$checkpoint" --freeze
+uv run --offline --no-sync python -m evals.selection.scorelens \
+  --study dev --data "$data"
+```
+
+The first run computes missing ratings and prints one digest per album without opening its labels. Omitting `--checkpoint` requires complete saved ratings. The [study](https://arxiv.org/abs/2612.18041) conditions a visual encoder on a rating domain. Following the [reference implementation](https://github.com/Ray2627/ScoreLens/tree/d2244187d26ed0855c79f815e53618690137d541), the local evaluator uses bfloat16 vision layers, float32 adapters, a per-domain offset before the first block and a 51-bin expectation. Each input is processed as a batch of three copies, one per domain. The local run used the repository's Torch 2.11 and Transformers 5.3. Other libraries, devices and batch sizes may change close scores.
+
+The benchmark defaults to Metal (`--device mps`). For a separate CPU experiment, pass `--device cpu` to both commands. Metal and CPU have different cache keys so resuming a study always uses the same device.
+
+Screening uses `shoots`, `dev`, `burst-dev` and `frames`. For `landscapes`, `assignments`, `confirmation`, `neighbors`, `holdout` and `bursts`, only the qualifying combination and its Mac comparator are evaluated. Both this command and the five-word check report `first_in_burst` separately from the number of winners in the pooled 30% shortlist.
+
 ### Input overlap
 
 We checked separation across three groups of [pinned public inputs](public.py). Only the first two enter the five-word experiment.
