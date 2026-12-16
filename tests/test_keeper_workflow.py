@@ -266,6 +266,23 @@ def test_sealing_before_export_keeps_the_original_test_independent(album, tmp_pa
     assert replay.exit_code == 0 and "Exploratory comparison" not in replay.output
 
 
+def test_export_discovery_hashes_only_exact_scanned_paths(album):
+    nested = album / "nested"
+    nested.mkdir()
+    chosen = nested / "b.png"
+    chosen.write_bytes((album / "b.png").read_bytes())
+    relative = str(chosen.relative_to(album))
+    with patch(
+        "photo_score.ingestion.discover.compute_image_id", return_value="a" * 64
+    ) as digest:
+        records = discover_images(
+            album, relative_paths={relative, "../a.png", str(album / "b.png")}
+        )
+        assert [r.relative_path for r in records] == [relative]
+        assert discover_images(album, relative_paths=set()) == []
+        digest.assert_called_once_with(chosen.resolve())
+
+
 def test_incomplete_keeper_scans_fail_before_ranking(album, tmp_path):
     keepers = tmp_path / "chosen"
     keepers.mkdir()

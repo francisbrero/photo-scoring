@@ -748,7 +748,11 @@ def copy_reviewed(job_id: str, request: CopyRequest):
     else:
         # A restarted engine has no job. Never join arbitrary request paths
         # onto the root or follow directory links the scanner skipped.
-        records = _records(request.directory, strict=True)
+        # Match the checked paths before deduplication. A newer duplicate
+        # sorting before a checked original must not change its filename.
+        records = discover_images(
+            request.directory, relative_paths=set(request.selected)
+        )
         keepers = request.keeper_folder
     if keepers is not None:
         try:

@@ -87,6 +87,10 @@ def test_cli_shortlist_export_uses_discovery_and_verified_bytes(
     assert client.get(f"{BASE}/{job}/results").status_code == 200
     if restart:
         triage._triage_jobs.clear()
+    # A new, earlier duplicate must not replace the path the user checked.
+    # An unrelated broken link must not prevent copying other originals.
+    (album / "000.png").symlink_to(original)
+    (album / "gone.png").symlink_to(folder / "removed.png")
     # Arbitrary favorites retain their original containment check.
     assert client.post("/api/photos/copy", json=body).status_code == 400
     for path in (str(original), "../frames/photo-01.png", "hidden/photo-01.png"):

@@ -51,6 +51,7 @@ def discover_images(
     *,
     strict: bool = False,
     exclude: Path | None = None,
+    relative_paths: set[str] | None = None,
 ) -> list[ImageRecord]:
     """Recursively discover all images under root_path.
 
@@ -60,6 +61,7 @@ def discover_images(
                    Defaults to common JPEG, PNG, HEIF, WebP and AVIF formats.
         strict: Fail an evaluation if any supported file cannot be hashed.
         exclude: Existing output folder to skip before reading any of its links.
+        relative_paths: Hash only these exact paths found by the directory walk.
 
     Returns:
         List of ImageRecord, sorted by relative path for determinism.
@@ -77,13 +79,15 @@ def discover_images(
         if file_path.suffix.lower() not in extensions:
             continue
 
-        relative = file_path.relative_to(root_path)
+        relative = str(file_path.relative_to(root_path))
+        if relative_paths is not None and relative not in relative_paths:
+            continue
         try:
             if not file_path.is_file():
                 if strict:
                     raise ValueError(f"Could not read {relative} for the keeper test.")
                 continue
-            images.append(image_record(file_path, str(relative)))
+            images.append(image_record(file_path, relative))
         except (OSError, PhotoChangedError) as exc:
             if strict:
                 raise ValueError(
