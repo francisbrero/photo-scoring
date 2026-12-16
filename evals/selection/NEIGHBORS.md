@@ -61,6 +61,23 @@ The [orders](../shoots/neighbors-orders.json) commit to all six rankings of ever
 
 The editor had no full ranking, so it has no prefix result. Quick Portfolio met the goal on B alone (8/8 by review 63). A uniform shuffle would recover 10.5 of the photographer picks and share 38.7 frames with the editor on average. For the blend, 10 of the 47 shared photos were actual submissions. Even the independent editor missed 16 submissions. One reviewer, a few small assignments and low-resolution sheets cannot establish the best model for a new photographer.
 
+### Replay with the eight desktop rankings
+
+This follow-up includes methods and grouping settings tried after opening the answer key. The four project columns use the plain order. Each **To 90%** counts the total number of photos needed to reach 90% separately in A, B, C and E. Every method had all 444 scores.
+
+| Ranking | A | B | C | E | Found / 36 | To 90% | Grouped / 36 | Grouped to 90% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple Vision + Curator | 3 | 3 | 5 | 5 | 16 | 333 | 16 | 312 |
+| Apple Vision | 3 | 2 | 4 | 5 | 14 | 367 | 15 | 334 |
+| Curator | 1 | 5 | 5 | 6 | 17 | 345 | 19 | 303 |
+| Qwen · Portfolio | 1 | 8 | 5 | 3 | 17 | 236 | 17 | 243 |
+| Qwen · Standout | 1 | 8 | 3 | 5 | 17 | 240 | 17 | 240 |
+| Quick · Portfolio | 1 | 8 | 4 | 5 | 18 | 236 | 20 | 216 |
+| Quick · Standout | 1 | 7 | 2 | 3 | 13 | 294 | 13 | 261 |
+| Technical quality | 3 | 7 | 6 | 3 | 19 | 266 | 20 | 238 |
+
+Both Qwen options found all eight promenade submissions, but each missed six of the seven picks on project A. Qwen Portfolio shared 50 of its 131 choices with the independent AI editor. Eleven of those shared photos were actual submissions. Qwen Standout shared 46, including ten submissions. Grouped Quick Portfolio and grouped Technical quality both matched the editor’s overall count. The [interactive report](REPORT.md) shows exactly how much the lists overlap.
+
 ### Input and reference checks
 
 The first four eligible projects came from coursework. The study includes every distinct exposure on the published sheets. Some authors processed images before publication or have gaps in camera numbering. We cannot confirm that every shutter press appears. Each target is the **same exposure** as the published print. Resolution, crop or processing may differ. The app uses the stricter byte-identity check for personal originals.

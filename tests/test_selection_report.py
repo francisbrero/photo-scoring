@@ -1,0 +1,180 @@
+"""Reproduce the review budget and keep the aggregate report self-contained."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from evals.selection import report, snapshot
+
+
+def test_curve_matches_every_floored_prefix_and_exact_crossing():
+    inputs = [str(n) for n in range(19)]
+    order = inputs[::-1]
+    result = snapshot.curve(inputs, ["18", "13", "8"], order)
+    assert result["hits"] == [0] + [1] * 5 + [2] * 5 + [3] * 9
+    assert result["needed"] == 11
+
+
+@pytest.mark.parametrize(
+    ("labels", "order"),
+    [([], ["a", "b"]), (["a"], ["a"]), (["a"], ["b"])],
+)
+def test_curves_cannot_conceal_incomplete_runs(labels, order):
+    with pytest.raises(ValueError, match="complete rankings"):
+        snapshot.curve(["a", "b"], labels, order)
+
+
+def test_logged_failure_stays_in_every_denominator_even_at_full_budget():
+    ids = list("abcdefghij")
+    failures = frozenset("a")
+    orders = {"plain": {"Qwen · Standout": ids[1:], "Curator": ids}}
+    row = snapshot.snapshot(ids, list("ab"), orders, qwen_failures=failures)
+    stats = row["plain"]["Qwen · Standout"]
+    assert stats["hits"][5] == stats["hits"][-1] == 1
+    assert stats["needed"] is None
+    assert stats["unscored"] == 1
+    assert row["plain"]["Curator"]["hits"][-1] == 2
+    assert row["union"]["plain"]["hits"][5] == 2
+    assert json.loads(snapshot.serialize(row)) == row
+    for wrong in [ids, ids[:-1], ids[2:]]:
+        with pytest.raises(ValueError, match="logged failures"):
+            snapshot.curve(ids, list("ab"), wrong, failures)
+
+
+def test_render_offline_escapes_script_end():
+    payload = {"name": "</script><script>unexpected()</script>"}
+    html = report.render(payload)
+    assert "__BENCHMARK__" not in html
+    assert html.count("</script>") == 1
+    assert "default-src 'none'" in html
+    assert "https://" not in html
+    data = html.split("const data = ", 1)[1].split(";\n", 1)[0]
+    assert json.loads(data) == payload
+
+
+def test_no_database_is_created_for_an_unprepared_collection(tmp_path: Path):
+    with pytest.raises(ValueError, match="offline benchmarks"):
+        snapshot.rank(tmp_path, [])
+    assert not list(tmp_path.iterdir())
+
+
+def test_combining_shortlists_charges_for_distinct_frames():
+    ids = list("abcdefghij")
+    orders = {"plain": {"one": ids, "two": list("bcdefghija")}}
+    row = snapshot.snapshot(ids, list("acdh"), orders)
+    assert row["plain"]["one"]["hits"][5] == 2
+    assert row["plain"]["two"]["hits"][5] == 2
+    intersection = row["shared"]["plain"]["one"]["two"]
+    assert intersection["reviewed"][5] == 2
+    assert intersection["hits"][5] == 1
+    assert intersection["hits"][-1] == 4
+    assert intersection["reviewed"][-1] == 10
+    assert (
+        snapshot.snapshot(
+            ids, list("acdh"), {"plain": dict(reversed(list(orders["plain"].items())))}
+        )["shared"]
+        == row["shared"]
+    )
+    pooled = row["union"]["plain"]
+    assert pooled["reviewed"][5] == 4
+    assert pooled["hits"][5] == 3
+    assert pooled["reviewed"][-1] == 10
+    assert pooled["hits"][-1] == 4
+
+
+def test_independent_editor_agreement_is_separate_from_photographer_recall():
+    ids = list("abcdefghij")
+    orders = {"plain": {"method": ids}, "grouped": {"method": ids[::-1]}}
+    keepers = list("ach")
+    row = snapshot.snapshot(ids, keepers, orders, editorial=set("abh"))
+    assert row["plain"]["method"]["hits"][5] == 2
+    assert row["editor"] == {
+        "hits": 2,
+        "plain": {"method": {"shared": 2, "common_hits": 1}},
+        "grouped": {"method": {"shared": 1, "common_hits": 1}},
+    }
+    for bad in [set("ab"), set("abcd"), set("abx")]:
+        with pytest.raises(ValueError, match="same budget"):
+            snapshot.snapshot(ids, keepers, orders, editorial=bad)
+
+
+def test_saved_public_curves_match_each_collection_budget_and_reference():
+    data = json.loads((report.HERE / "results.json").read_text(encoding="utf-8"))
+    studies = ("shoots", "landscapes", "assignments", "confirmation", "neighbors")
+    projects = [row for key in studies for row in data[key].values()]
+    assert len(projects) == 16
+    assert sum(row["total"] for row in projects) == 2924
+    assert sum(row["total"] * 3 // 10 for row in projects) == 869
+    assert sum(row["picks"] for row in projects) == 153
+    assert (
+        sum(row["plain"]["Apple Vision + Curator"]["hits"][5] for row in projects) == 66
+    )
+    assert sum(row["editor"]["hits"] for row in data["neighbors"].values()) == 20
+    assert (
+        sum(row["plain"]["Curator"]["hits"][5] for row in data["owners"].values()) == 81
+    )
+    assert data["frames"]["pilot"]["plain"]["Quick · Portfolio"]["hits"][5] == 4
+    assert data["bursts"]["series"]["plain"]["Qwen · Portfolio"]["hits"][5] == 50
+
+    for study in (*studies, "owners", "frames", "bursts"):
+        for collection, row in data[study].items():
+            total, picks = row["total"], row["picks"]
+            for mode in ("plain", "grouped"):
+                assert tuple(row[mode]) == snapshot.METHODS
+                union = row["union"][mode]
+                assert union["reviewed"][-1] == total
+                assert union["hits"][-1] == picks
+                for name, result in row[mode].items():
+                    missing = result.get("unscored", 0)
+                    failure_key = (
+                        "holdout" if study == "owners" else study,
+                        collection,
+                    )
+                    expected = (
+                        len(snapshot.QWEN_FAILURES.get(failure_key, ()))
+                        if name.startswith("Qwen")
+                        else 0
+                    )
+                    assert missing == expected
+                    assert len(result["hits"]) == 20
+                    needed = result["needed"]
+                    seen = hits = 0
+                    for i, count in enumerate(result["hits"]):
+                        budget = min((i + 1) * total // 20, total - missing)
+                        assert 0 <= count - hits <= budget - seen
+                        assert count <= union["hits"][i] <= picks
+                        assert budget <= union["reviewed"][i] <= total
+                        assert (count * 10 >= 9 * picks) == (
+                            needed is not None and needed <= budget
+                        )
+                        seen, hits = budget, count
+                    assert picks - missing <= hits <= picks
+
+
+def test_each_pair_can_explain_the_difference_at_every_review_budget():
+    from itertools import combinations
+
+    data = json.loads((report.HERE / "results.json").read_text(encoding="utf-8"))
+    data.pop("versions")
+    for study in data.values():
+        for row in study.values():
+            total = row["total"]
+            for mode in ("plain", "grouped"):
+                union = row["union"][mode]
+                for a, b in combinations(sorted(snapshot.METHODS), 2):
+                    first, second = row[mode][a], row[mode][b]
+                    shared = row["shared"][mode][a][b]
+                    for i in range(20):
+                        same = shared["reviewed"][i]
+                        common = shared["hits"][i]
+                        limit = total * (i + 1) // 20
+                        left = min(limit, total - first.get("unscored", 0))
+                        right = min(limit, total - second.get("unscored", 0))
+                        gain = first["hits"][i] - common
+                        loss = second["hits"][i] - common
+                        assert 0 <= common <= same
+                        assert 0 <= gain <= left - same
+                        assert 0 <= loss <= right - same
+                        assert gain + loss + common <= union["hits"][i]
+                        assert left + right - same <= union["reviewed"][i]

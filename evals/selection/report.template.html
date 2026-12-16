@@ -1,0 +1,738 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+  <title>Which photos make the shortlist? · Photo Scorer</title>
+  <style>
+    :root { --ink:#142923; --muted:#586860; --line:#d8ddd6; --green:#11664f; --soft:#e1f1e7; --warm:#a3431f }
+    * { box-sizing:border-box }
+    body { font:15px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; margin:0; color:var(--ink); background:#f6f6f1; font-variant-numeric:tabular-nums }
+    main { max-width:1210px; margin:auto; padding:24px 36px 64px }
+    button,select,input { font:inherit; accent-color:var(--green); cursor:pointer; color:inherit }
+    button { border:0; background:none; padding:0 }
+    button:focus-visible,select:focus-visible,summary:focus-visible,input:focus-visible { outline:3px solid #1972b6; outline-offset:3px }
+    button:hover { color:var(--green); text-decoration:underline }
+    header,.row,nav,.legend,label { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+    header,.row { justify-content:space-between }
+    header { border-bottom:1px solid var(--line); padding-bottom:18px }
+    header div { display:flex; align-items:center; gap:10px; font-size:17px }
+    header svg { width:27px; height:27px; color:var(--green) }
+    header span { margin-left:8px; padding-left:16px; border-left:1px solid #c8d0c8; font-size:14px; color:var(--muted) }
+    header button { font-size:14px }
+    h1 { font:normal clamp(36px,4vw,57px)/1.07 Georgia,serif; margin:30px 0 9px; letter-spacing:-.04em }
+    h2 { font-size:19px; line-height:1.3; letter-spacing:-.02em; margin:0 0 5px }
+    p { margin:0; color:var(--muted) }
+    strong { font-weight:650 }
+    .lede { font-size:17px }
+    nav { gap:8px; margin:24px 0 11px }
+    nav button { padding:8px 15px; border:1px solid var(--line); border-radius:30px; background:#fff; font-size:14px; font-weight:550 }
+    nav button[aria-pressed=true] { color:white; background:var(--ink); border-color:var(--ink) }
+    #context { min-height:22px; max-width:970px }
+    .panel { margin-top:17px; padding:23px 26px; border:1px solid var(--line); border-radius:17px; background:#fff; min-width:0 }
+    .controls { border-bottom:1px solid #e3e7e2; padding-bottom:15px }
+    [hidden] { display:none !important }
+    label { color:#40544b; font-size:14px; gap:9px; font-weight:550 }
+    select { background:#f6f8f6; border:1px solid var(--line); border-radius:9px; padding:8px; color:var(--ink); font-size:15px; max-width:100% }
+    input[type=checkbox] { width:17px; height:17px; margin:0 }
+    .hero { display:grid; grid-template-columns: minmax(280px,.83fr) minmax(440px,1.35fr); gap:35px; align-items:center; padding-top:16px }
+    .number { display:block; font-size:clamp(50px,5vw,77px); font-weight:540; letter-spacing:-.065em; line-height:1.13; color:var(--green) }
+    #hits { font-size:18px; font-weight:550; margin:3px 0 }
+    .verdict { display:inline-block; font-size:13px; font-weight:600; padding:5px 9px; border-radius:6px; margin:10px 0; color:var(--warm); background:#fff1e7 }
+    .pass { color:var(--green); background:var(--soft) }
+    .range { margin-top:13px; padding-right:8px }
+    output { font-size:20px; font-weight:650; color:var(--ink) }
+    input[type=range] { width:100%; margin:8px 0 0 }
+    .hint,.legend { font-size:13px; color:var(--muted) }
+    .legend { gap:15px; justify-content:center }
+    .legend span:before { content:""; display:inline-block; border-top:3px solid var(--green); vertical-align:middle; width:19px; margin-right:6px }
+    .legend span:nth-child(2):before { border-color:#87968e; border-top-style:dashed }
+    .legend span:nth-child(3):before { border-color:var(--warm); border-top-style:dotted }
+    #plot,#personalPlot { display:block; width:100%; overflow:visible }
+    #personalPlot { margin-top:6px; max-height:218px }
+    .dual { display:grid; grid-template-columns:1fr 1.05fr; gap:17px }
+    .scroll { overflow:auto; margin:13px -9px 0; padding:0 1px 3px }
+    table { text-align:right; width:100%; font-size:14px; border-collapse:collapse; white-space:nowrap }
+    #collections th { white-space:normal }
+    th,td { padding:10px 9px; border-top:1px solid #e6e9e5 }
+    thead th { font-size:12px; color:var(--muted); font-weight:500; border:0; padding-top:3px }
+    th:first-child { text-align:left }
+    tbody th { font-weight:500 }
+    tr.current { background:var(--soft); color:#0a5843 }
+    tr.current th { font-weight:650 }
+    td span { display:inline-block; vertical-align:middle; width:54px; height:5px; background:#e2e8e3; border-radius:2px; margin-right:8px; overflow:hidden }
+    td i { display:block; background:#63a28d; height:100% }
+    td b { display:inline-block; min-width:52px; font-weight:600 }
+    tr.current i { background:var(--green) }
+    .note { border-left:3px solid #e2b496; padding-left:12px; color:#64412d; margin-top:18px; font-size:14px }
+    .note p { color:inherit }
+    #personal p { max-width:790px }
+    #personal .row { margin-top:12px }
+    #personal [role=alert] { color:var(--warm); font-weight:550; margin-top:10px }
+    #personal .controls { margin:0 0 16px }
+    #personal:has(#personalResults:not([hidden])) > p { display:none }
+    #personal:has(#personalResults:not([hidden])) .intro { display:none }
+    #personal:has(#personalResults:not([hidden])) .row { margin-top:0 }
+    #personal .dual { align-items:center }
+    #personal.live .dual { align-items:start; column-gap:30px }
+    #personal.live #personalGrid { margin:0; border:0; padding:0 }
+    #personal.live #personalGrid > :not(.note) { display:none }
+    #personal.live #fileWarning { margin:0 0 12px }
+    @media (min-width:981px) {
+      #personal.live .score { display:grid; grid-template-columns:max-content 1fr; column-gap:20px; align-items:center }
+      #personal.live #personalMethod { grid-column:1 / -1 }
+      #personal.live #personalRecall { grid-row:span 3 }
+      #personal.live #personalVerdict { margin:0; justify-self:start }
+    }
+    #personal .controls select { min-width:90px }
+    #personalGrid { margin-top:20px; padding-top:18px; border-top:1px solid var(--line) }
+    #personal button.action { border-radius:9px; color:white; background:var(--green); padding:9px 14px; font-size:14px; font-weight:600 }
+    #personal button.action:disabled { opacity:.65; cursor:progress }
+    #personalScope { max-width:100% }
+    #personal .note { max-width:none }
+    #personalHits { font-size:18px; font-weight:550 }
+    #personalTotal { margin:5px 0 }
+    #hindsight { margin-bottom:8px }
+    #pair { border-block:1px solid var(--line); margin:14px 0; padding:13px 0 }
+    #pair label { margin:13px 0 10px; font-size:14px }
+    #pair select { max-width:100%; min-width:0 }
+    #pair dl { display:grid; grid-template-columns:1fr 1fr; gap:7px; margin:9px 0 }
+    #pair dl div { background:#f6f7f3; padding:8px 11px; border-radius:8px }
+    #pair dt { font-size:13px }
+    #pair dd { margin:0; color:var(--ink); font-size:20px; font-weight:550 }
+    #pair p+p { margin-top:5px }
+    #editorPanel { border-top:1px solid var(--line); margin-top:22px; padding-top:19px }
+    #editorPanel h3 { margin:0 0 6px; font-size:16px }
+    #editorPanel p { font-size:14px; margin:6px 0 }
+    #editorPanel strong { color:var(--ink) }
+    #editorFocus { font-size:14px; font-weight:550; color:var(--green); margin-top:4px; text-decoration:underline; text-underline-offset:3px }
+    details { margin-top:20px; font-size:14px; color:var(--muted); max-width:900px }
+    summary { font-weight:600; color:var(--ink); cursor:pointer }
+    details p { margin-top:10px }
+    .embedded main { padding-top:16px }
+    .embedded header { border:0; float:right; padding:6px 0 0 12px }
+    .embedded header div { display:none }
+    .embedded h1 { margin:0 0 6px; font-size:clamp(28px,3vw,40px) }
+    .embedded .lede { font-size:15px }
+    .embedded nav { margin:14px 0 8px; clear:both }
+    .embedded .panel { margin-top:12px; padding:16px 21px }
+    @media (max-width:980px) {
+      main { padding:18px 22px 40px }
+      .dual { grid-template-columns:1fr; gap:0 }
+      .hero { grid-template-columns:minmax(230px, .75fr) 1.12fr; gap:12px }
+      .panel { padding:18px 20px }
+    }
+    @media (max-width:740px) {
+      .hero { grid-template-columns:1fr; gap:18px }
+      header span { display:none }
+      main { padding:17px 14px 36px }
+      h1 { margin-top:23px }
+      .lede { font-size:16px }
+      .panel { padding:16px }
+      nav button { font-size:13px; padding:7px 10px }
+      .legend { font-size:12px; gap:9px }
+      #plot g,#personalPlot g { font-size:17px }
+      td span { display:none }
+      td,th { font-size:13px; padding:9px 6px }
+      #context { font-size:14px }
+      .range { padding-right:0 }
+    }
+    @media (max-width:430px) {
+      th,td { padding:9px 4px }
+      thead th { font-size:11px }
+      select { font-size:14px }
+      #scope { width:100% }
+      #scope select { width:100% }
+    }
+    @media (max-width:365px) {
+      th,td { padding:8px 3px; font-size:12px }
+      thead th { font-size:10px }
+    }
+    @media print { main { padding:0 } body { background:white } .panel { break-inside:avoid } header button { display:none } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <svg viewBox="0 0 32 32" stroke="currentColor" stroke-width="2.1" fill="none" aria-hidden="true">
+          <circle cx="16" cy="16" r="14"/>
+          <path id="blade" d="M3 10.8H19" stroke-linecap="round"/>
+          <use href="#blade" transform="rotate(60 16 16)"/><use href="#blade" transform="rotate(120 16 16)"/>
+          <use href="#blade" transform="rotate(180 16 16)"/><use href="#blade" transform="rotate(240 16 16)"/>
+          <use href="#blade" transform="rotate(300 16 16)"/>
+        </svg>
+        <strong>Photo Scorer</strong><span>Offline selection report</span>
+      </div>
+      <button id="reset">Reset to 30%</button>
+    </header>
+    <h1>Which photos make the shortlist?</h1>
+    <p class="lede">The goal is to find at least <strong>90% of the keepers</strong> while reviewing at most <strong>30% of each collection.</strong></p>
+    <nav aria-label="Evaluation set">
+      <button data-set="projects" aria-pressed="true">Photographer picks</button>
+      <button data-set="owners" aria-pressed="false">Owner ratings</button>
+      <button data-set="frames" aria-pressed="false">Contact sheets</button>
+      <button data-set="bursts" aria-pressed="false">Burst preferences</button>
+      <button data-set="personal" aria-pressed="false">Your tests</button>
+    </nav>
+    <section id="personal" aria-label="Your tests" hidden>
+      <p>In Photo Scorer, choose <strong>Check my picks</strong> before viewing suggestions. Run the test, then choose <strong>Compare saved rankings → Export comparison</strong>.</p>
+      <div id="filePanel" class="panel">
+        <div class="intro">
+          <h2>Open your comparison results</h2>
+          <p>Choose one CSV per independent shoot. The report reads the counts on this device. It needs no photos and neither saves nor uploads the results.</p>
+        </div>
+        <div class="row">
+          <input type="file" id="csvFiles" accept=".csv,text/csv" multiple hidden>
+          <button type="button" class="action" id="openCsv">Choose comparison CSVs</button>
+          <button type="button" id="clearCsv" hidden>Clear results</button>
+        </div>
+        <p id="fileError" role="alert" hidden></p>
+      </div>
+      <section id="personalResults" class="panel" hidden>
+        <p id="fileWarning" class="note" hidden></p>
+        <div class="row controls">
+          <label>Collection <select id="personalScope"></select></label>
+          <span class="hint" id="original" hidden></span>
+          <label id="fileBudget">Review budget per collection
+            <select id="personalBudget"><option>10%</option><option>20%</option><option selected>30%</option></select>
+          </label>
+          <span class="hint" id="groupMode"></span>
+        </div>
+        <div class="dual">
+          <div>
+            <div class="score" aria-live="polite">
+              <h2 id="personalMethod"></h2>
+              <output class="number" id="personalRecall" aria-label="Your keeper recall"></output>
+              <div id="personalHits"></div>
+              <p id="personalTotal"></p>
+              <span class="verdict" id="personalVerdict"></span>
+            </div>
+            <p class="hint" id="personalRandom"></p>
+            <div id="personalCurve" class="range" hidden>
+              <label class="row" for="testBudget">Review budget <output id="testBudgetLabel" for="testBudget"></output></label>
+              <input id="testBudget" type="range" min="5" max="100" step="5" value="30">
+              <svg id="personalPlot" viewBox="0 0 560 244" role="img"></svg>
+              <div class="legend"><span>Recall</span><span>Random review</span><span>90% goal</span></div>
+            </div>
+          </div>
+          <div>
+            <h2>Compare rankings</h2>
+            <p class="hint" id="personalHelp"></p>
+            <div class="scroll">
+              <table aria-label="Your rankings">
+                <thead><tr><th>Method</th><th>Found</th><th>Recall</th><th>To 90%</th></tr></thead>
+                <tbody id="personalRankings"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <div id="personalGrid">
+          <h2>Each collection</h2>
+          <p class="hint">“To 90%” is the first position with at least 90% of the keepers. The budget is rounded down for each shoot.</p>
+          <div class="scroll">
+            <table aria-label="Your collections">
+              <thead><tr><th>File</th><th>Review</th><th>Found</th><th>Missed</th><th>Recall</th><th>To 90%</th></tr></thead>
+              <tbody id="personalRows"></tbody>
+            </table>
+          </div>
+          <p id="personalNote" class="note"></p>
+        </div>
+      </section>
+    </section>
+    <div id="published">
+    <p id="context"></p>
+    <section class="panel" aria-label="Review budget">
+      <div class="row controls">
+        <label>Ranking <select id="method"></select></label>
+        <label id="scope">Collection <select id="album"></select></label>
+        <label><input id="group" type="checkbox"> One per detected group first</label>
+      </div>
+      <div class="hero">
+        <div>
+          <div aria-live="polite">
+            <output class="number" id="recall" aria-label="Keeper recall"></output>
+            <div id="hits"></div>
+            <p id="reviewed"></p>
+            <p id="precision"></p>
+            <span class="verdict" id="verdict"></span>
+          </div>
+          <div class="range">
+            <label class="row" for="budget">Review budget per collection <output id="budgetLabel" for="budget"></output></label>
+            <input id="budget" type="range" min="5" max="100" step="5" value="30">
+            <p class="hint" id="random"></p>
+          </div>
+        </div>
+        <div>
+          <svg id="plot" viewBox="0 0 560 244" role="img"></svg>
+          <div class="legend"><span>Recall</span><span>Random review</span><span>90% goal</span></div>
+        </div>
+      </div>
+    </section>
+    <div class="dual">
+      <section class="panel">
+        <h2>Compare rankings</h2>
+        <p class="hint">Choose a row to inspect that method at the same budget.</p>
+        <div class="scroll">
+          <table aria-label="Compare rankings">
+            <thead><tr><th>Method</th><th>Found</th><th>Recall</th></tr></thead>
+            <tbody id="rankings"></tbody>
+          </table>
+        </div>
+        <details id="pair">
+          <summary>Which picks do two rankings share?</summary>
+          <label><span id="pairLabel"></span><select id="other"></select></label>
+          <dl>
+            <div><dt>Found by both</dt><dd id="pairCommon"></dd></div>
+            <div><dt>Missed by both</dt><dd id="pairNeither"></dd></div>
+            <div><dt id="firstLabel"></dt><dd id="firstOnly"></dd></div>
+            <div><dt id="secondLabel"></dt><dd id="secondOnly"></dd></div>
+          </dl>
+          <p id="pairCost"></p>
+          <p id="pairWins"></p>
+        </details>
+        <div class="note">
+          <p id="hindsight"></p>
+          <p id="overlap"></p>
+        </div>
+        <section id="editorPanel" aria-label="Independent AI review" hidden>
+          <h3>Independent AI review at 30%</h3>
+          <p id="editorScope"></p>
+          <p><strong id="editorScore"></strong></p>
+          <p id="editorOverlap"></p>
+          <button id="editorFocus">View this comparison at 30%</button>
+        </section>
+      </section>
+      <section class="panel">
+        <h2 id="breakdown">Each collection</h2>
+        <p id="needed" class="hint"></p>
+        <div class="scroll">
+          <table aria-label="Collection breakdown">
+            <thead><tr><th>Collection</th><th>Review</th><th>Found</th><th>Missed</th><th>To 90%</th></tr></thead>
+            <tbody id="collections"></tbody>
+          </table>
+        </div>
+        <p id="takeaway" class="note"></p>
+      </section>
+    </div>
+    <details>
+      <summary>How to read these tests</summary>
+      <p>Each set uses independently chosen photographs or ratings. A missed exposure gets no credit for a similar frame. The budget is rounded down for every collection. Review slots never move between collections. The graph combines the hits and reference selections across those separate budgets.</p>
+      <p>The chart shows keeper recall on the vertical axis and the review budget on the horizontal axis, in steps of five percentage points. A ranking can have good overall recall and still miss the target on an individual collection. “To 90%” counts how many photos the reviewer would need to see in order to recover at least 90% of the reference choices. We calculate it separately for each collection after seeing the results. It cannot predict how far to look in a new shoot.</p>
+      <p>Random review shuffles each collection separately and takes the same number of photos without replacement. The dashed line shows the average. The range excludes at most 2.5% of random results from each end. It describes chance variation on these specific photos. It cannot tell you how a model will perform on another collection.</p>
+      <p>All methods use cached offline predictions. Apple Vision uses the Mac system model. Curator uses a CLIP aesthetic predictor. The blend combines ranks with 75% weight on Vision. Qwen uses the local 2B model and pixel measurements in equal parts for aesthetics. Quick uses only pixel measurements. Portfolio includes technical scores. Standout uses the aesthetic score. Technical quality uses the same local measurements for both.</p>
+      <p>Photos that could not be scored stay in the total. If a photographer chose one, it counts as a miss at every budget, even 100%. A dash in “To 90%” means the scored photos contain too few of the picks to reach 90%.</p>
+      <p>The OS and processor architecture can affect the ranking. The Vision revision includes the macOS version and processor architecture. <span id="versions"></span></p>
+      <p>The grouping option tries to detect near-duplicates from the pictures. It can miss similar frames or put different scenes together. It has no access to the published scene IDs. Combining lists counts each distinct photo once and can exceed the review budget. Only individual rankings qualify for the goal.</p>
+      <p>These are public examples. To measure your own results, choose Check my picks in Photo Scorer and complete a blind review before seeing suggestions. A full blind pass is a separate evaluation cost. This report contains only summary counts and works offline.</p>
+      <p>The independent AI editor saw every public photo on numbered grids for the last four projects. It had no access to the project descriptions, photographers, app ratings or choices. It supplied a fixed 30% shortlist per project. The photographers’ submissions define recall. The editor’s choices are a separate comparison.</p>
+    </details>
+    </div>
+  </main>
+  <script type="module">
+    __COMPARISONS__
+    const data = __BENCHMARK__;
+    const studies = {
+      shoots:'First four shoots', landscapes:'Two landscape projects',
+      assignments:'First brief test', confirmation:'Second brief test', neighbors:'Independent AI review'
+    };
+    data.projects=Object.assign({},...Object.keys(studies).map(key=>data[key]));
+    const info = {
+      projects: ['Fourteen photographers submitted 153 photos from 16 published shoots. Every shoot has its own review budget.',
+        'Each test uses the full set of published candidates. Photographers may have kept additional frames for themselves. These counts summarize five studies with different assignments.'],
+      shoots: ['Four published assignments by three photographers. Each choice matches the exact frame submitted for the project.',
+        'These are contact sheet crops. Print quotas and the assignment brief shaped the choices. A photographer may keep additional exposures.'],
+      landscapes: ['Two later tests from one more photographer. Each project has its own budget. All 1,011 published frames are included.',
+        'The photographer assembled two short galleries. The second mixes digital and film candidates, with a consistent medium preferred for the final presentation.'],
+      assignments: ['Three new photographers submitted 27 pictures from 449 published exposures. Each method here sees the photos alone.',
+        'Technical quality found all ten cottage picks but only four of the other 17. In a separate experiment a short description helped the Apple blend find 17 of 27, up from 15.'],
+      confirmation: ['Three more photographers submitted 26 photos from 260 portraits and night scenes. The models see only the photos.',
+        'A separate test added descriptions of the intended subjects. The Apple blend found 10 of 26 with and without the descriptions. Curator fell from 15 to 14.'],
+      neighbors: ['Four of the 16 shoots also had an independent AI review. The photographers submitted 36 photos from 444 exposures.',
+        'The editor chose from numbered grids without seeing anyone else’s picks. The sheets were small, and some photographers edited their chosen prints. All 444 published exposures count toward the budget.'],
+      owners: ['Seven REAL-CUR albums. We count each owner’s five-star photos as proxy keepers.',
+        'These are aesthetic ratings on small images. The first Curator comparison held these albums out. Later comparisons are exploratory.'],
+      frames: ['Eric Kim marked ten exposures across nine published scenes. All 86 candidates share one review budget.',
+        'These examples were selected for teaching. Each extra hit changes recall by ten percentage points.'],
+      bursts: ['A crowd chose one winner in each of 152 FGAesthetics still-photo series. All 494 frames share one review budget.',
+        'Reviewers compared exposures of the same scene. A real photographer could keep several exposures or reject a whole series.']
+    };
+    const titles = {
+      bicycles:'Bicycles',pavement:'Pavement',lully:'Lully',gallery:'Gallery',night:'At night',walks:'Six walks',
+      clarke:'Les Junies',rainbird:'River walk',wright:'Cottage',cromie:'Local portraits',baskerville:'Remembered places',davis:'Malvern Hills',
+      'case-a':'Decisive moment','case-b':'Promenades','case-c':'Square mile · Burns','case-e':'Square mile · Virginia',
+      pilot:'Eric Kim',series:'152 series'
+    };
+    const title = name => titles[name] || 'Album '+Number(name.slice(-2));
+    const el = key => document.getElementById(key);
+    const sum = (rows,fn) => rows.reduce((v,r)=>v+fn(r),0);
+    const text = (key,str) => { el(key).textContent = str; };
+    const methods = Object.keys(data.shoots.bicycles.plain);
+    text('versions', Object.entries(data.versions).map(([name,value])=>name+' ('+value+')').join(' · '));
+    methods.forEach(name => el('method').add(new Option(name,name)));
+    methods.forEach(name => el('other').add(new Option(name,name)));
+    el('other').value='Quick · Portfolio';
+    let cohort = 'projects';
+
+    function chooseSet(key){
+      cohort=key;
+      const personal=key==='personal';
+      el('personal').hidden=!personal;
+      el('published').hidden=personal;
+      document.querySelectorAll('nav button').forEach(button=>button.setAttribute('aria-pressed',button.dataset.set===cohort));
+      if(personal)return;
+      const names=Object.keys(data[key]);
+      el('scope').hidden=names.length<2;
+      const options = [new Option(`All ${names.length} collections`,'')];
+      if(key==='projects'){
+        for(const [id,label] of Object.entries(studies)){
+          const group=document.createElement('optgroup');
+          group.label=label;
+          group.append(new Option(`${label} · All`,id),
+            ...Object.keys(data[id]).map(name=>new Option(title(name),name)));
+          options.push(group);
+        }
+      }else{
+        options.push(...names.map(name=>new Option(title(name),name)));
+      }
+      el('album').replaceChildren(...options);
+      render();
+    }
+
+    function randomText(rows,slots){
+      const picks=sum(rows,r=>r.picks);
+      const mean=sum(rows,r=>r.picks*slots(r)/r.total);
+      const average=`Random shortlists average ${mean.toFixed(1)} of ${picks}.`;
+      const range=randomRange(rows,slots);
+      if(!range)return average;
+      const [low,high]=range;
+      return average+` At least 95% find ${low===high?'exactly '+low:low+'–'+high}.`;
+    }
+
+    function chart(curve,random,i,plot=el('plot')){
+      const x = n => 49+24.35*n;
+      const y = v => 208-188*v;
+      const line = values => values.map((v,n)=>`${x(n)},${y(v)}`).join(' ');
+      const guide = [0,.25,.5,.75,.9,1].map(v=>`
+        <text x="40" y="${y(v)+4}" fill="${v===.9?'#a3431f':'#647269'}" text-anchor="end">${pct(v)}</text>
+        <path d="M49 ${y(v)} H536" stroke="${v===.9?'#a3431f':'#e4e9e5'}" stroke-dasharray="${v===.9?'3 4':'none'}"/>`).join('');
+      const axis = [0,4,8,12,16,20].map(n=>`<text x="${x(n)}" y="232" fill="#647269" text-anchor="middle">${5*n}%</text>`).join('');
+      plot.setAttribute('aria-label',`${pct(curve[i])} recall with a ${i*5}% review budget. Random review would average ${pct(random[i])}.`);
+      plot.innerHTML=`
+        <g font-size="12">${guide}${axis}</g>
+        <polygon points="${line(curve)} 536,208" fill="#11664f" fill-opacity=".06"/>
+        <polyline points="${line(random)}" fill="none" stroke="#87968e" stroke-width="1.8" stroke-dasharray="5 6"/>
+        <polyline points="${line(curve)}" fill="none" stroke="#11664f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M${x(i)} 208 V${y(curve[i])}" stroke="#11664f" stroke-dasharray="3 3"/>
+        <circle cx="${x(i)}" cy="${y(curve[i])}" r="6.5" fill="#11664f" stroke="white" stroke-width="2"/>`;
+    }
+
+    function showEditor(rows,method,current,budget){
+      const subset=rows.map(([,r])=>r).filter(r=>r.editor);
+      el('editorPanel').hidden=!subset.length;
+      if(!subset.length)return;
+      const shared=sum(subset,r=>r.editor[method][current].shared);
+      const common=sum(subset,r=>r.editor[method][current].common_hits);
+      const slots=sum(subset,r=>Math.floor(3*r.total/10));
+      const picks=sum(subset,r=>r.picks);
+      const editor=sum(subset,r=>r.editor.hits);
+      const model=sum(subset,r=>r[method][current].hits[5]);
+      const scope=subset.length===1?'this shoot':'the last four shoots';
+      text('editorScope',`For ${scope}, an independent AI editor and the app each chose ${slots} photos.`);
+      text('editorScore',`The editor found ${editor} of ${picks} submissions. ${current} found ${model} of ${picks}.`);
+      text('editorOverlap',`They agreed on ${shared} photos, including ${common} photographer picks.`);
+      text('editorFocus',rows.length>subset.length?'View these four shoots at 30%':'Return to the 30% comparison');
+      el('editorFocus').hidden=rows.length===subset.length&&budget===30;
+    }
+
+    function showPair(rows,mode,first,index,picks,count){
+      const other = el('other');
+      // Changing the selected ranking can swap the methods in this comparison.
+      if(other.value===first)other.value=other.dataset.first||methods.find(name=>name!==first);
+      other.dataset.first=first;
+      for(const option of other.options)option.disabled=option.value===first;
+      const second=other.value;
+      const [a,b]=[first,second].sort();
+      let common=0, shared=0, one=0, two=0, reviews=0, wins=0, losses=0;
+      for(const [,r] of rows){
+        const both=r.shared[mode][a][b];
+        const left=r[mode][first], right=r[mode][second];
+        const n=Math.floor(r.total*(index+1)/20);
+        const shown=entry=>Math.min(n,r.total-(entry.unscored||0));
+        common+=both.hits[index];
+        shared+=both.reviewed[index];
+        reviews+=shown(left)+shown(right)-both.reviewed[index];
+        one+=left.hits[index]-both.hits[index];
+        two+=right.hits[index]-both.hits[index];
+        if(left.hits[index]>right.hits[index])wins++;
+        if(left.hits[index]<right.hits[index])losses++;
+      }
+      text('pairLabel',`Compare ${first} at ${(index+1)*5}% with`);
+      text('pairCommon',common);
+      text('pairNeither',picks-common-one-two);
+      text('firstLabel',`${first} only`);
+      text('secondLabel',`${second} only`);
+      text('firstOnly',one);
+      text('secondOnly',two);
+      text('pairCost',`The lists share ${shared.toLocaleString()} photos. Reviewing both would show ${reviews.toLocaleString()} of ${count.toLocaleString()} (${pct(reviews/count)}).`);
+      el('pairWins').hidden=rows.length===1;
+      text('pairWins',`${first} found more picks in ${wins} collections, fewer in ${losses} and the same number in ${rows.length-wins-losses}.`);
+    }
+
+    function render(){
+      const chosen=el('album').value;
+      const study = studies[chosen]?chosen:cohort;
+      const context = (cohort==='projects' && Object.keys(studies).find(id=>data[id][chosen])) || study;
+      const rows = Object.entries(data[study]).filter(([name])=>!chosen||studies[chosen]||chosen===name);
+      const budget = +el('budget').value, i=budget/5, current=el('method').value;
+      const method = el('group').checked ? 'grouped' : 'plain';
+      const count = sum(rows,([,r])=>r.total);
+      const picks = sum(rows,([,r])=>r.picks);
+      showPair(rows,method,current,i-1,picks,count);
+      const failures = r => r[method][current].unscored || 0;
+      const slots = (r,n=i) => Math.min(Math.floor(r.total*n/20),r.total-failures(r));
+      const unscored = sum(rows,([,r])=>failures(r));
+      const reviewed = sum(rows,([,r])=>slots(r));
+      const combined = sum(rows,([,r])=>r.union[method].reviewed[i-1]);
+      const absent = picks-sum(rows,([,r])=>r.union[method].hits[i-1]);
+      const hindsight=sum(rows,([,r])=>Math.max(...methods.map(m=>r[method][m].hits[i-1])));
+      el('hindsight').hidden=rows.length===1;
+      text('hindsight',`Choosing the best method for each collection after seeing the answers would find ${hindsight} of ${picks} (${pct(hindsight/picks)}).`);
+      text('overlap',`Combining all ${methods.length} lists at ${budget}% would show ${combined.toLocaleString()} of ${count.toLocaleString()} photos (${pct(combined/count)}) and miss ${absent} of ${picks} picks.`);
+      const hits = (r,m=current,n=i) => n ? r[method][m].hits[n-1] : 0;
+      const total = (m=current,n=i) => sum(rows,([,r])=>hits(r,m,n));
+      const wins = rows.filter(([,r])=>hits(r)*10>=9*r.picks && 10*slots(r)<=3*r.total).length;
+      const missed = picks-total();
+      const multiple = rows.length>1;
+      text('context',info[context][0]);
+      text('budgetLabel',budget+'%');
+      el('budget').setAttribute('aria-valuetext', budget+'% of each collection');
+      text('recall',pct(total()/picks));
+      text('hits',`${total()} of ${picks} found · ${missed} missed`);
+      text('reviewed',`${reviewed.toLocaleString()} of ${count.toLocaleString()} photos reviewed (${pct(reviewed/count)})`+
+        (unscored?` · ${unscored} unscored`:''));
+      text('precision',reviewed?`${pct(total()/reviewed)} of reviewed photos were picks.`:'No photos reviewed.');
+      el('verdict').classList.toggle('pass',wins===rows.length);
+      const over=rows.some(([,r])=>slots(r)*10>3*r.total);
+      text('verdict', over?'Over the 30% limit':multiple?`${wins} of ${rows.length} collections meet both goals`:wins?'Both goals met':'Below 90% recall');
+      const steps=Array.from({length:21},(_,n)=>n);
+      const expected=steps.map(n=>sum(rows,([,r])=>r.picks*slots(r,n)/r.total));
+      text('random',randomText(rows.map(([,r])=>r),slots));
+      chart(steps.map(n=>total(current,n)/picks),expected.map(k=>k/picks),i);
+      el('rankings').innerHTML=methods.map((name,index)=>{
+        const ratio=total(name)/picks;
+        return `<tr class="${name===current?'current':''}"><th scope="row"><button data-method="${index}" aria-pressed="${name===current}"></button></th><td>${total(name)}/${picks}</td><td><span><i style="width:${ratio*100}%"></i></span><b>${pct(ratio)}</b></td></tr>`;
+      }).join('');
+      el('rankings').querySelectorAll('button').forEach((button,k)=>{button.textContent=methods[k];});
+      text('breakdown',multiple?'Each collection':chosen?title(chosen):'One pooled collection');
+      const unreachable=rows.some(([,r])=>r[method][current].needed==null);
+      const needed=sum(rows,([,r])=>r[method][current].needed);
+      text('needed',unreachable
+        ? `Unscored picks put 90% out of reach ${multiple?'in at least one collection':'in this collection'}.`
+        : `Finding 90% of the picks ${multiple?'in each collection ':''}took ${needed.toLocaleString()} of ${count.toLocaleString()} reviews (${pct(needed/count)}).`);
+      el('collections').innerHTML=rows.map(([name,r])=>{
+        return `<tr><th scope="row">${title(name)}</th><td>${slots(r)}/${r.total}</td><td>${hits(r)}/${r.picks}</td><td>${r.picks-hits(r)}</td><td>${r[method][current].needed??'—'}</td></tr>`;
+      }).join('');
+      text('takeaway',info[context][1]);
+      showEditor(rows,method,current,budget);
+    }
+
+    let files = [], activeMethod = '';
+    function clearFiles(){
+      files = [];
+      activeMethod = '';
+      el('personal').classList.remove('live');
+      el('personalResults').before(el('filePanel'));
+      el('personalScope').replaceChildren();
+      el('personalBudget').value='30%';
+      el('testBudget').value='30';
+      el('personalPlot').replaceChildren();
+      el('personalPlot').removeAttribute('aria-label');
+      text('original','');
+      el('original').hidden=true;
+      el('personalCurve').hidden=true;
+      el('fileBudget').hidden=false;
+      for (const id of ['fileError','fileWarning','personalResults','clearCsv']) el(id).hidden=true;
+      for (const id of ['fileError','fileWarning','personalRankings','personalRows','personalMethod',
+        'personalRecall','personalHits','personalTotal','personalRandom','personalVerdict','groupMode','personalNote']) text(id,'');
+    }
+
+    async function openFiles(selected, primary='', curves, initial){
+      clearFiles();
+      el('openCsv').disabled=true;
+      try{
+        const rows=[];
+        for(const file of selected){
+          if(file.size > 8192)throw new Error();
+          rows.push({...parseComparison(await file.text(),methods,curves),number:rows.length+1});
+        }
+        files=rows;
+        el('personalCurve').hidden=!curves;
+        el('fileBudget').hidden=!!curves;
+        if(curves){
+          el('personal').classList.add('live');
+          el('personal').append(el('filePanel'));
+        }
+        text('personalHelp',curves
+          ? 'Choose a ranking to see its curve. “To 90%” is how many photos you would have to review to find at least 90% of your keepers.'
+          : 'Choose a ranking to see how it did on each shoot. Only rankings present in every selected export appear here.');
+        if(primary && methods.includes(primary)){
+          if(initial && curves){
+            const {hits,reviewed,shown}=initial, {total,picks}=files[0];
+            if(![hits,reviewed,shown].every(Number.isSafeInteger) || hits<0 ||
+              hits>picks || hits>reviewed || reviewed>shown || shown>total)throw new Error();
+            const extra=shown-reviewed;
+            text('original',`Your ${primary} shortlist · ${hits} of ${picks} found in ${reviewed}`
+              +(extra?` · ${extra} extra shown`:'')+(10*shown>3*total?' · Over 30% budget':''));
+            el('original').hidden=false;
+          }
+          if(files[0].scores.has(primary))activeMethod=primary;
+          else{
+            text('fileWarning','Your primary ranking has missing or changed reviews. Showing the completed comparisons.');
+            el('fileWarning').hidden=false;
+          }
+        }
+        const scope=el('personalScope');
+        const sameGroup=files.every(r=>r.grouped===files[0].grouped);
+        const shared=compareCollections(files,methods,30);
+        if(files.length>1){
+          if(shared.length)scope.add(new Option(`All ${files.length} collections`,''));
+          text('fileWarning',!sameGroup?'The burst settings differ. Inspect the files separately.'
+            :!shared.length?'No ranking appears in every export. Inspect the files separately.'
+            :'Use one export per shoot. Without photo IDs, the report cannot detect overlapping collections.');
+          el('fileWarning').hidden=false;
+        }
+        for(const r of files)scope.add(new Option(`${primary?'Current test':'File '+r.number} · ${r.total} photos`,r.number));
+        el('personalResults').hidden=false;
+        el('clearCsv').hidden=false;
+        showPersonal();
+      }catch{
+        clearFiles();
+        text('fileError','Choose original comparison CSVs from Export comparison or photo-score compare --csv. Check that each file contains a complete ranking.');
+        el('fileError').hidden=false;
+      }finally{
+        el('openCsv').disabled=false;
+      }
+    }
+
+    function showPersonal(){
+      if(!files.length)return;
+      const selected=Number(el('personalScope').value);
+      const rows=files.filter(r=>!selected||r.number===selected);
+      const live=!el('personalCurve').hidden;
+      const budget=live?+el('testBudget').value:parseInt(el('personalBudget').value,10);
+      const options=compareCollections(rows,methods,budget);
+      const result=options.find(r=>r.method===activeMethod) || options[0];
+      activeMethod=result.method;
+      const reviewed=r=>Math.floor(r.total*budget/100);
+      const picks=sum(rows,r=>r.picks);
+      const total=sum(rows,r=>r.total);
+      const late=sum(rows,r=>r.late);
+      const over=rows.some(r=>10*reviewed(r)>3*r.total);
+      const reached=result.reached===rows.length;
+      if(live){
+        const curve=[0,...rows[0].scores.get(activeMethod).curve];
+        const random=curve.map((_,n)=>Math.floor(total*n/20)/total);
+        text('testBudgetLabel',budget+'%');
+        el('testBudget').setAttribute('aria-valuetext',budget+'% of this collection');
+        chart(curve.map(k=>k/picks),random,budget/5,el('personalPlot'));
+      }
+      text('groupMode',rows[0].grouped?'One per detected group first':'Grouping off');
+      text('personalMethod',activeMethod);
+      text('personalRecall',pct(result.found/picks));
+      text('personalHits',`${result.found} of ${picks} found · ${picks-result.found} missed`);
+      text('personalTotal',`${sum(rows,reviewed).toLocaleString()} of ${total.toLocaleString()} photos to review`);
+      text('personalRandom', randomText(rows,reviewed));
+      el('personalVerdict').classList.toggle('pass',reached && !late);
+      text('personalVerdict',late?'Exploratory comparison'
+        :over?'Over the 30% limit'
+        :rows.length===1?(reached?'Meets both goals at this budget':'Below 90% recall')
+        :`${result.reached} of ${rows.length} collections meet both goals`);
+      const impossible=rows.filter(r=>Math.ceil(r.picks*9/10)>Math.floor(r.total*3/10));
+      const notes=[];
+      if(late)notes.push('A changed answer key or prior suggestions for some of the photos make the comparison exploratory.'+(live?'':' Asterisks mark affected files.'));
+      if(impossible.length)notes.push('The 30% budget is too small to hold 90% of the keepers in '+impossible.map(r=>'file '+r.number).join(', ')+'.');
+      notes.push('The numbers show what each ranking would find at the chosen budget. Extra photos opened during a review are outside this calculation. Test your preferred ranking on a new collection.');
+      text('personalNote',notes.join(' '));
+      // Only numeric counts and fixed markup enter the tables. Names come
+      // from the bundled list of methods and are displayed as text.
+      el('personalRankings').innerHTML=options.map((r,i)=>
+        `<tr class="${r===result?'current':''}"><th scope="row"><button data-option="${i}" aria-pressed="${r===result}"></button></th><td>${r.found}/${picks}</td><td>${pct(r.found/picks)}</td><td>${r.needed.toLocaleString()}</td></tr>`
+      ).join('');
+      el('personalRankings').querySelectorAll('button').forEach((button,i)=>{
+        button.textContent=options[i].method;
+        button.onclick=()=>{
+          activeMethod=options[i].method;
+          showPersonal();
+          el('personalRankings').querySelector(`[data-option="${i}"]`).focus({preventScroll:true});
+        };
+      });
+      el('personalRows').innerHTML=rows.map(r=>{
+        const s=r.scores.get(activeMethod), found=hitsAt(s,budget);
+        return `<tr><th scope="row">${r.number}${r.late?' *':''}</th><td>${reviewed(r)}/${r.total}</td><td>${found}/${r.picks}</td><td>${r.picks-found}</td><td>${pct(found/r.picks)}</td><td>${s.needed}</td></tr>`;
+      }).join('');
+    }
+    // The desktop passes the same restricted CSV plus cumulative hit counts.
+    // Never accept a message from another window or a standalone page.
+    if(parent!==window){
+      document.body.classList.add('embedded');
+      window.addEventListener('message',event=>{
+        if(event.source!==parent || typeof event.data?.counts!=='string')return;
+        if(!methods.includes(event.data.primary) || event.data.counts.length>8192)return;
+        chooseSet('personal');
+        openFiles([new Blob([event.data.counts])],event.data.primary,event.data.curves,event.data.initial);
+      });
+      // Escape in a focused child frame does not reach the native parent dialog.
+      document.addEventListener('keydown',event=>{
+        if(event.key==='Escape' && !event.defaultPrevented){
+          event.preventDefault();
+          parent.postMessage('close-selection-report','*');
+        }
+      });
+    }
+    el('openCsv').addEventListener('click',()=>el('csvFiles').click());
+    el('csvFiles').addEventListener('change',e=>{
+      const selected=Array.from(e.target.files);
+      e.target.value='';
+      if(selected.length)openFiles(selected);
+    });
+    el('clearCsv').addEventListener('click',()=>{clearFiles();el('openCsv').focus();});
+    el('personalBudget').addEventListener('change',showPersonal);
+    el('testBudget').addEventListener('input',showPersonal);
+    el('personalScope').addEventListener('change',showPersonal);
+    document.querySelector('nav').addEventListener('click',e=>{
+      if(!e.target.dataset.set)return;
+      chooseSet(e.target.dataset.set);
+    });
+    el('rankings').addEventListener('click',e=>{
+      const button=e.target.closest('tr')?.querySelector('button');
+      if(!button)return;
+      const idx=button.dataset.method;
+      el('method').selectedIndex=Number(idx);
+      render();
+      el('rankings').querySelector(`[data-method="${idx}"]`).focus({preventScroll:true});
+    });
+    el('budget').addEventListener('input',render);
+    el('method').addEventListener('change',render);
+    el('other').addEventListener('change',render);
+    el('album').addEventListener('change',render);
+    el('group').addEventListener('change',render);
+    el('reset').addEventListener('click',()=>{
+      if(cohort==='personal'){
+        el('personalBudget').value='30%';
+        el('testBudget').value='30';
+        showPersonal();
+      }
+      else {el('budget').value='30';render();}
+    });
+    el('editorFocus').addEventListener('click',()=>{
+      if(!el('album').value)el('album').value='neighbors';
+      el('budget').value='30';
+      render();
+      el('album').focus();
+    });
+    chooseSet('projects');
+  </script>
+</body>
+</html>
