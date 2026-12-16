@@ -69,8 +69,16 @@ def test_all_saved_orders_have_identical_denominators_and_stable_ties(saved):
     db, _, records, picks = saved
     rows = compare_saved(records, picks, db)
     assert len(rows) == 8
+    assert compare_saved(records[::-1], picks, db) == rows
     for row in rows:
-        if row.method in ("Curator", "Technical quality"):
+        if row.method == "Technical quality":
+            # Every technical score ties. A rename cannot select another winner.
+            ids = sorted(r.image_id for r in records)
+            assert row.hits_at_10 == len(set(picks).intersection(ids[:1]))
+            assert row.hits_at_20 == len(set(picks).intersection(ids[:2]))
+            assert row.hits_at_30 == len(set(picks).intersection(ids[:3]))
+            assert row.min_review_for_90 == max(ids.index(k) + 1 for k in picks)
+        elif row.method == "Curator":
             assert (row.hits_at_10, row.hits_at_20, row.hits_at_30) == (0, 0, 0)
             assert row.min_review_for_90 == 10
         else:

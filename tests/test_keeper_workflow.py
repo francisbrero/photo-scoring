@@ -202,14 +202,33 @@ def test_visual_groups_rerank_from_cache_without_dropping_alternates(album):
         assert bad not in ranking.ratings
         return [r.image_id for r in ranking.ordered], ranking.groups
 
+    ties = sorted((c, d))
     with patch.object(selection, "fingerprint", wraps=selection.fingerprint) as extract:
-        assert rank(False) == ([b, a, f, c, d, e], [])
+        assert rank(False) == ([b, a, f, *ties, e], [])
         extract.assert_not_called()
-        assert rank(True) == ([b, f, c, d, e, a], [[b, a]])
+        assert rank(True) == ([b, f, *ties, e, a], [[b, a]])
         assert extract.call_count == len(ratings)
         ratings[a] = 92
-        assert rank(True) == ([a, f, c, d, e, b], [[a, b]])
+        assert rank(True) == ([a, f, *ties, e, b], [[a, b]])
         assert extract.call_count == len(ratings)
+
+
+@pytest.mark.parametrize("grouped", [False, True])
+def test_tied_shortlist_survives_earlier_duplicate_and_rename(album, grouped):
+    from photo_score.triage.local import unique_photos
+
+    def rank():
+        photos = unique_photos(discover_images(album))
+        scores = {r.image_id: 50 for r in photos}
+        result = selection.rank_photos(
+            photos, scores, cache.Cache(), group_similar=grouped
+        )
+        return [r.image_id for r in result.ordered], result.groups
+
+    expected = rank()
+    (album / "a.png").rename(album / "z.png")
+    (album / "0.png").write_bytes((album / "flat-1.png").read_bytes())
+    assert rank() == expected
 
 
 def test_cli_minimum_one_never_claims_the_goal_on_a_tiny_folder(tmp_path):

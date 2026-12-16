@@ -43,7 +43,7 @@ def photo_scores(
             Image.DecompressionBombError,
             InvalidReview,
         ) as exc:
-            logger.warning("Skipping %s: %s", record.filename, exc)
+            logger.warning("Skipping photo %d (%s)", index + 1, type(exc).__name__)
             continue
         if result is not None:
             results.append(result)
@@ -64,7 +64,7 @@ def rating(result: ScoringResult, criteria: str) -> float:
 def shortlist(
     results: list[ScoringResult], criteria: str, target: int
 ) -> list[ScoringResult]:
-    """Rank using the chosen criterion. Ties keep the original file order."""
+    """Reproduce the original file-order benchmark, including its tie rule."""
     if target < 1:
         raise ValueError("Choose at least one photo.")
     return sorted(results, key=lambda row: rating(row, criteria), reverse=True)[:target]

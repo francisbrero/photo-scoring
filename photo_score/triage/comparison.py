@@ -40,7 +40,7 @@ def cached_reviews(
     return results
 
 
-def _scores(
+def saved_scores(
     records: list[ImageRecord], cache: Cache
 ) -> Iterator[tuple[str, dict[str, float]]]:
     """Never use reference labels or partial caches to construct an order."""
@@ -84,15 +84,15 @@ def _scores(
 def compare_saved(
     records: list[ImageRecord], keeper_ids: list[str], cache: Cache
 ) -> list[ComparisonRow]:
-    """Return only aggregates. Every ranking is stable in input order."""
+    """Return only aggregates. Resolve ties by content as in rank_photos."""
     if not keeper_ids:
         raise ValueError("Provide at least one independent keeper.")
     for record in records:
         record.require_current()
-    ids = [r.image_id for r in records]
+    ids = sorted(r.image_id for r in records)
     keepers = set(keeper_ids)
     rows = []
-    for name, scores in _scores(records, cache):
+    for name, scores in saved_scores(records, cache):
         order = sorted(ids, key=scores.get, reverse=True)
         report = evaluate_keepers(ids, keeper_ids, order)
         rows.append(

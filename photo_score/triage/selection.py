@@ -151,12 +151,14 @@ def rank_photos(
 ) -> Selection:
     """Choose one representative per group first, then fill by original rating.
 
-    Only comparable frames compete. No file is discarded. Equal ratings use
-    stable discovery order. The caller applies its budget to this full order.
+    Only comparable frames compete. No file is discarded. Use content order for
+    ties and grouping so renaming a file cannot change a sealed test's outcome.
     """
     for record in records:
         record.require_current()
-    scored = [r for r in records if r.image_id in ratings]
+    scored = sorted(
+        (r for r in records if r.image_id in ratings), key=lambda r: r.image_id
+    )
     ordered = sorted(scored, key=lambda r: ratings[r.image_id], reverse=True)
     if not group_similar:
         return Selection(ordered, dict(ratings), [])

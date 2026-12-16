@@ -22,6 +22,7 @@ Report hits, misses, size of K, actual review fraction, precision, recall and th
 - Ground truth collection is a separate, one-time evaluation cost. A blind pass over a whole album does not count as a successful 30% review workflow. For everyday use the first shortlist must stand on its own. Count extra alternatives if a reviewer opens them.
 - Use explicit past decisions for personalization only on separate collections. Never select using labels from the collection being evaluated. Report individual collection results so a large easy album cannot conceal a poor small one.
 - Distinguish exact keeper recovery from helpful diagnostics such as rank correlation, exposure failure detection, group coverage, and time saved. Keep prior public results reproducible. Record unsuccessful experiments as well as improvements.
+- Use ascending content hash for tied scores and for building groups. This preserves the order of the public benchmarks with opaque photo names. A renamed file or an earlier duplicate can no longer change the ranking when replaying the same personal test.
 
 ## Experiment log
 
