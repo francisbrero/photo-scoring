@@ -6,7 +6,7 @@ import logging
 import math
 import os
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Literal
 
@@ -25,7 +25,7 @@ from photo_score.inference.quick import QuickClient
 from photo_score.ingestion.discover import discover_images
 from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.storage.cache import Cache, TestIssue
-from photo_score.storage.models import ImageRecord
+from photo_score.storage.models import ImageRecord, PhotoChangedError
 from photo_score.triage.comparison import (
     CombinedShortlists,
     ComparisonRow,
@@ -754,14 +754,55 @@ def get_triage_status(job_id: str):
     )
 
 
-def _check_sources(records: list[ImageRecord]) -> None:
-    for record in records:
-        record.require_current()
+def _checked_job(job: Job) -> Job:
+    """Keep the original order and decisions when only file paths have changed."""
+    try:
+        for record in job.records:
+            record.require_current()
+        return job
+    except PhotoChangedError as changed:
+        try:
+            current = discover_images(Path(job.config.directory), strict=True)
+        except (OSError, ValueError) as exc:
+            raise changed from exc
+        by_name = {r.relative_path: r for r in current}
+        by_id = {r.image_id: r for r in unique_photos(current)}
+        if by_id.keys() != {r.image_id for r in job.records}:
+            raise
+        # A new duplicate can sort before an existing representative. Preserve
+        # that representative, and never accept replacement bytes at its path.
+        for old in job.records:
+            if same_path := by_name.get(old.relative_path):
+                if same_path.image_id != old.image_id:
+                    raise
+                by_id[old.image_id] = same_path
+
+    def refresh(rows: list[ImageRecord]) -> list[ImageRecord]:
+        return [by_id[r.image_id] for r in rows]
+
+    return replace(
+        job,
+        records=refresh(job.records),
+        picks=refresh(job.picks),
+        remaining=refresh(job.remaining),
+        unscored=refresh(job.unscored),
+        alternatives={key: refresh(group) for key, group in job.alternatives.items()},
+    )
+
+
+async def _review_job(job_id: str) -> Job:
+    job = _get_job(job_id, completed=True)
+    checked = await asyncio.to_thread(_checked_job, job)
+    # A cancel, new start or another reload can finish while rehashing.
+    current = _get_job(job_id, completed=True)
+    if current is job:
+        _triage_jobs[job_id] = checked
+        return checked
+    return current
 
 
 def _result_photos(job: Job, thumbnails: bool) -> list[TriagePhoto]:
-    """Validate sources and prepare any requested previews off the event loop."""
-    _check_sources(job.records)
+    """Prepare any requested previews off the event loop."""
     photos = []
     preview_size = 640 if len(job.picks) <= 3 else 240
     for index, record in enumerate(job.picks + job.remaining):
@@ -790,7 +831,7 @@ def _result_photos(job: Job, thumbnails: bool) -> list[TriagePhoto]:
 
 @router.get("/{job_id}/results", response_model=TriageResultsResponse)
 async def get_triage_results(job_id: str, thumbnails: bool = True):
-    job = _get_job(job_id, completed=True)
+    job = await _review_job(job_id)
     photos = await asyncio.to_thread(_result_photos, job, thumbnails)
     # Cancel and start also run on this loop. Recheck after the file work
     # and publish without yielding, so a deleted job cannot taint a blind test.
@@ -828,11 +869,9 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
 @router.get("/{job_id}/comparison", response_model=list[ComparisonRow])
 async def compare_triage(job_id: str):
     """Only show aggregate comparisons after a completed, requested keeper test."""
-    job = _get_job(job_id, completed=True)
+    job = await _review_job(job_id)
     if not job.keeper_ids or not job.keeper_report:
         raise HTTPException(400, "Run a keeper test first.")
-    await asyncio.to_thread(_check_sources, job.records)
-    _get_job(job_id, completed=True)
     if job.saved_rankings:
         job.record_exposure()
     return job.saved_rankings

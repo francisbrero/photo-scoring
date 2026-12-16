@@ -817,6 +817,61 @@ def test_blind_and_imported_reviews_reject_incomplete_folders(client, album, tmp
     assert not triage._triage_jobs
 
 
+def test_reloading_moves_checked_paths_by_content_without_reranking(
+    client, album, tmp_path, monkeypatch
+):
+    (album / "duplicate.png").unlink()
+    collection = _reference(client, album)
+    photos = collection["photos"]
+    cache.Cache().save_keepers(
+        collection["collection_id"], [photo["image_id"] for photo in photos]
+    )
+    initial = _run(client, album, check_blind=True)
+    url = f"{BASE}/{initial['job_id']}"
+    names = {}
+    for photo in photos:
+        original = album / photo["filename"]
+        name = "new-" + str(len(names)) + original.suffix
+        original.rename(album / name)
+        names[photo["image_id"]] = name
+    monkeypatch.setattr(triage, "rank_photos", lambda *_: pytest.fail("Reranked"))
+
+    response = client.get(url + "/results?thumbnails=false")
+    assert response.status_code == 200
+    result = response.json()
+    assert not result["exploratory"]
+    for field in ("job_id", "keeper_report", "saved_rankings", "combined_at_30"):
+        assert result[field] == initial[field]
+    for field in (
+        "selected_photos",
+        "remaining_photos",
+        "missed_keepers",
+        "unscored_photos",
+    ):
+        assert [p["image_id"] for p in result[field]] == [
+            p["image_id"] for p in initial[field]
+        ]
+        for photo in result[field]:
+            assert photo["filename"] == names[photo["image_id"]]
+            assert photo["file_path"] == str(album / photo["filename"])
+    assert result["alternatives"]
+    for group in result["alternatives"].values():
+        assert all(p["filename"] == names[p["image_id"]] for p in group)
+    checked = result["remaining_photos"][0]
+    destination = tmp_path / "copied"
+    copied = client.post(
+        url + "/copy-reviewed",
+        json={
+            "directory": str(album),
+            "selected": {checked["relative_path"]: checked["image_id"]},
+            "destination": str(destination),
+        },
+    )
+    assert copied.status_code == 200 and copied.json()["copied"] == 1
+    name = checked["filename"]
+    assert (destination / name).read_bytes() == (album / name).read_bytes()
+
+
 def test_lazy_results_and_previews_never_show_a_replaced_original(client, album):
     initial = _run(client, album)
     url = f"{BASE}/{initial['job_id']}/results?thumbnails=false"

@@ -79,8 +79,14 @@ test('a first keeper-folder test stays independent through interrupted reloads',
     await expect(report).toContainText('of 1 keeper', { timeout: 15000 });
     await expect(report).not.toContainText('Exploratory comparison');
     expect(lookups).toBe(0);
-    await dialog.locator('button[aria-pressed="true"]').first().click();
+    const pick = dialog.locator('button[aria-pressed="true"]').first();
+    const previousName = await pick.getAttribute('aria-label');
+    expect(previousName).toMatch(/^[1-5]\.webp$/);
+    await pick.click();
     await expect(dialog.getByText('0 of 1 selected')).toBeVisible();
+    // Keep the unchecked state through a rename and bind future previews
+    // and exports to the current path for the same bytes.
+    await fs.rename(path.join(album, previousName!), path.join(album, 'moved.webp'));
 
     // Interrupt the reconnect itself, followed by a transient network failure.
     const active = /\/api\/triage\/active\?resume=/;
@@ -107,14 +113,16 @@ test('a first keeper-folder test stays independent through interrupted reloads',
     expect(starts).toBe(1);
     expect(lookups).toBe(0);
 
-    await dialog.locator('button[aria-pressed="false"]').first().click();
+    const moved = dialog.getByRole('button', { name: 'moved.webp', exact: true });
+    await expect(moved).toHaveAttribute('aria-pressed', 'false');
+    await moved.click();
     await choose(copies);
     const copied = window.waitForEvent('dialog', { timeout: 5000 });
     window.once('dialog', (message) => message.accept());
     await dialog.getByRole('button', { name: 'Copy to Folder' }).click();
     expect((await copied).message()).toContain('Copied 1');
     const files = await fs.readdir(copies);
-    expect(files).toHaveLength(1);
+    expect(files).toEqual(['moved.webp']);
     expect((await fs.lstat(path.join(copies, files[0]))).isFile()).toBe(true);
     expect(await fs.readFile(path.join(copies, files[0]))).toEqual(
       await fs.readFile(path.join(album, files[0])),
