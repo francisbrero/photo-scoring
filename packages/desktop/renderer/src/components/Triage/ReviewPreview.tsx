@@ -71,10 +71,12 @@ export function KeeperPosition({
   );
 }
 
+export type RankDifference = { foundBy: string; missedBy: string } | 'missed-by-all';
+
 export interface PreviewSelection {
   photos: TriagePhoto[];
   initial: number;
-  difference?: { foundBy: string; missedBy: string };
+  difference?: RankDifference;
 }
 
 interface Props extends PreviewSelection {
@@ -174,7 +176,10 @@ export function ReviewPreview({
               {comparing ? 'Hide ranks' : 'Compare ranks'}
             </button>
           )}
-          <span className="shrink-0 whitespace-nowrap text-gray-300 tabular-nums" aria-live="polite">
+          <span
+            className="shrink-0 whitespace-nowrap text-gray-300 tabular-nums"
+            aria-live="polite"
+          >
             {index + 1} of {photos.length}
           </span>
           <ZoomButton active={!!detail} toggle={zoom} />
@@ -196,10 +201,14 @@ export function ReviewPreview({
         </header>
         {difference && report && (
           <div className="bg-gray-900 flex flex-wrap items-center justify-between gap-2 px-5 py-2 text-sm text-gray-200">
-            <p>
-              At 30%, <strong>{difference.foundBy}</strong> found this keeper.{' '}
-              <strong>{difference.missedBy}</strong> missed it.
-            </p>
+            {difference === 'missed-by-all' ? (
+              <p>Every complete ranking missed this keeper at 30%.</p>
+            ) : (
+              <p>
+                At 30%, <strong>{difference.foundBy}</strong> found this keeper.{' '}
+                <strong>{difference.missedBy}</strong> missed it.
+              </p>
+            )}
             <p role="status" className={reviewCount > report.budget ? 'text-amber-200' : ''}>
               {reviewCount} of {report.total_input} shown
               {reviewCount > report.budget && ' · Over 30% budget'}

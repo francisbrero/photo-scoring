@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, ChevronDown, ChevronUp, ExternalLink, Layers, Maximize2 } from 'lucide-react';
 import { getBaseUrl, type TriagePhoto, type TriageResults } from '../../services/sidecar';
-import { KeeperPosition, ReviewImage, ReviewPreview, type PreviewSelection } from './ReviewPreview';
+import {
+  KeeperPosition,
+  ReviewImage,
+  ReviewPreview,
+  type PreviewSelection,
+  type RankDifference,
+} from './ReviewPreview';
 import { SavedRankings } from './SavedRankings';
 import { saveForReload, type ReviewDraft } from './session';
 
@@ -124,14 +130,14 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
     }
   }
 
-  function inspectDifference(ids: string[], foundBy: string, missedBy: string) {
+  function inspectDifference(ids: string[], difference: RankDifference) {
     // Keep an unchecked or previously missed original available for copying.
     // Charge only the keeper currently opened, never the whole difference.
     const byId = new Map([...results.selected_photos, ...missed].map((p) => [p.image_id, p]));
     const photos = ids.flatMap((id) => byId.get(id) ?? []);
     if (!photos.length) return;
     countIfNew(photos[0]);
-    setDetail({ photos, initial: 0, difference: { foundBy, missedBy } });
+    setDetail({ photos, initial: 0, difference });
   }
 
   function reveal(id: string, photos: TriagePhoto[]) {
@@ -308,6 +314,7 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
             reviewCount={reviewCount}
             rows={results.saved_rankings}
             keeperRanks={results.saved_keeper_ranks}
+            combined={results.combined_at_30}
             report={report}
             total={results.total_input}
             groupSimilar={groupSimilar}

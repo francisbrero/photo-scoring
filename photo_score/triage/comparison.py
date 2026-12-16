@@ -5,6 +5,7 @@ import json
 from collections.abc import Callable, Iterator
 from contextlib import nullcontext
 from pathlib import Path
+from typing import NamedTuple
 
 from pydantic import BaseModel
 
@@ -132,6 +133,20 @@ class ComparisonRow(BaseModel):
     min_review_for_90: int
 
 
+class CombinedShortlists(BaseModel):
+    """Cost and coverage of looking through every distinct 30% suggestion."""
+
+    reviewed: int
+    hits: int
+    missed_ids: list[str]
+
+
+class ComparisonDetails(NamedTuple):
+    rows: list[ComparisonRow]
+    positions: dict[str, dict[str, int]]
+    combined_at_30: CombinedShortlists | None
+
+
 def cached_reviews(
     records: list[ImageRecord],
     cache: Cache,
@@ -218,10 +233,9 @@ def compare_saved(
     group_similar: bool = False,
 ) -> list[ComparisonRow]:
     """Keep local photo identifiers out of the comparison endpoint and exports."""
-    rows, _ = comparison_details(
+    return comparison_details(
         records, keeper_ids, cache, group_similar=group_similar
-    )
-    return rows
+    ).rows
 
 
 def comparison_details(
@@ -231,7 +245,7 @@ def comparison_details(
     *,
     group_similar: bool = False,
     primary_order: tuple[str, list[str]] | None = None,
-) -> tuple[list[ComparisonRow], dict[str, dict[str, int]]]:
+) -> ComparisonDetails:
     """Return aggregate rows and each keeper's one-based rank by method."""
     if not keeper_ids:
         raise ValueError("Provide at least one independent keeper.")
@@ -241,6 +255,7 @@ def comparison_details(
     keepers = set(keeper_ids)
     rows = []
     positions: dict[str, dict[str, int]] = {}
+    combined: set[str] = set()
     groups = None
     for name, scores in saved_scores(records, cache):
         order = sorted(ids, key=scores.get, reverse=True)
@@ -253,6 +268,7 @@ def comparison_details(
             # shortlisting. Never present that different order as the primary.
             continue
         report = evaluate_keepers(ids, keeper_ids, order)
+        combined.update(order[: report.budget])
         for key, rank in report.keeper_ranks.items():
             if rank is not None:
                 positions.setdefault(key, {})[name] = rank
@@ -265,4 +281,15 @@ def comparison_details(
                 min_review_for_90=report.min_review_for_90,
             )
         )
-    return rows, positions
+    coverage = None
+    if len(rows) > 1:
+        # This is a diagnostic only. Joining shortlists usually exceeds the
+        # budget, and it can still miss a photographer's preferred frame.
+        coverage = CombinedShortlists(
+            reviewed=len(combined),
+            hits=len(keepers & combined),
+            missed_ids=sorted(
+                keepers - combined, key=lambda k: (min(positions[k].values()), k)
+            ),
+        )
+    return ComparisonDetails(rows, positions, coverage)

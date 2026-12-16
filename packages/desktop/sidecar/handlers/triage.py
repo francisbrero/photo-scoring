@@ -27,6 +27,7 @@ from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.storage.cache import Cache, TestIssue
 from photo_score.storage.models import ImageRecord
 from photo_score.triage.comparison import (
+    CombinedShortlists,
     ComparisonRow,
     comparison_details,
     comparison_methods,
@@ -148,6 +149,7 @@ class TriageResultsResponse(BaseModel):
     primary_ranking: str
     saved_rankings: list[ComparisonRow]
     saved_keeper_ranks: dict[str, dict[str, int]]
+    combined_at_30: CombinedShortlists | None
     comparison_notes: list[str]
     exploratory: bool
     test_issue: TestIssue | None
@@ -319,6 +321,7 @@ class Job:
     primary_ranking: str = ""
     saved_rankings: list[ComparisonRow] = field(default_factory=list)
     saved_keeper_ranks: dict[str, dict[str, int]] = field(default_factory=dict)
+    combined_at_30: CombinedShortlists | None = None
     comparison_notes: list[str] = field(default_factory=list)
     unscored: list[ImageRecord] = field(default_factory=list)
     alternatives: dict[str, list[ImageRecord]] = field(default_factory=dict)
@@ -580,7 +583,11 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
         # Snapshot rankings with the shortlist. Cache changes in another
         # process must never change this test when the window reloads.
         job.primary_ranking = ranking_name(job.config.mode, job.config.criteria)
-        job.saved_rankings, job.saved_keeper_ranks = await asyncio.to_thread(
+        (
+            job.saved_rankings,
+            job.saved_keeper_ranks,
+            job.combined_at_30,
+        ) = await asyncio.to_thread(
             comparison_details,
             job.records,
             job.keeper_ids,
@@ -788,6 +795,7 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
         primary_ranking=job.primary_ranking,
         saved_rankings=job.saved_rankings,
         saved_keeper_ranks=job.saved_keeper_ranks,
+        combined_at_30=job.combined_at_30,
         comparison_notes=job.comparison_notes,
         exploratory=issue is not None,
         test_issue=issue,

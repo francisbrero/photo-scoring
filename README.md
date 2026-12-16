@@ -135,6 +135,8 @@ uv run --frozen --offline photo-score compare -i ./photos --check-blind --group-
 
 To investigate a miss, open a keeper in the desktop preview and choose **Compare ranks**. The CLI equivalent, `--keeper-ranks`, lists the relative path of each keeper and the position it received from each method, starting at rank 1. This is a private, local view.
 
+With two or more complete rankings, the desktop and `photo-score compare` also show the number of distinct photos across all 30% lists, how many keepers they cover and how many every method missed. This larger set usually exceeds the budget. The desktop lets you inspect those shared misses one at a time without opening the whole set.
+
 Use **Export comparison** or `--csv` to save just the counts and method names. Each row includes two 0/1 flags. `group_similar` records the burst setting. `exploratory` flags a late or changed answer key on this device. These files contain no photos, paths, identifiers or individual decisions.
 
 ### Evaluate selection quality

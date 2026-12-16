@@ -450,6 +450,7 @@ export interface TriageResults {
   primary_ranking: string;
   saved_rankings: ComparisonRow[];
   saved_keeper_ranks: Record<string, Record<string, number>>;
+  combined_at_30: { reviewed: number; hits: number; missed_ids: string[] } | null;
   comparison_notes: string[];
   exploratory: boolean;
   test_issue: 'reference' | 'ranking' | null;

@@ -237,6 +237,9 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await expect(table).toContainText('Quick · Portfolio');
     await expect(table).toContainText('Technical quality');
     await expect(table).not.toContainText('Qwen');
+    await expect(comparison).toContainText(
+      /Combining all 3 lists at 30% would show \d of 10 photos and find 0 of 2 keepers/,
+    );
     await expect(comparison).toContainText('One per burst first.');
     const benchmark = comparison.getByLabel('Keepers gained and lost at 30% compared with');
     await expect(benchmark).toHaveValue('Quick · Standout');
@@ -414,6 +417,16 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await expect(ranks).toHaveCount(0);
     await window.keyboard.press('Escape');
     await dialog.getByRole('button', { name: 'Close comparison' }).click();
+    const alreadySeen = await dialog.getByRole('status').textContent();
+    await saved.click();
+    await comparison.getByRole('button', { name: 'Inspect 2 missed by all' }).click();
+    await expect(enlarged).toContainText('Every complete ranking missed this keeper at 30%.');
+    await expect(ranks).toContainText('Found by 0 of 3 at 30%');
+    await window.keyboard.press('ArrowRight');
+    await expect(enlarged.getByText('2 of 2')).toBeVisible();
+    await window.keyboard.press('Escape');
+    await expect(dialog.getByRole('status')).toHaveText(alreadySeen!);
+    await comparison.getByRole('button', { name: 'Hide saved rankings' }).click();
     await dialog.getByRole('button', { name: '1 similar frame' }).first().click();
     await expect(dialog.getByText('Compare similar frames')).toBeVisible();
     await dialog

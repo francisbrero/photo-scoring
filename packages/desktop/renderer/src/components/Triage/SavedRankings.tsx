@@ -2,13 +2,15 @@ import { useState } from 'react';
 import { ChartNoAxesColumn, ChevronDown, ChevronUp, Download } from 'lucide-react';
 import { csvText, downloadCsv } from '../../../../../shared/review';
 import type { ComparisonRow, KeeperReport, TriageResults } from '../../services/sidecar';
+import type { RankDifference } from './ReviewPreview';
 import { SelectionReport, type ShortlistPreviews } from './SelectionReport';
 
 interface Props {
   primary: string;
   rows: ComparisonRow[];
   keeperRanks: TriageResults['saved_keeper_ranks'];
-  inspect: (ids: string[], foundBy: string, missedBy: string) => void;
+  combined: TriageResults['combined_at_30'];
+  inspect: (ids: string[], difference: RankDifference) => void;
   reviewCount: number;
   previews: ShortlistPreviews;
   report: KeeperReport;
@@ -21,6 +23,7 @@ export function SavedRankings({
   primary,
   rows,
   keeperRanks,
+  combined,
   inspect,
   reviewCount,
   previews,
@@ -51,7 +54,7 @@ export function SavedRankings({
                 keeperRanks[id][missedBy] > report.budget,
             )
             .sort((a, b) => keeperRanks[a][foundBy] - keeperRanks[b][foundBy]);
-          inspect(ids, foundBy, missedBy);
+          inspect(ids, { foundBy, missedBy });
         }}
       >
         {sign}
@@ -239,6 +242,22 @@ export function SavedRankings({
                 </tbody>
               </table>
             </div>
+            {combined && (
+              <p className="mt-2 text-sm text-gray-300">
+                Combining all {rows.length} lists at 30% would show {combined.reviewed} of {total}{' '}
+                photos and find {combined.hits} of {report.keeper_count}{' '}
+                {report.keeper_count === 1 ? 'keeper' : 'keepers'}.{' '}
+                {combined.missed_ids.length > 0 && (
+                  <button
+                    type="button"
+                    className="text-violet-300 hover:underline"
+                    onClick={() => inspect(combined.missed_ids, 'missed-by-all')}
+                  >
+                    Inspect {combined.missed_ids.length} missed by all
+                  </button>
+                )}
+              </p>
+            )}
             <div className="flex items-center flex-wrap gap-3 mt-2 text-xs text-gray-400">
               <p className="grow basis-64">
                 Complete offline reviews only.{' '}

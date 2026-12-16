@@ -703,6 +703,11 @@ def test_saved_comparison_replays_the_jobs_burst_setting(client, album):
         row = next(r for r in comparison if r["method"] == "Quick · Standout")
         positions = trial["saved_keeper_ranks"]
         assert set(positions) == set(keepers)
+        coverage = trial["combined_at_30"]
+        missed = {key for key, scores in positions.items() if min(scores.values()) > 1}
+        assert set(coverage["missed_ids"]) == missed
+        assert coverage["hits"] == len(keepers) - len(missed)
+        assert 1 <= coverage["reviewed"] <= len(comparison)
         for key, scores in positions.items():
             assert scores[row["method"]] == trial["keeper_report"]["keeper_ranks"][key]
             assert key not in str(comparison)
@@ -726,6 +731,7 @@ def test_zero_usable_photos_still_reports_every_missed_keeper(client, tmp_path):
     plain = _run(client, album)
     assert not plain["selected_photos"] and plain["keeper_report"] is None
     assert plain["saved_keeper_ranks"] == {}
+    assert plain["combined_at_30"] is None
     assert len(plain["unscored_photos"]) == 5
     assert not _reference(client, album)["previously_ranked"]
     copied = client.post(

@@ -51,6 +51,14 @@ test('a tied comparison can reveal different keepers one photo at a time', async
     await expect(keeperTest).toContainText('2 of 4 keepers found', { timeout: 20000 });
     await expect(keeperTest).toContainText('at least 4 keepers in at most 6 photos');
     await button('Compare saved rankings').click();
+    // Supported Macs add Apple Vision to the three Quick orders.
+    const methods = (await keeperTest.getByRole('row').count()) - 1;
+    expect([3, 4]).toContain(methods);
+    await expect(keeperTest).toContainText(`Combining all ${methods} lists at 30%`);
+    await expect(keeperTest).toContainText(
+      /would show (?:[89]|1\d|20) of 20 photos and find 4 of 4 keepers/,
+    );
+    await expect(keeperTest.getByRole('button', { name: /missed by all/ })).toHaveCount(0);
     const technical = keeperTest.getByRole('row', { name: /^Technical quality/ });
     const gain = technical.getByRole('button', {
       name: /Show 2 keepers found by Technical quality/,

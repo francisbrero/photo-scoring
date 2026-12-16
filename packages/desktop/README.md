@@ -91,6 +91,8 @@ If an extra model is taking too long, choose **Skip extra comparisons**. The app
 
 With two or more rankings, choose a reference in the table. **Gained / lost** counts keepers another ranking found that the reference missed, and vice versa, at 30%. Two rankings can find the same number of keepers and have none in common. Choose a **+** or **−** count and use **←** and **→** to see those keepers one at a time. Your review count increases only for new photos you open. In the grid, **Matched** and **Missed** refer to your original shortlist at its original budget.
 
+Below the table, check how many distinct photos you would have to see to cover every 30% list. Even this larger set can miss keepers. Choose **Inspect … missed by all** to see those photos one at a time, starting with the closest miss across the complete rankings. The app counts each newly opened photo and keeps your initial result fixed.
+
 Open any matched or missed keeper and choose **Compare ranks**. The preview shows each complete method's rank for that photo. A check mark means that method would include it at the 30% limit. Use the arrow keys to inspect another photo within the same group.
 
 Choose **Explore results** beside **Export comparison** to see how changing the ranking or review budget affects your keeper count. The [offline report](../../evals/selection/REPORT.md) opens at 30%. Try other budgets from 5% to 100% without viewing extra photos. The curve shows what the ranking would find. Your actual shortlist appears above the chart with its preview status and any extra photos opened. Only summary counts, preview status, ranking names and settings are passed to the report. Close it to return to the same shortlist.

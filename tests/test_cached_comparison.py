@@ -103,11 +103,14 @@ def test_all_saved_orders_have_identical_denominators_and_stable_ties(saved):
 def test_positions_only_cover_keepers_and_reproduce_aggregate_rows(saved, grouped):
     db, _, records, picks = saved
     with patch("photo_score.triage.comparison.visual_groups", return_value=[picks]):
-        rows, positions = comparison_details(records, picks, db, group_similar=grouped)
+        rows, positions, combined = comparison_details(
+            records, picks, db, group_similar=grouped
+        )
     assert set(positions) == set(picks)
     assert positions[picks[0]]["Apple Vision"] == (10 if grouped else 3)
     assert positions[picks[1]]["Apple Vision"] == 1
     assert positions[picks[1]]["Curator"] == 10
+    assert combined.hits == sum(min(r.values()) <= 3 for r in positions.values())
     for row in rows:
         ranks = [positions[key][row.method] for key in picks]
         assert [sum(rank <= n for rank in ranks) for n in (1, 2, 3)] == [
@@ -116,6 +119,40 @@ def test_positions_only_cover_keepers_and_reproduce_aggregate_rows(saved, groupe
             row.hits_at_30,
         ]
         assert max(ranks) == row.min_review_for_90
+
+
+def test_combining_lists_counts_each_photo_once_and_keeps_misses_private(saved):
+    db, folder, records, _ = saved
+    ids = [r.image_id for r in records]
+    orders = [ids, ids[1:] + ids[:1], ids]
+    picks = [ids[i] for i in [3, 0, 9, 4]]
+    scores = [
+        (f"Ranking {i}", {key: -j for j, key in enumerate(order)})
+        for i, order in enumerate(orders)
+    ]
+    with patch("photo_score.triage.comparison.saved_scores", return_value=scores):
+        complete = comparison_details(records, picks, db)
+        assert complete.combined_at_30.model_dump() == {
+            "reviewed": 4,
+            "hits": 2,
+            "missed_ids": [ids[4], ids[9]],
+        }
+        changed = comparison_details(
+            records, picks, db, primary_order=("Ranking 1", ids)
+        )
+        assert changed.combined_at_30.reviewed == 3
+        assert changed.combined_at_30.hits == 1
+        result = CliRunner().invoke(
+            cli.app, ["compare", "-i", str(folder), "--check-blind"]
+        )
+        assert result.exit_code == 0
+        assert (
+            "4/10 photos (budget 3) and find 0/2 keepers. 2 would still be missed."
+            in result.output
+        )
+        assert ".png" not in result.output and not any(i in result.output for i in ids)
+    with patch("photo_score.triage.comparison.saved_scores", return_value=scores[:1]):
+        assert comparison_details(records, picks, db).combined_at_30 is None
 
 
 def test_comparison_rejects_stale_input_and_omits_incomplete_models(saved):
@@ -136,7 +173,7 @@ def test_repaired_cache_cannot_replace_the_actual_primary_order(saved):
     order = [r.image_id for r in records[::-1]]
     name = "Qwen · Standout"
     for prior in (order, order[1:], order[::-1]):
-        rows, positions = comparison_details(
+        rows, positions, _ = comparison_details(
             records, picks, db, primary_order=(name, prior)
         )
         assert (name in {r.method for r in rows}) == (prior == order)

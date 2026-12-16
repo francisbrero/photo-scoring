@@ -1031,7 +1031,7 @@ def compare(
                     f"{method} incomplete. Missing {skipped} of {len(records)} reviews.",
                     err=True,
                 )
-        rows, positions = comparison_details(
+        rows, positions, combined = comparison_details(
             records, reference, cache, group_similar=group_similar
         )
     except (OSError, ValueError, PhotoChangedError, InferenceError) as exc:
@@ -1097,6 +1097,13 @@ def compare(
         typer.echo(
             f"{r.method:26} {r.hits_at_10:6} {r.hits_at_20:6} {r.hits_at_30:6}"
             f" {_test_percent(r.hits_at_30 / n):>15} {r.min_review_for_90:8}"
+        )
+    if combined:
+        typer.echo(
+            f"Combining all {len(rows)} lists at 30% would show "
+            f"{combined.reviewed}/{total} photos (budget {total * 3 // 10}) "
+            f"and find {combined.hits}/{n} keepers. "
+            f"{len(combined.missed_ids)} would still be missed."
         )
     if keeper_ranks:
         import json
