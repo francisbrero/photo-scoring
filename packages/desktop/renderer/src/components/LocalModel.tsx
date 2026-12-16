@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CheckCircle2, Cpu, Download, LoaderCircle, Trash2 } from 'lucide-react';
 import type { ModelSetup } from '../hooks/useLocalAI';
 
@@ -46,6 +46,10 @@ export function LocalModel({ setup, settings = false, busy = false }: Props) {
   const model = models[setup.model];
   const prefix = curator ? 'Curator ' : '';
   const [confirm, setConfirm] = useState(false);
+  // A worker can fail to start after the last installation check.
+  useEffect(() => {
+    if (settings) void update();
+  }, [settings, update]);
   const state = status?.state;
   const installed = state === 'ready';
   const downloading = state === 'installing';
@@ -87,6 +91,15 @@ export function LocalModel({ setup, settings = false, busy = false }: Props) {
             </p>
           ) : !status ? (
             !error && <p className="text-gray-400 mt-1">Checking installation…</p>
+          ) : status.unsupported_reason ? (
+            <p className="leading-relaxed text-gray-300 mt-1">
+              {status.unsupported_reason} Triage can still use saved reviews for a fully scored folder.
+            </p>
+          ) : status.repair_required ? (
+            <p className="leading-relaxed text-gray-300 mt-1">
+              {model.name} could not start. Repair may download libraries again. Your verified model
+              files and saved reviews stay in place.
+            </p>
           ) : !installed ? (
             <p className="leading-relaxed text-gray-300 mt-1">
               {settings && `${model.intro} `}
@@ -111,7 +124,7 @@ export function LocalModel({ setup, settings = false, busy = false }: Props) {
           <button type="button" className="control" onClick={() => update()}>
             Try again
           </button>
-        ) : !installed && status && !removing ? (
+        ) : !installed && status && !status.unsupported_reason && !removing ? (
           <button
             type="button"
             className="control primary"
@@ -119,7 +132,7 @@ export function LocalModel({ setup, settings = false, busy = false }: Props) {
             onClick={() => update('install')}
           >
             <Download size={15} />
-            {label}
+            {status.repair_required ? `Repair ${model.name} setup` : label}
           </button>
         ) : null}
         {settings && status?.can_remove && !downloading && !confirm && (

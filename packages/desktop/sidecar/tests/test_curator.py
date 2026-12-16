@@ -72,6 +72,9 @@ def test_separate_lifecycle_and_worker(tmp_path, monkeypatch):
 
 def test_curator_ranks_and_checks_against_prior_picks(tmp_path, monkeypatch):
     client = TestClient(app)
+    engine = local_ai.LocalCurator(tmp_path)
+    monkeypatch.setattr(local_ai, "curator", engine)
+    monkeypatch.setattr(triage, "curator", engine)
     monkeypatch.setattr(triage, "_triage_jobs", {})
     monkeypatch.setattr(triage, "Cache", lambda: Cache(tmp_path / "db"))
     photos = tmp_path / "photos"
@@ -101,6 +104,14 @@ def test_curator_ranks_and_checks_against_prior_picks(tmp_path, monkeypatch):
         patch.object(triage, "analyze_grid_via_cloud", side_effect=AssertionError),
     ):
         for config in (args, {**args, "criteria": "keepers"}):
+            if "criteria" in config:
+                # The first pass filled the cache. Unsupported setup must still
+                # allow a repeat pass with saved reviews alone.
+                monkeypatch.setattr(
+                    local_ai, "_unsupported_reason", lambda extra: "Requires macOS 14."
+                )
+                status = client.get("/api/curator").json()
+                assert status["state"] == "missing" and status["unsupported_reason"]
             task = client.post(start, json=config).json()
             assert task["estimated_grids"] == 0
             result = client.get("/api/triage/" + task["job_id"] + "/results").json()

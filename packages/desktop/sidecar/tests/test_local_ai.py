@@ -1,9 +1,11 @@
 """Real loopback routes and worker protocol, without downloading dependencies."""
 
+import errno
 import json
 import sys
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -11,7 +13,11 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from handlers import inference, local_ai, triage
-from photo_score.inference.errors import InvalidReview, LocalInferenceError
+from photo_score.inference.errors import (
+    InvalidReview,
+    LocalInferenceError,
+    ModelNotAvailableError,
+)
 from photo_score.inference.local.qwen_client import QwenLocalClient
 from photo_score.inference.schemas import PhotoReview
 from photo_score.storage.cache import Cache
@@ -21,8 +27,21 @@ SETUP = "/api/local-ai"
 SCORE = "/api/inference/local-score"
 
 
+def _mac(monkeypatch, arch, version):
+    monkeypatch.setattr(
+        local_ai,
+        "platform",
+        SimpleNamespace(
+            system=lambda: "Darwin",
+            machine=lambda: arch,
+            mac_ver=lambda: (version, (), arch),
+        ),
+    )
+
+
 @pytest.fixture
 def engine(tmp_path, monkeypatch):
+    _mac(monkeypatch, "arm64", "14.0")
     engine = local_ai.LocalAI(tmp_path)
     for module in (local_ai, inference, triage):
         monkeypatch.setattr(module, "local_ai", engine)
@@ -49,6 +68,53 @@ def _files(engine):
         "model.safetensors",
     ):
         (engine.manager.path / filename).write_text("{}")
+
+
+def _installed(engine):
+    _files(engine)
+    engine.receipt.write_text(
+        json.dumps({"identity": engine._identity(), "device": "cpu"})
+    )
+
+
+@pytest.mark.parametrize(
+    "arch, version, qwen, curator",
+    [
+        ("arm64", "13.7.8", "macOS 14", "macOS 14"),
+        ("arm64", "14.0", None, None),
+        ("x86_64", "12.7", "Apple silicon", "macOS 13"),
+        ("x86_64", "13.0", "Apple silicon", None),
+        ("x86_64", "15.1", "Apple silicon", None),
+    ],
+)
+def test_locked_mac_setup_requirements(
+    engine, monkeypatch, tmp_path, arch, version, qwen, curator
+):
+    _mac(monkeypatch, arch, version)
+    second = local_ai.LocalCurator(tmp_path)
+    monkeypatch.setattr(local_ai, "curator", second)
+    client = TestClient(app)
+    for model, route, reason in (
+        (engine, SETUP, qwen),
+        (second, "/api/curator", curator),
+    ):
+        status = client.get(route).json()
+        assert status["state"] == "missing"
+        if reason is None:
+            assert status["unsupported_reason"] is None
+        else:
+            assert reason in status["unsupported_reason"]
+            with patch.object(model, "_install") as install:
+                assert client.post(route + "/install").json() == status
+                install.assert_not_called()
+            assert not model.home.exists()
+
+
+def test_mac_setup_guard_preserves_existing_installation(engine, monkeypatch):
+    _installed(engine)
+    _mac(monkeypatch, "arm64", "13.7")
+    assert engine.status().state == "ready"
+    assert engine.install().unsupported_reason is None
 
 
 def test_install_download_check_and_confirm_removal(engine, tmp_path, monkeypatch):
@@ -95,11 +161,24 @@ def test_install_download_check_and_confirm_removal(engine, tmp_path, monkeypatc
     assert other.is_dir() and cache.read_text() == "preserved"
 
 
+def _track_install(engine, monkeypatch):
+    finished = threading.Event()
+    install = engine._install
+
+    def tracked_install():
+        try:
+            install()
+        finally:
+            finished.set()
+
+    monkeypatch.setattr(engine, "_install", tracked_install)
+    return finished
+
+
 def test_cancel_is_idempotent_and_stops_before_downloading(engine, monkeypatch):
     started = threading.Event()
-    finished = threading.Event()
+    finished = _track_install(engine, monkeypatch)
     spawn = engine._spawn
-    install = engine._install
 
     def wait_for_cancel(args, offline):
         assert "--install" not in args
@@ -110,14 +189,7 @@ def test_cancel_is_idempotent_and_stops_before_downloading(engine, monkeypatch):
         started.set()
         return process
 
-    def tracked_install():
-        try:
-            install()
-        finally:
-            finished.set()
-
     monkeypatch.setattr(engine, "_spawn", wait_for_cancel)
-    monkeypatch.setattr(engine, "_install", tracked_install)
     assert engine.install().state == "installing"
     assert started.wait(5)
     assert engine.install().state == "installing"
@@ -154,9 +226,63 @@ def review(score=0.8):
     )
 
 
+@pytest.mark.parametrize("failure", [None, OSError(errno.ENOEXEC, "private")])
+def test_failed_launch_offers_explicit_repair_and_reuses_weights(
+    engine, monkeypatch, tmp_path, failure
+):
+    _installed(engine)
+    (engine.home / "python").mkdir()
+    weights = engine.manager.path / "model.safetensors"
+    original = weights.stat().st_mtime_ns
+    # The unmocked case launches the empty, non-executable test file.
+    with patch.object(engine, "_spawn", wraps=engine._spawn, side_effect=failure):
+        with pytest.raises(
+            ModelNotAvailableError, match="Repair Local AI setup"
+        ) as exc:
+            engine.analyze_photo("a", tmp_path / "a.png", engine.model_version)
+    assert "private" not in str(exc.value)
+    client = TestClient(app)
+    status = client.get(SETUP).json()
+    assert status["state"] == "missing" and status["repair_required"]
+    # A restart must not make a broken runtime look ready again.
+    assert local_ai.LocalAI(tmp_path).status().repair_required
+    assert engine.python.exists() and (engine.home / "python").exists()
+    spawn = engine._spawn
+
+    def fake_setup(args, offline):
+        assert not offline
+        if "--install" in args:
+            script = 'print(\'{"device":"cpu"}\')'
+        else:
+            assert "sync" in args
+            assert not engine.python.exists() and not (engine.home / "python").exists()
+            engine.python.parent.mkdir(parents=True)
+            engine.python.touch()
+            script = ""
+        return spawn([sys.executable, "-c", script], offline)
+
+    monkeypatch.setattr(engine, "_spawn", fake_setup)
+    finished = _track_install(engine, monkeypatch)
+    assert client.post(SETUP + "/install").json()["state"] == "installing"
+    assert finished.wait(5)
+    assert client.get(SETUP).json()["state"] == "ready"
+    assert not local_ai.LocalAI(tmp_path).status().repair_required
+    assert weights.stat().st_mtime_ns == original
+    assert weights.read_text() == "{}"
+
+
+def test_memory_pressure_during_launch_leaves_installation_ready(engine, tmp_path):
+    _installed(engine)
+    with patch.object(engine, "_spawn", side_effect=OSError(errno.ENOMEM, "private")):
+        with pytest.raises(LocalInferenceError, match="memory"):
+            engine.analyze_photo("a", tmp_path / "a.png", engine.model_version)
+    assert engine.status().state == "ready"
+    assert not engine.status().repair_required
+    assert engine.receipt.is_file()
+
+
 def test_worker_reuses_process_recovers_and_releases(engine, monkeypatch, tmp_path):
-    engine.home.mkdir()
-    monkeypatch.setattr(engine, "_device", lambda: "cpu")
+    _installed(engine)
     # Use a small subprocess to check the actual pipe framing and lifecycle.
     payload = json.dumps({"review": review().model_dump()})
     script = f"""
@@ -176,6 +302,7 @@ for line in sys.stdin:
     )
     with pytest.raises(InvalidReview):
         engine.analyze_photo("broken", tmp_path / "broken.png", engine.model_version)
+    assert engine.status().state == "ready"
     process = engine._worker
     _, response = engine.analyze_photo(
         "ok", tmp_path / "é\n space.png", engine.model_version
@@ -184,6 +311,7 @@ for line in sys.stdin:
     with pytest.raises(LocalInferenceError, match="stopped"):
         engine.analyze_photo("fail", tmp_path / "stop.png", engine.model_version)
     assert engine._worker is None and process.poll() is not None
+    assert engine.status().state == "ready"
     engine.analyze_photo("ok", tmp_path / "another.png", engine.model_version)
     engine.close()
     assert engine._worker is None and engine._idle is None

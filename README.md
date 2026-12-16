@@ -73,7 +73,7 @@ The viewer binds to loopback, opens a browser and honors saved scores until you 
 
 The desktop app and CLI share [Qwen3-VL 2B Instruct](https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct) weights, scores and feedback. The model evaluates framing, subject and visual appeal, then writes a description, critique and editing tip. Pillow estimates sharpness, exposure and noise control. Allow 4.26 GB for model weights plus space for PyTorch and working memory. The client selects Apple MPS or CUDA when available. CPU inference can be slow. Try a small folder first.
 
-On Apple Silicon, use native arm64 Python for the optional AI packages. If your existing CLI environment is Intel, run `export UV_PROJECT_ENVIRONMENT="$PWD/build/arm64-venv" UV_PYTHON=cpython-3.11-macos-aarch64-none` in a new shell at the repository root before these commands. The packaged Apple Silicon app manages its own interpreter.
+On Apple Silicon, use macOS 14+ and native arm64 Python for the optional AI packages. If your existing CLI environment is Intel, run `export UV_PROJECT_ENVIRONMENT="$PWD/build/arm64-venv" UV_PYTHON=cpython-3.11-macos-aarch64-none` in a new shell at the repository root before these commands. The packaged Apple Silicon app manages its own interpreter. On Intel Macs, the locked packages support Curator on macOS 13+ and lack compatible Qwen wheels.
 
 ```sh
 uv run --frozen --extra local photo-score hardware

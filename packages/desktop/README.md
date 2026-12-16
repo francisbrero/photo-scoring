@@ -34,10 +34,14 @@ The renderer imports the scoring defaults from [shared/review.ts](../shared/revi
 
 ## Download Local AI
 
+On Apple silicon, both optional downloads require macOS 14 or newer. On an Intel Mac, Curator requires macOS 13 or newer. Qwen needs native Apple silicon on Mac. Local estimates and complete saved reviews remain available without a new download.
+
 1. Choose **Local AI · Qwen** above a folder or in **Triage**. You can also start in **Settings → Local AI**.
 2. Click **Download Local AI**. The app installs its own Python runtime and libraries, then downloads and checks the 4.26 GB model. Allow about 6 GB of free space on Apple Silicon. You can close the dialog, cancel or resume setup. If you already downloaded the CLI model, use **Set up Local AI** to install just the runtime and verify the existing weights.
 3. Wait for **Ready** and the detected device. Open a photo and click **Score photo**, or use **Score All**. The first review loads the model. The worker releases it after three idle minutes. CPU inference can be slow.
 4. To remove the download, open **Settings**, use the bin icon next to **Local AI** and confirm. This removes the desktop runtime and the weights shared with the CLI. Photos, existing scores, critiques and favorites stay on disk.
+
+If the installed interpreter cannot start, open **Settings** and choose **Repair** for the affected model. Repair rebuilds its private Python installation and reuses verified weights. It leaves other models and your saved choices alone.
 
 The app remembers a local scoring mode across launches. Cloud reviews require an explicit choice. A failed local review never triggers a cloud request.
 

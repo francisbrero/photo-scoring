@@ -1,13 +1,15 @@
 """Install optional local models in separate runtimes and reuse offline workers."""
 
+import errno
 import hashlib
 import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
 import threading
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Literal
 
@@ -56,11 +58,42 @@ def _installer() -> Path:
     return binary if binary.exists() else Path(shutil.which("uv") or UV_NAME)
 
 
+def _unsupported_reason(extra: str) -> str | None:
+    """Check the frozen CPython 3.11 wheels before starting a new setup."""
+    if platform.system() != "Darwin":
+        return None
+    intel = platform.machine() == "x86_64"
+    # torch and torchvision have no Intel Mac wheels in the lock.
+    if intel and extra == "local":
+        return "Qwen requires native Apple silicon and macOS 14 or later."
+    # Curator pins ONNX Runtime 1.23.2 on Intel and 1.32.0 on Apple silicon.
+    # Qwen also needs the macOS 14 bitsandbytes wheel on Apple silicon.
+    minimum = 13 if intel else 14
+    major = platform.mac_ver()[0].partition(".")[0]
+    if major.isdigit() and int(major) < minimum:
+        name = "Curator" if extra == "curator" else "Qwen"
+        return f"{name} requires macOS {minimum} or later on this Mac."
+    return None
+
+
+def _broken_interpreter(exc: OSError) -> bool:
+    """Only definite exec failures warrant rebuilding the private runtime."""
+    invalid = {"ENOEXEC", "ELOOP", "EBADARCH", "EBADEXEC", "EBADMACHO"}
+    return (
+        isinstance(exc, (PermissionError, FileNotFoundError, NotADirectoryError))
+        or errno.errorcode.get(exc.errno) in invalid
+        # Windows reports bad executable format or a mismatched architecture.
+        or getattr(exc, "winerror", None) in (193, 216)
+    )
+
+
 class Status(BaseModel):
     state: Literal["missing", "installing", "ready", "error"]
     stage: str | None = None
     device: str | None = None
     error: str | None = None
+    unsupported_reason: str | None = None
+    repair_required: bool = False
     downloaded: int
     total: int = WEIGHTS_SIZE
     can_remove: bool
@@ -83,6 +116,8 @@ class _Worker:
             / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
         )
         self.receipt = self.home / "installed.json"
+        self.broken_receipt = self.home / "broken.json"
+        self._repair = False
         self._lock = threading.RLock()
         self._request = threading.Lock()
         self._cancel = threading.Event()
@@ -110,9 +145,14 @@ class _Worker:
         }
 
     def _device(self) -> str | None:
-        if not self.python.is_file() or not self.manager.is_model_available():
-            return None
         try:
+            self._repair = self._repair or self.broken_receipt.is_file()
+            if (
+                self._repair
+                or not self.python.is_file()
+                or not self.manager.is_model_available()
+            ):
+                return None
             receipt = json.loads(self.receipt.read_text())
             if receipt["identity"] == self._identity():
                 return receipt["device"]
@@ -139,17 +179,22 @@ class _Worker:
     def status(self) -> Status:
         with self._lock:
             device = self._device()
+            unsupported = None
             if self._stage:
                 state = "installing"
             elif device:
                 state = "ready"
             else:
-                state = "error" if self._error else "missing"
+                unsupported = _unsupported_reason(self.extra)
+                # Missing models can still use complete sets of saved reviews.
+                state = "error" if self._error and not unsupported else "missing"
             return Status(
                 state=state,
                 stage=self._stage,
                 device=device,
                 error=self._error,
+                unsupported_reason=unsupported,
+                repair_required=self._repair,
                 downloaded=min(self._bytes(), self.total),
                 total=self.total,
                 can_remove=self.home.exists() or self.manager.path.exists(),
@@ -238,6 +283,16 @@ class _Worker:
         error = None
         try:
             self.home.mkdir(parents=True, exist_ok=True)
+            if self._repair and not self._cancel.is_set():
+                # A normal sync can retain a broken interpreter. Rebuild only
+                # the private runtime on explicit setup, keeping shared weights.
+                for folder in (self.home / "venv", self.home / "python"):
+                    if folder.exists():
+                        shutil.rmtree(folder)
+                self.receipt.unlink(missing_ok=True)
+                self.broken_receipt.unlink(missing_ok=True)
+                with self._lock:
+                    self._repair = False
             self._setup_step(
                 "runtime",
                 [
@@ -275,8 +330,9 @@ class _Worker:
 
     def install(self) -> Status:
         with self._lock:
-            if self._stage or self._device():
-                return self.status()
+            current = self.status()
+            if self._stage or current.device or current.unsupported_reason:
+                return current
             if self._request.locked():
                 raise HTTPException(409, "Wait for the current review to finish.")
             self._stop_worker()
@@ -310,6 +366,7 @@ class _Worker:
                     f"Could not remove {self.label}. Close other reviews and retry.",
                 ) from exc
             self._error = None
+            self._repair = False
             return self.status()
 
     def _stop_worker(self) -> None:
@@ -338,16 +395,28 @@ class _Worker:
         with self._lock:
             if self._stage or not self._device():
                 raise ModelNotAvailableError(
-                    f"Set up {self.label} before scoring new photos."
+                    _unsupported_reason(self.extra)
+                    or f"Set up {self.label} in Settings before scoring new photos."
                 )
             if self._idle:
                 self._idle.cancel()
                 self._idle = None
             if not self._worker or self._worker.poll() is not None:
                 self._stop_worker()
-                self._worker = self._spawn(
-                    self._python_command("--serve"), offline=True
-                )
+                try:
+                    self._worker = self._spawn(
+                        self._python_command("--serve"), offline=True
+                    )
+                except OSError as exc:
+                    if not _broken_interpreter(exc):
+                        raise
+                    self._repair = True
+                    with suppress(OSError):
+                        self.receipt.replace(self.broken_receipt)
+                    raise ModelNotAvailableError(
+                        f"Could not start {self.label}. Open Settings and choose "
+                        f"Repair {self.label} setup."
+                    ) from exc
             process = self._worker
         # A failed model must not hold up the whole folder indefinitely.
         watchdog = threading.Timer(REVIEW_TIMEOUT, process.kill)

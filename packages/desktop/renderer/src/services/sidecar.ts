@@ -81,6 +81,8 @@ export interface LocalStatus {
   stage: 'runtime' | 'model' | 'checking' | 'stopping' | null;
   device: 'cpu' | 'cuda' | 'mps' | null;
   error: string | null;
+  unsupported_reason: string | null;
+  repair_required: boolean;
   downloaded: number;
   total: number;
   can_remove: boolean;
