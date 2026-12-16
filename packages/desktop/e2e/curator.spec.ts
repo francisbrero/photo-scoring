@@ -108,6 +108,12 @@ if (process.env.PHOTO_SCORE_TEST_CURATOR === '1') {
       });
       await expect(settings.getByRole('button', { name: 'Download Local AI' })).toBeVisible();
       await expect(fs.access(model)).rejects.toThrow();
+      await next.window.keyboard.press('Escape');
+      const saved = await openReview();
+      await saved.dialog.getByRole('button', { name: 'Use saved reviews' }).click();
+      await expect(saved.dialog.getByText('3 of 3 selected')).toBeVisible({ timeout: 10000 });
+      expect(await saved.dialog.locator(selections).allTextContents()).toEqual(first);
+      await expect(fs.access(model)).rejects.toThrow();
     } finally {
       await app.close();
     }

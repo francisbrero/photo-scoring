@@ -9,6 +9,7 @@ import {
   discoverPhotos,
   getTriageStatus,
   getTriageResults,
+  TriageConflict,
   cancelTriage,
   copySelectedPhotos,
   getBlindCollection,
@@ -140,8 +141,13 @@ export function TriageView({
           setError('');
           timer = setTimeout(() => poll(id), 900);
         }
-      } catch {
+      } catch (reason) {
         if (!active) return;
+        if (reason instanceof TriageConflict) {
+          setJob(null);
+          setError(reason.message);
+          return;
+        }
         if (++failures >= 3) {
           setJob(null);
           setError(
@@ -575,20 +581,32 @@ export function TriageView({
                         ? 'Enter a positive count or a percentage up to 100%.'
                         : `Review ${keep} of ${count}`}
                 </span>
-                <button
-                  onClick={() => run(start)}
-                  disabled={
-                    !directory ||
-                    !count ||
-                    count > 2000 ||
-                    !keep ||
-                    busy ||
-                    (model !== null && !model.available)
-                  }
-                  className="control primary"
-                >
-                  {busy ? 'Working…' : 'Start Triage'}
-                </button>
+                <div className="flex items-center gap-2">
+                  {model?.status?.state === 'missing' && directory && keep > 0 && count <= 2000 && (
+                    <button
+                      className="control"
+                      disabled={busy || model.pending}
+                      title="Use existing reviews if every photo has been ranked before"
+                      onClick={() => run(start)}
+                    >
+                      Use saved reviews
+                    </button>
+                  )}
+                  <button
+                    onClick={() => run(start)}
+                    disabled={
+                      !directory ||
+                      !count ||
+                      count > 2000 ||
+                      !keep ||
+                      busy ||
+                      (model !== null && !model.available)
+                    }
+                    className="control primary"
+                  >
+                    {busy ? 'Working…' : 'Start Triage'}
+                  </button>
+                </div>
               </div>
             </>
           )}

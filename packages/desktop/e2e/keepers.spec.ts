@@ -83,6 +83,23 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await expect(comparison).toContainText('30% to review', { timeout: 15000 });
     await expect(comparison).toContainText('Below 90% recall');
     await expect(dialog.getByText('3 of 3 selected')).toBeVisible();
+    const inspect = dialog.getByTitle(/^Inspect /);
+    await expect(inspect).toHaveCount(3);
+    await inspect.first().click();
+    const detail = window.getByRole('dialog', { name: 'Inspect photo' });
+    await expect(detail.getByText('1 of 3')).toBeVisible();
+    await expect(detail.locator('img')).toHaveJSProperty('complete', true);
+    await expect
+      .poll(() => detail.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(0);
+    await window.keyboard.press('ArrowRight');
+    await expect(detail.getByText('2 of 3')).toBeVisible();
+    await window.keyboard.press('Space');
+    await window.keyboard.press('Escape');
+    await expect(detail).toHaveCount(0);
+    await expect(dialog.getByText('2 of 3 selected')).toBeVisible();
+    await dialog.locator('button[aria-pressed="false"]').first().click();
+    await expect(dialog.getByText('3 of 3 selected')).toBeVisible();
     await window.screenshot({ path: info.outputPath('tested.png'), scale: 'css' });
     await dialog.getByRole('button', { name: /See .* missed/ }).click();
     await expect(dialog.getByRole('status')).toContainText('Over 30% budget');

@@ -1,11 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, ChevronUp, ExternalLink, Layers } from 'lucide-react';
-import {
-  getBaseUrl,
-  previewUrl,
-  type TriagePhoto,
-  type TriageResults,
-} from '../../services/sidecar';
+import { Check, ChevronDown, ChevronUp, ExternalLink, Layers, Maximize2 } from 'lucide-react';
+import { getBaseUrl, type TriagePhoto, type TriageResults } from '../../services/sidecar';
+import { ReviewImage, ReviewPreview } from './ReviewPreview';
 import type { ImageRecord } from '../../types/photo';
 
 interface Props {
@@ -22,10 +18,12 @@ export function Shortlist({ results, selected, toggle }: Props) {
   const [expanded, setExpanded] = useState('');
   const [seen, setSeen] = useState<Set<string>>(new Set());
   const [previewError, setPreviewError] = useState(false);
+  const [detail, setDetail] = useState<{ photos: TriagePhoto[]; initial: number } | null>(null);
   const extraPanel = useRef<HTMLElement>(null);
   const reviewCount = results.final_selected + seen.size;
   const extra = expanded === 'missed' ? missed : (alternatives[expanded] ?? []);
   const winner = results.selected_photos.find((p) => p.image_id === expanded);
+  const comparison = winner ? [winner, ...extra] : extra;
 
   useEffect(() => {
     void getBaseUrl()
@@ -42,7 +40,7 @@ export function Shortlist({ results, selected, toggle }: Props) {
     setSeen((existing) => new Set([...existing, ...photos.map((p) => p.image_id)]));
   }
 
-  function card(photo: TriagePhoto | ImageRecord, src: string | undefined, initial = false) {
+  function card(photo: TriagePhoto, index: number, initial = false) {
     const checked = selected.has(photo.image_id);
     const siblings = initial && alternatives[photo.image_id];
     return (
@@ -53,17 +51,7 @@ export function Shortlist({ results, selected, toggle }: Props) {
           aria-label={photo.filename}
           onClick={() => toggle(photo.image_id)}
         >
-          {src ? (
-            <img
-              src={src}
-              alt=""
-              className="w-full bg-gray-950 aspect-[4/3] object-contain max-h-[44vh]"
-            />
-          ) : (
-            <div className="aspect-[4/3] bg-gray-950 grid place-items-center text-xs text-gray-400">
-              Preview unavailable
-            </div>
-          )}
+          <ReviewImage base={base} photo={photo} />
           {checked && (
             <Check
               size={21}
@@ -79,13 +67,24 @@ export function Shortlist({ results, selected, toggle }: Props) {
             )}
           </div>
         </button>
-        <button
-          className="absolute left-2 top-2 tool bg-gray-900/90 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-          title="Reveal in Finder"
-          onClick={() => window.electron.shell.showItemInFolder(photo.file_path)}
-        >
-          <ExternalLink size={15} />
-        </button>
+        <div className="absolute left-2 top-2 flex gap-1">
+          <button
+            className="tool bg-gray-900/90 opacity-80 group-hover:opacity-100"
+            title={`Inspect ${photo.filename}`}
+            onClick={() =>
+              setDetail({ photos: initial ? results.selected_photos : comparison, initial: index })
+            }
+          >
+            <Maximize2 size={15} />
+          </button>
+          <button
+            className="tool bg-gray-900/90 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+            title="Reveal in Finder"
+            onClick={() => window.electron.shell.showItemInFolder(photo.file_path)}
+          >
+            <ExternalLink size={15} />
+          </button>
+        </div>
         {siblings && (
           <button
             className="mt-1 inline-flex items-center gap-1 text-xs text-violet-300 hover:underline"
@@ -102,6 +101,16 @@ export function Shortlist({ results, selected, toggle }: Props) {
 
   return (
     <>
+      {previewError && <p role="alert">Could not load previews. Reopen triage to try again.</p>}
+      {detail && (
+        <ReviewPreview
+          {...detail}
+          base={base}
+          selected={selected}
+          toggle={toggle}
+          close={() => setDetail(null)}
+        />
+      )}
       {report && (
         <section
           aria-label="Keeper test"
@@ -167,23 +176,15 @@ export function Shortlist({ results, selected, toggle }: Props) {
               Close comparison
             </button>
           </div>
-          {previewError && <p role="alert">Could not load additional previews.</p>}
           <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(210px,1fr))]">
-            {winner && card(winner, base ? previewUrl(base, winner, 780) : undefined)}
-            {extra.map((photo) => card(photo, base ? previewUrl(base, photo, 780) : undefined))}
+            {comparison.map((photo, i) => card(photo, i))}
           </div>
         </section>
       )}
       <div
         className={`grid gap-3 grid-cols-[repeat(auto-fit,minmax(178px,1fr))] ${results.final_selected === 1 ? 'max-w-[460px] mx-auto' : ''}`}
       >
-        {results.selected_photos.map((photo) =>
-          card(
-            photo,
-            photo.thumbnail ? 'data:image/jpeg;base64,' + photo.thumbnail : undefined,
-            true,
-          ),
-        )}
+        {results.selected_photos.map((photo, i) => card(photo, i, true))}
       </div>
     </>
   );

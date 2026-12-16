@@ -1,0 +1,140 @@
+import { useEffect, useRef, useState } from 'react';
+import { Check, ChevronLeft, ChevronRight, ExternalLink, ImageOff, X } from 'lucide-react';
+import { previewUrl, type TriagePhoto } from '../../services/sidecar';
+
+export function ReviewImage({
+  base,
+  photo,
+  large = false,
+}: {
+  base: string;
+  photo: TriagePhoto;
+  large?: boolean;
+}) {
+  const [failed, setFailed] = useState(false);
+  const size = large ? 'h-full' : 'aspect-[4/3] max-h-[44vh]';
+  return (
+    <div className={`w-full ${size} bg-gray-950 flex items-center justify-center`}>
+      {failed ? (
+        <span className="text-gray-400 text-xs flex items-center gap-2 p-3">
+          <ImageOff size={16} /> Preview unavailable. Check the original.
+        </span>
+      ) : (
+        base && (
+          <img
+            src={previewUrl(base, photo, large ? 2400 : 640, true)}
+            alt={large ? photo.filename : ''}
+            draggable={false}
+            loading={large ? 'eager' : 'lazy'}
+            decoding="async"
+            className="w-full h-full object-contain"
+            onError={() => setFailed(true)}
+          />
+        )
+      )}
+    </div>
+  );
+}
+
+interface Props {
+  base: string;
+  photos: TriagePhoto[];
+  initial: number;
+  selected: ReadonlySet<string>;
+  toggle: (id: string) => void;
+  close: () => void;
+}
+
+// Navigation never exposes photos beyond the currently visible shortlist or group.
+export function ReviewPreview({ base, photos, initial, selected, toggle, close }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [index, setIndex] = useState(initial);
+  const photo = photos[index];
+  const checked = selected.has(photo.image_id);
+
+  useEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    return () => node.close();
+  }, []);
+
+  function move(delta: number) {
+    setIndex((i) => Math.max(0, Math.min(photos.length - 1, i + delta)));
+  }
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-label="Inspect photo"
+      onCancel={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }}
+      onKeyDown={(event) => {
+        if (event.altKey || event.metaKey || event.ctrlKey) return;
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          event.preventDefault();
+          move(event.key === 'ArrowLeft' ? -1 : 1);
+        } else if (event.key === ' ') {
+          event.preventDefault();
+          if (!event.repeat) toggle(photo.image_id);
+        }
+      }}
+      className="m-auto w-[94vw] h-[94vh] bg-gray-950 text-white rounded-xl border border-gray-700 backdrop:bg-black/80"
+    >
+      <div className="h-full flex flex-col">
+        <header className="flex items-center px-5 py-3 gap-3 bg-gray-800">
+          <span className="text-sm font-semibold truncate mr-auto">{photo.filename}</span>
+          <span className="text-gray-300 tabular-nums" aria-live="polite">
+            {index + 1} of {photos.length}
+          </span>
+          <button
+            className="tool"
+            title="Show original in folder"
+            onClick={() => window.electron.shell.showItemInFolder(photo.file_path)}
+          >
+            <ExternalLink size={17} />
+          </button>
+          <button
+            className="tool"
+            aria-label="Close preview"
+            title="Close preview (Esc)"
+            onClick={close}
+          >
+            <X size={20} />
+          </button>
+        </header>
+        <div className="min-h-0 flex-1">
+          <ReviewImage key={photo.image_id} base={base} photo={photo} large />
+        </div>
+        <footer className="flex items-center justify-center gap-5 py-3 bg-gray-800">
+          <button
+            className="tool"
+            aria-label="Previous photo"
+            disabled={index === 0}
+            onClick={() => move(-1)}
+          >
+            <ChevronLeft size={22} />
+          </button>
+          <button
+            className={`control min-w-44 justify-center ${checked ? 'primary' : ''}`}
+            aria-pressed={checked}
+            onClick={() => toggle(photo.image_id)}
+          >
+            {checked && <Check size={16} />}
+            {checked ? 'Selected' : 'Select'} · Space
+          </button>
+          <button
+            className="tool"
+            aria-label="Next photo"
+            disabled={index === photos.length - 1}
+            onClick={() => move(1)}
+          >
+            <ChevronRight size={22} />
+          </button>
+        </footer>
+      </div>
+    </dialog>
+  );
+}

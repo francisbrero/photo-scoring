@@ -33,8 +33,14 @@ export async function discoverPhotos(directory: string): Promise<ImageRecord[]> 
   return data.images;
 }
 
-export function previewUrl(base: string, image: Pick<ImageRecord, 'file_path'>, size = 480) {
+export function previewUrl(
+  base: string,
+  image: Pick<ImageRecord, 'file_path' | 'image_id'>,
+  size = 480,
+  verify = false,
+) {
   const query = new URLSearchParams({ path: image.file_path, size: String(size) });
+  if (verify) query.set('image_id', image.image_id);
   return `${base}/api/photos/preview?${query}`;
 }
 
@@ -387,12 +393,15 @@ export async function getTriageStatus(jobId: string): Promise<TriageStatus> {
   return response.json();
 }
 
+export class TriageConflict extends Error {}
+
 export async function getTriageResults(jobId: string): Promise<TriageResults> {
   const baseUrl = await getBaseUrl();
-  const response = await fetch(`${baseUrl}/api/triage/${jobId}/results`);
+  const response = await fetch(`${baseUrl}/api/triage/${jobId}/results?thumbnails=false`);
 
   if (!response.ok) {
     const error = await response.json();
+    if (response.status === 409) throw new TriageConflict(error.detail);
     throw new Error(error.detail || 'Failed to get triage results');
   }
 

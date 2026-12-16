@@ -200,7 +200,7 @@ function ReviewSession({ photos, collectionId, onBack, onFinish }: BlindReviewPr
                   alt={current.filename}
                   draggable={false}
                   className="absolute inset-0 w-full h-full object-contain"
-                  src={previewUrl(base, current, 1800)}
+                  src={previewUrl(base, current, 1800, true)}
                   onLoad={() => setPreview('ready')}
                   onError={() => setPreview('failed')}
                 />
