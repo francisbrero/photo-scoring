@@ -1,6 +1,7 @@
 """SQLite cache for inference results and attributes."""
 
 import json
+import os
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -70,8 +71,25 @@ class Cache:
         return json.loads(row[0]) if row else None
 
     def _ensure_dir(self) -> None:
-        """Ensure cache directory exists."""
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        """Keep the app's private choices, features and credentials owner-only."""
+        folder = self.db_path.parent
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if (
+            os.name != "posix"
+            or self.db_path != DEFAULT_CACHE_DIR / "cache.db"
+            or folder.is_symlink()
+            or self.db_path.is_symlink()
+        ):
+            return
+        # Older installs inherited a permissive umask. Avoid changing permissions
+        # on custom cache directories, redirected paths or linked files.
+        if folder.stat().st_mode & 0o077:
+            folder.chmod(0o700)
+        if not self.db_path.exists():
+            self.db_path.touch(mode=0o600)
+        info = self.db_path.stat()
+        if info.st_nlink == 1 and info.st_mode & 0o077:
+            self.db_path.chmod(0o600)
 
     def _init_schema(self) -> None:
         """Initialize database schema."""

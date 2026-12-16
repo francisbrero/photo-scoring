@@ -1,5 +1,6 @@
 """Tests for SQLite cache layer."""
 
+import os
 import sqlite3
 import tempfile
 from datetime import datetime, timezone, timedelta
@@ -7,8 +8,32 @@ from pathlib import Path
 
 import pytest
 
+from photo_score.storage import cache
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageMetadata, NormalizedAttributes
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file permissions")
+def test_default_cache_private_on_creation_and_upgrade(tmp_path, monkeypatch):
+    folder = tmp_path / ".photo_score"
+    database = folder / "cache.db"
+    monkeypatch.setattr(cache, "DEFAULT_CACHE_DIR", folder)
+    monkeypatch.setattr(cache, "DEFAULT_CACHE_DB", database)
+    Cache().save_keepers("album", ["one"])
+    assert folder.stat().st_mode & 0o777 == 0o700
+    assert database.stat().st_mode & 0o777 == 0o600
+
+    folder.chmod(0o755)
+    database.chmod(0o644)
+    assert Cache().get_keepers("album") == ["one"]
+    assert folder.stat().st_mode & 0o777 == 0o700
+    assert database.stat().st_mode & 0o777 == 0o600
+
+    shared = tmp_path / "custom"
+    shared.mkdir()
+    shared.chmod(0o755)
+    Cache(shared / "cache.db")
+    assert shared.stat().st_mode & 0o777 == 0o755
 
 
 @pytest.fixture

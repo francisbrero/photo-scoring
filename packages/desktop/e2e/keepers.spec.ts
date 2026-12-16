@@ -40,6 +40,14 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     },
   });
   const errors: string[] = [];
+  let loggedPhotoRequest = false;
+  for (const stream of [app.process().stdout, app.process().stderr]) {
+    stream?.on('data', (data) => {
+      if (/\/api\/photos\/preview\?|1a\.webp|1b\.webp/.test(String(data))) {
+        loggedPhotoRequest = true;
+      }
+    });
+  }
   try {
     const window = await app.firstWindow();
     window.on('pageerror', (err) => errors.push(err.message));
@@ -163,6 +171,7 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await dialog.getByRole('button', { name: 'Start Triage' }).click();
     await expect(comparison).toContainText(/of 1 keeper/);
     expect(errors).toEqual([]);
+    expect(loggedPhotoRequest).toBe(false);
   } finally {
     await app.close();
   }

@@ -56,6 +56,8 @@ export class SidecarManager {
         '--frozen',
         'uvicorn',
         'server:app',
+        // Preview requests include the full path and content hash.
+        '--no-access-log',
         '--port',
         String(this.port),
         '--host',
