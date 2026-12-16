@@ -842,7 +842,12 @@ def triage(
         typer.echo(f"Error during triage: {e}")
         raise typer.Exit(code=1)
 
-    # Create output
+    exploratory = False
+
+    def record_exposure() -> None:
+        nonlocal exploratory
+        exploratory = cache.record_ranking(collection_id(images), reference)
+
     if result.selected_paths:
         try:
             if report is not None:
@@ -850,7 +855,10 @@ def triage(
             for record in images:
                 record.require_current()
             created = create_selection_folder(
-                result.selected_paths, output_dir, overwrite=overwrite
+                result.selected_paths,
+                output_dir,
+                overwrite=overwrite,
+                on_first_link=record_exposure,
             )
         except (OSError, ValueError, PhotoChangedError) as exc:
             typer.echo(f"Could not export the complete shortlist: {exc}", err=True)
@@ -867,9 +875,10 @@ def triage(
         typer.echo(f"  API calls: {result.api_calls}")
         typer.echo(f"  Output: {output_dir} ({created} symlinks)")
     else:
+        if report is not None:
+            record_exposure()
         typer.echo("No photos selected. No output was written.")
 
-    exploratory = cache.record_ranking(collection_id(images), reference)
     if report is not None:
         if exploratory:
             typer.echo(_LATE_REFERENCE)

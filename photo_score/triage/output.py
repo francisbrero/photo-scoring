@@ -5,8 +5,9 @@ Creates symlink folders containing selected photos.
 
 import logging
 import os
+from collections.abc import Callable
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkdtemp
 
 from photo_score.ingestion.discover import DEFAULT_EXTENSIONS
 
@@ -33,10 +34,59 @@ def check_test_output(directory: Path) -> None:
                 )
 
 
+def _publish(
+    staged: Path,
+    output: Path,
+    previous: dict[Path, os.stat_result],
+    on_first_link: Callable[[], None] | None,
+) -> None:
+    # Keep the actual old links, including relative and dangling targets.
+    # If rollback itself fails they must survive cleanup of the staged files.
+    backup = Path(mkdtemp(dir=output, prefix=".previous-")) if previous else None
+    published: dict[Path, os.stat_result] = {}
+    try:
+        if backup:
+            for dest, old in previous.items():
+                if not dest.is_symlink() or dest.lstat() != old:
+                    raise FileExistsError(f"Destination changed: {dest}")
+                dest.rename(backup / dest.name)
+        for link in staged.iterdir():
+            dest = output / link.name
+            if os.path.lexists(dest):
+                raise FileExistsError(f"Destination changed: {dest}")
+            stamp = link.lstat()
+            link.replace(dest)
+            published[dest] = stamp
+            if len(published) == 1 and on_first_link:
+                on_first_link()
+    except BaseException:
+        # A partial shortlist is misleading. Never remove a new user file.
+        for dest, stamp in published.items():
+            if dest.is_symlink() and os.path.samestat(dest.lstat(), stamp):
+                dest.unlink()
+        if backup:
+            for saved in backup.iterdir():
+                dest = output / saved.name
+                if not os.path.lexists(dest):
+                    saved.rename(dest)
+            if any(backup.iterdir()):
+                raise FileExistsError(f"Previous links retained in {backup}") from None
+            backup.rmdir()
+        raise
+    if backup:
+        for dest, stamp in previous.items():
+            saved = backup / dest.name
+            if saved.is_symlink() and os.path.samestat(saved.lstat(), stamp):
+                saved.unlink()
+        backup.rmdir()
+
+
 def create_selection_folder(
     selected_paths: list[Path],
     output_dir: Path,
     overwrite: bool = False,
+    *,
+    on_first_link: Callable[[], None] | None = None,
 ) -> int:
     """Create a folder with symlinks to selected photos.
 
@@ -44,6 +94,7 @@ def create_selection_folder(
         selected_paths: List of paths to selected photos.
         output_dir: Directory to create symlinks in.
         overwrite: If True, refresh symlinks and preserve all regular files.
+        on_first_link: Record exposure once the first suggestion becomes visible.
 
     Returns:
         Number of symlinks created.
@@ -66,7 +117,7 @@ def create_selection_folder(
         used = {p.name.casefold() for p in output_dir.iterdir() if p not in previous}
         # A filesystem may deny symlink creation or run out of space. Build the
         # entire new set before touching any existing selection.
-        with TemporaryDirectory(dir=output_dir) as temp:
+        with TemporaryDirectory(dir=output_dir, prefix=".shortlist-") as temp:
             for src in selected_paths:
                 name = src.name
                 suffix = 0
@@ -75,14 +126,7 @@ def create_selection_folder(
                     name = f"{src.stem}_{suffix}{src.suffix}"
                 used.add(name.casefold())
                 os.symlink(src.resolve(strict=True), Path(temp) / name)
-            for staged in Path(temp).iterdir():
-                dest = output_dir / staged.name
-                if dest.exists() and not dest.is_symlink():
-                    raise FileExistsError(f"Destination changed: {dest}")
-                staged.replace(dest)
-            for item, original in previous.items():
-                if item.is_symlink() and item.lstat() == original:
-                    item.unlink()
+            _publish(Path(temp), output_dir, previous, on_first_link)
     except OSError:
         if not existing and not any(output_dir.iterdir()):
             output_dir.rmdir()

@@ -245,6 +245,30 @@ class TestOutput:
             assert link.is_symlink()
             assert link.resolve() == img.resolve()
 
+    def test_rollback_protects_a_new_original_and_preserves_the_old_link(
+        self, tmp_path: Path, source_images: list[Path]
+    ) -> None:
+        output = tmp_path / "shortlist"
+        output.mkdir()
+        dest = output / source_images[0].name
+        dest.symlink_to(source_images[1])
+
+        def replace_while_open():
+            dest.unlink()
+            dest.write_bytes(b"new original")
+            raise OSError("interrupted")
+
+        with pytest.raises(FileExistsError, match="Previous links retained"):
+            create_selection_folder(
+                source_images[:1],
+                output,
+                overwrite=True,
+                on_first_link=replace_while_open,
+            )
+        assert dest.read_bytes() == b"new original"
+        (saved,) = output.glob(".previous-*/*")
+        assert saved.is_symlink() and saved.resolve() == source_images[1]
+
     def test_create_selection_folder_handles_collisions(self, tmp_path: Path) -> None:
         """Test handling of filename collisions."""
         # Create two images with same name in different directories

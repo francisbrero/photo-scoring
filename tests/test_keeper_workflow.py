@@ -386,6 +386,54 @@ def test_failed_export_never_claims_a_pass_or_discards_an_earlier_selection(
     assert not (tmp_path / "fresh").exists()
 
 
+@pytest.mark.parametrize("existing", [False, True])
+@pytest.mark.parametrize("fail_at", [1, 2])
+def test_interrupted_publication_restores_links_and_remembers_any_exposure(
+    album, tmp_path, existing, fail_at, monkeypatch
+):
+    output = tmp_path / "shortlist"
+    keepers = tmp_path / "seen"
+    keepers.mkdir()
+    if existing:
+        output.mkdir()
+        (output / "a.png").symlink_to("../album/b.png")
+        (output / "stale.png").symlink_to("missing.png")
+        (output / "notes.txt").write_text("preserve")
+    key = collection_id(discover_images(album))
+    replace = Path.replace
+    published = []
+
+    def interrupt(link, dest):
+        if dest.parent != output:
+            return replace(link, dest)
+        if len(published) + 1 == fail_at:
+            raise OSError("interrupted publication")
+        replace(link, dest)
+        published.append(dest)
+        (keepers / dest.name).write_bytes(dest.read_bytes())
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(Path, "replace", interrupt)
+        failed = _triage(album, output, "--overwrite")
+    assert failed.exit_code == 1 and "interrupted publication" in failed.output
+    assert cache.Cache().has_baseline(key) == bool(published)
+    if existing:
+        assert sorted(p.name for p in output.iterdir()) == [
+            "a.png",
+            "notes.txt",
+            "stale.png",
+        ]
+        assert (output / "a.png").readlink() == Path("../album/b.png")
+        assert (output / "stale.png").readlink() == Path("missing.png")
+        assert (output / "notes.txt").read_text() == "preserve"
+    else:
+        assert not output.exists()
+    if published:
+        later = _triage(album, tmp_path / "retry", "--keepers", str(keepers))
+        assert later.exit_code == 0 and "Keeper recall: 1/1" in later.output
+        assert "90% recall within 30% review: exploratory" in later.output
+
+
 def test_cli_sealed_and_folder_references_change_metrics_only(album, tmp_path):
     records = discover_images(album)
     ids = {r.filename: r.image_id for r in records}
