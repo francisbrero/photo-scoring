@@ -259,7 +259,7 @@ def test_qwen_releases_unused_metal_buffers_without_changing_token_scores(
             scores = object()
             for step in range(33):
                 assert processor(None, scores) is scores
-                assert mps.empty_cache.call_count == 1 + step // 16
+                assert mps.empty_cache.call_count == 1 + step // 4
         else:
             assert processors is None
         return MagicMock()
@@ -267,11 +267,11 @@ def test_qwen_releases_unused_metal_buffers_without_changing_token_scores(
     client._model.generate.side_effect = generate
     with patch.dict("sys.modules", torch=torch):
         client.review(photo)
-        assert mps.empty_cache.call_count == (4 if device == "mps" else 0)
+        assert mps.empty_cache.call_count == (10 if device == "mps" else 0)
         mps.reset_mock()
         with pytest.raises(InvalidReview):
             client.review(photo)
-        assert mps.empty_cache.call_count == (4 if device == "mps" else 0)
+        assert mps.empty_cache.call_count == (10 if device == "mps" else 0)
 
 
 def test_stop_after_photo_and_stable_ties(folder):

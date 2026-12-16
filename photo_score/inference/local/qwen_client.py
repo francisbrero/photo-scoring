@@ -47,8 +47,8 @@ class _ReleaseMPSCache:
 
     def __call__(self, input_ids: object, scores: _Scores) -> _Scores:
         # A long response can retain several GB of differently sized buffers
-        # before generate() returns. Release after prefill and every 16 tokens.
-        if self.step % 16 == 0:
+        # before generate() returns. Release after prefill and every four tokens.
+        if self.step % 4 == 0:
             self.release()
         self.step += 1
         return scores
