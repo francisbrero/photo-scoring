@@ -340,6 +340,17 @@ On the other twelve shoots, seven albums and 152 series, apply the same criteria
 
 The [offline replay](../../evals/selection/README.md#specialist-ratings) matched all 91 development orders. Its calculation used exact fractions. A separate calculation used integer ranks with a common denominator. Neither model saw earlier keeper decisions.
 
+**Regression outcome.** The combination failed the repeat criteria in `b84a9b9`. It lost two submissions and three five-star photos at the fixed budgets. The extra three burst winners fell short of the eight needed for a five-point gain. Keep ScoreLens out of the app.
+
+| Ranking | 12 shoots, 643 slots | Reviews for 90% | 7 albums, 438 slots | Reviews for 90% | Bursts, 148 slots | First in burst |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mac blend | 46/111 | 1,635 | 92/143 | 927 | 52/152 | 68/152 |
+| Combined | 44/111 | 1,629 | 89/143 | 753 | 55/152 | 72/152 |
+
+Neither ranking met the goal on any of the twelve shoots. The combination improved three shoots, tied five and did worse on four. It did reach the goal on one owner album, finding all 11 five-star photos on album 2 in 60 slots. Its shorter total review length for 90% across the albums did not translate to more hits at 30%. Among bursts it put the winner first 72 times, but only 55 winners made the pooled shortlist.
+
+The two calculations agreed on all 40 orders for the 4,124 repeat images. The [evaluator](../../evals/selection/scorelens.py) reproduced all 24 domain ratings exactly on eight fresh Metal passes. On two photos rerun on CPU, the largest difference from Metal was 0.022 on the 1–10 scale. The caches now distinguish devices. The four newest shoots were excluded throughout.
+
 ## Can one list meet the goal for different people?
 
 The [Visual Storygraphs summary set](https://hucvl.github.io/visual-storygraphs/) gives multiple human answers for the same photos. Each person chose ten images to represent a city. We use every complete summary in the [published archive](https://hucvl.github.io/visual-storygraphs/summary-set.zip). The archive has more than the stated 20 summaries for two cities and lists 101 photos for Paris. All choices match published IDs. Each city has 30 slots, and each individual target requires nine exact matches.
