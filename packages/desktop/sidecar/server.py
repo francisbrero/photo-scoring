@@ -38,6 +38,7 @@ from handlers.settings import load_api_key_to_env  # noqa: E402
 from handlers.settings import router as settings_router  # noqa: E402
 from handlers.sync import router as sync_router  # noqa: E402
 from handlers.triage import router as triage_router  # noqa: E402
+from photo_score.inference.local import apple  # noqa: E402
 from photo_score.storage.models import PhotoChangedError  # noqa: E402
 
 load_api_key_to_env()
@@ -100,7 +101,7 @@ app.include_router(curator_router, prefix="/api/curator", tags=["curator"])
 @app.get("/health")
 async def health_check():
     """Health check endpoint for Electron to verify sidecar is running."""
-    return {"status": "healthy", "version": "0.1.0"}
+    return {"status": "healthy", "version": "0.1.0", "apple_vision": apple.available()}
 
 
 @app.get("/api/status")

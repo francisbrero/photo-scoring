@@ -49,6 +49,7 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     const dialog = window.getByRole('dialog', { name: 'Photo Triage' });
     async function openReview() {
       await window.getByTitle('Triage Photos').click();
+      await dialog.getByLabel('Triage mode').selectOption('quick');
       await dialog.getByRole('button', { name: 'Browse' }).click();
       await expect(dialog.getByText('10 distinct photos')).toBeVisible();
       await dialog.getByText('Test against my picks').click();

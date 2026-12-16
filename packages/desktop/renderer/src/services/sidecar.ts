@@ -8,14 +8,18 @@ export async function getBaseUrl(): Promise<string> {
   return `http://127.0.0.1:${sidecarPort}`;
 }
 
-export async function checkHealth(): Promise<boolean> {
+export async function checkHealth() {
   try {
     const baseUrl = await getBaseUrl();
     const response = await fetch(`${baseUrl}/health`);
-    return response.ok;
+    if (response.ok) {
+      const { apple_vision } = await response.json();
+      return { ready: true, appleVision: apple_vision === true };
+    }
   } catch {
-    return false;
+    // App startup and restarts briefly leave the renderer without a sidecar.
   }
+  return { ready: false, appleVision: false };
 }
 
 export async function discoverPhotos(directory: string): Promise<ImageRecord[]> {
@@ -275,7 +279,7 @@ export async function logout(): Promise<{ message: string }> {
 // Triage API
 
 export interface TriageConfig {
-  mode: 'quick' | 'local' | 'curator' | 'account' | 'openrouter';
+  mode: 'quick' | 'local' | 'apple' | 'apple-curator' | 'curator' | 'account' | 'openrouter';
   directory: string;
   target: string;
   criteria: string;

@@ -44,7 +44,7 @@ from photo_score.triage.reference import (
     reference_for,
     validate_keepers,
 )
-from photo_score.triage.selection import curator_ratings, rank_photos
+from photo_score.triage.selection import KEEPER_MODES, keeper_ratings, rank_photos
 from photo_score.triage.selector import TriageSelector, interleave
 
 from .auth import get_auth_token
@@ -57,7 +57,9 @@ router = APIRouter()
 class TriageConfig(BaseModel):
     """Configuration for a triage job."""
 
-    mode: Literal["quick", "local", "curator", "account", "openrouter"] = "quick"
+    mode: Literal[
+        "quick", "local", "apple", "apple-curator", "curator", "account", "openrouter"
+    ] = "quick"
     directory: str = Field(..., description="Directory to scan for images")
     target: str = Field(
         default="10%", description="Selection target (e.g., '10%' or '50')"
@@ -70,7 +72,7 @@ class TriageConfig(BaseModel):
 
     @property
     def on_device(self) -> bool:
-        return self.mode in ("quick", "local", "curator")
+        return self.mode in ("quick", "local", *KEEPER_MODES)
 
 
 class TriageStartResponse(BaseModel):
@@ -287,9 +289,9 @@ async def start_triage(config: TriageConfig, background_tasks: BackgroundTasks):
             400, "Add an OpenRouter key in Settings or choose local estimates."
         )
 
-    if config.mode == "curator":
+    if config.mode in KEEPER_MODES:
         if "criteria" in config.model_fields_set and config.criteria != "keepers":
-            raise HTTPException(400, "Curator ranks for keepers.")
+            raise HTTPException(400, "This model ranks for keepers.")
         config.criteria = "keepers"
     elif config.on_device and config.criteria not in CRITERIA:
         raise HTTPException(400, "Choose Standout, Technical Quality or Portfolio.")
@@ -343,12 +345,13 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
         return job.status == "cancelled"
 
     cache = Cache()
-    if job.config.mode == "curator":
+    if job.config.mode in KEEPER_MODES:
         ratings, _ = await asyncio.to_thread(
-            curator_ratings,
+            keeper_ratings,
             job.records,
             cache,
             curator.assess,
+            mode=job.config.mode,
             progress=progress,
             cancelled=cancelled,
         )

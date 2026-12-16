@@ -46,7 +46,7 @@ REVIEW_TIMEOUT = 600
 # 0.5 adds an independent ONNX runtime. The entire Qwen environment (including
 # its wheel hashes) is unchanged. Existing 0.4 installs must still work offline.
 LOCK_04 = "784e4b855f823c286efa624e8ddf772da620c943c71b19a0d2e80b4658eff94a"
-LOCK_05 = "38d1408d65f700630ebdd0d8b3bc70c97a30bf214d1dedcec6a7e09c2946eaa1"
+LOCK_05 = "a2d3db3b596d37589b805303c3f3ff1573d47b7c5473de7dc346761ed9d1ee75"
 
 
 def _installer() -> Path:

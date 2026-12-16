@@ -1,0 +1,48 @@
+"""Generate complete display orders from photos alone, without owner decisions."""
+
+from collections.abc import Iterable
+from contextlib import nullcontext
+from pathlib import Path
+
+from photo_score.config import get_default_config
+from photo_score.inference.factory import create_inference_client
+from photo_score.inference.local.curator import Curator
+from photo_score.scoring.pipeline import ScoringPipeline
+from photo_score.storage.cache import Cache
+from photo_score.storage.models import ImageRecord
+from photo_score.triage.local import CRITERIA, photo_scores, rating
+from photo_score.triage.selection import KEEPER_MODES, keeper_ratings, rank_photos
+
+BACKENDS = ("quick", "local", *KEEPER_MODES)
+Rankings = dict[str, list[str]]
+
+
+def rank_collections(
+    root: Path,
+    collections: Iterable[tuple[str, list[ImageRecord]]],
+    backend: str,
+    criteria: str,
+    group_similar: bool = False,
+) -> Rankings:
+    if backend not in BACKENDS:
+        raise ValueError("This benchmark runs offline.")
+    if backend in KEEPER_MODES and criteria != "keepers":
+        raise ValueError("This model ranks for keepers.")
+    if backend not in KEEPER_MODES and criteria not in CRITERIA:
+        raise ValueError("Choose a supported library criterion.")
+    rankings = {}
+    cache = Cache(root / "eval.db")
+    curator = Curator() if backend in KEEPER_MODES else None
+    with (
+        nullcontext() if curator else create_inference_client(backend=backend)
+    ) as client:
+        pipeline = ScoringPipeline(get_default_config(), cache, client)
+        for album, photos in collections:
+            if curator:
+                ratings, _ = keeper_ratings(photos, cache, curator.assess, mode=backend)
+            else:
+                scored = photo_scores(photos, pipeline)
+                ratings = {r.image_id: rating(r, criteria) for r in scored}
+            result = rank_photos(photos, ratings, cache, group_similar=group_similar)
+            rankings[album] = [r.image_id for r in result.ordered]
+    return rankings

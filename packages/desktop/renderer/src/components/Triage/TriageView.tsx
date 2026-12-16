@@ -24,6 +24,7 @@ import {
 type LocalMode = 'quick' | 'local';
 type Comparison = { kind: 'blind'; count: number } | { kind: 'folder'; path: string };
 interface TriageViewProps {
+  appleVision: boolean;
   setup: ModelSetup;
   curator: ModelSetup;
   initialDirectory: string | null;
@@ -43,6 +44,7 @@ const criteriaOptions = [
 ];
 
 export function TriageView({
+  appleVision,
   setup,
   curator,
   initialDirectory,
@@ -57,7 +59,9 @@ export function TriageView({
   const dialog = useRef<HTMLDialogElement>(null);
   const [directory, setDirectory] = useState(initialDirectory);
   const [count, setCount] = useState(initialCount);
-  const [mode, setMode] = useState<TriageConfig['mode']>(initialMode);
+  const [mode, setMode] = useState<TriageConfig['mode']>(
+    appleVision && initialMode === 'quick' ? 'apple' : initialMode,
+  );
   const [chosenTarget, setTarget] = useState<string | null>(null);
   const [criteria, setCriteria] = useState('standout');
   const [groupSimilar, setGroupSimilar] = useState(false);
@@ -73,8 +77,10 @@ export function TriageView({
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const hasScores = mode === 'quick' || mode === 'local';
-  const onDevice = hasScores || mode === 'curator';
-  const model = mode === 'curator' ? curator : mode === 'local' ? setup : null;
+  const keeperMode = mode === 'curator' || mode === 'apple' || mode === 'apple-curator';
+  const onDevice = hasScores || keeperMode;
+  const model =
+    mode === 'curator' || mode === 'apple-curator' ? curator : mode === 'local' ? setup : null;
   const target = chosenTarget ?? (onDevice ? '30%' : '10%');
   const keep =
     /^\d+(\.\d+)?%$/.test(target) && parseFloat(target) <= 100 && parseFloat(target) > 0
@@ -89,12 +95,20 @@ export function TriageView({
     ? selected.size - results.selected_photos.filter((photo) => selected.has(photo.image_id)).length
     : 0;
   const custom = onDevice ? '' : customCriteria.trim();
-  const criteriaLabel =
-    mode === 'curator'
-      ? 'Local AI · Curator'
-      : custom || criteriaOptions.find((option) => option.value === criteria)?.label;
+  const rankers = {
+    apple: 'Apple Vision',
+    'apple-curator': 'Apple Vision + Curator',
+    curator: 'Local AI · Curator',
+  };
+  const criteriaLabel = keeperMode
+    ? rankers[mode]
+    : custom || criteriaOptions.find((option) => option.value === criteria)?.label;
   const modeHelp = {
     quick: 'Estimates use image detail, color and exposure. No uploads.',
+    apple:
+      'Uses the visual appeal model built into macOS. No download, account or upload. Your library scores stay unchanged.',
+    'apple-curator':
+      'Ranks photos offline using 75% Apple Vision and 25% Curator. Scores show relative position in this folder.',
     curator:
       'Curator ranks photos for a shortlist on your CPU. It works independently of Qwen and leaves library scores unchanged.',
     local:
@@ -214,7 +228,7 @@ export function TriageView({
       mode,
       directory,
       target,
-      criteria: mode === 'curator' ? 'keepers' : custom || criteria,
+      criteria: keeperMode ? 'keepers' : custom || criteria,
       passes,
       group_similar: onDevice && groupSimilar,
       check_blind: onDevice && comparison?.kind === 'blind',
@@ -377,8 +391,8 @@ export function TriageView({
               <p className="text-gray-400">
                 {mode === 'local'
                   ? 'Qwen runs on this device. The first review loads the model. Completed reviews are saved.'
-                  : mode === 'curator'
-                    ? 'Curator ranks your photos offline. The first run loads the model.'
+                  : keeperMode
+                    ? `${rankers[mode]} ranks your photos offline and saves completed reviews.`
                     : mode === 'quick'
                       ? 'Checking local estimates and saved scores.'
                       : 'Reviewing contact sheets.'}
@@ -417,11 +431,21 @@ export function TriageView({
                       setMode(event.target.value as TriageConfig['mode']);
                     }}
                   >
-                    <option value="quick">Local estimates</option>
-                    <option value="curator">Local AI · Curator</option>
-                    <option value="local">Local AI · Qwen</option>
-                    <option value="account">AI with account credits</option>
-                    <option value="openrouter">AI with OpenRouter key</option>
+                    <optgroup label="Offline shortlist">
+                      {appleVision && <option value="apple">{rankers.apple} · Built in</option>}
+                      {appleVision && (
+                        <option value="apple-curator">{rankers['apple-curator']}</option>
+                      )}
+                      <option value="curator">{rankers.curator}</option>
+                    </optgroup>
+                    <optgroup label="Offline library scores">
+                      <option value="quick">Local estimates</option>
+                      <option value="local">Local AI · Qwen</option>
+                    </optgroup>
+                    <optgroup label="Paid cloud review">
+                      <option value="account">AI with account credits</option>
+                      <option value="openrouter">AI with OpenRouter key</option>
+                    </optgroup>
                   </select>
                 </label>
                 {model && <LocalModel key={mode} setup={model} />}
@@ -447,7 +471,7 @@ export function TriageView({
                     />
                   </div>
                 </fieldset>
-                {mode !== 'curator' && (
+                {!keeperMode && (
                   <fieldset>
                     <legend className="font-medium mb-2">Choose by</legend>
                     <div className="grid grid-cols-3 gap-2">

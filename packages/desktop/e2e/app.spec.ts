@@ -1,4 +1,4 @@
-import { homedir } from 'os';
+import { homedir, release } from 'os';
 import { test, expect, _electron as electron } from '@playwright/test';
 import * as path from 'path';
 import * as fs from 'fs/promises';
@@ -164,7 +164,12 @@ test('desktop opens a folder, scores locally and shows the full review', async (
       'true',
     );
     await window.getByTitle('Triage Photos').click();
-    await expect(window.getByLabel('Triage mode')).toHaveValue('quick');
+    const appleVision = process.platform === 'darwin' && parseInt(release()) >= 24;
+    await expect(window.getByLabel('Triage mode')).toHaveValue(appleVision ? 'apple' : 'quick');
+    if (appleVision) {
+      await expect(triage.getByText('Choose by')).toHaveCount(0);
+      await expect(triage.getByText(/built into macOS/)).toBeVisible();
+    }
     await window.getByRole('button', { name: 'Browse' }).click();
     await window.getByRole('button', { name: 'Start Triage' }).click();
     await expect(window.getByText('Triage Complete')).toBeVisible({ timeout: 15000 });

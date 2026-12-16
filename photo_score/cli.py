@@ -578,14 +578,14 @@ def triage(
         typer.Option(
             "--criteria",
             "-c",
-            help="Pick standout, quality, portfolio, keepers (Curator) or custom text for cloud grids.",
+            help="Pick standout, quality, portfolio, keepers (Apple Vision or Curator) or a cloud instruction.",
         ),
     ] = "",
     backend: Annotated[
         str,
         typer.Option(
             "--backend",
-            help="Use quick estimates, curator (CLIP), local Qwen, or paid cloud grids.",
+            help="Use quick estimates, apple, apple-curator, curator, local Qwen, or paid cloud grids.",
         ),
     ] = "quick",
     group_similar: Annotated[
@@ -667,17 +667,19 @@ def triage(
         contains_directory,
         reference_for,
     )
-    from photo_score.triage.selection import curator_ratings, rank_photos
+    from photo_score.triage.selection import KEEPER_MODES, keeper_ratings, rank_photos
     from photo_score.triage.selector import TriageResult, TriageSelector
 
     setup_logging(verbose)
     logger = logging.getLogger(__name__)
 
-    if backend not in ("quick", "local", "curator", "cloud"):
-        raise typer.BadParameter("--backend must be quick, local, curator, or cloud.")
-    criteria = criteria or ("keepers" if backend == "curator" else "standout")
-    if backend == "curator" and criteria != "keepers":
-        raise typer.BadParameter("Curator ranks for keepers. Omit --criteria.")
+    if backend not in ("quick", "local", *KEEPER_MODES, "cloud"):
+        raise typer.BadParameter(
+            "Choose quick, local, apple, apple-curator, curator or cloud."
+        )
+    criteria = criteria or ("keepers" if backend in KEEPER_MODES else "standout")
+    if backend in KEEPER_MODES and criteria != "keepers":
+        raise typer.BadParameter("This model ranks for keepers. Omit --criteria.")
     if backend == "cloud" and (group_similar or keepers or check_blind):
         raise typer.BadParameter("Grouping and keeper checks require a local mode.")
     if keepers and check_blind:
@@ -774,11 +776,9 @@ def triage(
             def progress(i: int, n: int) -> None:
                 typer.echo(f"Reviewing {i + 1}/{n}")
 
-            if backend == "curator":
-                from photo_score.inference.local.curator import Curator
-
-                ratings, hits = curator_ratings(
-                    images, cache, Curator().assess, progress=progress
+            if backend in KEEPER_MODES:
+                ratings, hits = keeper_ratings(
+                    images, cache, mode=backend, progress=progress
                 )
             else:
                 with create_inference_client(backend=backend) as client:

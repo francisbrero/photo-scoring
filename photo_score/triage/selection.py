@@ -2,10 +2,11 @@
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from itertools import groupby
 from pathlib import Path
 
 from photo_score.inference.errors import InvalidReview
-from photo_score.inference.local.curator import MODEL, REVISION, Assessment
+from photo_score.inference.local import apple, curator
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord
 from photo_score.triage.groups import (
@@ -16,17 +17,70 @@ from photo_score.triage.groups import (
 )
 
 FINGERPRINT_MODEL = "local/visual-groups"
+KEEPER_MODES = ("apple", "apple-curator", "curator")
 
 
-def curator_ratings(
+def _ranks(scores: dict[str, float]) -> dict[str, float]:
+    """Zero-based average rank for ties, increasing with visual appeal."""
+    ranked = {}
+    for _, tied in groupby(sorted(scores, key=scores.get), scores.get):
+        group = list(tied)
+        midpoint = len(ranked) + (len(group) - 1) / 2
+        ranked.update(dict.fromkeys(group, midpoint))
+    return ranked
+
+
+def blend(vision: dict[str, float], aesthetic: dict[str, float]) -> dict[str, float]:
+    """Mix ranks within a collection so the two model scales are comparable."""
+    if vision.keys() != aesthetic.keys():
+        raise ValueError("Both models must rank the same photos.")
+    if len(vision) < 2:
+        return dict(vision)
+    primary = _ranks(vision)
+    secondary = _ranks(aesthetic)
+    return {
+        key: 25 * (3 * primary[key] + secondary[key]) / (len(vision) - 1)
+        for key in vision
+    }
+
+
+def _rating(
+    record: ImageRecord,
+    cache: Cache,
+    key: tuple[str, str],
+    predictor: Callable[[Path], apple.VisionRating | curator.Assessment],
+) -> tuple[float, bool]:
+    previous = cache.get_inference(record.image_id, *key)
+    if previous is not None:
+        schema = apple.VisionRating if key[0] == apple.MODEL else curator.Assessment
+        return 100 * schema.model_validate(previous.raw_response).score, True
+    result = predictor(record.file_path)
+    record.require_current()
+    cache.store_inference(record.image_id, *key, result.model_dump())
+    return 100 * result.score, False
+
+
+def keeper_ratings(
     records: list[ImageRecord],
     cache: Cache,
-    assess: Callable[[Path], Assessment],
+    assess: Callable[[Path], curator.Assessment] | None = None,
     *,
+    mode: str = "curator",
     progress: Callable[[int, int], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
 ) -> tuple[dict[str, float], int]:
-    """Score only cache misses, keeping every valid result across cancellation."""
+    """Cache per-model predictions and blend only comparable photos on demand."""
+    if mode not in KEEPER_MODES:
+        raise ValueError("Choose an offline keeper ranking.")
+    predictors = {}
+    if mode != "curator":
+        predictors["apple"] = ((apple.MODEL, apple.revision()), apple.assess)
+    if mode != "apple":
+        predictors["curator"] = (
+            (curator.MODEL, curator.REVISION),
+            assess or curator.Curator().assess,
+        )
+    native = {}
     ratings = {}
     hits = 0
     for index, record in enumerate(records):
@@ -35,20 +89,21 @@ def curator_ratings(
         if progress:
             progress(index, len(records))
         record.require_current()
-        key = (record.image_id, MODEL, REVISION)
-        previous = cache.get_inference(*key)
-        if previous is not None:
-            result = Assessment.model_validate(previous.raw_response)
-            hits += 1
-        else:
-            try:
-                result = assess(record.file_path)
-            except InvalidReview:
-                continue
-            record.require_current()
-            cache.store_inference(*key, result.model_dump())
-        ratings[record.image_id] = 100 * result.score
-    return ratings, hits
+        try:
+            scores = {
+                name: _rating(record, cache, key, predictor)
+                for name, (key, predictor) in predictors.items()
+            }
+        except InvalidReview:
+            continue
+        if "apple" in scores:
+            native[record.image_id] = scores["apple"][0]
+        if "curator" in scores:
+            ratings[record.image_id] = scores["curator"][0]
+        hits += all(hit for _, hit in scores.values())
+    if mode == "apple-curator":
+        return blend(native, ratings), hits
+    return (native if mode == "apple" else ratings), hits
 
 
 @dataclass

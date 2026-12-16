@@ -2,50 +2,24 @@
 
 import argparse
 import json
-from contextlib import nullcontext
 from pathlib import Path
 from statistics import correlation, mean
 
 from evals.triage.metrics import ranks
-from photo_score.config import get_default_config
-from photo_score.inference.factory import create_inference_client
-from photo_score.inference.local.curator import Curator
-from photo_score.scoring.pipeline import ScoringPipeline
-from photo_score.storage.cache import Cache
 from photo_score.triage.keepers import evaluate_keepers
-from photo_score.triage.local import CRITERIA, photo_scores, rating
-from photo_score.triage.selection import curator_ratings, rank_photos
+from photo_score.triage.local import CRITERIA
+from photo_score.triage.selection import KEEPER_MODES
 
 from .dataset import SPLITS, albums, records, references
-
-Rankings = dict[str, list[str]]
+from .ranking import BACKENDS, Rankings, rank_collections
 
 
 def rank(
     root: Path, split: str, backend: str, criteria: str, *, group_similar: bool = False
 ) -> Rankings:
     """Rank each complete album independently and never pass ratings to a model."""
-    if backend not in ("quick", "local", "curator"):
-        raise ValueError("This benchmark runs offline.")
-    if backend == "curator" and criteria != "keepers":
-        raise ValueError("Curator ranks for keepers.")
-    rankings = {}
-    cache = Cache(root / "eval.db")
-    curator = Curator() if backend == "curator" else None
-    with (
-        nullcontext() if curator else create_inference_client(backend=backend)
-    ) as client:
-        pipeline = ScoringPipeline(get_default_config(), cache, client)
-        for album in albums(split):
-            photos = records(root, album)
-            if curator:
-                ratings, _ = curator_ratings(photos, cache, curator.assess)
-            else:
-                scored = photo_scores(photos, pipeline)
-                ratings = {r.image_id: rating(r, criteria) for r in scored}
-            result = rank_photos(photos, ratings, cache, group_similar=group_similar)
-            rankings[album] = [r.image_id for r in result.ordered]
-    return rankings
+    batches = ((album, records(root, album)) for album in albums(split))
+    return rank_collections(root, batches, backend, criteria, group_similar)
 
 
 def save_rankings(path: Path, rankings: Rankings) -> None:
@@ -113,9 +87,7 @@ def main() -> None:
     parser.add_argument("--data", required=True, type=Path)
     parser.add_argument("--split", choices=SPLITS, default="dev")
     source = parser.add_mutually_exclusive_group()
-    source.add_argument(
-        "--backend", choices=("quick", "local", "curator"), default="quick"
-    )
+    source.add_argument("--backend", choices=BACKENDS, default="quick")
     parser.add_argument("--group-similar", action="store_true")
     source.add_argument("--rankings", type=Path, nargs="+", help="Replay ranked JSON.")
     parser.add_argument("--criteria", choices=CRITERIA)
@@ -131,10 +103,10 @@ def main() -> None:
             print(path.name)
             print(report(args.data, args.split, saved))
         return
-    if args.backend == "curator" and args.criteria:
-        parser.error("Curator ranks for keepers. Omit --criteria.")
+    if args.backend in KEEPER_MODES and args.criteria:
+        parser.error("This model ranks for keepers. Omit --criteria.")
     criterion = args.criteria or (
-        "keepers" if args.backend == "curator" else "portfolio"
+        "keepers" if args.backend in KEEPER_MODES else "portfolio"
     )
     result = rank(
         args.data, args.split, args.backend, criterion, group_similar=args.group_similar

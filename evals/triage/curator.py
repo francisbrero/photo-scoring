@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 
 from photo_score.inference.local.curator import REVISION, Curator
 from photo_score.storage.cache import Cache
-from photo_score.triage.selection import curator_ratings
+from photo_score.triage.selection import keeper_ratings
 
 from .dataset import CONDITIONS, HERE, SPLITS, records, references, split_for, variant
 from .metrics import compare
@@ -20,7 +20,7 @@ def generate(data: Path, folder: Path) -> None:
     for split in SPLITS:
         with TemporaryDirectory() as scratch:
             photos = records(data, split, Path(scratch))
-            ratings, hits = curator_ratings(photos, cache, model.assess)
+            ratings, hits = keeper_ratings(photos, cache, model.assess)
         if len(ratings) != len(photos):
             raise ValueError(f"{split} has missing predictions.")
         path = folder / f"{REVISION}-{split}.tsv"

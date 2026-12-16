@@ -20,6 +20,7 @@ import {
 
 function App() {
   const [ready, setReady] = useState<boolean | null>(null);
+  const [appleVision, setAppleVision] = useState(false);
   const [panel, setPanel] = useState<'settings' | 'triage' | null>(null);
   const [account, setAccount] = useState<AuthStatus | null>(null);
   const [hasKey, setHasKey] = useState<boolean | null>(null);
@@ -50,8 +51,10 @@ function App() {
   useEffect(() => {
     let active = true;
     const update = () =>
-      checkHealth().then((healthy) => {
-        if (active) setReady(healthy);
+      checkHealth().then((health) => {
+        if (!active) return;
+        if (health.ready) setAppleVision(health.appleVision);
+        setReady(health.ready);
       });
     update();
     const timer = setInterval(update, ready ? 30000 : 2000);
@@ -328,6 +331,7 @@ function App() {
       )}
       {panel === 'triage' && (
         <TriageView
+          appleVision={appleVision}
           setup={setup}
           curator={curator}
           initialMode={backend === 'local' ? 'local' : 'quick'}
