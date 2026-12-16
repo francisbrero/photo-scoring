@@ -71,6 +71,17 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await expect(frame.locator('#random')).toHaveText(
       'Random shortlists average 45.1 of 153. At least 95% find 35–56.',
     );
+    await frame.getByRole('button', { name: 'New shoots' }).click();
+    await expect(frame.locator('#album option:checked')).toHaveText('All 4 collections');
+    await expect(frame.locator('#reviewed')).toContainText('299 of 1,002');
+    await expect(frame.locator('#editorScore')).toHaveText(
+      'The editor found 27 of 38 submissions. Apple Vision + Curator found 14 of 38.',
+    );
+    await frame.locator('#budget').press('Home');
+    await frame.locator('#editorFocus').click();
+    await expect(frame.locator('#budget')).toHaveValue('30');
+    await expect(frame.locator('#hits')).toContainText('14 of 38 found');
+    await frame.getByRole('button', { name: 'Photographer picks' }).click();
     await frame.locator('#pair summary').click();
     await expect(frame.locator('#pairCommon')).toHaveText('30');
     await expect(frame.locator('#pairNeither')).toHaveText('66');

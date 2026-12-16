@@ -143,7 +143,18 @@ def test_saved_public_curves_match_each_collection_budget_and_reference():
     assert data["frames"]["pilot"]["plain"]["Quick · Portfolio"]["hits"][5] == 4
     assert data["bursts"]["series"]["plain"]["Qwen · Portfolio"]["hits"][5] == 50
 
-    for study in (*studies, "owners", "frames", "bursts"):
+    held_out = list(data["dense"].values())
+    assert len(held_out) == 4
+    assert sum(row["total"] for row in held_out) == 1002
+    assert sum(row["total"] * 3 // 10 for row in held_out) == 299
+    assert sum(row["picks"] for row in held_out) == 38
+    assert sum(row["editor"]["hits"] for row in held_out) == 27
+    assert (
+        sum(row["plain"]["Apple Vision + Curator"]["hits"][5] for row in held_out) == 14
+    )
+    assert set(data) == {"versions", *snapshot.STUDIES}
+
+    for study in snapshot.STUDIES:
         for collection, row in data[study].items():
             total, picks = row["total"], row["picks"]
             for mode in ("plain", "grouped"):

@@ -27,10 +27,33 @@ Open the file in a browser. The default comparison uses a 30% budget on each of 
 
 Only the two grouping columns prioritize one photo per detected burst. The other columns use the plain ranking. **Photos to 90%** sums the 16 separate lengths. None of the eight rankings met the goal on any of the seven owner albums, with either setting. The [study notes](../../docs/plans/keeper-recall.md) separate development cases from tests with predictions frozen before opening the submissions.
 
-- **A heavier model can miss different picks.** Qwen Portfolio and Quick Portfolio shared 44 correct submissions. Qwen found five more that Quick missed and lost seven that Quick found. Both missed 97. One [failed Qwen review](../../docs/refresh.md#memory-use-on-apple-silicon) stayed in the denominator. The Quick and Qwen technical measurements agreed on all 4,970 candidates across all four tabs, including the pixel-only fallback for that frame.
+- **A heavier model can miss different picks.** Qwen Portfolio and Quick Portfolio shared 44 correct submissions. Qwen found five more that Quick missed and lost seven that Quick found. Both missed 97. One [failed Qwen review](../../docs/refresh.md#memory-use-on-apple-silicon) stayed in the denominator. The Quick and Qwen technical measurements agreed on all 5,972 candidates across the five public tabs, including the pixel-only fallback for that frame.
+- **Check what grouping changed.** On the 16 shoots, deferring similar photos changed 166 of Curator’s 869 slots, gaining 12 picks and losing six. With the Mac blend, 152 slots changed, gaining three and losing five. A keeper test with grouping enabled shows the affected picks at your chosen cutoff.
 - **Changing methods can only go so far.** Even selecting the best ungrouped method separately on each shoot after reading the answers would find just 88/153. Allowing either grouping setting raises that to 91/153. Only two shoots would meet the goal.
 - **Merging shortlists costs extra reviews.** The union of the eight ungrouped 30% lists covered 2,109 photos (72.1%) and still missed 32 submissions. With grouping, it showed 2,094 and missed 28.
 - **The target applies per shoot.** On a shoot with eight keepers, all eight are needed for 90%. With eleven keepers, ten suffice. Adding the sixteen individual thresholds gives 147 required hits. Even perfect reordering of the combined ungrouped lists would need at least 27 additional submissions from outside them. Each shoot contributes the larger of zero and its own shortfall. Extra hits on an easier shoot cannot cancel misses elsewhere.
+
+## Four new shoots
+
+We recorded the [complete orders](../shoots/dense-desktop.json) before checking the photographers’ submissions in four [separate projects](NEIGHBORS.md#confirmation-with-four-new-photographers). The app’s eight rankings each had 299 reviews across 1,002 exposures. All eight scored every exposure. None reached the target on any of these shoots, with either burst setting.
+
+| Ranking | Walthamstow | Bournemouth | Valley and Prideaux | Train journey | Total | To 90% | Total with grouping | To 90% with grouping |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple Vision + Curator | 4/7 | 2/7 | 2/12 | 6/12 | 14/38 | 762 | 15/38 | 694 |
+| Apple Vision | 5/7 | 1/7 | 3/12 | 6/12 | 15/38 | 757 | 15/38 | 686 |
+| Curator | 3/7 | 2/7 | 5/12 | 4/12 | 14/38 | 851 | 17/38 | 825 |
+| Qwen · Portfolio | 1/7 | 2/7 | 7/12 | 8/12 | 18/38 | 722 | 19/38 | 699 |
+| Qwen · Standout | 1/7 | 3/7 | 7/12 | 8/12 | 19/38 | 769 | 18/38 | 695 |
+| Quick · Portfolio | 2/7 | 3/7 | 4/12 | 8/12 | 17/38 | 872 | 17/38 | 776 |
+| Quick · Standout | 1/7 | 3/7 | 4/12 | 7/12 | 15/38 | 862 | 16/38 | 769 |
+| Technical quality | 1/7 | 3/7 | 4/12 | 8/12 | 16/38 | 814 | 16/38 | 806 |
+| Independent AI editor | 7/7 | 4/7 | 7/12 | 9/12 | 27/38 | — | — | — |
+
+Qwen Standout recovered eight submissions that Quick Standout missed, lost four and missed 15 in common. A uniform random shortlist would average 11.3 hits, with at least 95% of draws between six and 17. These figures describe the four shoots. Picking the highest count across many methods after the fact overstates how well that method may do next time.
+
+Even choosing whichever app ranking and grouping setting worked best on each shoot after reading the answers would find just 24/38. The independent AI editor made 299 selections after viewing every frame and found 27. It saw the same small reproductions, including 46 × 71 pixel portrait crops. It could compare the entire shoot before choosing. This single comparison cannot isolate the effect of model size, context or editing strategy.
+
+The eight plain lists together found 36/38 in 760 reviews. That pooled result exceeds 90%, but the work exceeds the 299-review budget, and Bournemouth still falls short with six of seven. Choose **New shoots** to inspect the costs and overlaps per project.
 
 ## Measure your own collections
 
@@ -52,11 +75,12 @@ The CSV measures the initial order at 10%, 20% and 30%, with the budget rounded 
 | Tab | Collections | Independent reference |
 | --- | ---: | --- |
 | Photographer picks | 16 | Submitted exposures on the [first four](../shoots/README.md), [two landscapes](../shoots/LANDSCAPES.md), [six assignments](../shoots/ASSIGNMENTS.md) and [four more shoots](NEIGHBORS.md#independent-check-on-four-more-photographers) |
+| New shoots | 4 | Submissions on [four additional shoots](NEIGHBORS.md#confirmation-with-four-new-photographers) with every order frozen ahead of the labels |
 | Owner ratings | 7 | Five-star ratings on the [second split of REAL-CUR](README.md) |
 | Contact sheets | 1 | [Eric Kim’s marks](../frames/README.md) across nine scenes |
 | Burst preferences | 1 | [Crowd winners](../bursts/README.md) in 152 series |
 
-Each tab answers a different question. The report never combines them into a single score. A different frame from the same scene receives no credit. Every distinct published candidate counts even when a model fails. The eight product rankings share the same inputs and answer key. Grouping uses detected similarities only. The separate AI editor saw all images from the last four projects. Its shortlist is compared against the photographers' submissions at the fixed 30% budget.
+The report keeps these groups separate. A different frame from the same scene receives no credit. Every distinct published candidate counts even when a model fails. The eight product rankings share the same inputs and answer key. Grouping uses detected similarities only. Independent AI editors saw all images on two sets of four projects. Their shortlists are compared against the photographers’ submissions at the fixed 30% budget.
 
 The plots use independent 5% increments from fixed full rankings. Random review gives the expected number of hits in a uniform sample of the same size within each collection. Combining lists counts each photo only once and can consume much more than the chosen budget. The hindsight comparison chooses the best of eight rankings independently for each shoot using the answers. Both are diagnostics. Only a fixed ranking with the agreed budget can qualify for the [goal](../../docs/plans/keeper-recall.md).
 
@@ -70,7 +94,7 @@ Use **Which picks do two rankings share?** to see how many exact picks each meth
 
 This optional research workflow downloads third-party data. Keep inputs, answer keys and caches outside the checkout and the packaged app. Check the source links, restrictions and prerequisites in the study notes above, including [burst preparation](../bursts/SOURCES.md). Use a native Apple silicon environment on macOS 15+ with `pdfimages` from Poppler and a RAR5-capable `bsdtar`. The measured run used macOS 26.7.3, Poppler 26.03.0 and the locked Python packages. Apple Vision depends on the system version and architecture. Local model output may also vary by hardware.
 
-First [install both optional models](../../README.md#run-a-vision-model-locally). Prepare the eight directories with network access. The preparation commands verify the published inputs and separate labels from the photos exposed to the rankers.
+First [install both optional models](../../README.md#run-a-vision-model-locally). Prepare the nine directories with network access. The preparation commands verify the published inputs and separate labels from the photos exposed to the rankers.
 
 ```sh
 work="$(mktemp -d)"
@@ -101,7 +125,12 @@ for backend in quick apple-curator local; do
 done
 ```
 
-To commit the full desktop ranking comparison ahead of the labels, run `uv run --frozen --offline --no-sync python -m evals.selection.snapshot --freeze --dense "$work/dense"`. This reads the cached ratings alone. Each project digest covers the complete orders for all eight methods, with grouping both on and off. The same command accepts any of the study directories below.
+Check the original desktop commitments for **New shoots** with the following command. This reads the cached ratings alone. Each project digest covers the complete orders for all eight methods, with grouping both on and off. The same command accepts any of the study directories below.
+
+```sh
+uv run --frozen --offline --no-sync python -m evals.selection.snapshot --freeze --dense "$work/dense" > "$work/desktop.json"
+diff -u evals/shoots/dense-desktop.json "$work/desktop.json"
+```
 
 Rebuild the curves with the [snapshot command](snapshot.py). It computes both group settings on the same stored ratings. Only failures recorded from the original run can be absent, even if a later retry recovers an image. An unexpected missing score aborts the comparison. The app’s comparison export always requires complete ratings.
 

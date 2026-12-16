@@ -172,6 +172,7 @@
     <p class="lede">The goal is to find at least <strong>90% of the keepers</strong> while reviewing at most <strong>30% of each collection.</strong></p>
     <nav aria-label="Evaluation set">
       <button data-set="projects" aria-pressed="true">Photographer picks</button>
+      <button data-set="dense" aria-pressed="false">New shoots</button>
       <button data-set="owners" aria-pressed="false">Owner ratings</button>
       <button data-set="frames" aria-pressed="false">Contact sheets</button>
       <button data-set="bursts" aria-pressed="false">Burst preferences</button>
@@ -327,7 +328,7 @@
       <p>The OS and processor architecture can affect the ranking. The Vision revision includes the macOS version and processor architecture. <span id="versions"></span></p>
       <p>The grouping option tries to detect near-duplicates from the pictures. It can miss similar frames or put different scenes together. It has no access to the published scene IDs. Combining lists counts each distinct photo once and can exceed the review budget. Only individual rankings qualify for the goal.</p>
       <p>These are public examples. To measure your own results, choose Check my picks in Photo Scorer and complete a blind review before seeing suggestions. A full blind pass is a separate evaluation cost. This report contains only summary counts and works offline.</p>
-      <p>The independent AI editor saw every public photo on numbered grids for the last four projects. It had no access to the project descriptions, photographers, app ratings or choices. It supplied a fixed 30% shortlist per project. The photographers’ submissions define recall. The editor’s choices are a separate comparison.</p>
+      <p>The independent AI editor saw every public photo on numbered grids for two sets of four projects. The first is a subset of Photographer picks. The second is under New shoots. It had no access to the project descriptions, photographers, app ratings or choices. It supplied a fixed 30% shortlist per project. The photographers’ submissions define recall. The editor’s choices are a separate comparison.</p>
     </details>
     </div>
   </main>
@@ -352,6 +353,8 @@
         'A separate test added descriptions of the intended subjects. The Apple blend found 10 of 26 with and without the descriptions. Curator fell from 15 to 14.'],
       neighbors: ['Four of the 16 shoots also had an independent AI review. The photographers submitted 36 photos from 444 exposures.',
         'The editor chose from numbered grids without seeing anyone else’s picks. The sheets were small, and some photographers edited their chosen prints. All 444 published exposures count toward the budget.'],
+      dense: ['Four more photographers submitted 38 photos from 1,002 exposures. Each ranking was fixed before we checked their choices.',
+        "The editor recovered 27 of 38 submissions. No app ranking reached 90% on a shoot at 30%. These are contact sheets. The smallest Bournemouth frames are only 46 × 71 pixels."],
       owners: ['Seven REAL-CUR albums. We count each owner’s five-star photos as proxy keepers.',
         'These are aesthetic ratings on small images. The first Curator comparison held these albums out. Later comparisons are exploratory.'],
       frames: ['Eric Kim marked ten exposures across nine published scenes. All 86 candidates share one review budget.',
@@ -363,6 +366,7 @@
       bicycles:'Bicycles',pavement:'Pavement',lully:'Lully',gallery:'Gallery',night:'At night',walks:'Six walks',
       clarke:'Les Junies',rainbird:'River walk',wright:'Cottage',cromie:'Local portraits',baskerville:'Remembered places',davis:'Malvern Hills',
       'case-a':'Decisive moment','case-b':'Promenades','case-c':'Square mile · Burns','case-e':'Square mile · Virginia',
+      'trial-a':"A day in Walthamstow",'trial-b':"Bournemouth",'trial-c':"The Valley and Prideaux",'trial-d':"Gloucester to Cardiff",
       pilot:'Eric Kim',series:'152 series'
     };
     const title = name => titles[name] || 'Album '+Number(name.slice(-2));
@@ -439,7 +443,7 @@
       const picks=sum(subset,r=>r.picks);
       const editor=sum(subset,r=>r.editor.hits);
       const model=sum(subset,r=>r[method][current].hits[5]);
-      const scope=subset.length===1?'this shoot':'the last four shoots';
+      const scope=subset.length===1?'this shoot':rows.length>subset.length?'the last four shoots':'these four shoots';
       text('editorScope',`For ${scope}, an independent AI editor and the app each chose ${slots} photos.`);
       text('editorScore',`The editor found ${editor} of ${picks} submissions. ${current} found ${model} of ${picks}.`);
       text('editorOverlap',`They agreed on ${shared} photos, including ${common} photographer picks.`);
@@ -738,7 +742,7 @@
       else {el('budget').value='30';render();}
     });
     el('editorFocus').addEventListener('click',()=>{
-      if(!el('album').value)el('album').value='neighbors';
+      if(cohort==='projects' && !el('album').value)el('album').value='neighbors';
       el('budget').value='30';
       render();
       el('album').focus();

@@ -147,6 +147,8 @@ Choose the primary method, grouping and number of review slots before you see an
 
 Treat a shortlist as a first pass. Across 16 published shoots at the 30% budget, Apple Vision found 61 of 153 photographer picks, Apple Vision + Curator found 66 and Curator found 69. The blend did better on a different task, finding 92 of 143 five-star photos on seven owner-rated albums. **We have not reached 90% keeper recall.** Keep access to your originals. The [evaluation plan](docs/plans/keeper-recall.md) explains the evidence and the next personal test.
 
+On [four additional shoots](evals/selection/REPORT.md#four-new-shoots), we froze all rankings before reading the submissions. With the same 299 review slots, Quick Standout found 15 of 38 picks and Qwen Standout found 19. An independent AI editor who saw all 1,002 photos found 27. No desktop ranking met the target on any of these shoots.
+
 Choose **Selection benchmarks** on the desktop welcome screen to explore [published photographer choices](evals/selection/REPORT.md), owner ratings and burst preferences. After a keeper test, choose **Compare saved rankings → Explore results** for the same charts with your counts. Open **Your tests** to compare local CSV exports across several independent shoots.
 
 The same report runs in any modern browser. Open `packages/release/Photo-Scorer-Selection-Eval.html` or rebuild it from the saved counts without running any models.
