@@ -72,6 +72,9 @@ The [next inputs](../../evals/shoots/assignment-sheets.json) come from independe
 | Photographer | Subject supplied to the model | Pool | Limit | Final picks |
 | --- | --- | ---: | ---: | ---: |
 | Jo Clarke | modern everyday life in the warm traditional landscape of Les Junies | 184 | 55 | 9 |
+| Martyn Rainbird | the activities and moods of people on Witham’s river walk | 113 | 33 | 8 |
 | Alison Zoe Wright | a country cottage through its windows and from inside under artificial light | 152 | 45 | 10 |
+
+Rainbird’s 114 printed cells include one duplicated camera exposure. Use the larger printed area for an exposure with more than one rendering, breaking ties by first appearance. This rule uses only the source sheets. The third case was added after computing the first two projects’ ranks, with all three sets of final selections still withheld.
 
 Use the median across the six unrelated briefs **within** each shoot. A gain of at least five percentage points uses the total exact hits divided by the combined number of final picks. Count each project as a win only when the matching prompt strictly beats both controls on that project. Keep the Apple blend as a separate diagnostic.

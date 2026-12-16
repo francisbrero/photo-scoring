@@ -13,7 +13,7 @@ from photo_score.triage.keepers import evaluate_keepers
 from . import briefs
 from .prepare import extract_sheets, verified
 
-SHEETS = "73d7d7c0cfb2c01ff0675c2931446b3198f7db842573ccd83867559d46782541"
+SHEETS = "97823a7cbb59fa3aaa1f746e0b15d1fbbb44c328cac921288f5cd80d062c41dd"
 
 
 def studies() -> dict:
