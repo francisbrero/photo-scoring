@@ -176,3 +176,13 @@ For a further check, use a later, separate project by each previously studied ph
 3. Consider further trials only if at least two photographers qualify, the learned order strictly beats the original blend on a majority of them, gains at least five points of pooled recall, and exceeds the 95th percentile of the pooled controls. With two photographers use all 998,001 pairs of shuffled histories. A passing result would still require an independent personal test. No personal data or cloud model enters this study.
 
 **Outcome.** The [two later projects](../../evals/selection/HISTORY.md) qualified. After all 2,008 complete orders were committed and pushed, we opened the submissions. Studio recall fell from 5/10 to 4/10. Street recall rose from 1/6 to 3/6. The seven hits at 72 reviews were below the shuffled 95th percentile of nine. Shuffled histories equaled or beat the observed result in 46.6% of pairings. The cost to reach 90% on each rose from 209 to 218 of 244 photos. Keep this method out of the product.
+
+## Does a photographer tend to keep the last retake?
+
+The order on a published sheet can approximate a capture sequence. Actual camera times are unavailable on these reproductions. Check the original page and box order from the pinned input manifests, or the embedded image order for the two landscapes. Never use markings or captions to score. Keep the product insensitive to file names and directory order.
+
+On the first four projects we tried several measures of how many similar frames surrounded a shot and where it fell in a series. A preference for later exposures found 23/42 in 226 reviews, up from 20/42. The sum of prefixes needed for 90% fell from 611 to 476. Freeze that variant for the other twelve previously inspected shoots.
+
+1. Connect consecutive frames when the mean of the two [visual similarities](../../evals/selection/NEIGHBORS.md) exceeds 0.90. Within each connected sequence, assign positions linearly from −1 to +1. A lone frame gets zero.
+2. Add 0.20 times position to the Apple Vision + Curator rating on a 0–1 scale. Break ties in content order. Report the exact hits at 30% and the total length for 90%. Compare against 999 shuffles of position within the same runs, keeping each original rating fixed. Seed NumPy’s default generator at 42 for each project.
+3. Require at least six additional picks out of 111, more shoots improved than harmed, no increase in total length for 90% and more hits than the shuffled 95th percentile to justify a new test with real capture times. This retrospective screen alone cannot establish that the rule works in the app.
