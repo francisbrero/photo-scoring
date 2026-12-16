@@ -172,6 +172,9 @@ jobs:
           cache: "npm"
           cache-dependency-path: "packages/desktop/package-lock.json"
 
+      - name: Validate keeper comparison exports
+        run: node --test ../../evals/selection/comparisons.test.mjs
+
       - name: Install dependencies
         run: npm ci
 

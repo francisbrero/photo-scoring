@@ -166,6 +166,7 @@ Use `uv run --frozen photo-score COMMAND --help` for flags. The default score co
 uv run --frozen pytest -q
 uv run --frozen ruff check .
 uv run --frozen ruff format --check .
+node --test evals/selection/comparisons.test.mjs
 npm --prefix packages/webapp run build
 npm --prefix packages/webapp run lint
 (cd packages/webapp && npx playwright install chromium --only-shell && npm test)
