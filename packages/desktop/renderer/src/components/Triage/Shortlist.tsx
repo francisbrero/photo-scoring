@@ -219,6 +219,11 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
           close={() => setDetail(null)}
         />
       )}
+      {results.comparison_notes?.map((message) => (
+        <p key={message} className="mb-3 text-sm text-amber-200">
+          {message}
+        </p>
+      ))}
       {report && (
         <section
           aria-label="Keeper test"
@@ -265,11 +270,6 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
             )}
             {keeperCopy}
           </div>
-          {results.comparison_notes?.map((message) => (
-            <p key={message} className="mt-2 text-sm text-amber-200">
-              {message}
-            </p>
-          ))}
           <SavedRankings
             rows={results.saved_rankings}
             report={report}

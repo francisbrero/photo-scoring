@@ -37,8 +37,7 @@ from photo_score.triage.grid import GridGenerator, create_fine_grid_generator
 from photo_score.triage.keepers import KeeperReport, evaluate_keepers
 from photo_score.triage.local import (
     CRITERIA,
-    photo_scores,
-    rating,
+    review_ratings,
     unique_photos,
 )
 from photo_score.triage.prompts import (
@@ -447,14 +446,15 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
     else:
         client = local_ai if job.config.mode == "local" else QuickClient()
         pipeline = ScoringPipeline(get_default_config(), cache, client)
-        scored = await asyncio.to_thread(
-            photo_scores,
+        ratings = await asyncio.to_thread(
+            review_ratings,
             job.records,
             pipeline,
+            job.config.criteria,
             progress=progress,
             cancelled=cancelled,
+            note=job.comparison_notes.append,
         )
-        ratings = {r.image_id: rating(r, job.config.criteria) for r in scored}
 
     job.survivors = len(ratings)
     for stage, method in enumerate(extra, 1):

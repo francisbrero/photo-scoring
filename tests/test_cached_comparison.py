@@ -13,6 +13,7 @@ from typer.testing import CliRunner
 from evals.selection import qwen
 from photo_score import cli
 from photo_score.config import get_default_config
+from photo_score.inference.errors import InvalidReview
 from photo_score.inference.local import apple, curator
 from photo_score.inference.local.qwen_client import QwenLocalClient
 from photo_score.inference.quick import QuickClient
@@ -184,6 +185,70 @@ def test_one_damaged_local_rating_only_excludes_its_own_model(saved):
     assert not any(row.method.startswith("Qwen") for row in rows)
     assert next(r.hits_at_30 for r in rows if r.method == "Quick · Portfolio") == 2
     assert db.get_keepers(collection_id(records)) == sorted(picks)
+
+
+def test_technical_ranking_survives_an_unusable_local_critique(saved, tmp_path):
+    db, folder, records, _ = saved
+    expected = sorted(records, key=lambda r: r.image_id)
+    winner = expected[0]
+    keepers = tmp_path / "chosen"
+    keepers.mkdir()
+    shutil.copyfile(winner.file_path, keepers / "keeper.png")
+    # Neither visual model is complete, but all technical measurements exist.
+    with sqlite3.connect(db.db_path) as connection:
+        connection.executemany(
+            "DELETE FROM normalized_attributes WHERE image_id = ? AND model_name = ?",
+            [
+                (winner.image_id, QwenLocalClient.model_name),
+                (expected[1].image_id, QuickClient.model_name),
+            ],
+        )
+
+    class FailedCritique(QuickClient):
+        model_name = QwenLocalClient.model_name
+        model_version = QwenLocalClient.model_version
+
+        def analyze_image(self, image_id, *args):
+            assert image_id == winner.image_id
+            raise InvalidReview("missing critique")
+
+    out = tmp_path / "shortlist"
+    with patch.object(cli, "create_inference_client", return_value=FailedCritique()):
+        result = CliRunner().invoke(
+            cli.app,
+            [
+                "triage",
+                "-i",
+                str(folder),
+                "-o",
+                str(out),
+                "--backend",
+                "local",
+                "--criteria",
+                "quality",
+                "--keepers",
+                str(keepers),
+                "--top",
+                "30%",
+            ],
+        )
+    assert result.exit_code == 0, result.output
+    assert "Qwen could not critique 1 photo" in result.output
+    assert "Keeper recall: 1/1" in result.output
+    assert {p.resolve() for p in out.iterdir()} == {r.file_path for r in expected[:3]}
+    rows = {r.method: r for r in compare_saved(records, [winner.image_id], db)}
+    assert rows["Technical quality"].min_review_for_90 == 1
+    assert not any(m.startswith(("Qwen", "Quick")) for m in rows)
+
+    # Remove the last measurement for the winner. The comparison must omit
+    # the incomplete technical method as well as both incomplete visual sets.
+    with sqlite3.connect(db.db_path) as connection:
+        connection.execute(
+            "DELETE FROM normalized_attributes WHERE image_id = ?", (winner.image_id,)
+        )
+    assert "Technical quality" not in {
+        r.method for r in compare_saved(records, [winner.image_id], db)
+    }
 
 
 def test_invalid_metadata_cannot_change_shortlist_or_trigger_new_requests(saved):

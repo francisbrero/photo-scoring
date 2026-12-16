@@ -669,8 +669,8 @@ def triage(
     from photo_score.triage.keepers import evaluate_keepers
     from photo_score.triage.local import (
         CRITERIA,
-        photo_scores,
         rating,
+        review_ratings,
         unique_photos,
     )
     from photo_score.triage.output import check_test_output, create_selection_folder
@@ -797,11 +797,17 @@ def triage(
                 if scored is None:
                     with create_inference_client(backend=backend) as client:
                         pipeline = ScoringPipeline(get_default_config(), cache, client)
-                        scored = photo_scores(images, pipeline, progress=progress)
+                        ratings = review_ratings(
+                            images,
+                            pipeline,
+                            criteria,
+                            progress=progress,
+                            note=lambda message: typer.echo(message, err=True),
+                        )
                     hits = pipeline.hits
                 else:
                     hits = len(scored)
-                ratings = {row.image_id: rating(row, criteria) for row in scored}
+                    ratings = {row.image_id: rating(row, criteria) for row in scored}
             selection = rank_photos(images, ratings, cache, group_similar=group_similar)
             chosen = selection.ordered[:target_count]
             for record in images:

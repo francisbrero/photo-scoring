@@ -11,7 +11,7 @@ from photo_score.ingestion.discover import discover_images
 from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord
-from photo_score.triage.local import CRITERIA, photo_scores, rating
+from photo_score.triage.local import CRITERIA, review_ratings
 from photo_score.triage.reference import collection_id
 from photo_score.triage.selection import KEEPER_MODES, keeper_ratings, rank_photos
 
@@ -53,8 +53,7 @@ def rank_collections(
                     rankings[album] = spread(ratings, keys)
                     continue
             else:
-                scored = photo_scores(photos, pipeline)
-                ratings = {r.image_id: rating(r, criteria) for r in scored}
+                ratings = review_ratings(photos, pipeline, criteria)
             result = rank_photos(photos, ratings, cache, group_similar=group_similar)
             rankings[album] = [r.image_id for r in result.ordered]
     return rankings

@@ -117,6 +117,25 @@ def cached_reviews(
     return results
 
 
+def _technical_from_both(
+    records: list[ImageRecord], cache: Cache
+) -> dict[str, float] | None:
+    """Rebuild only the shared pixel criterion when neither visual set is complete."""
+    reducer = ScoringReducer(get_default_config())
+    scores = {}
+    for r in records:
+        attrs = cache.get_attributes(
+            r.image_id, QuickClient.model_name, QuickClient.model_version
+        ) or cache.get_attributes(
+            r.image_id, QwenLocalClient.model_name, QwenLocalClient.model_version
+        )
+        if attrs is None:
+            return None
+        row = reducer.compute_scores(r.image_id, r.relative_path, attrs)
+        scores[r.image_id] = rating(row, "quality")
+    return scores
+
+
 def saved_scores(
     records: list[ImageRecord], cache: Cache
 ) -> Iterator[tuple[str, dict[str, float]]]:
@@ -154,6 +173,8 @@ def saved_scores(
             )
         if technical is None:
             technical = {r.image_id: rating(r, "quality") for r in reviews}
+    if technical is None:
+        technical = _technical_from_both(records, cache)
     if technical is not None:
         yield "Technical quality", technical
 

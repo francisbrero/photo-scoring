@@ -251,6 +251,60 @@ def test_comparison_requires_a_completed_keeper_test_and_complete_cache(
     assert client.get(checked).status_code == 409
 
 
+@pytest.mark.parametrize("include_builtins", [True, False])
+def test_invalid_critique_cannot_remove_a_technical_winner(
+    client, album, monkeypatch, include_builtins
+):
+    (album / "bad.jpg").unlink()
+    monkeypatch.setattr(apple, "available", lambda: False)
+    task = _reference(client, album)
+    expected = _run(client, album, criteria="quality")
+    winner = expected["selected_photos"][0]["image_id"]
+    # Start with a new cache. Require the technical order to agree even if
+    # neither Qwen nor Quick has a complete set of visual reviews.
+    monkeypatch.setattr(cache, "DEFAULT_CACHE_DB", album.parent / "isolated.db")
+    db = cache.Cache()
+    db.save_keepers(task["collection_id"], [winner])
+
+    class FakeQwen(triage.QuickClient):
+        model_name = QwenLocalClient.model_name
+        model_version = QwenLocalClient.model_version
+
+        def analyze_image(self, image_id, *args):
+            if image_id == winner:
+                raise InvalidReview("missing critique")
+            return super().analyze_image(image_id, *args)
+
+    monkeypatch.setattr(triage, "local_ai", FakeQwen())
+    actual = _run(
+        client,
+        album,
+        check_blind=True,
+        mode="local",
+        criteria="quality",
+        include_builtins=include_builtins,
+    )
+    assert actual["selected_photos"] == expected["selected_photos"]
+    assert actual["remaining_photos"] == expected["remaining_photos"]
+    assert actual["unscored_photos"] == []
+    assert actual["keeper_report"]["passed"]
+    assert "Qwen" in actual["comparison_notes"][0]
+    saved = {row["method"]: row for row in actual["saved_rankings"]}
+    assert saved["Technical quality"]["hits_at_30"] == 1
+    assert actual["saved_keeper_ranks"][winner]["Technical quality"] == 1
+    assert not any(name.startswith("Qwen") for name in saved)
+    assert ("Quick · Portfolio" in saved) == include_builtins
+    assert (
+        db.get_attributes(winner, FakeQwen.model_name, FakeQwen.model_version) is None
+    )
+
+    # A missing aesthetic review is still a miss on either visual ranking.
+    for criteria in ("standout", "portfolio"):
+        run = _run(client, album, check_blind=True, mode="local", criteria=criteria)
+        assert run["keeper_report"]["unscored_ids"] == [winner]
+        assert run["keeper_report"]["hits"] == 0
+
+
 @pytest.mark.parametrize("fail", [False, True])
 def test_optional_comparisons_keep_the_same_shortlist_and_report_failures(
     client, album, monkeypatch, fail

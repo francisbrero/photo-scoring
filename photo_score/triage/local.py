@@ -5,7 +5,10 @@ from collections.abc import Callable, Iterable
 
 from PIL import Image
 
+from photo_score.config import get_default_config
 from photo_score.inference.errors import InvalidReview
+from photo_score.inference.local.qwen_client import QwenLocalClient
+from photo_score.inference.quick import QuickClient
 from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.storage.models import ImageRecord, ScoringResult
 
@@ -59,6 +62,40 @@ def rating(result: ScoringResult, criteria: str) -> float:
     if criteria == "portfolio":
         return result.final_score
     raise ValueError(f"Choose one of {', '.join(CRITERIA)} for local triage.")
+
+
+def review_ratings(
+    records: list[ImageRecord],
+    pipeline: ScoringPipeline,
+    criteria: str,
+    *,
+    progress: Callable[[int, int], None] | None = None,
+    cancelled: Callable[[], bool] | None = None,
+    note: Callable[[str], None] | None = None,
+) -> dict[str, float]:
+    """Keep pixel-only technical scores independent of critique failures."""
+    scored = photo_scores(records, pipeline, progress=progress, cancelled=cancelled)
+    ratings = {row.image_id: rating(row, criteria) for row in scored}
+    if (
+        criteria == "quality"
+        and pipeline.name == QwenLocalClient.model_name
+        and len(ratings) < len(records)
+        and not (cancelled and cancelled())
+    ):
+        # Both clients measure the same upright 512px preview. Retry only
+        # the missing measurements, under Quick's own cache key. A failed
+        # critique never becomes a Qwen review or a visual rating.
+        missing = [r for r in records if r.image_id not in ratings]
+        pixels = ScoringPipeline(get_default_config(), pipeline.cache, QuickClient())
+        recovered = photo_scores(missing, pixels, cancelled=cancelled)
+        ratings.update({r.image_id: rating(r, "quality") for r in recovered})
+        if recovered and note:
+            note(
+                f"Qwen could not critique {len(recovered)} "
+                f"{'photo' if len(recovered) == 1 else 'photos'}. "
+                "The technical ranking still includes their pixel measurements."
+            )
+    return ratings
 
 
 def shortlist(

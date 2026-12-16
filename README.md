@@ -108,7 +108,9 @@ Add `--keepers ./my-original-picks` to compare with unedited originals you previ
 
 The CLI lists missed keepers by their position in the full ranking. Unscored originals appear last. The desktop also marks the matches, so you can see which of your keepers made the cut. In both places the position reflects the chosen burst setting. Even without a keeper test, the CLI prints the relative paths of any files it couldn’t score. In the app, choose **Inspect skipped photos** to check those files.
 
-The other offline choices use the library’s scoring criteria.
+Scroll to the end of the desktop shortlist to continue reviewing in batches from the same ranking. You keep your selections. The app shows the effect on the review budget before opening the next batch. On the CLI, use a larger `--top` value and a new output directory to see a longer prefix from the cached scores.
+
+The other offline choices use the library’s scoring criteria. For technical quality alone, use `--backend quick -c quality`. Qwen uses the same pixel measurements. If a critique is unreadable, a technical run can still measure the photo and will flag the missing critique. Qwen’s visual rankings require a complete review for that photo.
 
 ```sh
 uv run --frozen photo-score triage -i ./photos -o ./keepers --top 20% -c portfolio
