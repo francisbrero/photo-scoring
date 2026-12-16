@@ -88,6 +88,41 @@ def test_blind_review_exposes_no_predictions_and_seals_one_content_set(client, a
     assert _reference(client, album)["saved_count"] is None
 
 
+def test_blind_and_imported_reviews_reject_incomplete_folders(client, album, tmp_path):
+    keepers = tmp_path / "previous"
+    keepers.mkdir()
+    (keepers / "a.png").write_bytes((album / "a.png").read_bytes())
+    config = {"directory": str(album), "keeper_folder": str(keepers)}
+    for folder in (album, keepers):
+        broken = folder / "missing.png"
+        broken.symlink_to(tmp_path / "unavailable.png")
+        if folder == album:
+            response = client.get(REFERENCE, params={"directory": str(album)})
+            assert response.status_code == 400
+        result = client.post(BASE + "/start", json=config)
+        assert result.status_code == 400 and "missing.png" in result.json()["detail"]
+        broken.unlink()
+    assert not triage._triage_jobs
+
+
+def test_copy_cannot_change_a_keeper_folder_or_its_subfolders(client, album, tmp_path):
+    keepers = tmp_path / "previous"
+    keepers.mkdir()
+    first = keepers / "a.png"
+    first.write_bytes((album / "a.png").read_bytes())
+    alias = tmp_path / "alias"
+    alias.symlink_to(keepers, target_is_directory=True)
+    result = _run(client, album, keeper_folder=str(keepers))
+    copy = f"{BASE}/{result['job_id']}/copy-selected"
+    for dest in (keepers, keepers / "nested", alias / "new"):
+        assert client.post(copy, params={"destination": str(dest)}).status_code == 400
+        assert list(keepers.iterdir()) == [first]
+    assert (
+        client.post(copy, params={"destination": str(tmp_path / "safe")}).status_code
+        == 200
+    )
+
+
 def test_references_change_only_the_report_and_extra_copies_are_explicit(
     client, album, tmp_path
 ):

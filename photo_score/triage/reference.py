@@ -70,7 +70,7 @@ def reference_for(
     if folder is not None:
         if not folder.is_dir():
             raise ValueError("Select a folder of keepers.")
-        copies = unique_photos(discover_images(folder))
+        copies = unique_photos(discover_images(folder, strict=True))
         return validate_keepers(records, [r.image_id for r in copies])
     if sealed:
         ids = cache.get_keepers(collection_id(records))

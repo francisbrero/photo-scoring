@@ -708,17 +708,21 @@ def triage(
     typer.echo(f"Scanning {input_dir} for images...")
     # A previous shortlist may sort ahead of the originals. Never select one of
     # its links as the source for replacement when refreshing a nested output.
-    discovered = discover_images(input_dir, DEFAULT_EXTENSIONS)
-    if output_dir.exists() and contains_directory(input_dir, output_dir):
-        excluded = {
-            folder
-            for folder in {r.file_path.parent for r in discovered}
-            if contains_directory(output_dir, folder)
-        }
-        discovered = [r for r in discovered if r.file_path.parent not in excluded]
+    nested = output_dir.is_dir() and contains_directory(input_dir, output_dir)
+    try:
+        discovered = discover_images(
+            input_dir,
+            DEFAULT_EXTENSIONS,
+            strict=keepers is not None or check_blind,
+            exclude=output_dir if nested else None,
+        )
+    except (OSError, ValueError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
     images = unique_photos(discovered)
 
     if not images:
+        if keepers is not None or check_blind:
+            raise typer.BadParameter("A keeper test requires a collection of photos.")
         typer.echo("No images found.")
         raise typer.Exit(code=0)
 

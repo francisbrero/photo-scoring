@@ -130,10 +130,13 @@ class TriageResultsResponse(BaseModel):
     alternatives: dict[str, list[ImageRecord]]
 
 
-def _records(directory: Path) -> list[ImageRecord]:
+def _records(directory: Path, *, strict: bool = False) -> list[ImageRecord]:
     if not directory.is_dir():
         raise HTTPException(400, "Select a photo directory")
-    records = unique_photos(discover_images(directory))
+    try:
+        records = unique_photos(discover_images(directory, strict=strict))
+    except (OSError, ValueError) as exc:
+        raise HTTPException(400, str(exc)) from exc
     if not 1 <= len(records) <= 2000:
         raise HTTPException(400, "Choose a folder with 1 to 2,000 distinct photos.")
     return records
@@ -148,7 +151,7 @@ class BlindReviewRequest(BaseModel):
 @router.get("/reference")
 def blind_review(directory: Path):
     """Return all distinct photos in discovery order without scores or favorites."""
-    records = _records(directory)
+    records = _records(directory, strict=True)
     key = collection_id(records)
     saved = Cache().get_keepers(key)
     return {
@@ -160,7 +163,7 @@ def blind_review(directory: Path):
 
 @router.post("/reference")
 def seal_blind_review(request: BlindReviewRequest):
-    records = _records(request.directory)
+    records = _records(request.directory, strict=True)
     if collection_id(records) != request.collection_id:
         raise HTTPException(409, "The folder changed. Reopen the blind review.")
     try:
@@ -295,10 +298,11 @@ async def start_triage(config: TriageConfig, background_tasks: BackgroundTasks):
             check_separate_folders(directory, config.keeper_folder)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
-    records = await asyncio.to_thread(_records, directory)
+    checking = config.keeper_folder is not None or config.check_blind
+    records = await asyncio.to_thread(_records, directory, strict=checking)
     target = _parse_target(config.target, len(records))
     keepers = None
-    if config.keeper_folder is not None or config.check_blind:
+    if checking:
         try:
             keepers = await asyncio.to_thread(
                 reference_for,
@@ -553,6 +557,13 @@ def copy_selected_photos(
 ):
     """Only copy checked results. Never overwrite an original or follow a destination link."""
     job = _get_job(job_id, completed=True)
+    if job.config.keeper_folder is not None:
+        try:
+            check_separate_folders(
+                Path(job.config.directory), job.config.keeper_folder, Path(destination)
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
     wanted = (
         set(selected_ids)
         if selected_ids is not None

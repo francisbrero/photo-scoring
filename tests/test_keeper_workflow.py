@@ -59,6 +59,39 @@ def _triage(album, output, *options, top="30%"):
     )
 
 
+def test_incomplete_keeper_scans_fail_before_ranking(album, tmp_path):
+    keepers = tmp_path / "chosen"
+    keepers.mkdir()
+    (keepers / "first.png").write_bytes((album / "a.png").read_bytes())
+    output = tmp_path / "picks"
+    for folder in (keepers, album):
+        broken = folder / "second.png"
+        broken.symlink_to(tmp_path / "missing.png")
+        result = _triage(album, output, "--keepers", str(keepers))
+        assert result.exit_code != 0 and "second.png" in result.output
+        assert not output.exists()
+        broken.unlink()
+    with patch(
+        "photo_score.ingestion.discover.compute_image_id", side_effect=PermissionError
+    ):
+        with pytest.raises(ValueError, match="keeper test"):
+            discover_images(album, strict=True)
+        assert discover_images(album) == []
+
+
+def test_replacing_a_nested_output_ignores_broken_links_in_that_output(album, tmp_path):
+    keepers = tmp_path / "chosen"
+    keepers.mkdir()
+    (keepers / "first.png").write_bytes((album / "a.png").read_bytes())
+    output = album / "picked"
+    output.mkdir()
+    (output / "missing.png").symlink_to(tmp_path / "deleted.png")
+    result = _triage(album, output, "--keepers", str(keepers), "--overwrite")
+    assert result.exit_code == 0, result.output
+    assert len(list(output.iterdir())) == 2
+    assert all(p.is_file() for p in output.iterdir())
+
+
 def test_cli_sealed_and_folder_references_change_metrics_only(album, tmp_path):
     records = discover_images(album)
     ids = {r.filename: r.image_id for r in records}
