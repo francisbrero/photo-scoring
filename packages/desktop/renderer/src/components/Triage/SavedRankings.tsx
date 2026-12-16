@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ChartNoAxesColumn, ChevronDown, ChevronUp } from 'lucide-react';
+import { ChartNoAxesColumn, ChevronDown, ChevronUp, Download } from 'lucide-react';
+import { downloadCsv } from '../../../../../shared/review';
 import {
   compareSavedRankings,
   type ComparisonRow,
@@ -10,12 +11,54 @@ interface Props {
   jobId: string;
   report: KeeperReport;
   total: number;
+  groupSimilar: boolean;
+  exploratory: boolean;
 }
 
-export function SavedRankings({ jobId, report, total }: Props) {
+export function SavedRankings({ jobId, report, total, groupSimilar, exploratory }: Props) {
   const [rows, setRows] = useState<ComparisonRow[] | null>(null);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
+
+  function exportCounts() {
+    if (!rows?.length) return;
+    const counts = [
+      total,
+      report.keeper_count,
+      Number(groupSimilar),
+      Number(exploratory),
+      Math.floor(total / 10),
+      Math.floor(total / 5),
+      report.budget,
+    ];
+    downloadCsv(
+      [
+        [
+          'total_input',
+          'keeper_count',
+          'group_similar',
+          'exploratory',
+          'budget_at_10',
+          'budget_at_20',
+          'budget_at_30',
+          'method',
+          'hits_at_10',
+          'hits_at_20',
+          'hits_at_30',
+          'min_review_for_90',
+        ],
+        ...rows.map((r) => [
+          ...counts,
+          r.method,
+          r.hits_at_10,
+          r.hits_at_20,
+          r.hits_at_30,
+          r.min_review_for_90,
+        ]),
+      ],
+      'keeper-comparison.csv',
+    );
+  }
 
   async function toggle() {
     setOpen(!open);
@@ -121,9 +164,21 @@ export function SavedRankings({ jobId, report, total }: Props) {
                 </tbody>
               </table>
             </div>
-            <p className="mt-2 text-xs text-gray-400">
-              Complete offline reviews only. Grouping is off. No models run during this comparison.
-            </p>
+            <div className="flex items-center justify-between gap-3 mt-2 text-xs text-gray-400">
+              <p>
+                Complete offline reviews only.{' '}
+                {groupSimilar ? 'One per burst first.' : 'Grouping is off.'} No models run during
+                this comparison.
+              </p>
+              <button
+                type="button"
+                title="Save aggregate counts without photos, filenames or IDs"
+                className="inline-flex items-center gap-1 shrink-0 text-violet-300 hover:underline"
+                onClick={exportCounts}
+              >
+                <Download size={14} /> Export comparison
+              </button>
+            </div>
           </div>
         ))}
     </div>

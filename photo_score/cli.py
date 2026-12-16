@@ -905,6 +905,18 @@ def compare(
     check_blind: Annotated[
         bool, typer.Option("--check-blind", help="Use the sealed desktop review.")
     ] = False,
+    group_similar: Annotated[
+        bool,
+        typer.Option(
+            "--group-similar", help="Show one per burst first in each ranking."
+        ),
+    ] = False,
+    csv_output: Annotated[
+        bool,
+        typer.Option(
+            "--csv", help="Print aggregate counts as CSV without paths or IDs."
+        ),
+    ] = False,
 ) -> None:
     """Compare complete offline rankings against the same picks without scoring."""
     from photo_score.triage.comparison import compare_saved
@@ -922,20 +934,54 @@ def compare(
         records = unique_photos(discover_images(input_dir, strict=True))
         cache = Cache()
         reference = reference_for(records, cache, folder=keepers, sealed=check_blind)
-        rows = compare_saved(records, reference, cache)
+        rows = compare_saved(records, reference, cache, group_similar=group_similar)
     except (OSError, ValueError, PhotoChangedError) as exc:
         raise typer.BadParameter(str(exc)) from exc
     if not rows:
         typer.echo(
-            "No complete saved reviews. Run offline triage on this folder first."
+            "No complete saved reviews. Run offline triage on this folder first.",
+            err=True,
         )
         raise typer.Exit(1)
     total = len(records)
     n = len(reference)
-    if cache.record_ranking(collection_id(records), reference):
+    exploratory = cache.record_ranking(collection_id(records), reference)
+    if csv_output:
+        import csv
+        import sys
+
+        writer = csv.writer(sys.stdout, quoting=csv.QUOTE_ALL, lineterminator="\n")
+        writer.writerow(
+            [
+                "total_input",
+                "keeper_count",
+                "group_similar",
+                "exploratory",
+                "budget_at_10",
+                "budget_at_20",
+                "budget_at_30",
+                *rows[0].model_dump(),
+            ]
+        )
+        for row in rows:
+            writer.writerow(
+                [
+                    total,
+                    n,
+                    int(group_similar),
+                    int(exploratory),
+                    total // 10,
+                    total // 5,
+                    total * 3 // 10,
+                    *row.model_dump().values(),
+                ]
+            )
+        return
+    if exploratory:
         typer.echo(_LATE_REFERENCE)
     typer.echo(
-        f"{total} distinct photos, {n} keepers. Complete saved reviews only. Grouping off."
+        f"{total} distinct photos, {n} keepers. Complete saved reviews only. "
+        f"Grouping {'on' if group_similar else 'off'}."
     )
     typer.echo(
         f"Keepers found in first {total // 10}, {total // 5} and {total * 3 // 10} photos."

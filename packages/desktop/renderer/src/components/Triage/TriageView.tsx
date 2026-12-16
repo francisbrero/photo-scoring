@@ -376,6 +376,7 @@ export function TriageView({
                   selected={selected}
                   toggle={toggle}
                   keeperCopy={keeperCopy}
+                  groupSimilar={groupSimilar}
                 />
               </div>
               <div className="sticky bottom-0 flex flex-wrap gap-3 items-center border-t border-gray-700 p-5 bg-gray-800">

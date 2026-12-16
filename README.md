@@ -115,12 +115,15 @@ uv run --frozen --extra local photo-score triage -i ./photos -o ./ai-picks --top
 
 All offline methods use the same ranking functions as desktop **Triage**. The CLI defaults to `quick` for pixel estimates. `local` uses downloaded Qwen. With these two, choose `standout` for aesthetics, `quality` for technical measurements or `portfolio` for the combined rating. Duplicate contents count once. The CLI creates symlinks in a dedicated output folder. See [triage evaluation](evals/triage/README.md) for the comparison with an AI editor.
 
-After running one or more modes, choose **Compare saved rankings** in a keeper test, or use the following command. It compares all complete offline reviews at 10%, 20% and 30%, with grouping off. This uses saved scores only, even after deleting a model. Each method gets its own budget. Selecting a method on this test makes the results exploratory. Use a different shoot to measure how well it transfers.
+After running one or more modes, choose **Compare saved rankings** in a keeper test, or use the following commands. Each method gets its own budget at 10%, 20% and 30%. This uses complete saved scores, even after deleting a model. The desktop comparison follows the burst setting of the current run. To group frames in the CLI add `--group-similar`. Selecting a method on this test makes the results exploratory. Use a different shoot to measure how well it transfers.
 
 ```sh
 uv run --frozen --offline photo-score compare -i ./photos --check-blind
 uv run --frozen --offline photo-score compare -i ./photos --keepers ./my-original-picks
+uv run --frozen --offline photo-score compare -i ./photos --check-blind --group-similar --csv > comparison.csv
 ```
+
+Use **Export comparison** or `--csv` to save just the counts and method names. Each row includes two 0/1 flags. `group_similar` records the burst setting. `exploratory` flags a late or changed answer key on this device. These files contain no photos, paths, identifiers or individual decisions.
 
 For a photo-by-photo comparison, open `packages/release/Photo-Scorer-Triage-Eval.html` if available. To rebuild the offline report from the saved ratings, run `uv run --frozen python -m evals.triage.report --out packages/release/Photo-Scorer-Triage-Eval.html`. The [evaluation instructions](evals/triage/README.md#reproduce-the-comparison) explain how to include public photo previews.
 

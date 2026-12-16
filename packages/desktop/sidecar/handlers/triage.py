@@ -589,7 +589,9 @@ def compare_triage(job_id: str):
     job = _get_job(job_id, completed=True)
     if not job.keeper_ids or not job.keeper_report:
         raise HTTPException(400, "Run a keeper test first.")
-    return compare_saved(job.records, job.keeper_ids, Cache())
+    return compare_saved(
+        job.records, job.keeper_ids, Cache(), group_similar=job.config.group_similar
+    )
 
 
 @router.delete("/{job_id}")

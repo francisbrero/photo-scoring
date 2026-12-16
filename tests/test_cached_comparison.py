@@ -1,5 +1,6 @@
 """Verify the comparison uses exact scores, fixed budgets and no inference."""
 
+import csv
 import sqlite3
 from unittest.mock import patch
 
@@ -99,6 +100,48 @@ def test_comparison_rejects_stale_input_and_omits_incomplete_models(saved):
     (folder / "new.png").replace(folder / "0.png")
     with pytest.raises(PhotoChangedError):
         compare_saved(records, picks, db)
+
+
+def test_comparison_groups_once_and_picks_the_best_in_each_ranking(saved):
+    db, _, records, picks = saved
+    pair = [r.image_id for r in records[7:10:2]]
+    with patch(
+        "photo_score.triage.comparison.visual_groups", return_value=[pair]
+    ) as group:
+        rows = compare_saved(records, picks, db, group_similar=True)
+    group.assert_called_once_with(records, db)
+    assert len(rows) == 8
+    for row in rows:
+        if row.method == "Technical quality":
+            continue
+        assert row.hits_at_30 == int(row.method != "Curator")
+        assert row.min_review_for_90 == len(records)
+
+
+def test_csv_replay_is_aggregate_only_and_marks_a_late_reference(saved, tmp_path):
+    _, folder, records, _ = saved
+    runner = CliRunner()
+    keepers = tmp_path / "secret-picks"
+    keepers.mkdir()
+    (keepers / "secret.png").write_bytes(records[0].file_path.read_bytes())
+    base = ["compare", "-i", str(folder), "--csv"]
+    result = runner.invoke(
+        cli.app, [*base, "--group-similar", "--keepers", str(keepers)]
+    )
+    assert result.exit_code == 0, result.output
+    rows = list(csv.DictReader(result.stdout.splitlines()))
+    assert len(rows) == 8 and all(len(r) == 12 for r in rows)
+    for row in rows:
+        assert row["group_similar"] == row["exploratory"] == row["keeper_count"] == "1"
+        assert row["total_input"] == "10"
+        assert [row[f"budget_at_{i}"] for i in [10, 20, 30]] == ["1", "2", "3"]
+    assert "secret" not in result.stdout and str(folder) not in result.stdout
+    assert not any(photo.image_id in result.stdout for photo in records)
+    sealed = runner.invoke(cli.app, [*base, "--check-blind"])
+    assert sealed.exit_code == 0
+    for row in csv.DictReader(sealed.stdout.splitlines()):
+        assert row["group_similar"] == row["exploratory"] == "0"
+        assert row["keeper_count"] == "2"
 
 
 def test_one_damaged_local_rating_only_excludes_its_own_model(saved):

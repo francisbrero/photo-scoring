@@ -13,7 +13,12 @@ from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord, ScoringResult
 from photo_score.triage.keepers import evaluate_keepers
 from photo_score.triage.local import rating
-from photo_score.triage.selection import blend, saved_rating
+from photo_score.triage.selection import (
+    blend,
+    prioritize_groups,
+    saved_rating,
+    visual_groups,
+)
 
 
 class ComparisonRow(BaseModel):
@@ -82,7 +87,11 @@ def saved_scores(
 
 
 def compare_saved(
-    records: list[ImageRecord], keeper_ids: list[str], cache: Cache
+    records: list[ImageRecord],
+    keeper_ids: list[str],
+    cache: Cache,
+    *,
+    group_similar: bool = False,
 ) -> list[ComparisonRow]:
     """Return only aggregates. Resolve ties by content as in rank_photos."""
     if not keeper_ids:
@@ -92,8 +101,13 @@ def compare_saved(
     ids = sorted(r.image_id for r in records)
     keepers = set(keeper_ids)
     rows = []
+    groups = None
     for name, scores in saved_scores(records, cache):
         order = sorted(ids, key=scores.get, reverse=True)
+        if group_similar:
+            if groups is None:
+                groups = visual_groups(records, cache)
+            order, _ = prioritize_groups(order, groups)
         report = evaluate_keepers(ids, keeper_ids, order)
         rows.append(
             ComparisonRow(

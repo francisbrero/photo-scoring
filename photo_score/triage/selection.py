@@ -148,6 +148,34 @@ def _fingerprint(record: ImageRecord, cache: Cache) -> Fingerprint | None:
     return visual
 
 
+def visual_groups(
+    records: list[ImageRecord],
+    cache: Cache,
+    *,
+    progress: Callable[[int, int], None] | None = None,
+    cancelled: Callable[[], bool] | None = None,
+) -> list[list[str]]:
+    """Build the same groups for every complete ranking of this set."""
+    features = {}
+    for index, record in enumerate(sorted(records, key=lambda r: r.image_id)):
+        if cancelled and cancelled():
+            return []
+        if progress:
+            progress(index, len(records))
+        features[record.image_id] = _fingerprint(record, cache)
+    return group_fingerprints(features, cancelled=cancelled)
+
+
+def prioritize_groups(
+    order: list[str], groups: list[list[str]]
+) -> tuple[list[str], list[list[str]]]:
+    """Promote each group's best frame while preserving the original tie order."""
+    positions = {key: i for i, key in enumerate(order)}
+    stacks = [sorted(group, key=positions.get) for group in groups if len(group) > 1]
+    alternatives = {key for group in stacks for key in group[1:]}
+    return sorted(order, key=alternatives.__contains__), stacks
+
+
 def rank_photos(
     records: list[ImageRecord],
     ratings: Mapping[str, float],
@@ -171,19 +199,9 @@ def rank_photos(
     if not group_similar:
         return Selection(ordered, dict(ratings), [])
 
-    features = {}
-    for index, record in enumerate(scored):
-        if cancelled and cancelled():
-            return Selection([], {}, [])
-        if progress:
-            progress(index, len(scored))
-        features[record.image_id] = _fingerprint(record, cache)
-    groups = group_fingerprints(features, cancelled=cancelled)
+    groups = visual_groups(scored, cache, progress=progress, cancelled=cancelled)
     if not groups:
         return Selection([], {}, [])
-
-    positions = {r.image_id: i for i, r in enumerate(ordered)}
-    stacks = [sorted(group, key=positions.get) for group in groups if len(group) > 1]
-    alternatives = {key for group in stacks for key in group[1:]}
-    ordered.sort(key=lambda r: r.image_id in alternatives)
-    return Selection(ordered, dict(ratings), stacks)
+    by_id = {r.image_id: r for r in ordered}
+    order, stacks = prioritize_groups(list(by_id), groups)
+    return Selection([by_id[key] for key in order], dict(ratings), stacks)

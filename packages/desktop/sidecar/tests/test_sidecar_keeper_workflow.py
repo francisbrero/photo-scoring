@@ -213,6 +213,25 @@ def test_prior_suggestions_make_a_late_review_exploratory(client, album):
     assert result["exploratory"] and result["keeper_report"]["recall"] == 1
 
 
+def test_saved_comparison_replays_the_jobs_burst_setting(client, album):
+    (album / "bad.jpg").unlink()
+    collection = _reference(client, album)
+    keepers = [
+        p["image_id"]
+        for p in collection["photos"]
+        if p["filename"] in {"a.png", "b.png"}
+    ]
+    cache.Cache().save_keepers(collection["collection_id"], keepers)
+    for grouped in (False, True):
+        trial = _run(client, album, group_similar=grouped, check_blind=True)
+        comparison = client.get(f"{BASE}/{trial['job_id']}/comparison").json()
+        row = next(r for r in comparison if r["method"] == "Quick · Standout")
+        # A and B are the two strongest frames and near duplicates. The second
+        # one moves to the very end only if grouping is enabled.
+        assert row["min_review_for_90"] == (6 if grouped else 2)
+        assert row["min_review_for_90"] == trial["keeper_report"]["min_review_for_90"]
+
+
 def test_zero_usable_photos_still_reports_every_missed_keeper(client, tmp_path):
     album, keepers = tmp_path / "broken", tmp_path / "chosen"
     album.mkdir()

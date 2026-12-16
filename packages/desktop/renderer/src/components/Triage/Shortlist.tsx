@@ -10,11 +10,12 @@ interface Props {
   selected: ReadonlySet<string>;
   toggle: (id: string) => void;
   keeperCopy: ReactNode;
+  groupSimilar: boolean;
 }
 
 const percent = (n: number) => (n * 100).toFixed(1).replace(/\.0$/, '') + '%';
 
-export function Shortlist({ results, selected, toggle, keeperCopy }: Props) {
+export function Shortlist({ results, selected, toggle, keeperCopy, groupSimilar }: Props) {
   const { alternatives, missed_keepers: missed, keeper_report: report } = results;
   const [base, setBase] = useState('');
   const [expanded, setExpanded] = useState('');
@@ -191,7 +192,13 @@ export function Shortlist({ results, selected, toggle, keeperCopy }: Props) {
             )}
             {keeperCopy}
           </div>
-          <SavedRankings jobId={results.job_id} report={report} total={results.total_input} />
+          <SavedRankings
+            jobId={results.job_id}
+            report={report}
+            total={results.total_input}
+            groupSimilar={groupSimilar}
+            exploratory={results.exploratory}
+          />
         </section>
       )}
       {seen.size > 0 && (

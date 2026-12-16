@@ -161,6 +161,23 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await expect(table).toContainText('Quick · Portfolio');
     await expect(table).toContainText('Technical quality');
     await expect(table).not.toContainText('Qwen');
+    await expect(comparison).toContainText('One per burst first.');
+    const summary = info.outputPath('keeper-comparison.csv');
+    await app.evaluate(({ session }, file) => {
+      session.defaultSession.once('will-download', (_event, item) => item.setSavePath(file));
+    }, summary);
+    await comparison.getByRole('button', { name: 'Export comparison' }).click();
+    await expect.poll(() => fs.readFile(summary, 'utf8').catch(() => '')).toContain('"hits_at_30"');
+    const csv = (await fs.readFile(summary, 'utf8')).trim().split(/\r?\n/);
+    expect(csv).toHaveLength(4);
+    expect(csv[0]).toBe(
+      '"total_input","keeper_count","group_similar","exploratory","budget_at_10","budget_at_20","budget_at_30","method","hits_at_10","hits_at_20","hits_at_30","min_review_for_90"',
+    );
+    for (const row of csv.slice(1)) {
+      expect(row).toMatch(
+        /^"10","2","1","0","1","2","3","(Quick · (Portfolio|Standout)|Technical quality)","\d","\d","\d","\d+"$/,
+      );
+    }
     await window.screenshot({ path: info.outputPath('rankings.png'), scale: 'css' });
     await comparison.getByRole('button', { name: 'Hide saved rankings' }).click();
     await expect(table).toHaveCount(0);
