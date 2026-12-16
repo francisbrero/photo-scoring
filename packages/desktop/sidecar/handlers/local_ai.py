@@ -43,6 +43,11 @@ UV_NAME = "uv.exe" if os.name == "nt" else "uv"
 IDLE_SECONDS = 180
 REVIEW_TIMEOUT = 600
 
+# 0.5 adds an independent ONNX runtime. The entire Qwen environment (including
+# its wheel hashes) is unchanged. Existing 0.4 installs must still work offline.
+LOCK_04 = "784e4b855f823c286efa624e8ddf772da620c943c71b19a0d2e80b4658eff94a"
+LOCK_05 = "38d1408d65f700630ebdd0d8b3bc70c97a30bf214d1dedcec6a7e09c2946eaa1"
+
 
 def _installer() -> Path:
     if FROZEN:
@@ -99,7 +104,7 @@ class _Worker:
                 ],
             }
         return {
-            "packages": packages,
+            "packages": LOCK_04 if packages == LOCK_05 else packages,
             "revision": LOCAL_MODEL_REVISION,
             "weights": (self.manager.path / "model.safetensors").stat().st_mtime_ns,
         }
