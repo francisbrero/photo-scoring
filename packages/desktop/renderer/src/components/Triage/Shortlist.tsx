@@ -249,7 +249,11 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
         >
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-xs text-gray-400 mb-1">Initial shortlist · Keeper test</p>
+              <p className="text-xs text-gray-400 mb-1">
+                Initial shortlist · Goal of at least {report.needed_hits}{' '}
+                {report.needed_hits === 1 ? 'keeper' : 'keepers'} in at most {report.budget}{' '}
+                {report.budget === 1 ? 'photo' : 'photos'}
+              </p>
               <h3 className="text-lg font-semibold">
                 {report.hits} of {report.keeper_count}{' '}
                 {report.keeper_count === 1 ? 'keeper' : 'keepers'} found · {percent(report.recall)}

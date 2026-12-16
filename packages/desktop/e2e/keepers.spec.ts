@@ -66,6 +66,7 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     ).toBeVisible();
     await expect(frame.locator('#personal')).toBeHidden();
     await expect(frame.locator('#album option:checked')).toHaveText('All 16 collections');
+    await expect(frame.locator('#overlap')).toContainText('at least 27 more picks from outside');
     await expect(frame.locator('#random')).toHaveText(
       'Random shortlists average 45.1 of 153. At least 95% find 35–56.',
     );
@@ -84,6 +85,7 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await frame.locator('#group').check();
     await expect(frame.locator('#pairCommon')).toHaveText('39');
     await frame.locator('#budget').press('End');
+    await expect(frame.locator('#overlap')).not.toContainText('from outside');
     await expect(frame.locator('#pairCommon')).toHaveText('153');
     await expect(frame.locator('#pairNeither')).toHaveText('0');
     await frame.locator('#reset').click();

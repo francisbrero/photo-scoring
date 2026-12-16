@@ -531,6 +531,8 @@ def test_cli_sealed_and_folder_references_change_metrics_only(album, tmp_path):
         assert "Could not score: bad.jpg" in output
     assert "Keeper recall" not in plain
     assert "1/2 (50.0%) in 2/7" in imported and "Unscored: 1" in imported
+    assert "at least 2 keepers in at most 2 photos" in imported
+    assert "at least 1 keeper in at most 2 photos" in sealed
     assert "Missed keeper: bad.jpg (unscored)" in imported and "unreachable" in imported
     assert (
         "0/1 (0.0%) in 2/7" in sealed and "Missed keeper: flat-3.png (rank " in sealed

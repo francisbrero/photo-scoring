@@ -30,6 +30,7 @@ Only the two grouping columns prioritize one photo per detected burst. The other
 - **A heavier model can miss different picks.** Qwen Portfolio and Quick Portfolio shared 44 correct submissions. Qwen found five more that Quick missed and lost seven that Quick found. Both missed 97. One [failed Qwen review](../../docs/refresh.md#memory-use-on-apple-silicon) stayed in the denominator. The Quick and Qwen technical measurements agreed on all 4,970 candidates across all four tabs, including the pixel-only fallback for that frame.
 - **Changing methods can only go so far.** Even selecting the best ungrouped method separately on each shoot after reading the answers would find just 88/153. Allowing either grouping setting raises that to 91/153. Only two shoots would meet the goal.
 - **Merging shortlists costs extra reviews.** The union of the eight ungrouped 30% lists covered 2,109 photos (72.1%) and still missed 32 submissions. With grouping, it showed 2,094 and missed 28.
+- **The target applies per shoot.** On a shoot with eight keepers, all eight are needed for 90%. With eleven keepers, ten suffice. Adding the sixteen individual thresholds gives 147 required hits. Even perfect reordering of the combined ungrouped lists would need at least 27 additional submissions from outside them. Each shoot contributes the larger of zero and its own shortfall. Extra hits on an easier shoot cannot cancel misses elsewhere.
 
 ## Measure your own collections
 

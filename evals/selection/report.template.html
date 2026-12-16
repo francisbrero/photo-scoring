@@ -496,10 +496,13 @@
       const reviewed = sum(rows,([,r])=>slots(r));
       const combined = sum(rows,([,r])=>r.union[method].reviewed[i-1]);
       const absent = picks-sum(rows,([,r])=>r.union[method].hits[i-1]);
+      // An easy shoot cannot compensate for a missing pick on another one.
+      const outside = sum(rows,([,r])=>Math.max(0,Math.ceil(r.picks*9/10)-r.union[method].hits[i-1]));
       const hindsight=sum(rows,([,r])=>Math.max(...methods.map(m=>r[method][m].hits[i-1])));
       el('hindsight').hidden=rows.length===1;
       text('hindsight',`Choosing the best method for each collection after seeing the answers would find ${hindsight} of ${picks} (${pct(hindsight/picks)}).`);
-      text('overlap',`Combining all ${methods.length} lists at ${budget}% would show ${combined.toLocaleString()} of ${count.toLocaleString()} photos (${pct(combined/count)}) and miss ${absent} of ${picks} picks.`);
+      text('overlap',`Combining all ${methods.length} lists at ${budget}% would show ${combined.toLocaleString()} of ${count.toLocaleString()} photos (${pct(combined/count)}) and miss ${absent} of ${picks} picks.`
+        +(outside?` Reaching 90%${rows.length>1?' in every collection':''} requires at least ${outside} more ${outside===1?'pick':'picks'} from outside these lists.`:''));
       const hits = (r,m=current,n=i) => n ? r[method][m].hits[n-1] : 0;
       const total = (m=current,n=i) => sum(rows,([,r])=>hits(r,m,n));
       const wins = rows.filter(([,r])=>hits(r)*10>=9*r.picks && 10*slots(r)<=3*r.total).length;

@@ -49,6 +49,7 @@ test('a tied comparison can reveal different keepers one photo at a time', async
     await button('Choose keeper folder').click();
     await button('Start Triage').click();
     await expect(keeperTest).toContainText('2 of 4 keepers found', { timeout: 20000 });
+    await expect(keeperTest).toContainText('at least 4 keepers in at most 6 photos');
     await button('Compare saved rankings').click();
     const technical = keeperTest.getByRole('row', { name: /^Technical quality/ });
     const gain = technical.getByRole('button', {

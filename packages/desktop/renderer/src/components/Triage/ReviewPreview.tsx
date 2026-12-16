@@ -160,7 +160,9 @@ export function ReviewPreview({
     >
       <div className="h-full flex flex-col">
         <header className="flex items-center px-5 py-3 gap-3 bg-gray-800">
-          <span className="text-sm font-semibold truncate mr-auto">{photo.filename}</span>
+          <span className="text-sm font-semibold truncate mr-auto" title={photo.filename}>
+            {photo.filename}
+          </span>
           {!difference && <KeeperPosition report={report} photo={photo} />}
           {ranks.length > 0 && (
             <button
@@ -172,7 +174,7 @@ export function ReviewPreview({
               {comparing ? 'Hide ranks' : 'Compare ranks'}
             </button>
           )}
-          <span className="text-gray-300 tabular-nums" aria-live="polite">
+          <span className="shrink-0 whitespace-nowrap text-gray-300 tabular-nums" aria-live="polite">
             {index + 1} of {photos.length}
           </span>
           <ZoomButton active={!!detail} toggle={zoom} />

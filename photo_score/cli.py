@@ -897,6 +897,9 @@ def triage(
             verdict = "over budget"
         typer.echo(
             f"90% recall within 30% review: {verdict}. "
+            f"Target requires at least {report.needed_hits} "
+            f"{'keeper' if report.needed_hits == 1 else 'keepers'} in at most "
+            f"{report.budget} {'photo' if report.budget == 1 else 'photos'}. "
             f"Photos needed for 90%: {report.min_review_for_90 or 'unreachable'}. "
             f"Unscored: {report.unscored}."
         )
