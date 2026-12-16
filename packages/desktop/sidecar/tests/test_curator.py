@@ -35,8 +35,10 @@ def test_separate_lifecycle_and_worker(tmp_path, monkeypatch):
                 [
                     sys.executable,
                     "-c",
-                    'import sys,json\nfor line in sys.stdin: print(json.dumps({"assessment": '
-                    '{"score":0.45,"embedding":"A"*4096}}),flush=True)',
+                    (
+                        'import sys,json\nfor line in sys.stdin: print(json.dumps({"assessment": '
+                        '{"score":0.45,"embedding":"A"*4096}}),flush=True)'
+                    ),
                 ],
                 offline,
             )

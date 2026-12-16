@@ -56,7 +56,9 @@ if (process.env.PHOTO_SCORE_TEST_CURATOR === '1') {
       const { window, dialog, panel } = await openReview();
       const start = dialog.getByRole('button', { name: 'Start Triage' });
       await expect(start).toBeDisabled();
-      await panel.getByRole('button', { name: weights ? 'Set up Curator' : 'Download Curator' }).click();
+      await panel
+        .getByRole('button', { name: weights ? 'Set up Curator' : 'Download Curator' })
+        .click();
       const ready = panel.getByText('Ready · CPU · No uploads');
       const issue = panel.getByRole('alert');
       if (!weights) {
@@ -64,11 +66,18 @@ if (process.env.PHOTO_SCORE_TEST_CURATOR === '1') {
         await expect(progress.or(ready).or(issue)).toBeVisible({ timeout: 10 * 60 * 1000 });
         if (await progress.isVisible()) {
           await window.screenshot({ path: info.outputPath('download.png'), scale: 'css' });
-          await expect.poll(async () => !(await progress.isVisible()) ||
-            Number(await progress.getAttribute('value')) > 0, {timeout: 180000}).toBeTruthy();
+          await expect
+            .poll(
+              async () =>
+                !(await progress.isVisible()) || Number(await progress.getAttribute('value')) > 0,
+              { timeout: 180000 },
+            )
+            .toBeTruthy();
           if (await progress.isVisible()) {
             await panel.getByRole('button', { name: 'Cancel Curator setup' }).click();
-            await panel.getByRole('button', { name: /Resume Curator download|Set up Curator/ }).click({timeout: 30000});
+            await panel
+              .getByRole('button', { name: /Resume Curator download|Set up Curator/ })
+              .click({ timeout: 30000 });
           }
         }
       }
@@ -94,7 +103,9 @@ if (process.env.PHOTO_SCORE_TEST_CURATOR === '1') {
       const settings = next.window.getByRole('dialog', { name: 'Settings' });
       await settings.getByTitle('Remove Curator').click();
       await settings.getByRole('button', { name: 'Remove Curator download' }).click();
-      await expect(settings.getByRole('button', { name: 'Download Curator' })).toBeVisible({ timeout: 60000 });
+      await expect(settings.getByRole('button', { name: 'Download Curator' })).toBeVisible({
+        timeout: 60000,
+      });
       await expect(settings.getByRole('button', { name: 'Download Local AI' })).toBeVisible();
       await expect(fs.access(model)).rejects.toThrow();
     } finally {
