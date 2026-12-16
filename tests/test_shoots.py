@@ -14,7 +14,7 @@ from PIL import Image, ImageChops
 from evals.selection import views
 from evals.shoots import assignments, briefs, editor, landscapes, prepare, transfer
 from evals.shoots.__main__ import run
-from evals.shoots.projects import NEIGHBORS
+from evals.shoots.projects import LATER, NEIGHBORS
 from photo_score.inference.local import apple, curator
 from photo_score.ingestion.discover import discover_images
 from photo_score.storage.cache import Cache
@@ -198,6 +198,7 @@ def test_editor_panels_and_choices_use_the_same_unmarked_content_order(tmp_path)
         (assignments.FIRST, {"clarke": 9, "rainbird": 8, "wright": 10}),
         (assignments.CONFIRMATION, {"cromie": 8, "baskerville": 8, "davis": 10}),
         (NEIGHBORS, {"case-a": 7, "case-b": 8, "case-c": 9, "case-e": 12}),
+        (LATER, {"caldwell": 10, "davis": 6}),
     ],
 )
 def test_published_inputs_pin_the_entire_set_and_orders(study, counts):
@@ -205,7 +206,7 @@ def test_published_inputs_pin_the_entire_set_and_orders(study, counts):
     captions = {}
     assert set(projects).isdisjoint(briefs.BRIEFS)
     for name, group in projects.items():
-        if study is NEIGHBORS:
+        if study in (NEIGHBORS, LATER):
             assert "brief" not in group
         else:
             assert 4 < len(group["brief"].split()) < 20
@@ -217,8 +218,11 @@ def test_published_inputs_pin_the_entire_set_and_orders(study, counts):
             assert set(page.get("clockwise", {})) <= cells
             if "jpeg_ranges" in page:
                 assert len(page["jpeg_ranges"]) == len(cells)
-                for start, stop in [*page["jpeg_ranges"], page["icc_range"]]:
+                for start, stop, *size in [*page["jpeg_ranges"], page["icc_range"]]:
                     assert 0 <= start < stop <= page["size"]
+                    if size:
+                        assert study is LATER and name == "davis"
+                        assert size == [256, 171]
             if "jpeg_strips" in page:
                 strips = page["jpeg_strips"]
                 assert len(strips) == (2 if name == "case-a" else 1) * len(cells)
@@ -232,8 +236,11 @@ def test_published_inputs_pin_the_entire_set_and_orders(study, counts):
     assert {name: len(set(ids)) for name, ids in selections.items()} == counts
     assert sum(map(len, selections.values())) == sum(counts.values())
     committed = json.loads(study.file("orders.json").read_text())
-    if study is NEIGHBORS:
+    if study in (NEIGHBORS, LATER):
         committed = {"all": committed}
+    else:
+        assert set(committed) == {"curator", "apple-curator"}
+    if study is NEIGHBORS:
         choices = editor.saved_choices()
         assert projects.keys() == choices.keys() == counts.keys()
         assert sum(len(v) for v in choices.values()) == 131
@@ -244,8 +251,6 @@ def test_published_inputs_pin_the_entire_set_and_orders(study, counts):
                 numbers == sorted(set(numbers))
                 and 1 <= min(numbers) <= max(numbers) <= n
             )
-    else:
-        assert set(committed) == {"curator", "apple-curator"}
     for order in committed.values():
         assert order.keys() == counts.keys()
         assert all(len(bytes.fromhex(value)) == 32 for value in order.values())
