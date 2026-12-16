@@ -17,7 +17,7 @@ class TestConfigSchema:
         """Default config should be valid."""
         config = get_default_config()
         assert config.version == "1.0"
-        assert config.model.name == "anthropic/claude-3.5-sonnet"
+        assert config.model.name == "google/gemini-3.1-flash-lite"
 
     def test_category_weights_sum_to_one(self):
         """Category weights must sum to 1.0."""
@@ -106,7 +106,7 @@ class TestConfigLoader:
             config = load_config(Path(f.name))
             assert config.version == "1.5"
             # Should use default model
-            assert config.model.name == "anthropic/claude-3.5-sonnet"
+            assert config.model.name == "google/gemini-3.1-flash-lite"
 
     def test_load_empty_config(self):
         """Empty config should use all defaults."""

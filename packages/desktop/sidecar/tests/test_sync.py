@@ -8,12 +8,13 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from photo_score.models import CLOUD_REVISION, DEFAULT_VISION_MODEL
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageMetadata, NormalizedAttributes
 
 # Must match handlers/sync.py SYNC_MODEL_NAME / SYNC_MODEL_VERSION
-SYNC_MODEL_NAME = "anthropic/claude-3.5-sonnet"
-SYNC_MODEL_VERSION = "cloud-v1"
+SYNC_MODEL_NAME = DEFAULT_VISION_MODEL
+SYNC_MODEL_VERSION = CLOUD_REVISION
 
 
 @pytest.fixture
@@ -66,7 +67,7 @@ class TestSyncOrchestration:
 
         with (
             patch("handlers.sync.Cache", return_value=temp_cache),
-            patch("handlers.sync.SETTINGS_FILE", settings_file),
+            patch("handlers.preferences.SETTINGS_FILE", settings_file),
             patch("handlers.sync.cloud_client") as mock_client,
         ):
             mock_client.push_attributes = mock_push
@@ -97,7 +98,7 @@ class TestSyncOrchestration:
 
         with (
             patch("handlers.sync.Cache", return_value=temp_cache),
-            patch("handlers.sync.SETTINGS_FILE", settings_file),
+            patch("handlers.preferences.SETTINGS_FILE", settings_file),
             patch("handlers.sync.cloud_client") as mock_client,
         ):
             # Return different counts for each batch
@@ -140,7 +141,7 @@ class TestSyncOrchestration:
 
         with (
             patch("handlers.sync.Cache", return_value=temp_cache),
-            patch("handlers.sync.SETTINGS_FILE", settings_file),
+            patch("handlers.preferences.SETTINGS_FILE", settings_file),
             patch("handlers.sync.cloud_client") as mock_client,
         ):
             mock_client.push_attributes = mock_push
@@ -169,7 +170,7 @@ class TestSyncOrchestration:
 
         with (
             patch("handlers.sync.Cache", return_value=temp_cache),
-            patch("handlers.sync.SETTINGS_FILE", settings_file),
+            patch("handlers.preferences.SETTINGS_FILE", settings_file),
             patch("handlers.sync.cloud_client") as mock_client,
         ):
             mock_client.push_attributes = mock_push
@@ -221,7 +222,7 @@ class TestSyncOrchestration:
 
         with (
             patch("handlers.sync.Cache", return_value=temp_cache),
-            patch("handlers.sync.SETTINGS_FILE", settings_file),
+            patch("handlers.preferences.SETTINGS_FILE", settings_file),
             patch("handlers.sync.cloud_client") as mock_client,
         ):
             mock_client.push_attributes = mock_push
@@ -275,7 +276,7 @@ class TestSyncOrchestration:
 
         with (
             patch("handlers.sync.Cache", return_value=temp_cache),
-            patch("handlers.sync.SETTINGS_FILE", settings_file),
+            patch("handlers.preferences.SETTINGS_FILE", settings_file),
             patch("handlers.sync.cloud_client") as mock_client,
         ):
             mock_client.push_attributes = mock_push
@@ -345,7 +346,7 @@ class TestSyncOrchestration:
 
         with (
             patch("handlers.sync.Cache", return_value=temp_cache),
-            patch("handlers.sync.SETTINGS_FILE", settings_file),
+            patch("handlers.preferences.SETTINGS_FILE", settings_file),
             patch("handlers.sync.cloud_client") as mock_client,
         ):
             mock_client.push_attributes = mock_push
@@ -395,7 +396,7 @@ class TestSyncOrchestration:
 
         with (
             patch("handlers.sync.Cache", return_value=temp_cache),
-            patch("handlers.sync.SETTINGS_FILE", settings_file),
+            patch("handlers.preferences.SETTINGS_FILE", settings_file),
             patch("handlers.sync.cloud_client") as mock_client,
         ):
             mock_client.push_attributes = mock_push
@@ -446,7 +447,7 @@ class TestSyncOrchestration:
 
         with (
             patch("handlers.sync.Cache", return_value=temp_cache),
-            patch("handlers.sync.SETTINGS_FILE", settings_file),
+            patch("handlers.preferences.SETTINGS_FILE", settings_file),
             patch("handlers.sync.cloud_client") as mock_client,
         ):
             mock_client.push_attributes = mock_push
@@ -475,7 +476,7 @@ class TestSyncOrchestration:
 
         with (
             patch("handlers.sync.Cache", return_value=temp_cache),
-            patch("handlers.sync.SETTINGS_FILE", settings_file),
+            patch("handlers.preferences.SETTINGS_FILE", settings_file),
             patch("handlers.sync.cloud_client") as mock_client,
         ):
             mock_client.push_attributes = mock_push
@@ -532,7 +533,7 @@ class TestSyncOrchestration:
 
         with (
             patch("handlers.sync.Cache", return_value=temp_cache),
-            patch("handlers.sync.SETTINGS_FILE", settings_file),
+            patch("handlers.preferences.SETTINGS_FILE", settings_file),
             patch("handlers.sync.cloud_client") as mock_client,
         ):
             mock_client.push_attributes = mock_push
@@ -581,7 +582,7 @@ class TestSyncOrchestration:
 
         with (
             patch("handlers.sync.Cache", return_value=temp_cache),
-            patch("handlers.sync.SETTINGS_FILE", settings_file),
+            patch("handlers.preferences.SETTINGS_FILE", settings_file),
             patch("handlers.sync.cloud_client") as mock_client,
         ):
             mock_client.push_attributes = mock_push
@@ -643,7 +644,7 @@ class TestSyncOrchestration:
 
         with (
             patch("handlers.sync.Cache", return_value=temp_cache),
-            patch("handlers.sync.SETTINGS_FILE", settings_file),
+            patch("handlers.preferences.SETTINGS_FILE", settings_file),
             patch("handlers.sync.cloud_client") as mock_client,
         ):
             mock_client.push_attributes = mock_push

@@ -1,11 +1,7 @@
 import type { ImageRecord, ScoreResult } from '../types/photo';
 
-let sidecarPort: number | null = null;
-
-async function getBaseUrl(): Promise<string> {
-  if (sidecarPort === null) {
-    sidecarPort = await window.electron.sidecar.getPort();
-  }
+export async function getBaseUrl(): Promise<string> {
+  const sidecarPort = await window.electron.sidecar.getPort();
   if (sidecarPort === null) {
     throw new Error('Sidecar not running');
   }
@@ -24,7 +20,9 @@ export async function checkHealth(): Promise<boolean> {
 
 export async function discoverPhotos(directory: string): Promise<ImageRecord[]> {
   const baseUrl = await getBaseUrl();
-  const response = await fetch(`${baseUrl}/api/photos/discover?directory=${encodeURIComponent(directory)}`);
+  const response = await fetch(
+    `${baseUrl}/api/photos/discover?directory=${encodeURIComponent(directory)}`,
+  );
 
   if (!response.ok) {
     const error = await response.json();
@@ -35,24 +33,71 @@ export async function discoverPhotos(directory: string): Promise<ImageRecord[]> 
   return data.images;
 }
 
-export async function getThumbnail(imagePath: string, size = 300): Promise<string> {
-  const baseUrl = await getBaseUrl();
-  const response = await fetch(
-    `${baseUrl}/api/photos/thumbnail?path=${encodeURIComponent(imagePath)}&size=${size}`
-  );
-
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.detail || 'Failed to get thumbnail');
-  }
-
-  const data = await response.json();
-  return `data:image/jpeg;base64,${data.data}`;
+export function previewUrl(base: string, image: ImageRecord, size = 480) {
+  const query = new URLSearchParams({ path: image.file_path, size: String(size) });
+  return `${base}/api/photos/preview?${query}`;
 }
 
-export async function scorePhoto(imagePath: string, configPath?: string): Promise<ScoreResult> {
+export async function copyFavorites(
+  directory: string,
+  destination: string,
+  photos: ImageRecord[],
+): Promise<number> {
+  const base = await getBaseUrl();
+  const selected = Object.fromEntries(photos.map((p) => [p.relative_path, p.image_id]));
+  const response = await fetch(base + '/api/photos/copy', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ directory, destination, selected }),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.detail || 'Failed to copy favorites.');
+  return result.copied;
+}
+
+const scoreRoutes = {
+  quick: 'quick-score',
+  local: 'local-score',
+  openrouter: 'openrouter-score',
+  cloud: 'score',
+};
+export type Backend = keyof typeof scoreRoutes;
+
+export type LocalAction = 'status' | 'install' | 'cancel' | 'remove';
+
+export interface LocalStatus {
+  state: 'missing' | 'installing' | 'ready' | 'error';
+  stage: 'runtime' | 'model' | 'checking' | 'stopping' | null;
+  device: 'cpu' | 'cuda' | 'mps' | null;
+  error: string | null;
+  downloaded: number;
+  total: number;
+  can_remove: boolean;
+  in_use: boolean;
+}
+
+export async function localAI(action: LocalAction): Promise<LocalStatus> {
+  const [method, suffix] = {
+    status: ['GET', ''],
+    install: ['POST', '/install'],
+    cancel: ['POST', '/cancel'],
+    remove: ['DELETE', '?confirm=true'],
+  }[action];
+  const response = await fetch((await getBaseUrl()) + '/api/local-ai' + suffix, { method });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || 'Local AI is unavailable.');
+  return data;
+}
+
+export class UnreadablePhotoError extends Error {}
+
+export async function scorePhoto(
+  imagePath: string,
+  backend: Backend,
+  configPath?: string,
+): Promise<ScoreResult> {
   const baseUrl = await getBaseUrl();
-  const response = await fetch(`${baseUrl}/api/inference/score`, {
+  const response = await fetch(`${baseUrl}/api/inference/${scoreRoutes[backend]}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -63,6 +108,9 @@ export async function scorePhoto(imagePath: string, configPath?: string): Promis
 
   if (!response.ok) {
     const error = await response.json();
+    if (response.status === 422 && (backend === 'quick' || backend === 'local')) {
+      throw new UnreadablePhotoError(error.detail || 'Unable to read or review this photo.');
+    }
     throw new Error(error.detail || 'Failed to score photo');
   }
 
@@ -91,7 +139,7 @@ export async function rescorePhoto(imagePath: string, configPath?: string): Prom
 export async function getAttributes(imagePath: string): Promise<ScoreResult['attributes'] | null> {
   const baseUrl = await getBaseUrl();
   const response = await fetch(
-    `${baseUrl}/api/inference/attributes?path=${encodeURIComponent(imagePath)}`
+    `${baseUrl}/api/inference/attributes?path=${encodeURIComponent(imagePath)}`,
   );
 
   if (!response.ok) {
@@ -105,7 +153,10 @@ export async function getAttributes(imagePath: string): Promise<ScoreResult['att
   return response.json();
 }
 
-export async function getCacheStats(): Promise<{ total_entries: number; cache_size_bytes: number }> {
+export async function getCacheStats(): Promise<{
+  total_entries: number;
+  cache_size_bytes: number;
+}> {
   const baseUrl = await getBaseUrl();
   const response = await fetch(`${baseUrl}/api/inference/cache/stats`);
 
@@ -117,24 +168,16 @@ export async function getCacheStats(): Promise<{ total_entries: number; cache_si
   return response.json();
 }
 
-export async function clearCache(): Promise<void> {
+export async function getCachedScores(
+  images: ImageRecord[],
+  backend: Backend,
+): Promise<Record<string, ScoreResult | null>> {
   const baseUrl = await getBaseUrl();
-  const response = await fetch(`${baseUrl}/api/inference/cache/clear`, {
-    method: 'POST',
-  });
-
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.detail || 'Failed to clear cache');
-  }
-}
-
-export async function getCachedScores(imagePaths: string[]): Promise<Record<string, ScoreResult | null>> {
-  const baseUrl = await getBaseUrl();
+  const ids = Object.fromEntries(images.map((image) => [image.file_path, image.image_id]));
   const response = await fetch(`${baseUrl}/api/inference/cached-scores`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ image_paths: imagePaths }),
+    body: JSON.stringify({ image_paths: Object.keys(ids), image_ids: ids, backend }),
   });
 
   if (!response.ok) {
@@ -205,7 +248,7 @@ export async function signup(email: string, password: string): Promise<AuthRespo
   return response.json();
 }
 
-export async function logout(): Promise<void> {
+export async function logout(): Promise<{ message: string }> {
   const baseUrl = await getBaseUrl();
   const response = await fetch(`${baseUrl}/api/auth/logout`, {
     method: 'POST',
@@ -215,23 +258,13 @@ export async function logout(): Promise<void> {
     const error = await response.json();
     throw new Error(error.detail || 'Logout failed');
   }
-}
-
-export async function getCredits(): Promise<{ credits: number; cached?: boolean }> {
-  const baseUrl = await getBaseUrl();
-  const response = await fetch(`${baseUrl}/api/auth/credits`);
-
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.detail || 'Failed to get credits');
-  }
-
   return response.json();
 }
 
 // Triage API
 
 export interface TriageConfig {
+  mode: 'quick' | 'local' | 'account' | 'openrouter';
   directory: string;
   target: string;
   criteria: string;
@@ -239,6 +272,7 @@ export interface TriageConfig {
 }
 
 export interface TriageJob {
+  photo_count: number;
   job_id: string;
   status: string;
 }
@@ -263,12 +297,14 @@ export interface TriagePhoto {
   filename: string;
   file_path: string;
   thumbnail?: string;
+  rating?: number | null;
 }
 
 export interface TriageResults {
   job_id: string;
   total_input: number;
   final_selected: number;
+  pass1_survivors: number;
   selected_photos: TriagePhoto[];
 }
 
@@ -314,8 +350,8 @@ export async function getTriageResults(jobId: string): Promise<TriageResults> {
 
 export async function cancelTriage(jobId: string): Promise<void> {
   const baseUrl = await getBaseUrl();
-  const response = await fetch(`${baseUrl}/api/triage/${jobId}/cancel`, {
-    method: 'POST',
+  const response = await fetch(`${baseUrl}/api/triage/${jobId}`, {
+    method: 'DELETE',
   });
 
   if (!response.ok) {
@@ -326,14 +362,18 @@ export async function cancelTriage(jobId: string): Promise<void> {
 
 export async function copySelectedPhotos(
   jobId: string,
-  destination: string
+  destination: string,
+  ids: string[],
 ): Promise<{ copied: number; destination: string }> {
   const baseUrl = await getBaseUrl();
-  const response = await fetch(`${baseUrl}/api/triage/${jobId}/copy`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ destination }),
-  });
+  const response = await fetch(
+    `${baseUrl}/api/triage/${jobId}/copy-selected?destination=${encodeURIComponent(destination)}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(ids),
+    },
+  );
 
   if (!response.ok) {
     const error = await response.json();

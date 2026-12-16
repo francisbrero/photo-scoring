@@ -1,7 +1,7 @@
 """Vision model prompts for multi-model composite scoring system.
 
 This module contains prompts used by the CompositeScorer for multi-model scoring:
-- FEATURE_EXTRACTION_PROMPT: Rich feature extraction using Pixtral (cheap, detailed)
+- FEATURE_EXTRACTION_PROMPT: Rich feature extraction
 - AESTHETIC_SCORING_PROMPT: Calibrated aesthetic scoring for multiple models
 - TECHNICAL_SCORING_PROMPT: Calibrated technical scoring for multiple models
 - METADATA_PROMPT: Description and location extraction
@@ -11,7 +11,7 @@ For single-model scoring prompts (used by OpenRouterClient), see prompts.py.
 """
 
 # =============================================================================
-# FEATURE EXTRACTION (Pixtral - cheap, fast, detailed)
+# FEATURE EXTRACTION
 # =============================================================================
 
 FEATURE_EXTRACTION_PROMPT = """Analyze this photograph and extract detailed features. Be objective and thorough.

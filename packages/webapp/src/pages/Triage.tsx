@@ -1,603 +1,429 @@
-import { useState, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
-import heic2any from 'heic2any';
-import { useTriage } from '../hooks/useTriage';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Check, CheckCircle2, Download, ImageOff, LoaderCircle, X } from 'lucide-react';
+import { CloudPhotoPicker } from '../components/CloudPhotoPicker';
 import { useAuth } from '../contexts/AuthContext';
-import { calculateTriageCredits } from '../types/triage';
-import type { TriageConfig } from '../types/triage';
+import { useCloudFiles } from '../hooks/useCloudFiles';
+import { triageRequest, useTriage } from '../hooks/useTriage';
+import { PhotoImage } from '../studio/PhotoImage';
+import { calculateTriageCredits, type TriageResults, type ProceedResponse } from '../types/triage';
 
-const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/heic', 'image/heif', 'image/webp'];
-const HEIC_TYPES = ['image/heic', 'image/heif'];
-const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
+const primary =
+  'bg-violet-300 hover:bg-violet-200 text-gray-950 font-semibold rounded-lg px-5 py-3 disabled:opacity-50';
+const secondary =
+  'rounded-lg px-4 py-3 font-medium border border-[var(--border-color)] hover:border-violet-400 disabled:opacity-50';
+const field =
+  'mt-1.5 w-full p-3 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-color)]';
+const creditLabel = (n: number) => n + (n === 1 ? ' credit' : ' credits');
 
-function isHeicFile(file: File): boolean {
-  if (HEIC_TYPES.includes(file.type)) return true;
-  const ext = file.name.toLowerCase().split('.').pop();
-  return ext === 'heic' || ext === 'heif';
-}
+function Shortlist({ results, close }: { results: TriageResults; close: () => void }) {
+  const { session, credits, refreshCredits } = useAuth();
+  const navigate = useNavigate();
+  const photos = results.selected_photos;
+  const [selected, setSelected] = useState(() => new Set(photos.map((photo) => photo.id)));
+  const [done, setDone] = useState(new Set<string>());
+  const [progress, setProgress] = useState('');
+  const [downloading, setDownloading] = useState(false);
+  const [error, setError] = useState('');
+  const stop = useRef(false);
+  useEffect(
+    () => () => {
+      stop.current = true;
+    },
+    [],
+  );
 
-async function convertHeicToJpeg(file: File): Promise<string> {
-  try {
-    const blob = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.8 });
-    const resultBlob = Array.isArray(blob) ? blob[0] : blob;
-    return URL.createObjectURL(resultBlob);
-  } catch {
-    return '';
+  function toggle(id: string) {
+    const next = new Set(selected);
+    if (!next.delete(id)) next.add(id);
+    setSelected(next);
   }
-}
+  async function score() {
+    if (!session || progress || !selected.size) return;
+    const ids = [...selected];
+    stop.current = false;
+    setError('');
+    try {
+      for (const [index, id] of ids.entries()) {
+        if (stop.current) return;
+        setProgress('Scoring ' + (index + 1) + ' of ' + ids.length);
+        const response = await triageRequest(session.access_token, results.job_id + '/proceed', {
+          method: 'POST',
+          body: JSON.stringify({ photo_ids: [id] }),
+        });
+        const result: ProceedResponse = await response.json();
+        if (result.scored_count !== 1) throw Error('The review did not finish. Please retry.');
+        setDone((current) => new Set(current).add(id));
+        setSelected((current) => {
+          const remaining = new Set(current);
+          remaining.delete(id);
+          return remaining;
+        });
+      }
+      if (!stop.current) navigate('/dashboard');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Scoring stopped. Please retry.');
+    } finally {
+      setProgress('');
+      void refreshCredits();
+    }
+  }
 
-interface SelectedFile {
-  file: File;
-  preview: string;
+  async function download() {
+    if (!session) return;
+    setDownloading(true);
+    setError('');
+    try {
+      const response = await triageRequest(session.access_token, results.job_id + '/download');
+      const url = URL.createObjectURL(await response.blob());
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'shortlist-' + results.job_id.slice(0, 8) + '.zip';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not download the shortlist.');
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  const busy = Boolean(progress) || downloading;
+  return (
+    <div className="max-w-5xl mx-auto">
+      <div className="flex items-center justify-between gap-4 mb-2">
+        <h1 className="text-3xl font-semibold">Your shortlist</h1>
+        <button className="underline text-sm disabled:opacity-50" onClick={close} disabled={busy}>
+          New triage
+        </button>
+      </div>
+      <p className="mb-6 text-[var(--text-secondary)]">
+        AI picked {photos.length} of {results.total_input} photos. Choose the ones to save and score
+        in your cloud library.
+      </p>
+      <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
+        <div className="flex items-center gap-4 text-sm">
+          <span>{selected.size} selected</span>
+          <button
+            className="underline disabled:opacity-50"
+            disabled={busy || done.size === photos.length}
+            onClick={() => {
+              setSelected(
+                selected.size
+                  ? new Set()
+                  : new Set(photos.map((p) => p.id).filter((id) => !done.has(id))),
+              );
+            }}
+          >
+            {selected.size ? 'Clear selection' : 'Select all'}
+          </button>
+        </div>
+        <button
+          onClick={download}
+          disabled={busy}
+          className="flex items-center gap-2 text-sm disabled:opacity-50"
+        >
+          <Download size={16} aria-hidden />{' '}
+          {downloading ? 'Preparing ZIP…' : 'Download full shortlist'}
+        </button>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 mb-6">
+        {photos.map((photo) => {
+          const picked = selected.has(photo.id);
+          const saved = done.has(photo.id);
+          return (
+            <button
+              type="button"
+              key={photo.id}
+              disabled={busy || saved}
+              aria-pressed={picked}
+              onClick={() => toggle(photo.id)}
+              className={
+                'min-w-0 overflow-hidden rounded-xl border-2 text-left bg-[var(--bg-secondary)] ' +
+                (picked ? 'border-[var(--cloud-accent)]' : 'border-transparent')
+              }
+            >
+              <div className="relative aspect-[4/3] bg-[var(--bg-tertiary)] grid place-items-center">
+                {photo.thumbnail_url ? (
+                  <img
+                    src={photo.thumbnail_url}
+                    alt=""
+                    loading="lazy"
+                    className={
+                      'w-full h-full absolute object-cover ' + (picked || saved ? '' : 'opacity-55')
+                    }
+                  />
+                ) : (
+                  <ImageOff className="opacity-60" aria-hidden />
+                )}
+                <span
+                  className={
+                    'absolute top-2 right-2 w-6 h-6 rounded-full grid place-items-center ' +
+                    (picked
+                      ? 'bg-violet-300 text-gray-950'
+                      : saved
+                        ? 'bg-emerald-300 text-gray-950'
+                        : 'border border-white bg-black/30')
+                  }
+                >
+                  {saved ? (
+                    <CheckCircle2 size={17} aria-hidden />
+                  ) : (
+                    picked && <Check size={17} aria-hidden />
+                  )}
+                </span>
+              </div>
+              <p className="px-3 py-2 text-sm truncate">
+                {saved && 'Saved · '}
+                {photo.original_filename}
+              </p>
+            </button>
+          );
+        })}
+      </div>
+      <div className="sticky bottom-0 bg-[var(--bg-primary)] border-t border-[var(--border-color)] py-4">
+        {error && (
+          <p role="alert" className="text-rose-400 mb-3">
+            {error}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-4">
+          <button
+            className={primary}
+            disabled={busy || !selected.size}
+            aria-live="polite"
+            onClick={score}
+          >
+            {progress || 'Score selected'}
+          </button>
+          {progress && (
+            <button
+              className="underline text-sm"
+              onClick={() => {
+                stop.current = true;
+              }}
+            >
+              Stop after this photo
+            </button>
+          )}
+          {done.size > 0 && (
+            <Link className="underline text-sm" to="/dashboard">
+              {done.size} in library
+            </Link>
+          )}
+          {!progress && (
+            <p className="text-sm text-[var(--text-secondary)]">
+              Up to {creditLabel(selected.size)}
+              {credits !== null && ' · ' + credits + ' available'}. Cached reviews are free.
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export default function Triage() {
-  const navigate = useNavigate();
   const { credits } = useAuth();
-  const {
-    isStarting,
-    isUploading,
-    uploadProgress,
-    isProcessing,
-    isDownloading,
-    downloadError,
-    isLoadingActiveJobs,
-    activeJobs,
-    job,
-    status,
-    results,
-    error,
-    startTriage,
-    resumeJob,
-    downloadSelected,
-    cancelTriage,
-    proceedToScoring,
-    reset: hookReset,
-  } = useTriage();
-
-  // Local state for file selection step
-  const [files, setFiles] = useState<SelectedFile[]>([]);
-  const [isDragging, setIsDragging] = useState(false);
-  const [isProcessingFiles, setIsProcessingFiles] = useState(false);
-  const [processingProgress, setProcessingProgress] = useState({ current: 0, total: 0, fileName: '' });
+  const { uploaded, open, jobId, start, cancel, recent, results, status, error } = useTriage();
+  const selection = useCloudFiles(2000);
+  const { files, setFiles, preparing, clear } = selection;
   const [target, setTarget] = useState('25%');
   const [criteria, setCriteria] = useState('standout');
   const [passes, setPasses] = useState<1 | 2>(2);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const cost = calculateTriageCredits(files.length);
 
-  const validateFile = (file: File): string | null => {
-    if (!ALLOWED_TYPES.includes(file.type) && !isHeicFile(file)) {
-      return 'File type not supported. Use JPEG, PNG, HEIC, or WebP.';
-    }
-    if (file.size > MAX_FILE_SIZE) {
-      return 'File size exceeds 50MB limit.';
-    }
-    return null;
-  };
-
-  const addFiles = useCallback(async (newFiles: FileList | File[]) => {
-    const fileArray = Array.from(newFiles);
-    setIsProcessingFiles(true);
-    setProcessingProgress({ current: 0, total: fileArray.length, fileName: '' });
-
-    const selected: SelectedFile[] = [];
-    for (let i = 0; i < fileArray.length; i++) {
-      const file = fileArray[i];
-      const err = validateFile(file);
-      if (err) continue; // skip invalid files
-
-      const isHeic = isHeicFile(file);
-      setProcessingProgress({
-        current: i,
-        total: fileArray.length,
-        fileName: isHeic ? `Converting ${file.name}` : `Processing ${file.name}`,
-      });
-
-      const preview = isHeic ? await convertHeicToJpeg(file) : URL.createObjectURL(file);
-      selected.push({ file, preview });
-    }
-
-    setFiles((prev) => [...prev, ...selected]);
-    setIsProcessingFiles(false);
-    setProcessingProgress({ current: 0, total: 0, fileName: '' });
-  }, []);
-
-  const handleDragOver = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(true);
-  }, []);
-
-  const handleDragLeave = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-  }, []);
-
-  const handleDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault();
-      setIsDragging(false);
-      if (e.dataTransfer.files.length > 0) addFiles(e.dataTransfer.files);
-    },
-    [addFiles]
-  );
-
-  const handleFileSelect = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      if (e.target.files && e.target.files.length > 0) addFiles(e.target.files);
-      // Reset so re-selecting the same file triggers change again
-      e.target.value = '';
-    },
-    [addFiles]
-  );
-
-  const removeFile = useCallback((index: number) => {
-    setFiles((prev) => {
-      const next = [...prev];
-      URL.revokeObjectURL(next[index].preview);
-      next.splice(index, 1);
-      return next;
-    });
-  }, []);
-
-  const clearFiles = useCallback(() => {
-    setFiles((prev) => {
-      prev.forEach((f) => URL.revokeObjectURL(f.preview));
-      return [];
-    });
-  }, []);
-
-  // Combined reset: clears hook state + local file state
-  const reset = useCallback(() => {
-    hookReset();
-    clearFiles();
-  }, [hookReset, clearFiles]);
-
-  const handleStart = async () => {
-    if (files.length === 0) return;
-    const config: TriageConfig = { target, criteria, passes };
-    await startTriage(
-      files.map((f) => f.file),
-      config
-    );
-  };
-
-  const handleProceed = async () => {
-    if (!results) return;
-    const resp = await proceedToScoring(results.job_id);
-    if (resp) navigate('/dashboard');
-  };
-
-  const estimatedCredits = calculateTriageCredits(files.length);
-
-  // --- Determine which step to render ---
-
-  // Error state
-  if (error && !isProcessing && !isUploading && !isStarting) {
+  if (results)
     return (
-      <div className="max-w-4xl mx-auto">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-[var(--text-primary)] mb-2">Triage</h1>
-        </div>
-        <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-8 text-center">
-          <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-red-500/20 flex items-center justify-center">
-            <svg className="w-8 h-8 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" />
-            </svg>
-          </div>
-          <p className="text-red-400 text-lg mb-6">{error}</p>
-          <button
-            onClick={reset}
-            className="px-6 py-3 bg-[#e94560] text-white rounded-lg font-semibold hover:bg-[#c73e54] transition-colors"
-          >
-            Try Again
-          </button>
-        </div>
-      </div>
+      <Shortlist
+        results={results}
+        close={() => {
+          clear();
+          open('');
+        }}
+      />
     );
-  }
 
-  // Results state
-  if (results) {
+  if (uploaded !== null || jobId) {
+    const pct = uploaded !== null ? (100 * uploaded) / files.length : status?.progress?.percentage;
+    const phase =
+      uploaded !== null
+        ? uploaded < files.length
+          ? 'Uploading ' + uploaded + ' of ' + files.length
+          : 'Starting triage…'
+        : status?.progress?.message || 'Opening shortlist…';
     return (
-      <div className="max-w-4xl mx-auto">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-[var(--text-primary)] mb-2">Triage Results</h1>
-          <p className="text-[var(--text-secondary)]">
-            Your photos have been triaged. Review the selected photos below.
-          </p>
-        </div>
-
-        {/* Summary Stats */}
-        <div className="grid grid-cols-3 gap-4 mb-8">
-          <div className="bg-[var(--bg-secondary)] rounded-lg p-4 text-center border border-[var(--border-color)]">
-            <p className="text-2xl font-bold text-[var(--text-primary)]">{results.total_input}</p>
-            <p className="text-sm text-[var(--text-muted)]">Total Input</p>
-          </div>
-          <div className="bg-[var(--bg-secondary)] rounded-lg p-4 text-center border border-[var(--border-color)]">
-            <p className="text-2xl font-bold text-[var(--text-primary)]">{results.pass1_survivors}</p>
-            <p className="text-sm text-[var(--text-muted)]">Pass 1 Survivors</p>
-          </div>
-          <div className="bg-[var(--bg-secondary)] rounded-lg p-4 text-center border border-[var(--border-color)]">
-            <p className="text-2xl font-bold text-[#e94560]">{results.final_selected}</p>
-            <p className="text-sm text-[var(--text-muted)]">Final Selected</p>
-          </div>
-        </div>
-
-        {/* Selected Photos Grid */}
-        {results.selected_photos.length > 0 && (
-          <div className="mb-8">
-            <h2 className="text-xl font-semibold text-[var(--text-primary)] mb-4">
-              Selected Photos ({results.selected_photos.length})
-            </h2>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              {results.selected_photos.map((photo) => (
-                <div
-                  key={photo.id}
-                  className="bg-[var(--bg-secondary)] rounded-lg overflow-hidden border border-[var(--border-color)]"
-                >
-                  {photo.thumbnail_url ? (
-                    <img
-                      src={photo.thumbnail_url}
-                      alt={photo.original_filename}
-                      className="w-full h-32 object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-32 bg-[var(--bg-tertiary)] flex items-center justify-center">
-                      <svg className="w-8 h-8 text-[var(--text-muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                      </svg>
-                    </div>
-                  )}
-                  <div className="p-2">
-                    <p className="text-xs text-[var(--text-muted)] truncate">{photo.original_filename}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Action Buttons */}
-        <div className="flex gap-4">
-          <button
-            onClick={() => downloadSelected(results.job_id)}
-            disabled={isDownloading}
-            className="flex-1 py-3 bg-[var(--bg-secondary)] text-[var(--text-primary)] rounded-lg font-semibold border border-[var(--border-color)] hover:border-[#e94560]/50 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
-          >
-            {isDownloading ? (
-              <>
-                <div className="animate-spin w-5 h-5 border-2 border-[var(--text-primary)] border-t-transparent rounded-full" />
-                Downloading...
-              </>
-            ) : (
-              <>
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                </svg>
-                Download Selected
-              </>
-            )}
-          </button>
-          <button
-            onClick={handleProceed}
-            className="flex-1 py-3 bg-[#e94560] text-white rounded-lg font-semibold hover:bg-[#c73e54] transition-colors"
-          >
-            Score Selected
-          </button>
-          <button
-            onClick={reset}
-            className="px-6 py-3 bg-[var(--bg-tertiary)] text-[var(--text-primary)] rounded-lg hover:opacity-80 transition-opacity"
-          >
-            New Triage
-          </button>
-        </div>
-
-        {/* Download Error (inline, doesn't hide results) */}
-        {downloadError && (
-          <div className="mt-4 p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-center">
-            <p className="text-red-400 text-sm">{downloadError}</p>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  // Processing state
-  if (isProcessing || isUploading || isStarting) {
-    const progressPct = status?.progress?.percentage ?? 0;
-    const phase = isUploading
-      ? 'Uploading photos...'
-      : isStarting
-        ? 'Starting triage...'
-        : status?.progress?.message ?? 'Processing...';
-
-    return (
-      <div className="max-w-4xl mx-auto">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-[var(--text-primary)] mb-2">Triage</h1>
-          <p className="text-[var(--text-secondary)]">Processing your photos...</p>
-        </div>
-
-        <div className="bg-[var(--bg-secondary)] rounded-xl p-8 border border-[var(--border-color)]">
-          {/* Spinner */}
-          <div className="w-16 h-16 mx-auto mb-6 flex items-center justify-center">
-            <div className="animate-spin w-12 h-12 border-4 border-[#e94560] border-t-transparent rounded-full" />
-          </div>
-
-          {/* Phase */}
-          <p className="text-lg text-[var(--text-primary)] text-center mb-4">{phase}</p>
-
-          {/* Upload Progress */}
-          {isUploading && uploadProgress && (
-            <div className="max-w-md mx-auto mb-4">
-              <div className="h-2 bg-[var(--bg-tertiary)] rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-[#e94560] rounded-full transition-all duration-300"
-                  style={{ width: `${(uploadProgress.uploaded / uploadProgress.total) * 100}%` }}
-                />
-              </div>
-              <p className="text-sm text-[var(--text-muted)] mt-1 text-center">
-                Uploading {uploadProgress.uploaded} / {uploadProgress.total}
-                {uploadProgress.currentFile && (
-                  <span className="block truncate">{uploadProgress.currentFile}</span>
-                )}
-              </p>
-            </div>
-          )}
-
-          {/* Processing Progress */}
-          {isProcessing && status?.progress && (
-            <div className="max-w-md mx-auto mb-4">
-              <div className="h-2 bg-[var(--bg-tertiary)] rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-[#e94560] rounded-full transition-all duration-300"
-                  style={{ width: `${progressPct}%` }}
-                />
-              </div>
-              <p className="text-sm text-[var(--text-muted)] mt-1 text-center">
-                Step {status.progress.current_step} / {status.progress.total_steps} ({Math.round(progressPct)}%)
-              </p>
-            </div>
-          )}
-
-          {/* Cancel Button */}
-          {isProcessing && job && (
-            <div className="text-center mt-6">
-              <button
-                onClick={() => cancelTriage(job.job_id)}
-                className="px-6 py-2 text-[var(--text-muted)] hover:text-red-400 transition-colors text-sm"
-              >
-                Cancel
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  // Upload / file selection state (default)
-  return (
-    <div className="max-w-4xl mx-auto">
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-[var(--text-primary)] mb-2">Triage</h1>
-        <p className="text-[var(--text-secondary)]">
-          Upload a batch of photos to quickly identify the best ones. Triage uses AI to select standout photos from large sets.
-        </p>
-      </div>
-
-      {/* Drop Zone */}
-      <div
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-        onClick={() => !isProcessingFiles && fileInputRef.current?.click()}
-        className={`
-          border-2 border-dashed rounded-xl p-12 text-center transition-colors
-          ${isProcessingFiles ? 'cursor-wait' : 'cursor-pointer'}
-          ${isDragging ? 'border-[#e94560] bg-[#e94560]/10' : 'border-[var(--border-color)] hover:border-[#e94560]/50'}
-        `}
-      >
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept={ALLOWED_TYPES.join(',')}
-          multiple
-          onChange={handleFileSelect}
-          className="hidden"
-          disabled={isProcessingFiles}
+      <div className="max-w-lg mx-auto text-center py-16">
+        <LoaderCircle
+          aria-hidden
+          size={40}
+          className="mx-auto animate-spin text-[var(--cloud-accent)] mb-6"
         />
-
-        {isProcessingFiles ? (
-          <div className="py-4">
-            <div className="w-16 h-16 mx-auto mb-4 flex items-center justify-center">
-              <div className="animate-spin w-12 h-12 border-4 border-[#e94560] border-t-transparent rounded-full" />
-            </div>
-            <p className="text-lg text-[var(--text-primary)] mb-4">
-              Processing {processingProgress.total} file{processingProgress.total !== 1 ? 's' : ''}...
-            </p>
-            <div className="max-w-xs mx-auto mb-3">
-              <div className="h-2 bg-[var(--bg-tertiary)] rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-[#e94560] rounded-full transition-all duration-300"
-                  style={{ width: `${((processingProgress.current + 1) / processingProgress.total) * 100}%` }}
-                />
-              </div>
-              <p className="text-sm text-[var(--text-muted)] mt-1">
-                {processingProgress.current + 1} / {processingProgress.total}
-              </p>
-            </div>
-            <p className="text-sm text-[var(--text-secondary)]">{processingProgress.fileName}</p>
-          </div>
-        ) : (
-          <>
-            <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-[var(--bg-tertiary)] flex items-center justify-center">
-              <svg className="w-8 h-8 text-[var(--text-muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-              </svg>
-            </div>
-            <p className="text-lg text-[var(--text-primary)] mb-2">
-              {isDragging ? 'Drop photos here' : 'Drag & drop photos here'}
-            </p>
-            <p className="text-sm text-[var(--text-muted)]">
-              or click to select files (JPEG, PNG, HEIC, WebP up to 50MB)
-            </p>
-          </>
+        <h1 role="status" className="text-2xl font-semibold mb-4">
+          {phase}
+        </h1>
+        <progress
+          value={pct}
+          max={100}
+          aria-label="Triage progress"
+          className="w-full accent-violet-400 h-2"
+        />
+        {error && (
+          <p role="alert" className="text-rose-400 mt-4">
+            {error}
+          </p>
         )}
-      </div>
-
-      {/* Selected Files Preview */}
-      {files.length > 0 && (
-        <div className="mt-8">
-          <div className="flex justify-between items-center mb-4">
-            <h2 className="text-xl font-semibold text-[var(--text-primary)]">
-              Selected Photos ({files.length})
-            </h2>
-            <button
-              onClick={() => {
-                files.forEach((f) => URL.revokeObjectURL(f.preview));
-                setFiles([]);
-              }}
-              className="text-sm text-[var(--text-muted)] hover:text-red-400 transition-colors"
-            >
-              Clear All
+        {uploaded === null && (
+          <div className="mt-8 flex justify-center gap-5">
+            <button className={secondary} onClick={() => open('')}>
+              Finish in background
+            </button>
+            <button className="text-sm underline" onClick={cancel}>
+              Cancel triage
             </button>
           </div>
+        )}
+      </div>
+    );
+  }
 
-          <div className="grid grid-cols-3 md:grid-cols-6 gap-3">
-            {files.map((f, i) => (
-              <div key={i} className="relative bg-[var(--bg-secondary)] rounded-lg overflow-hidden">
-                <img src={f.preview} alt={f.file.name} className="w-full h-20 object-cover" />
+  return (
+    <div className="max-w-4xl mx-auto">
+      <h1 className="text-3xl font-semibold mb-3">Triage</h1>
+      <p className="text-[var(--text-secondary)] mb-6">
+        Compare up to 2,000 photos on AI-reviewed contact sheets. Originals go to temporary cloud
+        storage. You have 24 hours to download the shortlist or score individual picks.
+      </p>
+      <CloudPhotoPicker selection={selection} />
+      {error && (
+        <p className="mt-4 text-rose-400" role="alert">
+          {error}
+        </p>
+      )}
+      {files.length > 0 && (
+        <>
+          <div className="my-5 flex items-center justify-between gap-3">
+            <h2 className="text-lg font-medium">
+              {files.length} {files.length === 1 ? 'photo' : 'photos'}
+            </h2>
+            <button onClick={clear} disabled={Boolean(preparing)} className="text-sm underline">
+              Clear selection
+            </button>
+          </div>
+          <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-7 gap-2 max-h-80 overflow-y-auto">
+            {files.map(({ id, file, thumb }) => (
+              <div key={id} className="relative min-w-0">
+                <PhotoImage
+                  src={thumb}
+                  loading="lazy"
+                  alt=""
+                  className="w-full aspect-[4/3] rounded-lg object-cover"
+                />
+                <p className="text-xs my-1 truncate text-[var(--text-secondary)]">{file.name}</p>
                 <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    removeFile(i);
-                  }}
-                  className="absolute top-1 right-1 w-5 h-5 bg-red-500 rounded-full flex items-center justify-center text-white hover:bg-red-600 text-xs"
+                  aria-label={'Remove ' + file.name}
+                  className="absolute right-1 top-1 bg-black/70 p-1 rounded-full text-white"
+                  disabled={Boolean(preparing)}
+                  onClick={() => setFiles((current) => current.filter((photo) => photo.id !== id))}
                 >
-                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
+                  <X size={15} />
                 </button>
-                <div className="p-1">
-                  <p className="text-[10px] text-[var(--text-muted)] truncate">{f.file.name}</p>
-                </div>
               </div>
             ))}
           </div>
-        </div>
-      )}
-
-      {/* Config Controls */}
-      {files.length > 0 && (
-        <div className="mt-6 bg-[var(--bg-secondary)] rounded-xl p-6 border border-[var(--border-color)]">
-          <h3 className="text-lg font-semibold text-[var(--text-primary)] mb-4">Triage Settings</h3>
-          <div className="grid grid-cols-3 gap-4">
-            <div>
-              <label className="block text-sm text-[var(--text-secondary)] mb-1">Target Selection</label>
+          <div className="grid sm:grid-cols-3 gap-4 my-6 text-sm">
+            <label>
+              Keep
               <select
                 value={target}
-                onChange={(e) => setTarget(e.target.value)}
-                className="w-full bg-[var(--bg-tertiary)] text-[var(--text-primary)] rounded-lg px-3 py-2 border border-[var(--border-color)] focus:border-[#e94560] focus:outline-none"
+                onChange={(event) => setTarget(event.target.value)}
+                className={field}
               >
-                <option value="10%">Top 10%</option>
-                <option value="25%">Top 25%</option>
-                <option value="50%">Top 50%</option>
+                {['10%', '25%', '50%'].map((value) => (
+                  <option key={value} value={value}>
+                    Top {value}
+                  </option>
+                ))}
               </select>
-            </div>
-            <div>
-              <label className="block text-sm text-[var(--text-secondary)] mb-1">Criteria</label>
+            </label>
+            <label>
+              Prioritize
               <select
                 value={criteria}
-                onChange={(e) => setCriteria(e.target.value)}
-                className="w-full bg-[var(--bg-tertiary)] text-[var(--text-primary)] rounded-lg px-3 py-2 border border-[var(--border-color)] focus:border-[#e94560] focus:outline-none"
+                onChange={(event) => setCriteria(event.target.value)}
+                className={field}
               >
-                <option value="standout">Standout</option>
-                <option value="quality">Quality</option>
+                <option value="standout">Visual impact</option>
+                <option value="quality">Technical quality</option>
               </select>
-            </div>
-            <div>
-              <label className="block text-sm text-[var(--text-secondary)] mb-1">Passes</label>
+            </label>
+            <label>
+              Review
               <select
                 value={passes}
-                onChange={(e) => setPasses(Number(e.target.value) as 1 | 2)}
-                className="w-full bg-[var(--bg-tertiary)] text-[var(--text-primary)] rounded-lg px-3 py-2 border border-[var(--border-color)] focus:border-[#e94560] focus:outline-none"
+                onChange={(event) => setPasses(event.target.value === '1' ? 1 : 2)}
+                className={field}
               >
-                <option value={1}>1 Pass (faster)</option>
-                <option value={2}>2 Passes (more accurate)</option>
+                <option value="1">One pass</option>
+                <option value="2">Two passes</option>
               </select>
-            </div>
+            </label>
           </div>
-
-          {/* Credit Estimate & Start */}
-          <div className="mt-6 flex items-center justify-between">
-            <div className="text-sm text-[var(--text-secondary)]">
-              Estimated cost: <span className="text-[#e94560] font-semibold">{estimatedCredits} credit{estimatedCredits !== 1 ? 's' : ''}</span>
-              {credits !== null && (
-                <span className="ml-2 text-[var(--text-muted)]">
-                  (you have <span className={credits < estimatedCredits ? 'text-red-400' : 'text-green-400'}>{credits}</span>)
-                </span>
-              )}
-            </div>
+          <div className="flex flex-wrap gap-4 items-center">
             <button
-              onClick={handleStart}
-              disabled={files.length === 0 || (credits !== null && credits < estimatedCredits)}
-              className="px-8 py-3 bg-[#e94560] text-white rounded-lg font-semibold hover:bg-[#c73e54] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className={primary}
+              disabled={Boolean(preparing) || (credits !== null && credits < cost)}
+              onClick={() =>
+                start(
+                  files.map(({ file }) => file),
+                  { target, criteria, passes },
+                )
+              }
             >
-              Start Triage
+              Start triage · {creditLabel(cost)}
             </button>
+            {credits !== null && (
+              <p className="text-sm text-[var(--text-secondary)]">
+                {creditLabel(credits)} available{' '}
+                {credits < cost && (
+                  <Link className="underline" to="/pricing">
+                    Get credits
+                  </Link>
+                )}
+              </p>
+            )}
           </div>
-          {credits !== null && credits < estimatedCredits && (
-            <p className="text-red-400 text-sm mt-2 text-right">Not enough credits.</p>
-          )}
-        </div>
+        </>
       )}
-
-      {/* Active Jobs */}
-      {(activeJobs.length > 0 || isLoadingActiveJobs) && (
-        <div className="mt-8">
-          <h2 className="text-xl font-semibold text-[var(--text-primary)] mb-4">Active Jobs</h2>
-          {isLoadingActiveJobs ? (
-            <div className="bg-[var(--bg-secondary)] rounded-lg p-4 border border-[var(--border-color)]">
-              <p className="text-[var(--text-muted)] text-sm">Loading active jobs...</p>
+      {recent.length > 0 && (
+        <section className="mt-10">
+          <h2 className="text-xl font-semibold mb-4">Recent jobs</h2>
+          {recent.map((item) => (
+            <div
+              key={item.job_id}
+              className="flex items-center justify-between gap-3 border-t border-[var(--border-color)] py-4"
+            >
+              <div>
+                <p>
+                  {item.total_input} photos ·{' '}
+                  {item.status === 'completed'
+                    ? 'Ready'
+                    : Math.round(item.progress_percentage) + '%'}
+                </p>
+                <p className="text-[var(--text-secondary)] text-sm">
+                  {new Date(item.created_at).toLocaleString()}
+                </p>
+              </div>
+              <button
+                className={secondary}
+                disabled={Boolean(preparing)}
+                onClick={() => open(item.job_id)}
+              >
+                {item.status === 'completed' ? 'View shortlist' : 'Resume'}
+              </button>
             </div>
-          ) : (
-            <div className="space-y-3">
-              {activeJobs.map((j) => (
-                <div
-                  key={j.job_id}
-                  className="bg-[var(--bg-secondary)] rounded-lg p-4 border border-[var(--border-color)] flex items-center justify-between"
-                >
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="text-sm font-medium text-[var(--text-primary)]">
-                        {j.total_input} photos
-                      </span>
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400">
-                        {j.phase}
-                      </span>
-                    </div>
-                    <div className="h-1.5 bg-[var(--bg-tertiary)] rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-[#e94560] rounded-full transition-all"
-                        style={{ width: `${j.progress_percentage}%` }}
-                      />
-                    </div>
-                    <p className="text-xs text-[var(--text-muted)] mt-1">
-                      {Math.round(j.progress_percentage)}% complete
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => resumeJob(j.job_id)}
-                    className="ml-4 px-4 py-2 bg-[#e94560] text-white rounded-lg text-sm font-medium hover:bg-[#c73e54] transition-colors"
-                  >
-                    Resume
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+          ))}
+        </section>
       )}
     </div>
   );

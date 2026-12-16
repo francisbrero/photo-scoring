@@ -17,21 +17,32 @@ except ImportError:
     pass
 
 
+def prepare_preview(source: Image.Image) -> Image.Image:
+    """Apply orientation and render transparency on white, like the browser."""
+    image = ImageOps.exif_transpose(source)
+    if "A" in image.getbands() or "transparency" in image.info:
+        rgba = image.convert("RGBA")
+        preview = Image.new("RGB", image.size, "white")
+        preview.paste(rgba, mask=rgba.getchannel("A"))
+        return preview
+    return image if image.mode in ("RGB", "L") else image.convert("RGB")
+
+
+def load_oriented_image(image_path: Path) -> Image.Image:
+    """Decode an original once, including orientation and transparency."""
+    try:
+        with Image.open(image_path) as source:
+            return prepare_preview(source)
+    except Image.DecompressionBombError as exc:
+        raise ValueError(f"{image_path.name} exceeds the safe image size") from exc
+
+
 def load_and_preprocess_image(
     image_path: Path, max_dimension: int = MAX_IMAGE_DIMENSION
 ) -> Image.Image:
     """Load image, apply EXIF transpose, convert to RGB, resize if needed."""
-    img = Image.open(image_path)
-    img = ImageOps.exif_transpose(img)
-
-    if img.mode not in ("RGB", "L"):
-        img = img.convert("RGB")
-
-    if max(img.size) > max_dimension:
-        ratio = max_dimension / max(img.size)
-        new_size = (int(img.size[0] * ratio), int(img.size[1] * ratio))
-        img = img.resize(new_size, Image.Resampling.LANCZOS)
-
+    img = load_oriented_image(image_path)
+    img.thumbnail((max_dimension, max_dimension), Image.Resampling.LANCZOS)
     return img
 
 

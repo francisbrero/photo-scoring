@@ -1,25 +1,45 @@
 """Triage router for grid-based photo filtering."""
 
-import hashlib
-import io
+import asyncio
+import logging
+import re
+import tempfile
 import uuid
 import zipfile
+from collections import defaultdict
 from datetime import datetime
+from pathlib import PurePosixPath
 
-from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    UploadFile,
+    status,
+)
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from postgrest.exceptions import APIError
+from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 
-from ..config import get_settings
-from ..dependencies import CurrentUser, SupabaseClient
+from ..dependencies import CurrentUser, SupabaseClient, require_internal_key
 from ..services.credits import CreditService, InsufficientCreditsError
+from ..services.library import (
+    IMAGE_EXTENSIONS,
+    MAX_FILE_SIZE,
+    download_photo,
+    photo_urls,
+    save_library_photo,
+    score_library_photo,
+)
 from ..services.triage import TriageService, calculate_triage_credits
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
-# Allowed image types
-ALLOWED_TYPES = {"image/jpeg", "image/png", "image/heic", "image/heif", "image/webp"}
-MAX_FILE_SIZE = 50 * 1024 * 1024  # 50MB
 MAX_PHOTOS = 2000
 
 
@@ -82,9 +102,14 @@ class TriageResultsResponse(BaseModel):
     criteria: str
 
 
-class ProceedResponse(BaseModel):
-    """Response when proceeding to full scoring."""
+class ProceedRequest(BaseModel):
+    photo_ids: list[uuid.UUID] = Field(min_length=1, max_length=MAX_PHOTOS)
 
+
+class ProceedResponse(BaseModel):
+    """Keep queued_count for clients that predate synchronous scoring."""
+
+    scored_count: int
     queued_count: int
     credits_deducted: int
 
@@ -135,20 +160,23 @@ class ActiveJobsResponse(BaseModel):
 async def get_active_jobs(
     user: CurrentUser,
     supabase: SupabaseClient,
+    include_completed: bool = False,
 ):
-    """Get all active (pending or processing) triage jobs for the current user.
+    """Get active jobs and optionally selections that have not yet expired.
 
     Returns:
         List of active job summaries.
     """
     triage_service = TriageService(supabase)
-    jobs = await triage_service.get_active_jobs(user.id)
+    jobs = await triage_service.get_active_jobs(user.id, include_completed)
 
     summaries = []
     for job in jobs:
         current = job.get("current_step", 0)
         total = job.get("total_steps", 1)
         percentage = (current / total * 100) if total > 0 else 0
+        if job["status"] == "completed":
+            percentage = 100
 
         summaries.append(
             ActiveJobSummary(
@@ -164,6 +192,37 @@ async def get_active_jobs(
     return ActiveJobsResponse(jobs=summaries)
 
 
+class StorageFileInfo(BaseModel):
+    original_name: str
+    storage_path: str
+    size: int = Field(gt=0, le=MAX_FILE_SIZE)
+
+
+class StartFromStorageRequest(BaseModel):
+    job_id: uuid.UUID
+    files: list[StorageFileInfo] = Field(min_length=1, max_length=MAX_PHOTOS)
+    target: str = "10%"
+    criteria: str = "standout"
+    passes: int = 2
+
+
+def _validate_config(count: int, passes: int, target: str) -> None:
+    if not 1 <= count <= MAX_PHOTOS:
+        raise HTTPException(400, f"Choose between 1 and {MAX_PHOTOS} photos.")
+    if passes not in (1, 2):
+        raise HTTPException(400, "Passes must be 1 or 2")
+    try:
+        valid = (
+            (0 < float(target[:-1]) <= 100)
+            if target.endswith("%")
+            else (0 < int(target) <= MAX_PHOTOS)
+        )
+    except ValueError:
+        valid = False
+    if not valid:
+        raise HTTPException(400, "Choose a positive photo count or percentage up to 100%.")
+
+
 @router.post("/start", response_model=TriageStartResponse)
 async def start_triage(
     user: CurrentUser,
@@ -174,133 +233,115 @@ async def start_triage(
     criteria: str = Form(default="standout"),
     passes: int = Form(default=2),
 ):
-    """Start a triage job with uploaded images.
-
-    Uploads images to temporary storage, deducts credits, and starts
-    background processing.
-
-    Args:
-        files: List of image files to triage.
-        target: Selection target (e.g., "10%" or "50").
-        criteria: Selection criteria ("standout", "quality", or custom).
-        passes: Number of passes (1 or 2).
-
-    Returns:
-        Job ID and status information.
-    """
-    # Validate file count
-    if len(files) > MAX_PHOTOS:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Maximum {MAX_PHOTOS} photos allowed per triage",
+    """Upload originals one at a time, then use the same flow as the web client."""
+    _validate_config(len(files), passes, target)
+    if any(file.content_type not in IMAGE_EXTENSIONS for file in files):
+        raise HTTPException(400, "Use JPEG, PNG, WebP or HEIF photos.")
+    job_id = uuid.uuid4()
+    uploaded: list[StorageFileInfo] = []
+    bucket = supabase.storage.from_("photos")
+    try:
+        for file in files:
+            content = await file.read(MAX_FILE_SIZE + 1)
+            if not 0 < len(content) <= MAX_FILE_SIZE:
+                raise HTTPException(400, "Photos must be nonempty and at most 50 MB each.")
+            ext = IMAGE_EXTENSIONS[file.content_type]
+            path = f"triage/{user.id}/{job_id}/{uuid.uuid4()}.{ext}"
+            await asyncio.to_thread(
+                bucket.upload, path, content, {"content-type": file.content_type}
+            )
+            uploaded.append(
+                StorageFileInfo(
+                    original_name=file.filename or f"photo.{ext}",
+                    storage_path=path,
+                    size=len(content),
+                )
+            )
+        request = StartFromStorageRequest(
+            job_id=job_id, files=uploaded, target=target, criteria=criteria, passes=passes
         )
+        return await start_triage_from_storage(request, user, supabase, background_tasks)
+    except Exception:
+        if uploaded:
+            await _remove_temporary_photos(supabase, [item.storage_path for item in uploaded])
+        raise
 
-    if len(files) == 0:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No files provided",
-        )
 
-    # Validate passes
-    if passes not in (1, 2):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Passes must be 1 or 2",
-        )
+@router.post("/start-from-storage", response_model=TriageStartResponse)
+async def start_triage_from_storage(
+    request: StartFromStorageRequest,
+    user: CurrentUser,
+    supabase: SupabaseClient,
+    background_tasks: BackgroundTasks,
+):
+    """Create one owned job and insert the full manifest before charging."""
+    count = len(request.files)
+    _validate_config(count, request.passes, request.target)
+    job_id = str(request.job_id)
+    prefix = f"triage/{user.id}/{job_id}/"
+    for item in request.files:
+        filename = item.storage_path.removeprefix(prefix)
+        if filename == item.storage_path or not re.fullmatch(
+            r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", filename
+        ):
+            raise HTTPException(403, "Invalid storage path for this job.")
+    if len({item.storage_path for item in request.files}) != count:
+        raise HTTPException(400, "A temporary photo was listed more than once.")
 
-    # Calculate and check credits
-    credits_needed = calculate_triage_credits(len(files))
-    credit_service = CreditService(supabase)
+    credits = calculate_triage_credits(count)
+    job = supabase.table("triage_jobs").insert(
+        {
+            "id": job_id,
+            "user_id": user.id,
+            "status": "pending",
+            "phase": "uploading",
+            "target": request.target,
+            "criteria": request.criteria,
+            "passes": request.passes,
+            "total_input": count,
+            "credits_deducted": credits,
+        }
+    )
+    try:
+        await asyncio.to_thread(job.execute)
+    except APIError as exc:
+        if exc.code == "23505":
+            raise HTTPException(409, "This job already exists. Resume it from Triage.") from exc
+        raise
 
     try:
-        await credit_service.deduct_credit(user.id, credits_needed)
-    except InsufficientCreditsError as e:
-        raise HTTPException(
-            status_code=status.HTTP_402_PAYMENT_REQUIRED,
-            detail=f"Insufficient credits: need {e.required}, have {e.available}",
+        manifest = supabase.table("triage_photos").insert(
+            [
+                {
+                    "job_id": job_id,
+                    "original_filename": item.original_name,
+                    "storage_path": item.storage_path,
+                    "file_size": item.size,
+                    "input_index": index,
+                }
+                for index, item in enumerate(request.files)
+            ]
         )
+        await asyncio.to_thread(manifest.execute)
+        await CreditService(supabase).deduct_credit(user.id, credits)
+    except Exception as exc:
+        cleanup = supabase.table("triage_jobs").delete().eq("id", job_id).eq("user_id", user.id)
+        await asyncio.to_thread(cleanup.execute)
+        if isinstance(exc, InsufficientCreditsError):
+            raise HTTPException(
+                402, f"Insufficient credits: need {exc.required}, have {exc.available}"
+            ) from exc
+        raise
 
-    # Create triage job
-    triage_service = TriageService(supabase)
-    job = await triage_service.create_job(
-        user_id=user.id,
-        target=target,
-        criteria=criteria,
-        passes=passes,
-    )
-    job_id = job["id"]
-
-    # Upload files to storage and create photo records
-    uploaded_count = 0
-    for file in files:
-        # Validate file type
-        content_type = file.content_type or ""
-        if content_type not in ALLOWED_TYPES:
-            # Skip invalid files
-            continue
-
-        # Read file content
-        content = await file.read()
-        if len(content) > MAX_FILE_SIZE:
-            continue
-
-        # Compute hash for deduplication
-        image_hash = hashlib.sha256(content).hexdigest()
-
-        # Generate storage path
-        file_ext = file.filename.split(".")[-1] if file.filename else "jpg"
-        storage_path = f"triage/{user.id}/{job_id}/{uuid.uuid4()}.{file_ext}"
-
-        # Upload to Supabase storage
-        try:
-            supabase.storage.from_("photos").upload(
-                storage_path,
-                content,
-                {"content-type": content_type},
-            )
-        except Exception:
-            # Log but continue with other files
-            continue
-
-        # Create photo record
-        await triage_service.add_photo_to_job(
-            job_id=job_id,
-            original_filename=file.filename or "unknown",
-            storage_path=storage_path,
-            image_hash=image_hash,
-            file_size=len(content),
-        )
-        uploaded_count += 1
-
-    if uploaded_count == 0:
-        # Refund credits if no files uploaded
-        await credit_service.refund_credit(user.id, credits_needed)
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No valid images uploaded",
-        )
-
-    # Update job with photo count and credits
-    await triage_service.update_job_status(
-        job_id,
-        total_input=uploaded_count,
-        credits_deducted=credits_needed,
-    )
-
-    # Calculate estimated grids
-    coarse_grids = (uploaded_count + 399) // 400  # 20x20 = 400
-    fine_grids = (int(uploaded_count * 0.25) + 15) // 16  # Estimate 25% pass1, 4x4 = 16
-    estimated_grids = coarse_grids + fine_grids if passes == 2 else coarse_grids
-
-    # Start background processing
-    background_tasks.add_task(run_triage_background, supabase, job_id, user.id, credits_needed)
-
+    coarse = (count + 399) // 400
+    fine = (int(count * 0.25) + 15) // 16 if request.passes == 2 else 0
+    background_tasks.add_task(run_triage_background, supabase, job_id, user.id, credits)
     return TriageStartResponse(
         job_id=job_id,
         status="processing",
-        photo_count=uploaded_count,
-        credits_deducted=credits_needed,
-        estimated_grids=estimated_grids,
+        photo_count=count,
+        credits_deducted=credits,
+        estimated_grids=coarse + fine,
     )
 
 
@@ -311,21 +352,18 @@ async def run_triage_background(
     credits_deducted: int,
 ):
     """Background task to run triage processing."""
-    import logging
-    import traceback
-
-    logger = logging.getLogger(__name__)
     logger.info(f"[TRIAGE-BG] Starting background task for job {job_id}")
 
     triage_service = TriageService(supabase)
+    if not await triage_service.claim_job(job_id, user_id):
+        return
     credit_service = CreditService(supabase)
 
     try:
         await triage_service.run_triage(job_id, user_id)
         logger.info(f"[TRIAGE-BG] Completed job {job_id}")
-    except Exception as e:
-        logger.error(f"[TRIAGE-BG] FAILED job {job_id}: {e}")
-        logger.error(traceback.format_exc())
+    except Exception:
+        logger.exception("Triage failed for job %s", job_id)
         # Refund credits on failure
         try:
             await credit_service.refund_credit(user_id, credits_deducted)
@@ -334,139 +372,6 @@ async def run_triage_background(
             logger.error(f"[TRIAGE-BG] Failed to refund credits: {refund_err}")
     finally:
         triage_service.close()
-
-
-# ==============================================================================
-# Storage-based Upload Endpoint (bypasses Vercel 4.5MB limit)
-# ==============================================================================
-
-
-class StorageFileInfo(BaseModel):
-    """Info about a file uploaded directly to storage."""
-
-    original_name: str
-    storage_path: str
-    size: int
-
-
-class StartFromStorageRequest(BaseModel):
-    """Request body for starting triage from pre-uploaded storage files."""
-
-    job_id: str
-    files: list[StorageFileInfo]
-    target: str = "10%"
-    criteria: str = "standout"
-    passes: int = 2
-
-
-@router.post("/start-from-storage", response_model=TriageStartResponse)
-async def start_triage_from_storage(
-    request: StartFromStorageRequest,
-    user: CurrentUser,
-    supabase: SupabaseClient,
-    background_tasks: BackgroundTasks,
-):
-    """Start a triage job with files already uploaded to storage.
-
-    This endpoint accepts files that were uploaded directly to Supabase Storage
-    by the client, bypassing Vercel's 4.5MB body size limit.
-
-    Args:
-        request: Job ID, file info, and triage config.
-
-    Returns:
-        Job ID and status information.
-    """
-    # Validate file count
-    if len(request.files) > MAX_PHOTOS:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Maximum {MAX_PHOTOS} photos allowed per triage",
-        )
-
-    if len(request.files) == 0:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No files provided",
-        )
-
-    # Validate passes
-    if request.passes not in (1, 2):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Passes must be 1 or 2",
-        )
-
-    # Validate storage paths belong to this user and job
-    expected_prefix = f"triage/{user.id}/{request.job_id}/"
-    for file_info in request.files:
-        if not file_info.storage_path.startswith(expected_prefix):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Invalid storage path - must be in user/job folder",
-            )
-
-    # Calculate and check credits
-    credits_needed = calculate_triage_credits(len(request.files))
-    credit_service = CreditService(supabase)
-
-    try:
-        await credit_service.deduct_credit(user.id, credits_needed)
-    except InsufficientCreditsError as e:
-        raise HTTPException(
-            status_code=status.HTTP_402_PAYMENT_REQUIRED,
-            detail=f"Insufficient credits: need {e.required}, have {e.available}",
-        )
-
-    # Create triage job with provided ID
-    triage_service = TriageService(supabase)
-    job = await triage_service.create_job(
-        user_id=user.id,
-        target=request.target,
-        criteria=request.criteria,
-        passes=request.passes,
-        job_id=request.job_id,  # Use client-provided ID
-    )
-    job_id = job["id"]
-
-    # Create photo records for already-uploaded files
-    for file_info in request.files:
-        # Generate a simple hash from path + size (files already in storage)
-        image_hash = hashlib.sha256(
-            f"{file_info.storage_path}:{file_info.size}".encode()
-        ).hexdigest()
-
-        await triage_service.add_photo_to_job(
-            job_id=job_id,
-            original_filename=file_info.original_name,
-            storage_path=file_info.storage_path,
-            image_hash=image_hash,
-            file_size=file_info.size,
-        )
-
-    # Update job with photo count and credits
-    await triage_service.update_job_status(
-        job_id,
-        total_input=len(request.files),
-        credits_deducted=credits_needed,
-    )
-
-    # Calculate estimated grids
-    photo_count = len(request.files)
-    coarse_grids = (photo_count + 399) // 400  # 20x20 = 400
-    fine_grids = (int(photo_count * 0.25) + 15) // 16  # Estimate 25% pass1, 4x4 = 16
-    estimated_grids = coarse_grids + fine_grids if request.passes == 2 else coarse_grids
-
-    # Start background processing
-    background_tasks.add_task(run_triage_background, supabase, job_id, user.id, credits_needed)
-
-    return TriageStartResponse(
-        job_id=job_id,
-        status="processing",
-        photo_count=photo_count,
-        credits_deducted=credits_needed,
-        estimated_grids=estimated_grids,
-    )
 
 
 # ==============================================================================
@@ -489,30 +394,17 @@ class InternalProcessResponse(BaseModel):
     error: str | None = None
 
 
-@router.post("/internal/process", response_model=InternalProcessResponse)
+@router.post(
+    "/internal/process",
+    response_model=InternalProcessResponse,
+    dependencies=[Depends(require_internal_key)],
+)
 async def internal_process_triage(
     request: InternalProcessRequest,
     background_tasks: BackgroundTasks,
     supabase: SupabaseClient,
-    x_internal_key: str | None = Query(None, alias="x-internal-key"),
 ):
-    """Internal endpoint for Edge Function to process a triage job.
-
-    This endpoint is authenticated via the internal API key (x-internal-key query param),
-    not via user JWT. It starts background processing for a triage job.
-
-    This mirrors the pattern used by /api/photos/internal/process-queue.
-    """
-    # Validate internal API key
-    settings = get_settings()
-    expected_key = settings.get_internal_api_key
-
-    if x_internal_key != expected_key:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid internal API key",
-        )
-
+    """Start an eligible job from a configured worker."""
     job_id = request.job_id
     user_id = request.user_id
 
@@ -555,6 +447,12 @@ async def internal_process_triage(
     )
 
 
+async def _remove_temporary_photos(supabase: SupabaseClient, paths: list[str]) -> None:
+    bucket = supabase.storage.from_("photos")
+    for start in range(0, len(paths), 500):
+        await asyncio.to_thread(bucket.remove, paths[start : start + 500])
+
+
 class InternalCleanupResponse(BaseModel):
     """Response from internal cleanup of expired triage jobs."""
 
@@ -563,10 +461,13 @@ class InternalCleanupResponse(BaseModel):
     files_deleted: int
 
 
-@router.post("/internal/cleanup", response_model=InternalCleanupResponse)
+@router.post(
+    "/internal/cleanup",
+    response_model=InternalCleanupResponse,
+    dependencies=[Depends(require_internal_key)],
+)
 async def internal_cleanup_expired(
     supabase: SupabaseClient,
-    x_internal_key: str | None = Query(None, alias="x-internal-key"),
 ):
     """Clean up expired triage jobs: delete storage files then DB records.
 
@@ -579,35 +480,25 @@ async def internal_cleanup_expired(
     3. Only delete DB row after all storage files are cleaned
     4. Skip jobs where storage deletion fails (retried on next run)
     """
-    import logging
-    from collections import defaultdict
-
-    logger = logging.getLogger(__name__)
-
-    # Validate internal API key
-    settings = get_settings()
-    expected_key = settings.get_internal_api_key
-
-    if x_internal_key != expected_key:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid internal API key",
-        )
-
-    # Get expired jobs with storage paths
-    result = supabase.rpc("get_expired_triage_jobs").execute()
-
-    if not result.data:
-        return InternalCleanupResponse(jobs_cleaned=0, jobs_skipped=0, files_deleted=0)
-
-    # Group storage paths by job_id
+    # Storage paths in a single large job can span several PostgREST pages.
+    # Collect them before deleting any row, which would move the next offset.
     jobs: dict[str, list[str]] = defaultdict(list)
-    for row in result.data:
-        job_id = row["job_id"]
-        if row["storage_path"]:
-            jobs[job_id].append(row["storage_path"])
-        elif job_id not in jobs:
-            jobs[job_id] = []
+    offset = 0
+    while True:
+        page = (
+            supabase.rpc("get_expired_triage_jobs")
+            .order("job_id")
+            .order("storage_path")
+            .range(offset, offset + 499)
+        )
+        rows = (await asyncio.to_thread(page.execute)).data or []
+        for row in rows:
+            paths = jobs[row["job_id"]]
+            if row["storage_path"]:
+                paths.append(row["storage_path"])
+        if len(rows) < 500:
+            break
+        offset += len(rows)
 
     jobs_cleaned = 0
     jobs_skipped = 0
@@ -620,7 +511,7 @@ async def internal_cleanup_expired(
 
         if paths:
             try:
-                supabase.storage.from_("photos").remove(paths)
+                await _remove_temporary_photos(supabase, paths)
                 job_files_deleted = len(paths)
             except Exception as e:
                 error_msg = str(e).lower()
@@ -742,26 +633,16 @@ async def get_triage_results(
     # Get selected photos
     photos = await triage_service.get_job_photos(job_id, selected_only=True)
 
-    # Generate signed URLs for thumbnails
-    selected_photos = []
-    for photo in photos:
-        # Generate signed URL (valid for 1 hour)
-        try:
-            url_result = supabase.storage.from_("photos").create_signed_url(
-                photo["storage_path"], 3600
-            )
-            thumbnail_url = url_result.get("signedURL") or url_result.get("signedUrl")
-        except Exception:
-            thumbnail_url = None
-
-        selected_photos.append(
-            SelectedPhoto(
-                id=photo["id"],
-                original_filename=photo["original_filename"],
-                storage_path=photo["storage_path"],
-                thumbnail_url=thumbnail_url,
-            )
+    urls = await asyncio.to_thread(photo_urls, supabase, photos)
+    selected_photos = [
+        SelectedPhoto(
+            id=photo["id"],
+            original_filename=photo["original_filename"],
+            storage_path=photo["storage_path"],
+            thumbnail_url=urls.get(photo["storage_path"]),
         )
+        for photo in photos
+    ]
 
     return TriageResultsResponse(
         job_id=job_id,
@@ -780,94 +661,62 @@ async def proceed_to_scoring(
     job_id: str,
     user: CurrentUser,
     supabase: SupabaseClient,
-    photo_ids: list[str] | None = None,
+    request: ProceedRequest | list[uuid.UUID] | None = None,
 ):
-    """Queue selected photos for full scoring.
+    """Save selected photos in the permanent library and review each cache miss.
 
-    Args:
-        job_id: The triage job ID.
-        photo_ids: Optional list of specific photo IDs to score.
-                  If not provided, all selected photos are queued.
-
-    Returns:
-        Number of photos queued and credits deducted.
+    An omitted body selects all photos. Accept the original bare list as well
+    as the current object. Validate the entire selection before charging.
     """
-    triage_service = TriageService(supabase)
-    job = await triage_service.get_job(job_id, user.id)
-
+    service = TriageService(supabase)
+    job = await service.get_job(job_id, user.id)
     if not job:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Triage job not found",
-        )
-
+        raise HTTPException(404, "Triage job not found")
     if job["status"] != "completed":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Triage must be completed before proceeding to scoring",
-        )
+        raise HTTPException(400, "Triage must be completed before scoring")
 
-    # Get photos to score
-    photos = await triage_service.get_job_photos(job_id, selected_only=True)
-
-    if photo_ids:
-        photos = [p for p in photos if p["id"] in photo_ids]
-
+    ids = request.photo_ids if isinstance(request, ProceedRequest) else request
+    if ids is not None and (not ids or len(ids) != len(set(ids))):
+        raise HTTPException(400, "Choose one or more distinct photos.")
+    photos = await service.get_job_photos(
+        job_id, selected_only=True, photo_id=str(ids[0]) if ids and len(ids) == 1 else None
+    )
+    if ids is not None:
+        selected = {photo["id"]: photo for photo in photos}
+        if any(str(key) not in selected for key in ids):
+            raise HTTPException(404, "A photo is missing from this selection.")
+        photos = [selected[str(key)] for key in ids]
     if not photos:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No photos to score",
-        )
+        raise HTTPException(400, "No photos to score")
 
-    # Check credits (1 credit per photo for full scoring)
-    credits_needed = len(photos)
-    credit_service = CreditService(supabase)
-
-    try:
-        await credit_service.deduct_credit(user.id, credits_needed)
-    except InsufficientCreditsError as e:
-        raise HTTPException(
-            status_code=status.HTTP_402_PAYMENT_REQUIRED,
-            detail=f"Insufficient credits: need {e.required}, have {e.available}",
-        )
-
-    # Move photos to scored_photos table and queue for scoring
-    queued_count = 0
+    charged = 0
     for photo in photos:
-        try:
-            # Create scored_photos record
-            photo_id = str(uuid.uuid4())
-            supabase.table("scored_photos").insert(
-                {
-                    "id": photo_id,
-                    "user_id": user.id,
-                    "image_path": photo["storage_path"],
-                    "original_filename": photo["original_filename"],
-                    "image_hash": photo.get("image_hash"),
-                }
-            ).execute()
-
-            # Queue for scoring
-            supabase.table("scoring_queue").insert(
-                {
-                    "user_id": user.id,
-                    "photo_id": photo_id,
-                    "status": "pending",
-                }
-            ).execute()
-
-            queued_count += 1
-        except Exception:
-            continue
-
-    # Refund unused credits
-    if queued_count < credits_needed:
-        await credit_service.refund_credit(user.id, credits_needed - queued_count)
+        original = await download_photo(supabase, photo["storage_path"])
+        saved, content = await asyncio.to_thread(
+            save_library_photo, supabase, user.id, original, photo["original_filename"]
+        )
+        if not saved.already_scored:
+            result = await score_library_photo(supabase, user.id, saved.id, content)
+            charged += int(not result.cached)
 
     return ProceedResponse(
-        queued_count=queued_count,
-        credits_deducted=queued_count,
+        scored_count=len(photos), queued_count=len(photos), credits_deducted=charged
     )
+
+
+def _archive_name(original: str, used: set[str]) -> str:
+    """Keep all originals even if different folders used the same filename."""
+    name = (
+        re.sub(r'[<>:"|?*\x00-\x1f]', "_", original.replace("\\", "/").split("/")[-1]).strip(". ")
+        or "photo"
+    )
+    path = PurePosixPath(name)
+    index = 1
+    while name.casefold() in used:
+        index += 1
+        name = f"{path.stem} ({index}){path.suffix}"
+    used.add(name.casefold())
+    return name
 
 
 @router.get("/{job_id}/download")
@@ -908,24 +757,25 @@ async def download_selected(
             detail="No photos to download",
         )
 
-    # Create ZIP file in memory
-    zip_buffer = io.BytesIO()
-    with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
-        for photo in photos:
-            try:
-                # Download from storage
-                content = supabase.storage.from_("photos").download(photo["storage_path"])
-                # Add to ZIP with original filename
-                zip_file.writestr(photo["original_filename"], content)
-            except Exception:
-                continue
-
-    zip_buffer.seek(0)
+    # Finish the entire archive before returning 200. Spill large jobs to disk.
+    archive = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024)
+    used: set[str] = set()
+    try:
+        with zipfile.ZipFile(archive, "w") as zip_file:
+            for photo in photos:
+                content = await download_photo(supabase, photo["storage_path"])
+                name = _archive_name(photo["original_filename"], used)
+                await asyncio.to_thread(zip_file.writestr, name, content)
+        archive.seek(0)
+    except BaseException:
+        archive.close()
+        raise
 
     return StreamingResponse(
-        zip_buffer,
+        iter(lambda: archive.read(256 * 1024), b""),
         media_type="application/zip",
         headers={"Content-Disposition": f"attachment; filename=triage_{job_id[:8]}_selected.zip"},
+        background=BackgroundTask(archive.close),
     )
 
 
@@ -1000,6 +850,8 @@ async def analyze_grid_endpoint(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Grid analysis failed: {str(e)}",
         )
+    finally:
+        triage_service.close()
 
 
 @router.delete("/{job_id}")
@@ -1028,13 +880,12 @@ async def cancel_triage(
     # Update status to cancelled
     await triage_service.update_job_status(job_id, status="cancelled")
 
-    # Clean up storage (photos will be auto-deleted by cascade)
     photos = await triage_service.get_job_photos(job_id)
-    for photo in photos:
-        try:
-            supabase.storage.from_("photos").remove([photo["storage_path"]])
-        except Exception:
-            pass
+    try:
+        await _remove_temporary_photos(supabase, [photo["storage_path"] for photo in photos])
+    except Exception:
+        logger.warning("Will retry storage cleanup after expiry for job %s", job_id)
+        return {"message": "Triage cancelled. Storage cleanup pending."}
 
     # Delete job (cascade deletes photos)
     supabase.table("triage_jobs").delete().eq("id", job_id).execute()

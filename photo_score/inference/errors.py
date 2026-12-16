@@ -19,6 +19,10 @@ class LocalInferenceError(InferenceError):
     pass
 
 
+class InvalidReview(LocalInferenceError):
+    """A single photo failed to decode or produced an unusable review."""
+
+
 class ModelNotAvailableError(LocalInferenceError):
     """The requested local model is not downloaded."""
 

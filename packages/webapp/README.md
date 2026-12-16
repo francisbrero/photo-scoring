@@ -1,147 +1,43 @@
-# Photo Score Viewer - Web Frontend
+# PhotoScore web app
 
-React + TypeScript + Tailwind CSS v4 frontend for the Photo Score Viewer.
+Run the following from `packages/webapp` using Node.js 22.12+.
 
-## Development
-
-```bash
-# Install dependencies
-npm install
-
-# Start dev server (connects to Python backend on port 8080)
+```sh
+npm ci
 npm run dev
+```
 
-# Build for production
+Open the local URL printed by Vite. At `/` the private workspace works with no account or environment variables. Localhost or HTTPS is required for Web Crypto. The bundled examples run offline once served. Vite serves files locally during development.
+
+- `src/studio/Studio.tsx` owns selection, sorting, view state and shortcuts.
+- `analyze.ts` decodes photos, computes local estimates and handles optional OpenRouter requests. HEIC conversion loads on demand if native decoding fails.
+- `scoring.ts` chooses between saved CSV scores and the current weights. [Shared review code](../shared/review.ts) applies the defaults, persists the slider preference and exports visible rows.
+- `useLibrary.ts` handles import, cancellation, duplicates, favorites and review state. `importFiles.ts` walks dropped folders, including nested directories and multiple batches. `storage.ts` stores JPEG previews, thumbnails and scores by SHA256 in IndexedDB. Browsers that reject stored Blob objects can save the same JPEGs as bytes. A quota warning means some results may only be in memory.
+- `/downloads` checks the project's latest GitHub release for published installers. This request runs when the downloads page opens. The browser workspace still runs when release assets or the network are unavailable.
+- `../../serve_viewer.py` serves the production build with a CSV library. This mode avoids IndexedDB and disables new imports and online critique.
+
+## Optional account pages
+
+`/cloud` loads the hosted client separately. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in the repository root `.env`. Only use the project’s public client key here. With either value missing, account links lead to an explanation and a link back to the private workspace. The Vite dev server proxies `/api` and `/photos` to port 8080. For a separate backend origin, set `VITE_API_URL`. See the [API instructions](../api/README.md).
+
+Never put OpenRouter or Supabase service keys in `VITE_*` variables. Account uploads and cloud triage store originals remotely. The private workspace only sends a resized preview when a user explicitly requests AI review.
+
+The dashboard loads all result pages, sorts the collection and lets you add a personal assessment on each card. Use **Weights** to preview a new ranking and export it to CSV. **Restore saved scores** or a reload returns to your account ratings. Older entries without six measurements retain their original score. These corrections live in browser storage by account. Export a JSON file for the assessments or a CSV for the collection in the current order. The cloud scores remain unchanged. The login page checks which social sign-in providers are enabled. Set `VITE_SUPPORT_EMAIL` to a public contact address to show an email link on the help page.
+
+Use **Triage** to compare up to 2,000 photos as contact sheets. The originals are uploaded to temporary cloud storage. Recent jobs stay available for 24 hours. Download the full shortlist as a ZIP or select individual photos for full reviews. Only those chosen for scoring are copied to the permanent cloud library. HEIF images become JPEGs in that library. The scoring screen shows the maximum credit cost, skips finished items on retry and allows stopping after the current photo.
+
+The pricing page and account settings read the same list from `/api/billing/plans`. Installations without Stripe configuration hide purchase actions. The account page refreshes its balance from the API and treats a checkout return as pending until the server confirms the transaction.
+
+## Checks
+
+```sh
 npm run build
-
-# Preview production build
-npm run preview
-
-# Lint code
 npm run lint
+npx playwright install chromium --only-shell
+npm test
+npx playwright install webkit firefox
+npm test -- --browser webkit
+npm test -- --browser firefox
 ```
 
-**Note:** During development, you need to run the Python backend separately:
-
-```bash
-# From repo root
-uv run python serve_viewer.py --photos ./test_photos --csv test_photos_results.csv
-```
-
-The Vite dev server proxies `/api/*` and `/photos/*` to `localhost:8080`.
-
-## Architecture
-
-```
-src/
-├── components/
-│   ├── Layout.tsx           # Page layout with header and theme toggle
-│   ├── FilterBar.tsx        # Sort/filter controls
-│   ├── PhotoGrid.tsx        # Responsive photo card grid
-│   ├── PhotoCard.tsx        # Individual photo with scores and metadata
-│   ├── ScoreBreakdown.tsx   # Aesthetic/technical metrics display
-│   ├── CorrectionForm.tsx   # User score adjustment sliders
-│   ├── Expandable.tsx       # Collapsible sections for critique/improvements
-│   ├── Lightbox.tsx         # Full-screen image view with navigation
-│   ├── ExportPanel.tsx      # Export corrections buttons
-│   └── ThemeToggle.tsx      # Dark/light theme switcher
-├── hooks/
-│   ├── usePhotos.ts         # Fetch photo data from API
-│   ├── useFilters.ts        # Sort/filter state and computed stats
-│   ├── useCorrections.ts    # User corrections with localStorage persistence
-│   └── useTheme.ts          # Theme preference management
-├── types/
-│   └── photo.ts             # TypeScript interfaces and utilities
-├── App.tsx                  # Main application component
-├── main.tsx                 # Entry point
-└── index.css                # Tailwind CSS with theme variables
-```
-
-## Theming
-
-Uses CSS variables for dark/light theme support:
-
-```css
-:root {
-  --bg-primary: #1a1a2e;     /* Main background */
-  --bg-secondary: #16213e;   /* Card background */
-  --bg-tertiary: #0f3460;    /* Accent background */
-  --text-primary: #f3f4f6;   /* Primary text */
-  --text-secondary: #9ca3af; /* Secondary text */
-  --text-muted: #6b7280;     /* Muted text */
-  --border-color: #0f3460;   /* Borders */
-}
-
-.light-theme {
-  --bg-primary: #f8fafc;
-  --bg-secondary: #ffffff;
-  /* ... */
-}
-```
-
-Theme preference is persisted to localStorage.
-
-## Features
-
-- **Photo Grid** - Responsive 1-4 column grid with score overlays
-- **Lightbox** - Full-screen view with prev/next navigation (← → arrow keys, ESC to close)
-- **Score Display** - Color-coded scores with aesthetic/technical breakdown
-- **Sorting** - By score (high/low), filename, aesthetic, or technical
-- **Corrections** - Adjust scores with sliders, add notes, persist to localStorage
-- **Export** - Download corrections as JSON or updated CSV
-- **Theme Toggle** - Dark/light theme with persistence
-- **Lazy Loading** - Images load on scroll for performance
-
-## API Endpoints
-
-Expected from backend:
-
-- `GET /api/photos` - Array of photo objects with scores and metadata
-- `GET /photos/:path` - Serve photo images (with automatic HEIC→JPEG conversion)
-
-## Deployment
-
-### Local (with Python backend)
-
-```bash
-# Build React app
-npm run build
-
-# Start Python server (automatically serves React from dist/)
-cd ../..
-uv run python serve_viewer.py --photos ./test_photos --csv ./test_photos_results.csv
-# Open http://localhost:8080
-```
-
-### Vercel (Cloud)
-
-The `vercel.json` configures:
-- Build command and output directory
-- Rewrites for API calls to backend (Railway/etc.)
-- Cache headers for static assets
-- Security headers
-
-**Required Environment Variables:**
-
-Set these in Vercel project settings:
-
-| Variable | Description | Example |
-|----------|-------------|---------|
-| `BACKEND_URL` | URL of the Python backend API | `https://photo-scoring.up.railway.app` |
-
-```bash
-# Deploy to Vercel
-vercel
-
-# Or link to existing project
-vercel link
-vercel env add BACKEND_URL
-vercel deploy --prod
-```
-
-## Tech Stack
-
-- **React 19** - UI components
-- **TypeScript** - Type safety
-- **Vite 7** - Build tool with HMR
-- **Tailwind CSS v4** - Utility-first styling with CSS variables
+Run `uv sync --frozen` at the repository root to enable the CLI and HEIC browser tests. Finish the web build before running the browser suites. The viewer reads the built files. Run one suite at a time. Tests serve Vite on loopback ports 5186 and 5187 for private and account workflows. Temporary profiles and fixtures isolate the tests from real accounts, GitHub, OpenRouter and checkout. The desktop and phone screenshots are under the ignored `test-results` directory. Deploy the contents of `dist` with SPA fallback to `index.html` if hosting the app.

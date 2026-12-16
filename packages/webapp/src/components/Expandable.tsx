@@ -1,38 +1,33 @@
 import { useState, type ReactNode } from 'react';
+import { ChevronDown, type LucideIcon } from 'lucide-react';
 
 interface ExpandableProps {
   title: string;
-  icon: string;
+  icon: LucideIcon;
   children: ReactNode;
 }
 
-export function Expandable({ title, icon, children }: ExpandableProps) {
-  const [isOpen, setIsOpen] = useState(false);
-
+export function Expandable({ title, icon: Icon, children }: ExpandableProps) {
+  const [open, setOpen] = useState(false);
   return (
-    <div className="bg-[var(--bg-tertiary)] rounded-lg mb-4 overflow-hidden">
-      <div
-        className="flex justify-between items-center p-3 cursor-pointer select-none hover:opacity-80 transition-opacity"
-        onClick={() => setIsOpen(!isOpen)}
+    <div className="border-t border-[var(--border-color)]">
+      <button
+        type="button"
+        aria-expanded={open}
+        className="flex w-full cursor-pointer items-center gap-2 py-3 text-sm font-medium hover:text-[var(--cloud-accent)]"
+        onClick={() => setOpen(!open)}
       >
-        <span className="text-[11px] text-[var(--text-muted)] uppercase font-semibold">
-          {icon} {title}
-        </span>
-        <span
-          className={`text-xs text-[#e94560] transition-transform duration-200 ${
-            isOpen ? 'rotate-180' : ''
-          }`}
-        >
-          ▼
-        </span>
-      </div>
-      <div
-        className={`overflow-hidden transition-all duration-300 ${
-          isOpen ? 'max-h-[2000px]' : 'max-h-0'
-        }`}
-      >
-        {children}
-      </div>
+        <Icon size={16} aria-hidden />
+        {title}
+        <ChevronDown
+          size={16}
+          className={'ml-auto transition-transform ' + (open ? 'rotate-180' : '')}
+          aria-hidden
+        />
+      </button>
+      {open && (
+        <div className="pb-3 text-sm leading-relaxed text-[var(--text-secondary)]">{children}</div>
+      )}
     </div>
   );
 }

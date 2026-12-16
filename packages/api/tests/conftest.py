@@ -1,5 +1,7 @@
 """Shared test fixtures and configuration."""
 
+import time
+
 import pytest
 from fastapi.testclient import TestClient
 from jose import jwt
@@ -41,5 +43,6 @@ def auth_token():
         "email": "test@example.com",
         "role": "authenticated",
         "aud": "authenticated",
+        "exp": int(time.time()) + 3600,
     }
     return jwt.encode(payload, "test-jwt-secret", algorithm="HS256")

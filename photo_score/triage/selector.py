@@ -7,13 +7,16 @@ import base64
 import io
 import logging
 import re
+from collections import Counter
 from dataclasses import dataclass, field
+from itertools import zip_longest
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from photo_score.inference.client import OpenRouterClient
 
+from photo_score.models import DEFAULT_VISION_MODEL, SECOND_OPINION_MODEL
 from photo_score.triage.grid import (
     GridGenerator,
     GridResult,
@@ -24,13 +27,15 @@ from photo_score.triage.prompts import build_coarse_prompt, build_fine_prompt
 logger = logging.getLogger(__name__)
 
 # Models for triage (same as composite scoring for consistency)
-TRIAGE_MODELS = [
-    "qwen/qwen2.5-vl-72b-instruct",  # ~$0.0002/call
-    "google/gemini-2.5-flash",  # ~$0.0008/call
-]
+TRIAGE_MODELS = [SECOND_OPINION_MODEL, DEFAULT_VISION_MODEL]
 
 # Coordinate pattern: A-T followed by 1-20
 COORD_PATTERN = re.compile(r"\b([A-T])(\d{1,2})\b", re.IGNORECASE)
+
+
+def interleave(picks: list[list[Path]]) -> list[Path]:
+    """Take the top choice from each grid before taking any second choices."""
+    return [path for group in zip_longest(*picks) for path in group if path is not None]
 
 
 @dataclass
@@ -140,7 +145,7 @@ class TriageSelector:
         )
 
         # For coarse pass, we want to be more permissive (keep ~30-40% as buffer)
-        coarse_target = min(target_percentage * 2.5, 50.0)
+        coarse_target = max(target_percentage, min(target_percentage * 2.5, 50.0))
 
         pass1_selected, pass1_grids, pass1_calls = self._run_pass(
             image_paths=image_paths,
@@ -156,8 +161,10 @@ class TriageSelector:
             f"({100 * len(pass1_selected) / total_input:.1f}%) survived"
         )
 
-        if passes == 1 or len(pass1_selected) == 0:
-            # Single pass or nothing survived
+        if passes == 1 or len(pass1_selected) <= max(
+            1, int(total_input * target_percentage / 100)
+        ):
+            # Skip the second paid pass when the shortlist already fits.
             final_selected = self._trim_to_target(
                 pass1_selected, target_percentage, total_input
             )
@@ -226,7 +233,7 @@ class TriageSelector:
             Tuple of (selected_paths, grids_processed, api_calls).
         """
         grids = generator.generate_grids(image_paths)
-        selected_paths: list[Path] = []
+        picks: list[list[Path]] = []
         api_calls = 0
 
         for grid_idx, grid in enumerate(grids):
@@ -245,25 +252,28 @@ class TriageSelector:
                 criteria=criteria,
             )
 
-            # Query each model
-            union_coords: set[str] = set()
-            for model_id in self.models:
-                try:
-                    coords = self._query_model(grid, prompt, model_id)
-                    union_coords.update(coords)
-                    api_calls += 1
-                    logger.debug(f"{model_id} selected {len(coords)} photos")
-                except Exception as e:
-                    logger.warning(f"Model {model_id} failed on grid {grid_idx}: {e}")
-                    api_calls += 1  # Still count failed calls
+            picks.append(self.select_grid(grid, prompt))
+            api_calls += len(self.models)
 
-            # Map coordinates to paths
-            for coord in union_coords:
-                coord_upper = coord.upper()
-                if coord_upper in grid.coord_to_path:
-                    selected_paths.append(grid.coord_to_path[coord_upper])
+        return interleave(picks), len(grids), api_calls
 
-        return selected_paths, len(grids), api_calls
+    def select_grid(self, grid: GridResult, prompt: str) -> list[Path]:
+        """Combine votes using the exact labels painted on the grid."""
+        votes: Counter[str] = Counter()
+        for model_id in self.models:
+            try:
+                coords = self._query_model(grid, prompt, model_id)
+                votes.update(coord.upper() for coord in coords)
+            except Exception as exc:
+                logger.warning("Model %s failed: %s", model_id, exc)
+
+        if not votes:
+            raise RuntimeError("No valid selections returned by any triage model")
+        return [
+            grid.coord_to_path[coord]
+            for coord in sorted(grid.coord_to_path, key=lambda key: -votes[key])
+            if votes[coord]
+        ]
 
     def _query_model(self, grid: GridResult, prompt: str, model_id: str) -> set[str]:
         """Query a model with a grid image.
@@ -315,7 +325,7 @@ class TriageSelector:
         )
 
         if response.status_code != 200:
-            raise RuntimeError(f"API error {response.status_code}: {response.text}")
+            raise RuntimeError(f"OpenRouter returned HTTP {response.status_code}")
 
         result = response.json()
         content = result["choices"][0]["message"]["content"]

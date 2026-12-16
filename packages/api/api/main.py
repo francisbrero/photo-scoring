@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -30,20 +31,13 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-    # Global exception handler to ensure CORS headers are always added
     @app.exception_handler(Exception)
     async def global_exception_handler(request: Request, exc: Exception):
-        """Handle all uncaught exceptions and ensure CORS headers are present."""
-        import logging
-        import traceback
-
-        logger = logging.getLogger(__name__)
-        logger.error(f"Unhandled exception: {exc}")
-        logger.error(traceback.format_exc())
-
+        """Keep internal diagnostics out of the public response."""
+        logging.getLogger(__name__).exception("Unhandled API error", exc_info=exc)
         return JSONResponse(
             status_code=500,
-            content={"detail": str(exc)},
+            content={"detail": "Internal server error"},
         )
 
     # CORS middleware

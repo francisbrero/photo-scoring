@@ -1,87 +1,33 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import { AuthProvider } from './contexts/AuthContext';
-import { Layout } from './components/Layout';
-import { ProtectedRoute } from './components/ProtectedRoute';
-import { useTheme } from './hooks/useTheme';
-
-// Pages
+import { lazy, Suspense } from 'react';
+import Studio from './studio/Studio';
 import { Home } from './pages/Home';
-import { Login } from './pages/Login';
-import { Signup } from './pages/Signup';
-import { ForgotPassword } from './pages/ForgotPassword';
-import { ResetPassword } from './pages/ResetPassword';
-import { Dashboard } from './pages/Dashboard';
-import { Upload } from './pages/Upload';
-import { Pricing } from './pages/Pricing';
-import { About } from './pages/About';
-import { Contact } from './pages/Contact';
-import { Downloads } from './pages/Downloads';
-import { Settings } from './pages/Settings';
-import Triage from './pages/Triage';
 
-function AppContent() {
-  const { theme, toggleTheme } = useTheme();
+const CloudApp = lazy(() => import('./CloudApp'));
+const Downloads = lazy(() =>
+  import('./pages/Downloads').then(({ Downloads }) => ({ default: Downloads })),
+);
 
+export default function App() {
+  // Keep the private workspace independent of Supabase initialization and auth.
+  if (location.pathname === '/' && !location.hash.includes('access_token=')) return <Studio />;
+  if (!import.meta.env.VITE_SUPABASE_URL || !import.meta.env.VITE_SUPABASE_ANON_KEY) {
+    if (location.pathname === '/downloads') {
+      return (
+        <main className="min-h-screen bg-[var(--bg-primary)] px-5 py-5 text-[var(--text-primary)]">
+          <a href="/" className="text-sm text-[var(--cloud-accent)]">
+            ← Private workspace
+          </a>
+          <Suspense fallback={<p>Loading downloads…</p>}>
+            <Downloads />
+          </Suspense>
+        </main>
+      );
+    }
+    return <Home configured={false} />;
+  }
   return (
-    <Layout theme={theme} onThemeToggle={toggleTheme}>
-      <Routes>
-        {/* Public Routes */}
-        <Route path="/" element={<Home />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/signup" element={<Signup />} />
-        <Route path="/forgot-password" element={<ForgotPassword />} />
-        <Route path="/reset-password" element={<ResetPassword />} />
-        <Route path="/pricing" element={<Pricing />} />
-        <Route path="/about" element={<About />} />
-        <Route path="/contact" element={<Contact />} />
-        <Route path="/downloads" element={<Downloads />} />
-
-        {/* Protected Routes */}
-        <Route
-          path="/dashboard"
-          element={
-            <ProtectedRoute>
-              <Dashboard />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/upload"
-          element={
-            <ProtectedRoute>
-              <Upload />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/settings"
-          element={
-            <ProtectedRoute>
-              <Settings />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/triage"
-          element={
-            <ProtectedRoute>
-              <Triage />
-            </ProtectedRoute>
-          }
-        />
-      </Routes>
-    </Layout>
+    <Suspense fallback={<p>Loading account…</p>}>
+      <CloudApp />
+    </Suspense>
   );
 }
-
-function App() {
-  return (
-    <BrowserRouter>
-      <AuthProvider>
-        <AppContent />
-      </AuthProvider>
-    </BrowserRouter>
-  );
-}
-
-export default App;

@@ -5,7 +5,11 @@ Run with: pytest tests/test_integration.py -v
 Requires local Supabase: supabase start
 """
 
+import json
 from io import BytesIO
+
+import pytest
+from supabase_auth.errors import AuthApiError
 
 # Import all fixtures from conftest_integration
 pytest_plugins = ["tests.conftest_integration"]
@@ -40,6 +44,20 @@ class TestAuthIntegration:
         """Requests with valid token should be accepted."""
         response = integration_client.get("/api/photos", headers=auth_headers)
         assert response.status_code == 200
+
+    def test_logout_revokes_current_session(self, integration_client, test_user, supabase_admin):
+        response = integration_client.post(
+            "/api/auth/login",
+            json={"email": test_user["email"], "password": test_user["password"]},
+        )
+        assert response.status_code == 200
+        session = response.json()
+        headers = {"Authorization": f"Bearer {session['access_token']}"}
+        assert integration_client.get("/api/auth/me", headers=headers).status_code == 200
+        logged_out = integration_client.post("/api/auth/logout", headers=headers)
+        assert logged_out.json() == {"message": "Logged out successfully"}
+        with pytest.raises(AuthApiError):
+            supabase_admin.auth.refresh_session(session["refresh_token"])
 
     def test_get_user_info(self, integration_client, auth_headers, test_user):
         """Should return current user info with trial credits."""
@@ -141,6 +159,7 @@ class TestPhotoUploadIntegration:
         assert list_response.status_code == 200
         data = list_response.json()
         assert len(data["photos"]) >= 1
+        assert data["photos"][0]["image_url"]
 
     def test_get_single_photo(
         self, integration_client, auth_headers, sample_jpeg_bytes, cleanup_storage
@@ -260,6 +279,14 @@ class TestPhotoScoringIntegration:
         # First score succeeds
         first_score = integration_client.post(f"/api/photos/{photo_id}/score", headers=auth_headers)
         assert first_score.status_code == 200
+        assert not upload_response.json()["already_scored"]
+        repeat = integration_client.post(
+            "/api/photos/upload",
+            headers=auth_headers,
+            files={"file": ("renamed.jpg", BytesIO(sample_jpeg_bytes), "image/jpeg")},
+        )
+        assert repeat.json()["id"] == photo_id
+        assert repeat.json()["already_scored"]
 
         # Second score fails
         second_score = integration_client.post(
@@ -338,8 +365,8 @@ class TestPhotoScoringIntegration:
 
         # Should have features_json stored
         features = photo_data.get("features_json")
-        # Note: features_json might be stringified, so we just check it's not empty
-        assert features is not None, "Features not stored"
+        assert isinstance(json.loads(features), dict)
+        assert photo_data["image_url"]
 
     def test_insufficient_credits_rejected(
         self,
@@ -415,3 +442,150 @@ class TestRegenerateIntegration:
         # Verify it's rich critique
         assert len(photo_data["explanation"]) > 100
         assert "**What's working:**" in photo_data["explanation"]
+
+
+@requires_supabase
+def test_desktop_review_cache_and_retry(integration_client, auth_headers, monkeypatch):
+    """Exercise auth, SQL caching and a no-charge retry after a malformed review."""
+    import base64
+    import json
+
+    import httpx
+    from PIL import Image
+
+    from api.services.openrouter import OPENROUTER_API_URL
+
+    real_post = httpx.Client.post
+    requests = []
+
+    def respond(self, url, **kwargs):
+        if str(url) != OPENROUTER_API_URL:
+            return real_post(self, url, **kwargs)
+        requests.append(kwargs["json"])
+        review = {
+            "attributes": {
+                "composition": 0.65,
+                "subject_strength": 0.85,
+                "visual_appeal": 0.80,
+                "sharpness": 0.8,
+                "exposure_balance": 0.85,
+                "noise_level": 0.95,
+            },
+            "metadata": {"description": "A red frame."},
+            "features": {"scene_type": "still life"},
+            "critique": {"summary": "Good separation.", "key_recommendation": "Crop the left."},
+        }
+        if len(requests) == 2:
+            review["attributes"]["sharpness"] = 2.0
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(review)}}]})
+
+    monkeypatch.setattr(httpx.Client, "post", respond)
+
+    def analyze(color):
+        data = BytesIO()
+        Image.new("RGB", (80, 60), color).save(data, "JPEG")
+        encoded = base64.b64encode(data.getvalue()).decode()
+        return integration_client.post(
+            "/api/inference/analyze", headers=auth_headers, json={"image_data": encoded}
+        )
+
+    def balance():
+        return integration_client.get("/api/auth/me", headers=auth_headers).json()["credit_balance"]
+
+    start = balance()
+    first = analyze("red")
+    assert first.status_code == 200 and not first.json()["cached"]
+    assert first.json()["attributes"]["model_version"] == "cloud-v2"
+    assert first.json()["credits_remaining"] == start - 1
+    second = analyze("red").json()
+    assert second["cached"] and second["critique"] == first.json()["critique"]
+    assert second["critique"]["improvements"] == ["Crop the left."]
+    assert second["credits_remaining"] == start - 1 and len(requests) == 1
+    assert analyze("blue").status_code == 500
+    assert balance() == start - 1 and len(requests) == 2
+    assert analyze("blue").json()["credits_remaining"] == start - 2
+    assert len(requests) == 3
+
+
+@requires_supabase
+async def test_concurrent_credit_changes(supabase_admin, test_user):
+    """Run real simultaneous requests against the same user's balance and ledger."""
+    import asyncio
+
+    from api.services.credits import CreditService, InsufficientCreditsError
+
+    account = CreditService(supabase_admin)
+    user_id = test_user["id"]
+    assert await account.get_balance(user_id) == 0
+    with pytest.raises(InsufficientCreditsError):
+        await account.deduct_credit(user_id)
+    trials = await asyncio.gather(*(account.grant_trial_credits(user_id) for _ in range(6)))
+    assert trials == [5] * 6
+    deductions = await asyncio.gather(
+        *(account.deduct_credit(user_id) for _ in range(9)), return_exceptions=True
+    )
+    assert sorted(n for n in deductions if isinstance(n, int)) == [0, 1, 2, 3, 4]
+    assert sum(isinstance(e, InsufficientCreditsError) for e in deductions) == 4
+    assert await account.get_balance(user_id) == 0
+    await asyncio.gather(*(account.refund_credit(user_id) for _ in range(3)))
+    checkouts = await asyncio.gather(
+        *(account.add_credits(user_id, 100, "cs_test_" + user_id) for _ in range(4))
+    )
+    assert checkouts == [103] * 4
+    rows = await account.get_transactions(user_id)
+    assert len(rows) == 10
+    assert sum(r["amount"] for r in rows) == await account.get_balance(user_id) == 103
+
+
+@requires_supabase
+def test_checkout_webhook_retry_and_early_return(
+    integration_client, auth_headers, test_user, monkeypatch
+):
+    """Send only locally signed fixtures through the real verifier and local Stripe ledger."""
+    import hashlib
+    import hmac
+    import time
+
+    from api.config import get_settings
+
+    local_secret = "whsec_local_fixture_only"
+    monkeypatch.setattr(get_settings(), "stripe_webhook_secret", local_secret)
+    user_id = test_user["id"]
+    session = {
+        "id": "cs_test_" + user_id,
+        "object": "checkout.session",
+        "client_reference_id": user_id,
+        "mode": "payment",
+        "payment_status": "paid",
+        "amount_total": 200,
+        "currency": "usd",
+        "metadata": {"user_id": user_id, "credits": "100", "plan_id": "credits_100"},
+    }
+
+    def deliver(age=0, **changes):
+        event = {
+            "id": "evt_test",
+            "object": "event",
+            "type": "checkout.session.completed",
+            "data": {"object": {**session, **changes}},
+        }
+        payload = json.dumps(event).encode()
+        timestamp = str(int(time.time()) - age)
+        signed = timestamp.encode() + b"." + payload
+        signature = hmac.new(local_secret.encode(), signed, hashlib.sha256).hexdigest()
+        return integration_client.post(
+            "/api/billing/webhook",
+            content=payload,
+            headers={"Stripe-Signature": f"t={timestamp},v1={signature}"},
+        )
+
+    def balance():
+        return integration_client.get("/api/auth/me", headers=auth_headers).json()["credit_balance"]
+
+    initial = balance()
+    assert deliver(age=600).status_code == 400
+    assert deliver(amount_total=100).status_code == 400
+    assert deliver(payment_status="unpaid").json() == {"status": "pending"}
+    assert balance() == initial
+    assert deliver().status_code == deliver().status_code == 200
+    assert balance() == initial + 100

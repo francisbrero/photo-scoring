@@ -1,0 +1,62 @@
+import { useState, useCallback, useEffect, useRef } from 'react';
+import { localAI, type LocalAction, type LocalStatus } from '../services/sidecar';
+
+// Setup continues in the sidecar when the user closes Settings or changes modes.
+export function useLocalAI(ready: boolean) {
+  const [status, setStatus] = useState<LocalStatus | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const request = useRef(0);
+  const changing = useRef(false);
+
+  const update = useCallback(async (action: LocalAction = 'status') => {
+    // A window focus check must never replace a setup or removal response.
+    if (changing.current) return;
+    const sequence = ++request.current;
+    if (action !== 'status') {
+      changing.current = true;
+      setPending(true);
+    }
+    try {
+      const current = await localAI(action);
+      if (sequence !== request.current) return;
+      setStatus(current);
+      setError('');
+    } catch (reason) {
+      if (sequence !== request.current) return;
+      setError(reason instanceof Error ? reason.message : 'Local AI is unavailable.');
+    } finally {
+      if (sequence === request.current) {
+        changing.current = false;
+        setPending(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const refresh = () => void update();
+    refresh();
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, [ready, update]);
+
+  useEffect(() => {
+    if (!ready || pending || (status?.state !== 'installing' && !status?.in_use)) return;
+    // Keep retrying even if successive network failures return the same error.
+    let active = true;
+    async function poll() {
+      await update();
+      if (active) timer = setTimeout(poll, 4000);
+    }
+    let timer = setTimeout(poll, error ? 4000 : 1000);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [ready, pending, status, error, update]);
+
+  return { status, pending, error, update, available: status?.state === 'ready' && !pending };
+}
+
+export type ModelSetup = ReturnType<typeof useLocalAI>;

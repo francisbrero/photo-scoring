@@ -1,124 +1,55 @@
-/**
- * Direct file upload to Supabase Storage.
- * Bypasses Vercel's 4.5MB body size limit by uploading directly to storage.
- */
-
+/** Upload temporary originals directly to the private Supabase bucket. */
 import { supabase } from './supabase';
 
-const BUCKET_NAME = 'photos';
-const CHUNK_SIZE = 5; // Upload 5 files concurrently
+const bucket = supabase.storage.from('photos');
+const concurrency = 5;
 
-export interface UploadedFile {
-  originalName: string;
-  storagePath: string;
+interface UploadedFile {
+  original_name: string;
+  storage_path: string;
   size: number;
 }
 
-export interface UploadProgress {
-  uploaded: number;
-  total: number;
-  currentFile: string;
-  startTime: number;
-  estimatedSecondsRemaining: number | null;
-}
-
-/**
- * Upload multiple files to Supabase Storage with progress tracking.
- * Files are uploaded directly to Supabase, bypassing Vercel.
- */
 export async function uploadFilesToStorage(
   files: File[],
   userId: string,
   jobId: string,
-  onProgress?: (progress: UploadProgress) => void
-): Promise<UploadedFile[]> {
+  onProgress: (completed: number) => void,
+  signal: AbortSignal,
+) {
   const uploaded: UploadedFile[] = [];
-  const basePath = `triage/${userId}/${jobId}`;
-  const startTime = Date.now();
-
-  // Helper to calculate estimated time remaining
-  const calculateETA = (completedCount: number): number | null => {
-    if (completedCount === 0) return null;
-    const elapsedMs = Date.now() - startTime;
-    const msPerFile = elapsedMs / completedCount;
-    const remainingFiles = files.length - completedCount;
-    return Math.round((msPerFile * remainingFiles) / 1000);
-  };
-
-  // Process files in chunks to avoid overwhelming the connection
-  for (let i = 0; i < files.length; i += CHUNK_SIZE) {
-    const chunk = files.slice(i, i + CHUNK_SIZE);
-
-    const uploadPromises = chunk.map(async (file, chunkIndex) => {
-      const globalIndex = i + chunkIndex;
-
-      // Generate unique filename
-      const ext = file.name.split('.').pop() || 'jpg';
-      const uniqueName = `${crypto.randomUUID()}.${ext}`;
-      const storagePath = `${basePath}/${uniqueName}`;
-
-      // Report progress
-      if (onProgress) {
-        onProgress({
-          uploaded: globalIndex,
-          total: files.length,
-          currentFile: file.name,
-          startTime,
-          estimatedSecondsRemaining: calculateETA(globalIndex),
-        });
+  try {
+    for (let index = 0; index < files.length; index += concurrency) {
+      signal.throwIfAborted();
+      // Wait for this batch's in-flight uploads before cleaning up a failure.
+      const results = await Promise.allSettled(
+        files.slice(index, index + concurrency).map(async (file) => {
+          const ext = file.name.split('.').pop();
+          const storage_path = ['triage', userId, jobId, crypto.randomUUID() + '.' + ext].join('/');
+          const { error } = await bucket.upload(storage_path, file, { contentType: file.type });
+          if (error) throw Error('Could not upload ' + file.name + '. ' + error.message);
+          return { original_name: file.name, storage_path, size: file.size };
+        }),
+      );
+      for (const result of results) {
+        if (result.status === 'fulfilled') uploaded.push(result.value);
       }
-
-      // Upload to Supabase Storage
-      const { error } = await supabase.storage
-        .from(BUCKET_NAME)
-        .upload(storagePath, file, {
-          contentType: file.type || 'image/jpeg',
-          upsert: false,
-        });
-
-      if (error) {
-        console.error(`Failed to upload ${file.name}:`, error);
-        throw new Error(`Failed to upload ${file.name}: ${error.message}`);
-      }
-
-      return {
-        originalName: file.name,
-        storagePath,
-        size: file.size,
-      };
-    });
-
-    const results = await Promise.all(uploadPromises);
-    uploaded.push(...results);
+      const failed = results.find((result) => result.status === 'rejected');
+      if (failed) throw failed.reason;
+      onProgress(uploaded.length);
+    }
+    signal.throwIfAborted();
+    return uploaded;
+  } catch (error) {
+    await deleteUploadedFiles(uploaded);
+    throw error;
   }
-
-  // Final progress update
-  if (onProgress) {
-    onProgress({
-      uploaded: files.length,
-      total: files.length,
-      currentFile: 'Complete',
-      startTime,
-      estimatedSecondsRemaining: 0,
-    });
-  }
-
-  return uploaded;
 }
 
-/**
- * Delete uploaded files from storage (for cleanup on error).
- */
-export async function deleteUploadedFiles(
-  storagePaths: string[]
-): Promise<void> {
-  if (storagePaths.length === 0) return;
-
-  const { error } = await supabase.storage
-    .from(BUCKET_NAME)
-    .remove(storagePaths);
-
-  if (error) {
-    console.error('Failed to clean up files:', error);
+export async function deleteUploadedFiles(files: UploadedFile[]) {
+  for (let index = 0; index < files.length; index += 500) {
+    const paths = files.slice(index, index + 500).map((file) => file.storage_path);
+    const { error } = await bucket.remove(paths);
+    if (error) console.warn('Temporary files could not be removed.', error.message);
   }
 }

@@ -1,57 +1,67 @@
 import { spawn, ChildProcess } from 'child_process';
+import { randomBytes } from 'crypto';
 import * as path from 'path';
 import * as net from 'net';
 import * as fs from 'fs';
-import { app } from 'electron';
+import { app, type WebContents } from 'electron';
 
 export class SidecarManager {
   private process: ChildProcess | null = null;
   private port: number | null = null;
   private readonly healthCheckInterval = 5000;
   private healthCheckTimer: NodeJS.Timeout | null = null;
-  private isExternalSidecar = false;
+  private readonly token = randomBytes(32).toString('hex');
+
+  constructor(private readonly onRestart: () => void) {}
+
+  authorizeRenderer(contents: WebContents): void {
+    // Keep credentials out of page JavaScript and URLs. Only this window can
+    // access the API on the port assigned to our own child process.
+    const owner = contents.id;
+    contents.session.webRequest.onBeforeSendHeaders(
+      { urls: ['http://127.0.0.1/*'] },
+      (details, callback) => {
+        const headers = details.requestHeaders;
+        if (
+          details.webContentsId === owner &&
+          this.isRunning() &&
+          details.url.startsWith(`http://127.0.0.1:${this.port}/api/`)
+        ) {
+          headers['X-Photo-Score-Token'] = this.token;
+        }
+        callback({ requestHeaders: headers });
+      },
+    );
+  }
 
   async start(): Promise<number> {
-    // In development, check if an external sidecar is already running on port 9000
-    if (!app.isPackaged) {
-      const externalPort = 9000;
-      if (await this.checkExternalSidecar(externalPort)) {
-        console.log(`Using external sidecar on port ${externalPort}`);
-        this.port = externalPort;
-        this.isExternalSidecar = true;
-        return this.port;
-      }
-    }
-
     this.port = await this.findAvailablePort();
-
-    console.log(`Starting sidecar on port ${this.port}`);
-    console.log(`app.isPackaged: ${app.isPackaged}`);
-    console.log(`process.resourcesPath: ${process.resourcesPath}`);
 
     let command: string;
     let args: string[];
     let cwd: string;
 
-    // Check if PyInstaller sidecar executable exists (works for both packaged and local testing)
     const sidecarExecutable = this.getSidecarExecutable();
-    const sidecarExists = fs.existsSync(sidecarExecutable);
-    console.log(`Sidecar executable path: ${sidecarExecutable}`);
-    console.log(`Sidecar executable exists: ${sidecarExists}`);
-
-    if (sidecarExists) {
+    if (app.isPackaged && fs.existsSync(sidecarExecutable)) {
       // PyInstaller bundle - run the sidecar executable directly
       command = sidecarExecutable;
       args = ['--port', String(this.port), '--host', '127.0.0.1'];
       cwd = path.dirname(sidecarExecutable);
-      console.log(`Running packaged sidecar: ${command}`);
     } else if (!app.isPackaged) {
       // Development mode - use uv run
       const sidecarPath = this.getSidecarPath();
       command = 'uv';
-      args = ['run', 'uvicorn', 'server:app', '--port', String(this.port), '--host', '127.0.0.1'];
+      args = [
+        'run',
+        '--frozen',
+        'uvicorn',
+        'server:app',
+        '--port',
+        String(this.port),
+        '--host',
+        '127.0.0.1',
+      ];
       cwd = sidecarPath;
-      console.log(`Running dev sidecar: ${command} ${args.join(' ')} in ${cwd}`);
     } else {
       // Packaged but sidecar not found - this is an error
       const sidecarDir = path.join(process.resourcesPath, 'sidecar');
@@ -61,7 +71,7 @@ export class SidecarManager {
       }
       throw new Error(
         `Sidecar executable not found at ${sidecarExecutable}. ` +
-        `Contents of sidecar dir: ${dirContents}`
+          `Contents of sidecar dir: ${dirContents}`,
       );
     }
 
@@ -70,6 +80,7 @@ export class SidecarManager {
       env: {
         ...process.env,
         PYTHONUNBUFFERED: '1',
+        PHOTO_SCORE_SIDECAR_TOKEN: this.token,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -82,6 +93,11 @@ export class SidecarManager {
       console.error(`[sidecar] ${data.toString().trim()}`);
     });
 
+    this.process.on('error', (error) => {
+      console.error('Could not launch the photo sidecar:', error.message);
+      this.process = null;
+    });
+
     this.process.on('exit', (code) => {
       console.log(`Sidecar process exited with code ${code}`);
       this.process = null;
@@ -91,15 +107,6 @@ export class SidecarManager {
     this.startHealthCheck();
 
     return this.port;
-  }
-
-  private async checkExternalSidecar(port: number): Promise<boolean> {
-    try {
-      const response = await fetch(`http://127.0.0.1:${port}/health`);
-      return response.ok;
-    } catch {
-      return false;
-    }
   }
 
   async stop(): Promise<void> {
@@ -134,7 +141,7 @@ export class SidecarManager {
   }
 
   isRunning(): boolean {
-    return this.isExternalSidecar || (this.process !== null && !this.process.killed);
+    return this.process !== null && !this.process.killed;
   }
 
   private getSidecarPath(): string {
@@ -171,6 +178,7 @@ export class SidecarManager {
 
   private async waitForHealth(maxAttempts = 30, intervalMs = 500): Promise<void> {
     for (let i = 0; i < maxAttempts; i++) {
+      if (!this.isRunning()) throw new Error('Photo sidecar stopped during startup.');
       try {
         const response = await fetch(`http://127.0.0.1:${this.port}/health`);
         if (response.ok) {
@@ -186,11 +194,13 @@ export class SidecarManager {
   }
 
   private startHealthCheck(): void {
+    if (this.healthCheckTimer) return;
     this.healthCheckTimer = setInterval(async () => {
       if (!this.isRunning()) {
         console.log('Sidecar died, attempting restart...');
         try {
           await this.start();
+          this.onRestart();
         } catch (error) {
           console.error('Failed to restart sidecar:', error);
         }

@@ -11,6 +11,8 @@ dependencies = [
     "pillow>=10.0.0",
     "pillow-heif>=0.18.0",
     "python-dotenv>=1.0.0",
+    # Install the optional, isolated local AI runtime from the bundled lockfile.
+    "uv==0.13.15",
 ]
 
 [project.optional-dependencies]

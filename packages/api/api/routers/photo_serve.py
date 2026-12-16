@@ -1,9 +1,6 @@
-"""Router for serving photo images at /photos/:path.
+"""Authenticated redirects for legacy photo URLs."""
 
-This is a separate router to handle the /photos/{path} endpoint that the
-frontend expects for loading images. It requires authentication to verify
-the user has access to the photo.
-"""
+import asyncio
 
 from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import RedirectResponse
@@ -13,54 +10,22 @@ from ..dependencies import CurrentUser, SupabaseClient
 router = APIRouter()
 
 
-@router.get("/{path:path}")
-async def serve_photo(
-    path: str,
-    user: CurrentUser,
-    supabase: SupabaseClient,
-):
-    """Serve a photo image by its storage path.
-
-    This endpoint is used by the frontend to serve images.
-    The path should match the image_path returned from GET /api/photos.
-
-    Returns a redirect to a signed Supabase Storage URL (valid for 1 hour).
-    """
-    # Verify the photo belongs to the user by checking the database
-    result = (
-        supabase.table("scored_photos")
-        .select("id")
-        .eq("storage_path", path)
-        .eq("user_id", user.id)
-        .execute()
-    )
-
-    if not result.data:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Photo not found or access denied",
-        )
-
-    # Generate signed URL (valid for 1 hour)
+async def redirect_photo(supabase: SupabaseClient, path: str) -> RedirectResponse:
+    """Sign an authorized storage path for one hour."""
     try:
-        signed_url_response = supabase.storage.from_("photos").create_signed_url(
-            path, expires_in=3600
-        )
+        bucket = supabase.storage.from_("photos")
+        result = await asyncio.to_thread(bucket.create_signed_url, path, expires_in=3600)
+        url = result["signedURL"]
+    except Exception as exc:
+        raise HTTPException(502, "Could not open this photo from storage.") from exc
+    return RedirectResponse(url=url, status_code=status.HTTP_302_FOUND)
 
-        if not signed_url_response or "signedURL" not in signed_url_response:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Failed to generate signed URL",
-            )
 
-        return RedirectResponse(
-            url=signed_url_response["signedURL"],
-            status_code=status.HTTP_302_FOUND,
-        )
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Storage error: {str(e)}",
-        ) from e
+@router.get("/{path:path}")
+async def serve_photo(path: str, user: CurrentUser, supabase: SupabaseClient) -> RedirectResponse:
+    lookup = (
+        supabase.table("scored_photos").select("id").eq("storage_path", path).eq("user_id", user.id)
+    )
+    if not (await asyncio.to_thread(lookup.execute)).data:
+        raise HTTPException(404, "Photo not found or access denied")
+    return await redirect_photo(supabase, path)

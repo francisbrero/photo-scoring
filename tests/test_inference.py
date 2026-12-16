@@ -77,9 +77,10 @@ class TestFactory:
         """create_inference_client('local') should raise if extras not installed."""
         from photo_score.inference.factory import create_inference_client
 
-        # QwenLocalClient imports torch, which won't be available in test env
-        # This should raise LocalInferenceError or ImportError-derived error
-        with pytest.raises((LocalInferenceError, ImportError)):
+        with (
+            patch("photo_score.inference.local.hardware.find_spec", return_value=None),
+            pytest.raises(LocalInferenceError, match="extra local"),
+        ):
             create_inference_client(backend="local")
 
     def test_factory_unknown_backend_raises(self):
@@ -111,6 +112,10 @@ class TestJsonParsing:
     def test_nested_json(self):
         result = extract_json_from_response('{"a": {"b": 1}}')
         assert result == {"a": {"b": 1}}
+
+    def test_brace_in_quoted_critique(self):
+        result = extract_json_from_response('Review: {"text": "a } shape"} End')
+        assert result == {"text": "a } shape"}
 
     def test_no_json_raises(self):
         with pytest.raises(ValueError, match="No JSON found"):

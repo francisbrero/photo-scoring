@@ -1,9 +1,7 @@
 // Supabase Edge Function: process-triage
 // This function processes triage jobs in the background.
 // It is triggered by a database webhook when a job transitions to 'processing'.
-// The actual processing happens on the Render API (same pattern as process-scoring-queue).
-
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+// The actual processing happens on the FastAPI backend (same pattern as process-scoring-queue).
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -38,11 +36,13 @@ async function processTriageViaApi(
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const response = await fetch(
-      `${apiBaseUrl}/api/triage/internal/process?x-internal-key=${encodeURIComponent(internalApiKey)}`,
+      `${apiBaseUrl}/api/triage/internal/process`,
       {
         method: "POST",
+        redirect: "error",
         headers: {
           "Content-Type": "application/json",
+          "X-Internal-Key": internalApiKey,
         },
         body: JSON.stringify({
           job_id: jobId,
@@ -76,16 +76,10 @@ Deno.serve(async (req) => {
   }
 
   try {
-    // Get environment variables
-    const supabaseUrl = Deno.env.get("SUPABASE_URL");
-    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    const apiBaseUrl =
-      Deno.env.get("API_BASE_URL") || "https://photo-score-api.onrender.com";
-    const internalApiKey =
-      Deno.env.get("INTERNAL_API_KEY") || supabaseServiceKey;
-
-    if (!supabaseUrl || !supabaseServiceKey) {
-      throw new Error("Missing required environment variables");
+    const apiBaseUrl = Deno.env.get("API_BASE_URL")?.replace(/\/+$/, "");
+    const internalApiKey = Deno.env.get("INTERNAL_API_KEY");
+    if (!apiBaseUrl) {
+      throw new Error("Missing API_BASE_URL");
     }
 
     if (!internalApiKey) {
@@ -144,7 +138,7 @@ Deno.serve(async (req) => {
 
     console.log(`Processing triage job: ${job.id}`);
 
-    // Call the Render API to process the job
+    // Call the FastAPI backend to process the job
     const result = await processTriageViaApi(
       job.id,
       job.user_id,

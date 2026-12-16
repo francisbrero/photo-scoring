@@ -1,108 +1,189 @@
-import { test, expect, _electron as electron, ElectronApplication, Page } from '@playwright/test';
+import { homedir } from 'os';
+import { test, expect, _electron as electron } from '@playwright/test';
 import * as path from 'path';
-import * as fs from 'fs';
+import * as fs from 'fs/promises';
+import { packagedPath } from './packaged';
 
-let electronApp: ElectronApplication;
-let window: Page;
-
-// Helper to get the path to the packaged app or dev entry
-function getAppPath(): string {
-  const platform = process.platform;
-  const releaseDir = path.join(__dirname, '..', 'release');
-
-  // Check for packaged app first
-  if (platform === 'darwin') {
-    const macAppPath = path.join(releaseDir, 'mac-arm64', 'Photo Scorer.app', 'Contents', 'MacOS', 'Photo Scorer');
-    if (fs.existsSync(macAppPath)) {
-      return macAppPath;
-    }
-  } else if (platform === 'win32') {
-    const winAppPath = path.join(releaseDir, 'win-unpacked', 'Photo Scorer.exe');
-    if (fs.existsSync(winAppPath)) {
-      return winAppPath;
-    }
-  } else if (platform === 'linux') {
-    const linuxAppPath = path.join(releaseDir, 'linux-unpacked', 'photo-scoring-desktop');
-    if (fs.existsSync(linuxAppPath)) {
-      return linuxAppPath;
-    }
+test('desktop opens a folder, scores locally and shows the full review', async () => {
+  const info = test.info();
+  const home = info.outputPath('profile');
+  const folder = info.outputPath('photos');
+  await fs.mkdir(home, { recursive: true });
+  await fs.mkdir(folder);
+  await fs.copyFile(
+    path.resolve('../webapp/public/samples/1.webp'),
+    path.join(folder, 'test.webp'),
+  );
+  const packaged = info.project.name === 'packaged';
+  const development = info.project.name === 'development';
+  const app = await electron.launch({
+    executablePath: packaged ? packagedPath() : undefined,
+    args: [`--user-data-dir=${home}`, ...(packaged ? [] : [path.resolve('.')])],
+    env: {
+      ...process.env,
+      UV_CACHE_DIR: process.env.UV_CACHE_DIR || path.join(homedir(), '.cache', 'uv'),
+      HOME: home,
+      USERPROFILE: home,
+      NODE_ENV: development ? 'development' : 'test',
+      VITE_DEV_SERVER_URL: 'http://127.0.0.1:5174',
+      OPENROUTER_API_KEY: '',
+      PHOTO_SCORE_API_URL: 'http://127.0.0.1:1',
+    },
+  });
+  try {
+    expect(await app.evaluate(({ app }) => app.isPackaged)).toBe(packaged);
+    await app.evaluate(({ dialog }, selected) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] });
+    }, folder);
+    const window = await app.firstWindow();
+    const rendererErrors: string[] = [];
+    window.on('pageerror', (error) => rendererErrors.push(error.message));
+    await expect(window).toHaveTitle(/Photo Scorer/);
+    expect(new URL(window.url()).protocol).toBe(development ? 'http:' : 'file:');
+    await expect(window.getByText('Library', { exact: true })).toBeVisible({ timeout: 20000 });
+    await window
+      .locator('main img')
+      .first()
+      .evaluate((img) => (img as HTMLImageElement).decode());
+    await window.screenshot({ path: info.outputPath('welcome.png'), scale: 'css' });
+    await window.getByTitle('Settings').click();
+    await expect(window.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+    await expect(window.getByRole('button', { name: 'Download Local AI' })).toBeVisible();
+    await expect(window.getByLabel('OpenRouter API key')).toBeVisible();
+    await window.keyboard.press('Escape');
+    const port = await window.evaluate(() => window.electron.sidecar.getPort());
+    const external = await window.request.get(`http://127.0.0.1:${port}/api/photos/discover`);
+    expect(external.status()).toBe(403);
+    await window.getByTitle('Add folder').click();
+    expect(rendererErrors).toEqual([]);
+    await expect(window.getByLabel('Scoring mode')).toHaveValue('quick');
+    await window.getByRole('button', { name: 'Score All (1)' }).click();
+    await expect(window.getByText('1/1 scored')).toBeVisible();
+    await window
+      .locator('main button img')
+      .first()
+      .evaluate((img) => (img as HTMLImageElement).decode());
+    await window.getByText('test.webp', { exact: true }).click();
+    await expect(window.getByText('Local pixel estimate')).toBeVisible();
+    await expect(window.getByText('Final Score')).toBeVisible();
+    await window.locator('dialog img').evaluate((img) => (img as HTMLImageElement).decode());
+    await window.screenshot({ path: info.outputPath('review.png'), scale: 'css' });
+    await window.keyboard.press('Escape');
+    await window.getByLabel('Scoring mode').selectOption('local');
+    await expect(window.getByRole('button', { name: 'Download Local AI' })).toBeVisible();
+    await expect(window.getByRole('button', { name: 'Score All (1)' })).toBeDisabled();
+    await window.getByTitle('Triage Photos').click();
+    await expect(window.getByLabel('Triage mode')).toHaveValue('local');
+    const triage = window.getByRole('dialog', { name: 'Photo Triage' });
+    await expect(triage.getByRole('button', { name: 'Start Triage' })).toBeDisabled();
+    await expect(triage.getByText('Analysis depth')).toHaveCount(0);
+    await window.screenshot({ path: info.outputPath('triage-setup.png'), scale: 'css' });
+    await triage.getByRole('button', { name: /Technical quality/ }).click();
+    await expect(triage.getByText(/Technical rankings are the same/)).toBeVisible();
+    await window.getByLabel('Triage mode').selectOption('openrouter');
+    await triage.getByLabel('Custom selection criteria').fill('portraits');
+    await window.getByLabel('Triage mode').selectOption('quick');
+    await expect(triage.getByLabel('Custom selection criteria')).toHaveCount(0);
+    await expect(triage.getByRole('button', { name: /Technical quality/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(triage.getByText('1 distinct photo', { exact: true })).toBeVisible();
+    await window.keyboard.press('Escape');
+    await window.getByLabel('Scoring mode').selectOption('cloud');
+    await expect(window.getByText('0/1 scored')).toBeVisible();
+    await window.getByLabel('Scoring mode').selectOption('openrouter');
+    await expect(window.getByRole('button', { name: 'Add key' })).toBeVisible();
+    await expect(window.getByRole('button', { name: 'Score All (1)' })).toBeDisabled();
+    await window.getByLabel('Scoring mode').selectOption('quick');
+    await expect(window.getByText('1/1 scored')).toBeVisible();
+    await app.evaluate(({ dialog }, selected) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] });
+    }, path.resolve('../webapp/public/samples'));
+    await window.getByTitle('Add folder').click();
+    // The test photo and the first sample are identical under different names.
+    await expect(window.getByText('1/10 scored')).toBeVisible();
+    await window.getByRole('button', { name: 'Score All (9)' }).click();
+    await expect(window.getByText('10/10 scored')).toBeVisible({ timeout: 20000 });
+    await window.screenshot({ path: info.outputPath('library.png'), scale: 'css' });
+    const exported = info.outputPath('desktop-scores.csv');
+    await app.evaluate(({ session }, file) => {
+      session.defaultSession.once('will-download', (_event, item) => item.setSavePath(file));
+    }, exported);
+    await window.getByRole('button', { name: 'Weights' }).click();
+    await window.getByRole('slider', { name: 'Aesthetic weight' }).press('Home');
+    await expect(window.getByText('Technical 100%')).toBeVisible();
+    await window.getByTitle('Export visible scores to CSV').click();
+    await expect
+      .poll(() => fs.readFile(exported, 'utf8').catch(() => ''))
+      .toContain('local/pillow');
+    const lines = (await fs.readFile(exported, 'utf8')).split('\r\n');
+    expect(lines).toHaveLength(11);
+    const row = lines[1].split('","');
+    expect(Number(row[1])).toBeCloseTo(Number(row[3]) * 100, 1);
+    await window.getByRole('button', { name: 'Reset', exact: true }).click();
+    await window.getByRole('button', { name: 'Weights' }).click();
+    await window.getByLabel('Sort photos').selectOption('filename');
+    await window.getByText('1.webp', { exact: true }).click();
+    await window.keyboard.press('f');
+    await expect(
+      window.getByRole('dialog').getByRole('button', { name: 'Favorite', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await window.keyboard.press('ArrowRight');
+    await expect(window.getByRole('dialog').getByText('2.webp', { exact: true })).toBeVisible();
+    await window.keyboard.press('Escape');
+    await window.getByLabel('Filter photos').selectOption('favorites');
+    await expect(window.getByText('1 photo', { exact: true })).toBeVisible();
+    await window.getByLabel('Scoring mode').selectOption('openrouter');
+    await expect(window.getByRole('button', { name: 'Score favorites (1)' })).toBeDisabled();
+    await window.getByLabel('Scoring mode').selectOption('quick');
+    const copies = info.outputPath('favorites');
+    await fs.mkdir(copies);
+    await app.evaluate(({ dialog }, selected) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] });
+    }, copies);
+    await window.getByRole('button', { name: 'Copy favorites (1)' }).click();
+    await expect(window.getByRole('status')).toContainText('Copied 1 photo');
+    expect(await fs.readdir(copies)).toEqual(['1.webp']);
+    expect(await fs.readFile(path.join(copies, '1.webp'))).toEqual(
+      await fs.readFile(path.join(folder, 'test.webp')),
+    );
+    await window.getByLabel('Filter photos').selectOption('unscored');
+    await expect(window.getByText('No photos match this filter.')).toBeVisible();
+    await app.evaluate(({ dialog }, selected) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] });
+    }, folder);
+    await window.getByTitle('Add folder').click();
+    await expect(window.getByRole('button', { name: 'Favorite test.webp' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await window.reload();
+    await expect(window.getByRole('button', { name: 'Favorite test.webp' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await window.getByTitle('Triage Photos').click();
+    await expect(window.getByLabel('Triage mode')).toHaveValue('quick');
+    await window.getByRole('button', { name: 'Browse' }).click();
+    await window.getByRole('button', { name: 'Start Triage' }).click();
+    await expect(window.getByText('Triage Complete')).toBeVisible({ timeout: 15000 });
+    await expect(window.getByText('1 of 1 selected')).toBeVisible();
+    await expect(window.getByRole('button', { name: 'In favorites' })).toBeDisabled();
+    await window.screenshot({ path: info.outputPath('triage-single.png'), scale: 'css' });
+    const destination = info.outputPath('keepers');
+    await fs.mkdir(destination);
+    await app.evaluate(({ dialog }, selected) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] });
+    }, destination);
+    window.once('dialog', (dialog) => dialog.dismiss());
+    await window.getByRole('button', { name: 'Copy to Folder' }).click();
+    await expect.poll(() => fs.readdir(destination)).toEqual(['test.webp']);
+    expect(await fs.readFile(path.join(folder, 'test.webp'))).toEqual(
+      await fs.readFile(path.join(destination, 'test.webp')),
+    );
+    expect(rendererErrors).toEqual([]);
+  } finally {
+    await app.close();
   }
-
-  // Fall back to development mode (requires build first)
-  return path.join(__dirname, '..');
-}
-
-test.describe('Photo Scorer Desktop App', () => {
-  test.beforeAll(async () => {
-    const appPath = getAppPath();
-    console.log(`Starting app from: ${appPath}`);
-
-    // Check if we're testing a packaged app (executable) or dev mode (directory)
-    const isPackaged = !fs.statSync(appPath).isDirectory();
-
-    if (isPackaged) {
-      // Launch packaged app
-      electronApp = await electron.launch({
-        executablePath: appPath,
-        args: ['--no-sandbox'], // Required for some CI environments
-      });
-    } else {
-      // Launch in dev mode
-      electronApp = await electron.launch({
-        args: [appPath],
-      });
-    }
-
-    // Wait for the first window
-    window = await electronApp.firstWindow();
-
-    // Wait for the app to be ready
-    await window.waitForLoadState('domcontentloaded');
-  });
-
-  test.afterAll(async () => {
-    if (electronApp) {
-      await electronApp.close();
-    }
-  });
-
-  test('should launch the app and show main window', async () => {
-    const title = await window.title();
-    expect(title).toContain('Photo Scorer');
-  });
-
-  test('should have sidecar running and healthy', async () => {
-    // The app communicates with sidecar - wait for it to be ready
-    // We can check by looking for UI elements that only appear when sidecar is connected
-
-    // Wait up to 30 seconds for sidecar to be ready
-    await window.waitForTimeout(5000); // Give sidecar time to start
-
-    // Check if we can make a health request through the renderer
-    // The app stores sidecar port in window context
-    const sidecarHealthy = await window.evaluate(async () => {
-      // Try to find the sidecar port from the app's IPC
-      const ports = [9000, 9001, 9002, 9003, 9004, 9005];
-      for (const port of ports) {
-        try {
-          const response = await fetch(`http://127.0.0.1:${port}/health`);
-          if (response.ok) {
-            const data = await response.json();
-            return data.status === 'healthy';
-          }
-        } catch {
-          // Try next port
-        }
-      }
-      return false;
-    });
-
-    expect(sidecarHealthy).toBe(true);
-  });
-
-  test('should show the library view', async () => {
-    // Look for library-related elements
-    const libraryExists = await window.locator('text=Library').or(window.locator('text=Add Folder')).first().isVisible({ timeout: 10000 }).catch(() => false);
-    expect(libraryExists).toBe(true);
-  });
 });

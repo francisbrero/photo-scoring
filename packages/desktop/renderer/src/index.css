@@ -1,22 +1,101 @@
-@import "tailwindcss";
+@import 'tailwindcss';
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-gray-950: #101113;
+  --color-gray-900: #141518;
+  --color-gray-800: #191a1e;
+  --color-gray-700: #303138;
+  --color-gray-600: #484954;
+  --color-gray-500: #888998;
+  --color-gray-400: #abaeba;
+  --color-gray-300: #c8c9d2;
+  --color-violet-300: #b6a0ff;
+  --color-blue-400: #b6a0ff;
+  --color-blue-500: #7653cc;
+  --color-blue-600: #6942c3;
+}
 
 :root {
-  --app-region-drag: drag;
-}
-
-body {
-  margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  color-scheme: dark;
+  color: #f5f5f8;
+  background: #101113;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  user-select: none;
 }
-
-/* Titlebar drag region for macOS */
+button:enabled,
+select:enabled {
+  cursor: pointer;
+}
+button:disabled,
+select:disabled {
+  opacity: 0.5;
+}
+button:focus-visible,
+select:focus-visible {
+  outline: 2px solid #b6a0ff;
+  outline-offset: 3px;
+}
+select option {
+  background: #191a1e;
+  color: #f5f5f8;
+}
 .titlebar {
   -webkit-app-region: drag;
 }
-
 .titlebar button,
 .titlebar a {
   -webkit-app-region: no-drag;
+}
+.control,
+.tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 500;
+  border-radius: 9px;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.control {
+  border: 1px solid #393a41;
+  background: #23242a;
+  color: #ededf2;
+  min-height: 38px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+.tool {
+  color: #b3b4c1;
+  width: 32px;
+  height: 32px;
+}
+.control:hover:enabled,
+.tool:hover:enabled {
+  background: #33343c;
+  color: white;
+}
+.control.primary {
+  background: #b6a0ff;
+  color: #15121c;
+  border-color: transparent;
+  font-weight: 600;
+}
+.control.primary:hover:enabled {
+  background: #c9b8ff;
+  color: #15121c;
+}
+.preference {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #101113;
+  border: 1px solid #393a41;
+  outline-color: #b6a0ff;
 }

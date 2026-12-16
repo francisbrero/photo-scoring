@@ -73,4 +73,6 @@ class ScoringResult(BaseModel):
     attributes: NormalizedAttributes
     contributions: dict[str, float]
     explanation: str = ""
+    critique: str = ""
+    tip: str = ""
     metadata: Optional[ImageMetadata] = None

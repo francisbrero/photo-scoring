@@ -3,22 +3,22 @@
 from photo_score.inference.base import InferenceClient
 from photo_score.inference.errors import (
     CloudInferenceError,
-    HardwareInsufficientError,
     LocalInferenceError,
     ModelNotAvailableError,
 )
+from photo_score.models import CLI_REVISION, DEFAULT_VISION_MODEL
 
 
 def create_inference_client(
     backend: str = "cloud",
-    model_name: str = "anthropic/claude-3.5-sonnet",
-    model_version: str = "unknown",
+    model_name: str = DEFAULT_VISION_MODEL,
+    model_version: str = CLI_REVISION,
     api_key: str | None = None,
 ) -> InferenceClient:
     """Create an inference client for the specified backend.
 
     Args:
-        backend: "cloud", "local", or "auto".
+        backend: "quick", "cloud", "local", or "auto".
         model_name: Model identifier (used for cloud backend).
         model_version: Version string.
         api_key: API key (used for cloud backend).
@@ -26,6 +26,10 @@ def create_inference_client(
     Returns:
         An InferenceClient instance.
     """
+    if backend == "quick":
+        from photo_score.inference.quick import QuickClient
+
+        return QuickClient()
     if backend == "cloud":
         from photo_score.inference.client import OpenRouterClient
 
@@ -44,39 +48,28 @@ def create_inference_client(
         )
     else:
         raise ValueError(
-            f"Unknown backend: {backend!r}. Use 'cloud', 'local', or 'auto'."
+            f"Unknown backend: {backend!r}. Use 'quick', 'cloud', 'local', or 'auto'."
         )
 
 
 def _create_local_client() -> InferenceClient:
     """Create a local inference client, checking all prerequisites."""
-    try:
-        from photo_score.inference.local.qwen_client import QwenLocalClient
-    except ImportError:
-        raise LocalInferenceError(
-            "Local inference extras not installed.\n"
-            "Install with: uv pip install 'photo-score[local]'"
-        )
-
     from photo_score.inference.local.hardware import detect_capabilities
     from photo_score.inference.local.model_manager import ModelManager
+    from photo_score.inference.local.qwen_client import QwenLocalClient
 
     caps = detect_capabilities()
     if not caps.can_run_local:
-        raise HardwareInsufficientError(
-            f"Insufficient hardware for local inference.\n"
-            f"Detected: device={caps.device}, "
-            f"CUDA VRAM={caps.cuda_vram_gb or 'N/A'}GB\n"
-            f"Requires: Apple Silicon (MPS) or CUDA GPU with >=4GB VRAM."
+        raise LocalInferenceError(
+            "Local AI requires the optional packages. Use uv run --extra local photo-score."
         )
 
     manager = ModelManager()
-    if not manager.is_model_available():
-        raise ModelNotAvailableError(
-            "Local model not downloaded.\nRun: photo-score models download"
-        )
-
     model_path = manager.get_model_path()
+    if model_path is None:
+        raise ModelNotAvailableError(
+            "Local model unavailable. Run uv run --extra local photo-score models download"
+        )
     return QwenLocalClient(
         model_path=model_path,
         device=caps.device,

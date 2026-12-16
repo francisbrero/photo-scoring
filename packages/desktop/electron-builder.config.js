@@ -14,7 +14,7 @@ module.exports = {
   ],
   extraResources: [
     {
-      from: 'sidecar-dist/',
+      from: 'sidecar-dist/bundle/',
       to: 'sidecar',
       filter: ['**/*'],
     },
@@ -54,6 +54,6 @@ module.exports = {
       },
     ],
     category: 'Graphics',
-    icon: 'resources/icons',
+    // Let electron-builder derive the icon set from the tracked macOS .icns.
   },
 };

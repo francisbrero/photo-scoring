@@ -1,18 +1,18 @@
 """Cloud sync handlers."""
 
-import json
 import logging
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from photo_score.models import CLOUD_REVISION, DEFAULT_VISION_MODEL
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageMetadata, NormalizedAttributes
 
 from . import cloud_client
+from .preferences import load_settings, update_settings
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -20,12 +20,8 @@ logger = logging.getLogger(__name__)
 PUSH_BATCH_SIZE = 500
 
 # Sync-eligible model identity — must match the cloud API (packages/api)
-SYNC_MODEL_NAME = "anthropic/claude-3.5-sonnet"
-SYNC_MODEL_VERSION = "cloud-v1"
-
-# Settings file for persisting sync cursor
-SETTINGS_DIR = Path.home() / ".photo_score"
-SETTINGS_FILE = SETTINGS_DIR / "settings.json"
+SYNC_MODEL_NAME = DEFAULT_VISION_MODEL
+SYNC_MODEL_VERSION = CLOUD_REVISION
 
 
 class SyncRequest(BaseModel):
@@ -59,25 +55,6 @@ _sync_state = {
 }
 
 
-def _load_settings() -> dict:
-    """Load settings from file."""
-    SETTINGS_DIR.mkdir(parents=True, exist_ok=True)
-    if SETTINGS_FILE.exists():
-        try:
-            with open(SETTINGS_FILE, "r") as f:
-                return json.load(f)
-        except Exception:
-            return {}
-    return {}
-
-
-def _save_settings(settings: dict) -> None:
-    """Save settings to file."""
-    SETTINGS_DIR.mkdir(parents=True, exist_ok=True)
-    with open(SETTINGS_FILE, "w") as f:
-        json.dump(settings, f, indent=2)
-
-
 @router.get("/status", response_model=SyncStatusResponse)
 async def get_sync_status():
     """Get current sync status."""
@@ -107,7 +84,7 @@ async def start_sync(request: SyncRequest):
 
     try:
         cache = Cache()
-        settings = _load_settings()
+        settings = load_settings()
 
         # Load pull cursor from settings
         cursor_since = settings.get("sync_cursor_since")
@@ -297,9 +274,9 @@ async def start_sync(request: SyncRequest):
                 break
 
         # Persist cursor to settings
-        settings["sync_cursor_since"] = cursor_since
-        settings["sync_cursor_after_id"] = cursor_after_id
-        _save_settings(settings)
+        update_settings(
+            sync_cursor_since=cursor_since, sync_cursor_after_id=cursor_after_id
+        )
 
         _sync_state["last_sync"] = datetime.now(timezone.utc).isoformat()
         _sync_state["pending_count"] = len(

@@ -1,9 +1,43 @@
-"""Inference and scoring handlers using cloud API."""
+"""Offline screening and opt-in cloud review."""
 
+import asyncio
+import os
 import sys
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
+
+from fastapi import APIRouter, HTTPException, Query
+from PIL import Image
+from pydantic import BaseModel, Field
+
+from photo_score.config.loader import load_config
+from photo_score.inference.client import OpenRouterClient, OpenRouterError
+from photo_score.inference.errors import (
+    InvalidReview,
+    LocalInferenceError,
+    ModelNotAvailableError,
+)
+from photo_score.inference.quick import QuickClient
+from photo_score.ingestion.discover import compute_image_id
+from photo_score.models import CLI_REVISION, CLOUD_REVISION, DEFAULT_VISION_MODEL
+from photo_score.scoring.explanations import ExplanationGenerator
+from photo_score.scoring.pipeline import ScoringPipeline
+from photo_score.scoring.reducer import ScoringReducer
+from photo_score.storage.cache import Cache
+from photo_score.storage.models import ImageRecord, NormalizedAttributes
+
+from .auth import get_auth_token
+from .local_ai import local_ai
+from .cloud_client import (
+    AuthenticationError,
+    CloudInferenceError,
+    InsufficientCreditsError,
+)
+from .cloud_client import (
+    score_image as cloud_score_image,
+)
 
 # Get root path for config files - handle PyInstaller bundle
 if getattr(sys, "frozen", False):
@@ -14,30 +48,12 @@ else:
     ROOT_PATH = Path(__file__).parent.parent.parent.parent.parent
 DEFAULT_CONFIG = ROOT_PATH / "configs" / "default.yaml"
 
-from fastapi import APIRouter, HTTPException, Query  # noqa: E402
-from pydantic import BaseModel  # noqa: E402
-
-from photo_score.ingestion.discover import compute_image_id  # noqa: E402
-from photo_score.storage.cache import Cache  # noqa: E402
-from photo_score.storage.models import NormalizedAttributes  # noqa: E402
-from photo_score.config.loader import load_config  # noqa: E402
-from photo_score.scoring.reducer import ScoringReducer  # noqa: E402
-from photo_score.scoring.explanations import ExplanationGenerator  # noqa: E402
-
-from .cloud_client import (  # noqa: E402
-    score_image as cloud_score_image,
-    CloudInferenceError,
-    InsufficientCreditsError,
-    AuthenticationError,
-)
-from .auth import get_auth_token  # noqa: E402
-
 router = APIRouter()
 
 # Desktop cloud model identity — filter cache lookups to these values
 # to prevent local CLI scores or CLI cloud scores from leaking in.
-CLOUD_MODEL_NAME = "anthropic/claude-3.5-sonnet"
-CLOUD_MODEL_VERSION = "cloud-v1"
+CLOUD_MODEL_NAME = DEFAULT_VISION_MODEL
+CLOUD_MODEL_VERSION = CLOUD_REVISION
 
 
 class ScoreRequest(BaseModel):
@@ -77,364 +93,251 @@ class ScoreResponse(BaseModel):
     credits_remaining: Optional[int] = None
 
 
-class BatchScoreRequest(BaseModel):
-    """Request to score multiple images."""
-
-    image_paths: list[str]
-    config_path: Optional[str] = None
+Backend = Literal["quick", "local", "openrouter", "cloud"]
 
 
-class BatchScoreResponse(BaseModel):
-    """Response for batch scoring."""
+@lru_cache(maxsize=1)
+def _defaults():
+    # Avoid reading and validating the same YAML for every thumbnail.
+    return load_config(DEFAULT_CONFIG)
 
-    results: list[ScoreResponse]
-    total: int
-    cached: int
-    scored: int
+
+def _lookup(
+    cache: Cache, image_id: str, backend: Backend
+) -> NormalizedAttributes | None:
+    if backend == "quick":
+        return cache.get_attributes(
+            image_id, QuickClient.model_name, QuickClient.model_version
+        )
+    if backend == "local":
+        return cache.get_attributes(
+            image_id, local_ai.model_name, local_ai.model_version
+        )
+    if backend == "openrouter":
+        return cache.get_attributes(image_id, DEFAULT_VISION_MODEL, CLI_REVISION)
+    current = cache.get_attributes(image_id, CLOUD_MODEL_NAME, CLOUD_MODEL_VERSION)
+    # A previous paid desktop review remains available under its original identity.
+    return current or cache.get_attributes(
+        image_id, "anthropic/claude-3.5-sonnet", "cloud-v1"
+    )
+
+
+def _critique_key(attrs: NormalizedAttributes) -> str:
+    if attrs.model_version == "cloud-v1":
+        return attrs.image_id
+    return f"{attrs.image_id}:{attrs.model_name}:{attrs.model_version}"
+
+
+def _result(
+    path: Path,
+    attrs: NormalizedAttributes,
+    cache: Cache,
+    config_path: str | None = None,
+    cached: bool = True,
+    credits: int | None = None,
+) -> ScoreResponse:
+    config = load_config(Path(config_path)) if config_path else _defaults()
+    score = ScoringReducer(config).compute_scores(attrs.image_id, str(path), attrs)
+    local = attrs.model_name == QuickClient.model_name
+    critique = {}
+    if attrs.model_version in (CLI_REVISION, local_ai.model_version):
+        stored = cache.get_inference(
+            attrs.image_id, attrs.model_name, attrs.model_version
+        )
+        if stored:
+            raw = stored.raw_response
+            critique = {
+                "description": raw.get("description", ""),
+                "explanation": raw.get("critique", ""),
+                "improvements": [raw["tip"]] if raw.get("tip") else [],
+            }
+    elif not local:
+        critique = cache.get_critique(_critique_key(attrs)) or {}
+    explanation = critique.get("explanation") or ExplanationGenerator(config).generate(
+        attrs, score.contributions, score.final_score
+    )
+    return ScoreResponse(
+        image_id=attrs.image_id,
+        image_path=str(path),
+        final_score=score.final_score,
+        aesthetic_score=score.aesthetic_score,
+        technical_score=score.technical_score,
+        attributes=AttributesResponse.model_validate(attrs.model_dump()),
+        explanation=explanation,
+        improvements=critique.get("improvements", []),
+        description="Local pixel estimate"
+        if local
+        else critique.get("description", ""),
+        cached=cached,
+        credits_remaining=credits,
+    )
+
+
+def _image_id(path: Path) -> str:
+    if not path.is_file():
+        raise HTTPException(404, "Image not found")
+    return compute_image_id(path)
 
 
 @router.get("/attributes", response_model=Optional[AttributesResponse])
-async def get_attributes(
-    path: str = Query(..., description="Path to the image file"),
-):
-    """Get cached attributes for an image."""
-    file_path = Path(path)
+def get_attributes(path: str = Query(...), backend: Backend = "cloud"):
+    attrs = _lookup(Cache(), _image_id(Path(path)), backend)
+    return AttributesResponse.model_validate(attrs.model_dump()) if attrs else None
 
-    if not file_path.exists():
-        raise HTTPException(status_code=404, detail=f"Image not found: {path}")
 
+@router.post("/quick-score", response_model=ScoreResponse)
+def quick_score(request: ScoreRequest):
+    """Dedicated route so an older sidecar cannot silently upload a local request."""
+    path = Path(request.image_path)
+    image_id = _image_id(path)
+    cache = Cache()
+    attrs = _lookup(cache, image_id, "quick")
+    cached = attrs is not None
+    if attrs is None:
+        try:
+            attrs = QuickClient().analyze_image(
+                image_id, path, QuickClient.model_version
+            )
+        except (ValueError, OSError, Image.DecompressionBombError) as exc:
+            raise HTTPException(422, "Unable to read this photo") from exc
+        attrs.scored_at = datetime.now(timezone.utc)
+        cache.store_attributes(attrs)
+    return _result(path, attrs, cache, request.config_path, cached)
+
+
+@router.post("/local-score", response_model=ScoreResponse)
+def local_score(request: ScoreRequest):
+    """Local AI never falls back to a hosted review, even with credentials saved."""
+    path = Path(request.image_path)
+    image_id = _image_id(path)
+    cache = Cache()
+    image = ImageRecord(
+        image_id=image_id, file_path=path, relative_path=path.name, filename=path.name
+    )
+    pipeline = ScoringPipeline(_defaults(), cache, local_ai)
     try:
-        image_id = compute_image_id(file_path)
-        cache = Cache()
-        attrs = cache.get_attributes(
-            image_id,
-            model_name=CLOUD_MODEL_NAME,
-            model_version=CLOUD_MODEL_VERSION,
-        )
+        review = pipeline.process(image)
+    except ModelNotAvailableError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except (InvalidReview, OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise HTTPException(422, "Unable to read or review this photo.") from exc
+    except LocalInferenceError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    if review is None:
+        raise HTTPException(503, "No review returned by Local AI.")
+    return _result(
+        path, review.attributes, cache, request.config_path, bool(pipeline.hits)
+    )
 
-        if attrs is None:
-            return None
 
-        return AttributesResponse(
-            image_id=attrs.image_id,
-            composition=attrs.composition,
-            subject_strength=attrs.subject_strength,
-            visual_appeal=attrs.visual_appeal,
-            sharpness=attrs.sharpness,
-            exposure_balance=attrs.exposure_balance,
-            noise_level=attrs.noise_level,
-            model_name=attrs.model_name,
-            model_version=attrs.model_version,
-        )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+@router.post("/openrouter-score", response_model=ScoreResponse)
+def openrouter_score(request: ScoreRequest):
+    """Use the same review and cache as the CLI, without a hosted account."""
+    path = Path(request.image_path)
+    image_id = _image_id(path)
+    cache = Cache()
+    attrs = _lookup(cache, image_id, "openrouter")
+    if attrs:
+        return _result(path, attrs, cache, request.config_path)
+    if not os.getenv("OPENROUTER_API_KEY"):
+        raise HTTPException(401, "Add your OpenRouter key in Settings.")
+    image = ImageRecord(
+        image_id=image_id, file_path=path, relative_path=path.name, filename=path.name
+    )
+    try:
+        with OpenRouterClient() as client:
+            review = ScoringPipeline(_defaults(), cache, client).process(image)
+    except OpenRouterError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise HTTPException(422, "Unable to process this photo") from exc
+    if review is None:
+        raise HTTPException(502, "No review returned")
+    return _result(path, review.attributes, cache, request.config_path, cached=False)
 
 
 @router.post("/score", response_model=ScoreResponse)
 async def score_image(request: ScoreRequest):
-    """Score a single image using cloud API."""
-    file_path = Path(request.image_path)
-
-    if not file_path.exists():
-        raise HTTPException(
-            status_code=404, detail=f"Image not found: {request.image_path}"
-        )
-
-    # Check for authentication
+    path = Path(request.image_path)
+    image_id = await asyncio.to_thread(_image_id, path)
+    cache = Cache()
+    attrs = _lookup(cache, image_id, "cloud")
+    if attrs:
+        return _result(path, attrs, cache, request.config_path)
     if not get_auth_token():
-        raise HTTPException(
-            status_code=401,
-            detail="Not logged in. Please log in to score photos.",
-        )
-
+        raise HTTPException(401, "Log in for cloud review or choose local scoring.")
     try:
-        image_id = compute_image_id(file_path)
-        cache = Cache()
-        cached = False
-        credits_remaining = None
-
-        # Check cache first — only match desktop cloud scores
-        attrs = cache.get_attributes(
-            image_id,
-            model_name=CLOUD_MODEL_NAME,
-            model_version=CLOUD_MODEL_VERSION,
+        result = await cloud_score_image(str(path), image_id)
+    except AuthenticationError as exc:
+        raise HTTPException(401, exc.message) from exc
+    except InsufficientCreditsError as exc:
+        raise HTTPException(402, exc.message) from exc
+    except CloudInferenceError as exc:
+        raise HTTPException(exc.status_code, exc.message) from exc
+    cloud = result.get("attributes", result)
+    attrs = NormalizedAttributes.model_validate(
+        {
+            "model_name": CLOUD_MODEL_NAME,
+            "model_version": CLOUD_MODEL_VERSION,
+            **cloud,
+            "image_id": image_id,
+            "scored_at": datetime.now(timezone.utc),
+        }
+    )
+    cache.store_attributes(attrs)
+    if critique := result.get("critique"):
+        cache.store_critique(
+            _critique_key(attrs),
+            description=critique.get("description", ""),
+            explanation=critique.get("explanation", ""),
+            improvements=critique.get("improvements", []),
         )
-
-        # Variables for critique data
-        critique_explanation = ""
-        improvements: list[str] = []
-        description = ""
-
-        if attrs is None:
-            # Need to run scoring via cloud API
-            try:
-                result = await cloud_score_image(str(file_path), image_id)
-
-                # Extract attributes from cloud response (nested under "attributes")
-                cloud_attrs = result.get("attributes", result)
-                attrs = NormalizedAttributes(
-                    image_id=image_id,
-                    composition=cloud_attrs["composition"],
-                    subject_strength=cloud_attrs["subject_strength"],
-                    visual_appeal=cloud_attrs["visual_appeal"],
-                    sharpness=cloud_attrs["sharpness"],
-                    exposure_balance=cloud_attrs["exposure_balance"],
-                    noise_level=cloud_attrs["noise_level"],
-                    model_name=cloud_attrs.get("model_name", CLOUD_MODEL_NAME),
-                    model_version=cloud_attrs.get("model_version", CLOUD_MODEL_VERSION),
-                )
-                attrs.scored_at = datetime.now(timezone.utc)
-                cache.store_attributes(attrs)
-
-                # Get credits remaining from response
-                credits_remaining = result.get("credits_remaining")
-
-                # Extract critique from cloud response (nested under "critique")
-                critique = result.get("critique") or {}
-                critique_explanation = critique.get("explanation", "")
-                improvements = critique.get("improvements", [])
-                description = critique.get("description", "")
-
-                # Cache the critique
-                if critique_explanation or improvements or description:
-                    cache.store_critique(
-                        image_id,
-                        {
-                            "explanation": critique_explanation,
-                            "improvements": improvements,
-                            "description": description,
-                        },
-                    )
-
-            except AuthenticationError as e:
-                raise HTTPException(status_code=401, detail=e.message)
-            except InsufficientCreditsError as e:
-                raise HTTPException(status_code=402, detail=e.message)
-            except CloudInferenceError as e:
-                raise HTTPException(status_code=e.status_code, detail=e.message)
-        else:
-            cached = True
-            # Try to load cached critique
-            cached_critique = cache.get_critique(image_id)
-            if cached_critique:
-                critique_explanation = cached_critique["explanation"]
-                improvements = cached_critique["improvements"]
-                description = cached_critique["description"]
-
-        # Load config and compute score
-        config_path = (
-            Path(request.config_path) if request.config_path else DEFAULT_CONFIG
-        )
-        config = load_config(config_path)
-        reducer = ScoringReducer(config)
-        score_result = reducer.compute_scores(image_id, str(file_path), attrs)
-
-        # Use critique explanation if available, otherwise generate basic one
-        if critique_explanation:
-            explanation = critique_explanation
-        else:
-            explainer = ExplanationGenerator(config)
-            explanation = explainer.generate(
-                attrs, score_result.contributions, score_result.final_score
-            )
-
-        return ScoreResponse(
-            image_id=image_id,
-            image_path=str(file_path),
-            final_score=score_result.final_score,
-            aesthetic_score=score_result.aesthetic_score,
-            technical_score=score_result.technical_score,
-            attributes=AttributesResponse(
-                image_id=attrs.image_id,
-                composition=attrs.composition,
-                subject_strength=attrs.subject_strength,
-                visual_appeal=attrs.visual_appeal,
-                sharpness=attrs.sharpness,
-                exposure_balance=attrs.exposure_balance,
-                noise_level=attrs.noise_level,
-                model_name=attrs.model_name,
-                model_version=attrs.model_version,
-            ),
-            explanation=explanation,
-            improvements=improvements,
-            description=description,
-            cached=cached,
-            credits_remaining=credits_remaining,
-        )
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    return _result(
+        path,
+        attrs,
+        cache,
+        request.config_path,
+        bool(result.get("cached")),
+        result.get("credits_remaining"),
+    )
 
 
 @router.post("/rescore", response_model=ScoreResponse)
-async def rescore_image(request: ScoreRequest):
-    """Rescore an image using cached attributes (no API call)."""
-    file_path = Path(request.image_path)
-
-    if not file_path.exists():
-        raise HTTPException(
-            status_code=404, detail=f"Image not found: {request.image_path}"
-        )
-
-    try:
-        image_id = compute_image_id(file_path)
-        cache = Cache()
-
-        attrs = cache.get_attributes(
-            image_id,
-            model_name=CLOUD_MODEL_NAME,
-            model_version=CLOUD_MODEL_VERSION,
-        )
-        if attrs is None:
-            raise HTTPException(
-                status_code=404,
-                detail="No cached attributes found. Run score first.",
-            )
-
-        # Load config and compute score
-        config_path = (
-            Path(request.config_path) if request.config_path else DEFAULT_CONFIG
-        )
-        config = load_config(config_path)
-        reducer = ScoringReducer(config)
-        score_result = reducer.compute_scores(image_id, str(file_path), attrs)
-
-        # Generate explanation
-        explainer = ExplanationGenerator(config)
-        explanation = explainer.generate(
-            attrs, score_result.contributions, score_result.final_score
-        )
-
-        return ScoreResponse(
-            image_id=image_id,
-            image_path=str(file_path),
-            final_score=score_result.final_score,
-            aesthetic_score=score_result.aesthetic_score,
-            technical_score=score_result.technical_score,
-            attributes=AttributesResponse(
-                image_id=attrs.image_id,
-                composition=attrs.composition,
-                subject_strength=attrs.subject_strength,
-                visual_appeal=attrs.visual_appeal,
-                sharpness=attrs.sharpness,
-                exposure_balance=attrs.exposure_balance,
-                noise_level=attrs.noise_level,
-                model_name=attrs.model_name,
-                model_version=attrs.model_version,
-            ),
-            explanation=explanation,
-            cached=True,
-        )
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+def rescore_image(request: ScoreRequest, backend: Backend = "cloud"):
+    path = Path(request.image_path)
+    cache = Cache()
+    attrs = _lookup(cache, _image_id(path), backend)
+    if not attrs:
+        raise HTTPException(404, "No cached attributes found. Run score first.")
+    return _result(path, attrs, cache, request.config_path)
 
 
 class CachedScoreRequest(BaseModel):
-    """Request to get cached scores for multiple images."""
-
     image_paths: list[str]
+    backend: Backend = "cloud"
+    image_ids: dict[str, str] = Field(default_factory=dict)
 
 
 class CachedScoreResponse(BaseModel):
-    """Response with cached scores (null if not cached)."""
-
     scores: dict[str, Optional[ScoreResponse]]
 
 
 @router.post("/cached-scores", response_model=CachedScoreResponse)
-async def get_cached_scores(request: CachedScoreRequest):
-    """Get cached scores for multiple images without running inference."""
-    scores: dict[str, Optional[ScoreResponse]] = {}
-
-    for image_path in request.image_paths:
-        file_path = Path(image_path)
-        if not file_path.exists():
-            scores[image_path] = None
-            continue
-
+def get_cached_scores(request: CachedScoreRequest):
+    cache = Cache()
+    scores = {}
+    for name in request.image_paths:
+        path = Path(name)
         try:
-            image_id = compute_image_id(file_path)
-            cache = Cache()
-            attrs = cache.get_attributes(
-                image_id,
-                model_name=CLOUD_MODEL_NAME,
-                model_version=CLOUD_MODEL_VERSION,
-            )
-
-            if attrs is None:
-                scores[image_path] = None
-                continue
-
-            # Load config and compute score from cached attributes
-            config = load_config(DEFAULT_CONFIG)
-            reducer = ScoringReducer(config)
-            score_result = reducer.compute_scores(image_id, str(file_path), attrs)
-
-            # Try to get cached critique
-            cached_critique = cache.get_critique(image_id)
-            if cached_critique:
-                explanation = cached_critique["explanation"]
-                improvements = cached_critique["improvements"]
-                description = cached_critique["description"]
-            else:
-                # Fall back to basic explanation
-                explainer = ExplanationGenerator(config)
-                explanation = explainer.generate(
-                    attrs, score_result.contributions, score_result.final_score
-                )
-                improvements = []
-                description = ""
-
-            scores[image_path] = ScoreResponse(
-                image_id=image_id,
-                image_path=str(file_path),
-                final_score=score_result.final_score,
-                aesthetic_score=score_result.aesthetic_score,
-                technical_score=score_result.technical_score,
-                attributes=AttributesResponse(
-                    image_id=attrs.image_id,
-                    composition=attrs.composition,
-                    subject_strength=attrs.subject_strength,
-                    visual_appeal=attrs.visual_appeal,
-                    sharpness=attrs.sharpness,
-                    exposure_balance=attrs.exposure_balance,
-                    noise_level=attrs.noise_level,
-                    model_name=attrs.model_name,
-                    model_version=attrs.model_version,
-                ),
-                explanation=explanation,
-                improvements=improvements,
-                description=description,
-                cached=True,
-            )
-        except Exception:
-            scores[image_path] = None
-
+            # Discovery already hashed these originals. Older renderers only send paths.
+            image_id = request.image_ids.get(name) or _image_id(path)
+            attrs = _lookup(cache, image_id, request.backend)
+            scores[name] = _result(path, attrs, cache) if attrs else None
+        except (HTTPException, OSError):
+            scores[name] = None
     return CachedScoreResponse(scores=scores)
 
 
 @router.get("/cache/stats")
-async def get_cache_stats():
-    """Get cache statistics."""
-    try:
-        cache = Cache()
-        if hasattr(cache, "get_stats"):
-            return cache.get_stats()
-        return {"total_entries": 0, "cache_size_bytes": 0}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-@router.post("/cache/clear")
-async def clear_cache():
-    """Clear the inference cache."""
-    try:
-        cache = Cache()
-        if hasattr(cache, "clear"):
-            cache.clear()
-        return {"status": "cleared"}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+def get_cache_stats():
+    return Cache().get_stats()

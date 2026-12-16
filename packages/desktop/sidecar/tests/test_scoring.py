@@ -1,0 +1,155 @@
+"""Offline and hosted desktop scoring use independent cache identities."""
+
+from unittest.mock import AsyncMock, patch
+
+from fastapi.testclient import TestClient
+from handlers import inference
+from PIL import Image
+from server import app
+
+from photo_score.storage.cache import Cache
+
+
+def test_desktop_scoring(tmp_path, monkeypatch):
+    photo = tmp_path / "frame.jpg"
+    Image.new("RGB", (240, 180), "gray").save(photo)
+    cache = Cache(tmp_path / "scores.db")
+    monkeypatch.setattr(inference, "Cache", lambda: cache)
+    monkeypatch.setattr(inference, "get_auth_token", lambda: None)
+    cloud = AsyncMock()
+    monkeypatch.setattr(inference, "cloud_score_image", cloud)
+    client = TestClient(app)
+    prefix = "/api/inference/"
+    request = {"image_path": str(photo)}
+    first = client.post(prefix + "quick-score", json=request)
+    assert first.status_code == 200
+    assert first.json()["attributes"]["model_name"] == "local/pillow"
+    assert not first.json()["cached"]
+    assert client.post(prefix + "quick-score", json=request).json()["cached"]
+    assert client.post(prefix + "score", json=request).status_code == 401
+    cloud.assert_not_awaited()
+
+    monkeypatch.setattr(inference, "get_auth_token", lambda: "session")
+    cloud.return_value = {
+        "attributes": {
+            "composition": 0.8,
+            "subject_strength": 0.75,
+            "visual_appeal": 0.9,
+            "sharpness": 0.8,
+            "exposure_balance": 0.8,
+            "noise_level": 0.7,
+        },
+        "critique": {"explanation": "Test review", "improvements": ["Crop"]},
+    }
+    assert client.post(prefix + "score", json=request).status_code == 200
+    second = client.post(prefix + "score", json=request).json()
+    cloud.assert_awaited_once()
+    assert second["cached"] and second["explanation"] == "Test review"
+    batch = client.post(
+        prefix + "cached-scores", json={"image_paths": [str(photo)], "backend": "quick"}
+    ).json()
+    assert batch["scores"][str(photo)]["explanation"] == first.json()["explanation"]
+    assert (
+        cache.list_unsynced_attributes(
+            model_name=inference.CLOUD_MODEL_NAME,
+            model_version=inference.CLOUD_MODEL_VERSION,
+        )[0].model_name
+        == "google/gemini-3.1-flash-lite"
+    )
+
+
+def test_direct_openrouter_reuses_cli_cache_without_account(tmp_path, monkeypatch):
+    photo = tmp_path / "frame.png"
+    Image.new("RGB", (240, 180), "gray").save(photo)
+    cache = Cache(tmp_path / "scores.db")
+    monkeypatch.setattr(inference, "Cache", lambda: cache)
+    monkeypatch.setattr(inference, "get_auth_token", lambda: None)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    client = TestClient(app)
+    prefix = "/api/inference/"
+    request = {"image_path": str(photo)}
+    response = {
+        "composition": 0.8,
+        "subject_strength": 0.75,
+        "visual_appeal": 0.9,
+        "sharpness": 0.8,
+        "exposure_balance": 0.8,
+        "noise_level": 0.7,
+        "description": "Grey frame",
+        "critique": "Clean lines",
+        "tip": "Crop",
+    }
+    with patch.object(
+        inference.OpenRouterClient, "call_api", return_value=response
+    ) as call:
+        assert client.post(prefix + "openrouter-score", json=request).status_code == 401
+        call.assert_not_called()
+        monkeypatch.setenv("OPENROUTER_API_KEY", "example-key")
+        first = client.post(prefix + "openrouter-score", json=request)
+        assert first.status_code == 200 and not first.json()["cached"]
+        monkeypatch.delenv("OPENROUTER_API_KEY")
+        second = client.post(prefix + "openrouter-score", json=request).json()
+        assert second["cached"] and second["explanation"] == "Clean lines"
+        assert second["improvements"] == ["Crop"]
+        assert second["attributes"]["model_version"] == inference.CLI_REVISION
+        call.assert_called_once()
+    for mode in ("quick", "cloud", "openrouter"):
+        batch = client.post(
+            prefix + "cached-scores",
+            json={"image_paths": [str(photo)], "backend": mode},
+        ).json()
+        assert batch["scores"][str(photo)] == (second if mode == "openrouter" else None)
+
+
+def test_cloud_preview_has_no_exif(tmp_path):
+    import base64
+    from io import BytesIO
+
+    from handlers.cloud_client import _encode_preview
+
+    photo = tmp_path / "frame.jpg"
+    exif = Image.Exif()
+    exif[274] = 6
+    exif[271] = "Example camera"
+    Image.new("RGB", (2400, 1200), "blue").save(photo, exif=exif)
+    with Image.open(BytesIO(base64.b64decode(_encode_preview(str(photo))))) as preview:
+        assert preview.size == (1024, 2048)
+        assert not preview.getexif()
+
+
+def test_desktop_session_and_rotated_previews(tmp_path, monkeypatch):
+    import server
+
+    monkeypatch.setattr(server, "_token", "session-only")
+    client = TestClient(app)
+    assert client.get("/health").status_code == 200
+    assert client.get("/api/photos/discover").status_code == 403
+    client.headers["x-photo-score-token"] = "wrong-token"
+    assert client.get("/api/photos/discover").status_code == 403
+    client.headers["x-photo-score-token"] = "session-only"
+    photo = tmp_path / "rotated.jpg"
+    exif = Image.Exif()
+    exif[274] = 6
+    Image.new("RGB", (200, 100), "green").save(photo, exif=exif)
+    for endpoint, key in [("thumbnail", "size"), ("full", "max_size")]:
+        result = client.get(
+            "/api/photos/" + endpoint, params={"path": str(photo), key: 100}
+        )
+        assert result.status_code == 200
+        assert (result.json()["width"], result.json()["height"]) == (50, 100)
+
+
+def test_preview_is_a_resized_private_jpeg(tmp_path):
+    from io import BytesIO
+
+    photo = tmp_path / "large.png"
+    Image.new("RGBA", (640, 320), "green").save(photo)
+    response = TestClient(app).get(
+        "/api/photos/preview", params={"path": str(photo), "size": 160}
+    )
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    with Image.open(BytesIO(response.content)) as preview:
+        assert preview.format == "JPEG"
+        assert preview.size == (160, 80)
+        assert not preview.getexif()

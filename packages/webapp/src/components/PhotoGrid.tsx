@@ -20,7 +20,7 @@ export function PhotoGrid({
   onCorrectionUpdate,
 }: PhotoGridProps) {
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5 max-w-[1800px] mx-auto">
+    <div className="grid items-start grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5 max-w-[1800px] mx-auto">
       {photos.map((photo) => (
         <PhotoCard
           key={photo.id || photo.image_path}

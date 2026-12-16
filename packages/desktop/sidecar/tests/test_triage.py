@@ -1,0 +1,148 @@
+"""Desktop shortlist, contact-sheet mapping, cancellation and non-destructive copy."""
+
+from pathlib import Path
+from unittest.mock import patch
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from handlers import triage
+from PIL import Image
+from server import app
+
+from photo_score.storage.cache import Cache
+
+BASE = "/api/triage"
+
+
+@pytest.fixture
+def folder(tmp_path, monkeypatch):
+    folder = tmp_path / "frames"
+    folder.mkdir()
+    for i in range(22):
+        Image.new("RGB", (30, 20), (10 * i, 50, 20)).save(folder / f"photo-{i:02}.png")
+    cache = Cache(tmp_path / "cache.db")
+    monkeypatch.setattr(triage, "Cache", lambda: cache)
+    monkeypatch.setattr(triage, "_triage_jobs", {})
+    monkeypatch.setattr(triage, "get_auth_token", lambda: "test")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "fixture")
+    return folder
+
+
+def test_favorites_verify_original_and_keep_destination(folder, tmp_path):
+    client = TestClient(app)
+    dest = tmp_path / "shortlist"
+    original = client.get(
+        "/api/photos/discover", params={"directory": str(folder)}
+    ).json()["images"][0]
+    name = original["relative_path"]
+    body = {
+        "directory": str(folder),
+        "destination": str(dest),
+        "selected": {name: original["image_id"]},
+    }
+    for _ in range(2):
+        assert client.post("/api/photos/copy", json=body).json()["copied"] == 1
+    assert sorted(p.name for p in dest.iterdir()) == ["photo-00.png", "photo-00_1.png"]
+    (folder / name).write_bytes(b"replaced")
+    assert client.post("/api/photos/copy", json=body).status_code == 409
+    assert len(list(dest.iterdir())) == 2
+    assert (dest / name).read_bytes() != b"replaced"
+    body["selected"] = {"../shortlist/" + name: original["image_id"]}
+    assert client.post("/api/photos/copy", json=body).status_code == 400
+
+
+def test_local_selection_and_copy_only_checked(folder, tmp_path):
+    (folder / "duplicate.png").write_bytes((folder / "photo-01.png").read_bytes())
+    client = TestClient(app)
+    with (
+        patch.object(httpx.AsyncClient, "post", side_effect=AssertionError),
+        patch.object(
+            httpx.Client, "post", side_effect=AssertionError, autospec=True
+        ) as post,
+    ):
+        # The Starlette client uses httpx.Client.post too, so call its transport directly.
+        result = client.request(
+            "POST", BASE + "/start", json={"directory": str(folder), "target": "3"}
+        )
+        post.assert_not_called()
+    assert result.status_code == 200 and result.json()["photo_count"] == 22
+    url = BASE + "/" + result.json()["job_id"]
+    assert client.get(url + "/status").json()["status"] == "completed"
+    choices = client.get(url + "/results").json()["selected_photos"]
+    assert len(choices) == 3 and all(c["thumbnail"] for c in choices)
+    assert triage.Cache().get_stats()["total_entries"] == 22
+    pick = choices[-1]
+    dest = tmp_path / "keepers + recent"
+    dest.mkdir()
+    existing = dest / pick["filename"]
+    existing.write_text("untouched")
+    cp = client.post(
+        url + "/copy-selected",
+        params={"destination": str(dest)},
+        json=[pick["image_id"]],
+    )
+    assert cp.json()["copied"] == 1
+    assert existing.read_text() == "untouched"
+    assert (dest / f"{existing.stem}_1.png").read_bytes() == Path(
+        pick["file_path"]
+    ).read_bytes()
+    assert client.delete(url).status_code == 200
+    assert client.get(url + "/results").status_code == 404
+
+
+@pytest.mark.parametrize("mode", ["account", "openrouter"])
+def test_match_sheet_labels_including_two_digit_columns_and_last_row(folder, mode):
+    client = TestClient(app)
+    response = httpx.Response(200, json={"coordinates": [[0, 9], [1, 1], [9, 9]]})
+    with (
+        patch.object(httpx.AsyncClient, "post", return_value=response) as cloud,
+        patch.object(
+            triage.TriageSelector, "_query_model", return_value={"A10", "B2"}
+        ) as byok,
+    ):
+        job = client.post(
+            BASE + "/start",
+            json={"directory": str(folder), "mode": mode, "passes": 1, "target": "2"},
+        ).json()
+    if mode == "account":
+        cloud.assert_awaited_once()
+        assert cloud.call_args.args[0].endswith("/api/triage/analyze-grid")
+        assert cloud.call_args.kwargs["json"]["photo_count"] == 22
+        byok.assert_not_called()
+    else:
+        cloud.assert_not_awaited()
+        assert byok.call_count == 2
+    response = client.get(f"{BASE}/{job['job_id']}/results").json()
+    assert [photo["filename"] for photo in response["selected_photos"]] == [
+        "photo-09.png",
+        "photo-21.png",
+    ]
+
+
+def test_no_fallback_to_second_payment_method(folder):
+    client = TestClient(app)
+    with (
+        patch.object(httpx.AsyncClient, "post", return_value=httpx.Response(402)),
+        patch.object(triage.TriageSelector, "_query_model") as byok,
+    ):
+        job = client.post(
+            BASE + "/start", json={"directory": str(folder), "mode": "account"}
+        ).json()
+    byok.assert_not_called()
+    status = client.get(f"{BASE}/{job['job_id']}/status").json()
+    assert status["status"] == "failed"
+    assert "Insufficient credits" in status["error_message"]
+
+
+@pytest.mark.asyncio
+async def test_cancellation_stops_before_processing(folder):
+    from fastapi import BackgroundTasks
+
+    tasks = BackgroundTasks()
+    response = await triage.start_triage(
+        triage.TriageConfig(directory=str(folder)), tasks
+    )
+    await triage.cancel_triage(response.job_id)
+    await tasks()
+    assert triage.Cache().get_stats()["total_entries"] == 0

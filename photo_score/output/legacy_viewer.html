@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Photo Score Viewer</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #1a1a2e;
+            color: #eee;
+            padding: 20px;
+        }
+        h1 { text-align: center; margin-bottom: 10px; color: #fff; }
+        .controls {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .controls select, .controls button {
+            background: #16213e;
+            border: 1px solid #0f3460;
+            color: #eee;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        .controls button:hover { background: #0f3460; }
+        .stats { text-align: center; margin-bottom: 20px; color: #888; }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+            gap: 20px;
+            max-width: 1800px;
+            margin: 0 auto;
+        }
+        .card {
+            background: #16213e;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+            transition: transform 0.2s;
+        }
+        .card:hover { transform: translateY(-5px); }
+        .card img {
+            width: 100%;
+            height: 300px;
+            object-fit: cover;
+            cursor: pointer;
+            background: #0f3460;
+        }
+        .card-content { padding: 15px; }
+        .filename {
+            font-weight: bold;
+            font-size: 14px;
+            color: #aaa;
+            margin-bottom: 10px;
+            word-break: break-all;
+        }
+        .score-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 15px;
+        }
+        .score { font-size: 36px; font-weight: bold; }
+        .score.excellent { color: #4ade80; }
+        .score.strong { color: #a3e635; }
+        .score.competent { color: #facc15; }
+        .score.tourist { color: #fb923c; }
+        .score.flawed { color: #f87171; }
+        .score-label {
+            font-size: 12px;
+            padding: 4px 8px;
+            border-radius: 4px;
+            text-transform: uppercase;
+        }
+        .score-label.excellent { background: #166534; }
+        .score-label.strong { background: #3f6212; }
+        .score-label.competent { background: #713f12; }
+        .score-label.tourist { background: #9a3412; }
+        .score-label.flawed { background: #991b1b; }
+        .metrics {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        .metric {
+            background: #0f3460;
+            padding: 10px;
+            border-radius: 8px;
+        }
+        .metric-label {
+            font-size: 11px;
+            color: #888;
+            text-transform: uppercase;
+            margin-bottom: 5px;
+        }
+        .metric-value { font-size: 18px; font-weight: bold; }
+        .metric-bar {
+            height: 4px;
+            background: #1a1a2e;
+            border-radius: 2px;
+            margin-top: 5px;
+            overflow: hidden;
+        }
+        .metric-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #e94560, #0f3460);
+            border-radius: 2px;
+        }
+        .description {
+            font-size: 14px;
+            color: #ccc;
+            margin-bottom: 10px;
+            line-height: 1.5;
+        }
+        .tags { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 15px; }
+        .tag {
+            background: #0f3460;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            color: #aaa;
+        }
+        .location { font-size: 13px; color: #e94560; margin-bottom: 10px; }
+        .expandable {
+            background: #0f3460;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            overflow: hidden;
+        }
+        .expandable-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px;
+            cursor: pointer;
+            user-select: none;
+        }
+        .expandable-header:hover { background: rgba(255,255,255,0.05); }
+        .expandable-title {
+            font-size: 11px;
+            color: #888;
+            text-transform: uppercase;
+            font-weight: 600;
+        }
+        .expandable-toggle {
+            font-size: 12px;
+            color: #e94560;
+            transition: transform 0.2s;
+        }
+        .expandable.open .expandable-toggle { transform: rotate(180deg); }
+        .expandable-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+        }
+        .expandable.open .expandable-content {
+            max-height: 2000px;
+        }
+        .explanation {
+            padding: 0 12px 12px 12px;
+            font-size: 14px;
+            line-height: 1.6;
+            color: #ccc;
+        }
+        .explanation p { margin-bottom: 12px; }
+        .explanation strong { color: #e94560; }
+        .explanation-summary {
+            padding: 12px;
+            font-size: 14px;
+            line-height: 1.5;
+            color: #ccc;
+            border-left: 3px solid #e94560;
+            background: rgba(233, 69, 96, 0.1);
+            margin: 0 12px 12px 12px;
+            border-radius: 0 8px 8px 0;
+        }
+        .improvements {
+            background: #1a1a2e;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            overflow: hidden;
+        }
+        .improvements-content {
+            padding: 0 12px 12px 12px;
+        }
+        .improvement-item {
+            font-size: 13px;
+            color: #aaa;
+            padding: 10px 12px;
+            border-bottom: 1px solid #16213e;
+            line-height: 1.5;
+            background: #0f3460;
+            border-radius: 6px;
+            margin-bottom: 8px;
+        }
+        .improvement-item:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+        }
+        .improvement-item strong { color: #4ade80; }
+        .cost-badge {
+            display: inline-block;
+            background: #0f3460;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 11px;
+            color: #4ade80;
+            margin-left: 10px;
+        }
+        .correction-form {
+            background: #0f3460;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 15px;
+        }
+        .correction-form h4 {
+            font-size: 12px;
+            color: #888;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+        }
+        .form-row {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+            align-items: center;
+        }
+        .form-row label { font-size: 12px; color: #aaa; width: 100px; }
+        .form-row input[type="range"] { flex: 1; accent-color: #e94560; }
+        .form-row input[type="number"] {
+            width: 60px;
+            background: #1a1a2e;
+            border: 1px solid #16213e;
+            color: #eee;
+            padding: 5px;
+            border-radius: 4px;
+            text-align: center;
+        }
+        .form-row textarea {
+            flex: 1;
+            background: #1a1a2e;
+            border: 1px solid #16213e;
+            color: #eee;
+            padding: 8px;
+            border-radius: 4px;
+            resize: vertical;
+            min-height: 60px;
+        }
+        .btn-save {
+            background: #e94560;
+            border: none;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            width: 100%;
+            margin-top: 10px;
+        }
+        .btn-save:hover { background: #c73e54; }
+        .btn-save.saved { background: #4ade80; }
+        .lightbox {
+            display: none;
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        .lightbox.active { display: flex; }
+        .lightbox img { max-width: 95%; max-height: 95%; object-fit: contain; }
+        .lightbox-close {
+            position: absolute;
+            top: 20px; right: 30px;
+            font-size: 40px;
+            color: white;
+            cursor: pointer;
+        }
+        .export-section {
+            text-align: center;
+            margin: 30px auto;
+            padding: 20px;
+            background: #16213e;
+            border-radius: 12px;
+            max-width: 800px;
+        }
+        .corrections-count { color: #4ade80; font-size: 18px; margin-bottom: 10px; }
+        .model-scores { font-size: 11px; color: #666; margin-top: 10px; }
+        .model-scores span { margin-right: 10px; }
+    </style>
+</head>
+<body>
+    <h1>Photo Score Viewer</h1>
+    <div class="controls">
+        <select id="sortBy" onchange="renderPhotos()">
+            <option value="score_desc">Score (High to Low)</option>
+            <option value="score_asc">Score (Low to High)</option>
+            <option value="name">Filename</option>
+            <option value="aesthetic">Aesthetic Score</option>
+            <option value="technical">Technical Score</option>
+        </select>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="grid" id="photoGrid"></div>
+    <div class="export-section">
+        <div class="corrections-count" id="correctionsCount">0 corrections made</div>
+        <button class="btn-save" onclick="exportCorrections()">Export Corrections as JSON</button>
+        <button class="btn-save" style="background:#0f3460;margin-top:10px" onclick="exportCSV()">Export Updated CSV</button>
+    </div>
+    <div class="lightbox" id="lightbox" onclick="closeLightbox()">
+        <span class="lightbox-close">&times;</span>
+        <img id="lightboxImg" src="">
+    </div>
+
+    <script>
+        const photos = PHOTOS_DATA.filter(photo =>
+            typeof photo.image_path === 'string' && Number.isFinite(photo.final_score)
+        );
+        let corrections = {};
+        function escapeHtml(text) {
+            const span = document.createElement('span');
+            span.textContent = text;
+            return span.innerHTML.replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+        }
+
+        function formatExplanation(text) {
+            if (!text) return '';
+            // Convert markdown-style formatting to HTML
+            return escapeHtml(text)
+                // Convert **bold** to <strong>
+                .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+                // Convert newlines to paragraphs
+                .split('\n\n')
+                .map(p => p.trim())
+                .filter(p => p)
+                .map(p => `<p>${p}</p>`)
+                .join('');
+        }
+
+        function formatImprovement(text) {
+            if (!text) return '';
+            // Convert **bold** to <strong>
+            return escapeHtml(text).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+        }
+
+        function getScoreClass(score) {
+            if (score >= 85) return 'excellent';
+            if (score >= 70) return 'strong';
+            if (score >= 50) return 'competent';
+            if (score >= 30) return 'tourist';
+            return 'flawed';
+        }
+
+        function getScoreLabel(score) {
+            if (score >= 85) return 'Excellent';
+            if (score >= 70) return 'Strong';
+            if (score >= 50) return 'Competent';
+            if (score >= 30) return 'Tourist';
+            return 'Flawed';
+        }
+
+        function renderPhotos() {
+            const sortBy = document.getElementById('sortBy').value;
+            let sorted = [...photos];
+
+            switch(sortBy) {
+                case 'score_desc':
+                    sorted.sort((a, b) => b.final_score - a.final_score);
+                    break;
+                case 'score_asc':
+                    sorted.sort((a, b) => a.final_score - b.final_score);
+                    break;
+                case 'name':
+                    sorted.sort((a, b) => a.image_path.localeCompare(b.image_path));
+                    break;
+                case 'aesthetic':
+                    sorted.sort((a, b) => b.aesthetic_score - a.aesthetic_score);
+                    break;
+                case 'technical':
+                    sorted.sort((a, b) => b.technical_score - a.technical_score);
+                    break;
+            }
+
+            const scores = photos.map(p => p.final_score);
+            const avg = (scores.reduce((a,b) => a+b, 0) / scores.length).toFixed(1);
+            const min = Math.min(...scores).toFixed(1);
+            const max = Math.max(...scores).toFixed(1);
+            document.getElementById('stats').innerHTML = `${photos.length} photos | Avg: ${avg} | Range: ${min} - ${max}`;
+
+            const grid = document.getElementById('photoGrid');
+            grid.innerHTML = sorted.map((photo) => {
+                const score = photo.final_score;
+                const scoreClass = getScoreClass(score);
+                const aesthetic = photo.aesthetic_score || 0;
+                const technical = photo.technical_score || 0;
+                const correction = corrections[photo.image_path] || {};
+
+                let features = {};
+                try { if (photo.features_json) features = JSON.parse(photo.features_json); } catch(e) {}
+
+                return `
+                    <div class="card" data-path="${escapeHtml(photo.image_path)}">
+                        <img src="/photos/${encodeURIComponent(photo.image_path)}" alt="${escapeHtml(photo.image_path)}"
+                             onclick="openLightbox(this.src)"
+                             loading="lazy">
+                        <div class="card-content">
+                            <div class="filename">${escapeHtml(photo.image_path)}</div>
+                            <div class="score-row">
+                                <div class="score ${scoreClass}">${score.toFixed(1)}</div>
+                                <span class="score-label ${scoreClass}">${getScoreLabel(score)}</span>
+                            </div>
+                            <div class="metrics">
+                                <div class="metric">
+                                    <div class="metric-label">Aesthetic</div>
+                                    <div class="metric-value">${(aesthetic * 100).toFixed(0)}%</div>
+                                    <div class="metric-bar"><div class="metric-bar-fill" style="width:${aesthetic * 100}%"></div></div>
+                                </div>
+                                <div class="metric">
+                                    <div class="metric-label">Technical</div>
+                                    <div class="metric-value">${(technical * 100).toFixed(0)}%</div>
+                                    <div class="metric-bar"><div class="metric-bar-fill" style="width:${technical * 100}%"></div></div>
+                                </div>
+                            </div>
+                            ${photo.description ? `<div class="description">${escapeHtml(photo.description)}</div>` : ''}
+                            <div class="tags">
+                                ${photo.scene_type ? `<span class="tag">${escapeHtml(photo.scene_type)}</span>` : ''}
+                                ${photo.lighting ? `<span class="tag">${escapeHtml(photo.lighting)}</span>` : ''}
+                                ${photo.subject_position ? `<span class="tag">${escapeHtml(photo.subject_position)}</span>` : ''}
+                                ${features.color_palette ? `<span class="tag">${escapeHtml(features.color_palette)}</span>` : ''}
+                            </div>
+                            ${photo.location_name ? `<div class="location">📍 ${escapeHtml(photo.location_name)}${photo.location_country ? ', ' + escapeHtml(photo.location_country) : ''}</div>` : ''}
+                            <div class="score-row" style="margin-bottom:10px">
+
+                            </div>
+                            ${photo.explanation ? `
+                                <div class="expandable" onclick="this.classList.toggle('open')">
+                                    <div class="expandable-header">
+                                        <span class="expandable-title">📝 Critique</span>
+                                        <span class="expandable-toggle">▼</span>
+                                    </div>
+                                    <div class="expandable-content">
+                                        <div class="explanation">${formatExplanation(photo.explanation)}</div>
+                                    </div>
+                                </div>
+                            ` : ''}
+                            ${photo.improvements ? `
+                                <div class="expandable" onclick="this.classList.toggle('open')">
+                                    <div class="expandable-header">
+                                        <span class="expandable-title">💡 How to Improve</span>
+                                        <span class="expandable-toggle">▼</span>
+                                    </div>
+                                    <div class="expandable-content">
+                                        <div class="improvements-content">
+                                            ${photo.improvements.split(' | ').map(imp => `<div class="improvement-item">${formatImprovement(imp)}</div>`).join('')}
+                                        </div>
+                                    </div>
+                                </div>
+                            ` : ''}
+                            <div class="model-scores">
+                                ${photo.qwen_aesthetic ? `<span>Qwen: ${escapeHtml(photo.qwen_aesthetic)}</span>` : ''}
+                                ${photo.gpt4o_aesthetic ? `<span>GPT: ${escapeHtml(photo.gpt4o_aesthetic)}</span>` : ''}
+                                ${photo.gemini_aesthetic ? `<span>Gemini: ${escapeHtml(photo.gemini_aesthetic)}</span>` : ''}
+                            </div>
+                            <div class="correction-form">
+                                <h4>Your Assessment</h4>
+                                <div class="form-row">
+                                    <label>Score (0-100)</label>
+                                    <input type="range" min="0" max="100" value="${correction.score ?? Math.round(score)}"
+                                           oninput="this.nextElementSibling.value=this.value"
+                                           onchange="updateCorrection(this.closest('.card').dataset.path, 'score', this.value)">
+                                    <input type="number" min="0" max="100" value="${correction.score ?? Math.round(score)}"
+                                           onchange="updateCorrection(this.closest('.card').dataset.path, 'score', this.value); this.previousElementSibling.value=this.value">
+                                </div>
+                                <div class="form-row">
+                                    <label>Composition</label>
+                                    <input type="range" min="0" max="100" value="${correction.composition ?? Math.round((photo.composition || 0) * 100)}"
+                                           oninput="this.nextElementSibling.value=this.value"
+                                           onchange="updateCorrection(this.closest('.card').dataset.path, 'composition', this.value)">
+                                    <input type="number" min="0" max="100" value="${correction.composition ?? Math.round((photo.composition || 0) * 100)}"
+                                           onchange="updateCorrection(this.closest('.card').dataset.path, 'composition', this.value); this.previousElementSibling.value=this.value">
+                                </div>
+                                <div class="form-row">
+                                    <label>Subject</label>
+                                    <input type="range" min="0" max="100" value="${correction.subject ?? Math.round((photo.subject_strength || 0) * 100)}"
+                                           oninput="this.nextElementSibling.value=this.value"
+                                           onchange="updateCorrection(this.closest('.card').dataset.path, 'subject', this.value)">
+                                    <input type="number" min="0" max="100" value="${correction.subject ?? Math.round((photo.subject_strength || 0) * 100)}"
+                                           onchange="updateCorrection(this.closest('.card').dataset.path, 'subject', this.value); this.previousElementSibling.value=this.value">
+                                </div>
+                                <div class="form-row">
+                                    <label>Appeal</label>
+                                    <input type="range" min="0" max="100" value="${correction.appeal ?? Math.round((photo.visual_appeal || 0) * 100)}"
+                                           oninput="this.nextElementSibling.value=this.value"
+                                           onchange="updateCorrection(this.closest('.card').dataset.path, 'appeal', this.value)">
+                                    <input type="number" min="0" max="100" value="${correction.appeal ?? Math.round((photo.visual_appeal || 0) * 100)}"
+                                           onchange="updateCorrection(this.closest('.card').dataset.path, 'appeal', this.value); this.previousElementSibling.value=this.value">
+                                </div>
+                                <div class="form-row">
+                                    <label>Notes</label>
+                                    <textarea placeholder="Why did you adjust the score?"
+                                              onchange="updateCorrection(this.closest('.card').dataset.path, 'notes', this.value)">${escapeHtml(correction.notes || '')}</textarea>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            updateCorrectionsCount();
+        }
+
+        function updateCorrection(imagePath, field, value) {
+            if (!corrections[imagePath]) {
+                corrections[imagePath] = {
+                    image_path: imagePath,
+                    timestamp: new Date().toISOString()
+                };
+                const photo = photos.find(p => p.image_path === imagePath);
+                if (photo) {
+                    corrections[imagePath].original_score = photo.final_score;
+                    corrections[imagePath].original_aesthetic = photo.aesthetic_score;
+                    corrections[imagePath].original_technical = photo.technical_score;
+                }
+            }
+            corrections[imagePath][field] = field === 'notes' ? value : parseFloat(value);
+            corrections[imagePath].timestamp = new Date().toISOString();
+            updateCorrectionsCount();
+            localStorage.setItem('photo_corrections', JSON.stringify(corrections));
+        }
+
+        function updateCorrectionsCount() {
+            const count = Object.keys(corrections).length;
+            document.getElementById('correctionsCount').textContent = `${count} correction${count !== 1 ? 's' : ''} made`;
+        }
+
+        function exportCorrections() {
+            const data = {
+                exported_at: new Date().toISOString(),
+                total_photos: photos.length,
+                corrections_count: Object.keys(corrections).length,
+                corrections: Object.values(corrections)
+            };
+            const blob = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `photo_corrections_${new Date().toISOString().slice(0,10)}.json`;
+            a.click();
+        }
+
+        function exportCSV() {
+            const headers = ['image_path','final_score','aesthetic_score','technical_score','composition','subject_strength','visual_appeal','sharpness','exposure','noise_level','scene_type','lighting','subject_position','description','location_name','location_country','human_score','human_composition','human_subject','human_appeal','human_notes'];
+            let csv = headers.join(',') + '\n';
+            for (const photo of photos) {
+                const c = corrections[photo.image_path] || {};
+                const row = [
+                    photo.image_path, photo.final_score, photo.aesthetic_score, photo.technical_score,
+                    photo.composition, photo.subject_strength, photo.visual_appeal,
+                    photo.sharpness, photo.exposure, photo.noise_level,
+                    photo.scene_type, photo.lighting, photo.subject_position,
+                    photo.description,
+                    photo.location_name || '', photo.location_country || '',
+                    c.score ?? '', c.composition ?? '', c.subject ?? '', c.appeal ?? '',
+                    c.notes
+                ];
+                csv += row.map(value => {
+                    const text = String(value ?? '');
+                    const prefix = /^\s*[=+@-]/.test(text) ? "'" : '';
+                    return '"' + prefix + text.replaceAll('"', '""') + '"';
+                }).join(',') + '\n';
+            }
+            const blob = new Blob([csv], {type: 'text/csv'});
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `photo_scores_corrected_${new Date().toISOString().slice(0,10)}.csv`;
+            a.click();
+        }
+
+        function openLightbox(src) {
+            document.getElementById('lightboxImg').src = src;
+            document.getElementById('lightbox').classList.add('active');
+        }
+
+        function closeLightbox() {
+            document.getElementById('lightbox').classList.remove('active');
+        }
+
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLightbox(); });
+
+        // Load saved corrections
+        const saved = localStorage.getItem('photo_corrections');
+        if (saved) try { corrections = JSON.parse(saved); } catch(e) {}
+
+        renderPhotos();
+    </script>
+</body>
+</html>

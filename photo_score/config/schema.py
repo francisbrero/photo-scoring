@@ -2,12 +2,14 @@
 
 from pydantic import BaseModel, Field, model_validator
 
+from photo_score.models import CLI_REVISION, DEFAULT_VISION_MODEL
+
 
 class ModelConfig(BaseModel):
     """Vision model configuration."""
 
-    name: str = Field(default="anthropic/claude-3.5-sonnet")
-    version: str = Field(default="20241022")
+    name: str = Field(default=DEFAULT_VISION_MODEL)
+    version: str = Field(default=CLI_REVISION)
     backend: str = Field(default="cloud")
 
 
@@ -63,3 +65,12 @@ class ScoringConfig(BaseModel):
     weights: Weights = Field(default_factory=Weights)
     category_weights: CategoryWeights = Field(default_factory=CategoryWeights)
     thresholds: Thresholds = Field(default_factory=Thresholds)
+
+    @model_validator(mode="after")
+    def validate_weights(self) -> "ScoringConfig":
+        for name in ("aesthetic", "technical"):
+            if not any(getattr(self.weights, name).model_dump().values()):
+                raise ValueError(
+                    f"{name} requires at least one positive attribute weight"
+                )
+        return self

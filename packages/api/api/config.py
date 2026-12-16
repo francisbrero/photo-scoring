@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     # Supabase configuration
     supabase_url: str
     supabase_service_key: str
-    supabase_jwt_secret: str
+    supabase_jwt_secret: str = ""  # Only required for legacy HS256 tokens
 
     # OpenRouter API for inference
     openrouter_api_key: str
@@ -37,21 +37,12 @@ class Settings(BaseSettings):
     cors_origins: list[str] = [
         "http://localhost:3000",
         "http://localhost:5173",
+        "http://127.0.0.1:5173",
         "https://photo-scoring.spraiandprai.com",
     ]
 
-    # Internal API key for Edge Functions (defaults to service key if not set)
+    # Optional Edge workers and scheduled storage cleanup use a separate credential.
     internal_api_key: str = ""
-
-    @property
-    def get_internal_api_key(self) -> str:
-        """Get the internal API key for Edge Function authentication."""
-        return self.internal_api_key or self.supabase_service_key
-
-    @property
-    def supabase_anon_key(self) -> str:
-        """For client-side operations that don't need service key."""
-        return self.supabase_service_key
 
 
 @lru_cache

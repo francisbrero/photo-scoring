@@ -1,0 +1,109 @@
+"""Shared scoring and cache logic for CLI runs and offline rescoring."""
+
+import logging
+from datetime import datetime, timezone
+
+from photo_score.config import ScoringConfig
+from photo_score.inference.base import InferenceClient, ReviewClient
+from photo_score.inference.errors import InferenceError
+from photo_score.inference.schemas import MetadataResponse
+from photo_score.ingestion.metadata import extract_exif
+from photo_score.scoring.explanations import ExplanationGenerator
+from photo_score.scoring.reducer import ScoringReducer
+from photo_score.storage.cache import Cache
+from photo_score.storage.models import ImageMetadata, ImageRecord, ScoringResult
+
+logger = logging.getLogger(__name__)
+
+
+class ScoringPipeline:
+    """Without a client this pipeline only reads cached data."""
+
+    def __init__(
+        self,
+        config: ScoringConfig,
+        cache: Cache,
+        client: InferenceClient | ReviewClient | None = None,
+    ):
+        self.client = client
+        self.cache = cache
+        self.reducer = ScoringReducer(config)
+        self.explainer = ExplanationGenerator(config)
+        self.name = client.model_name if client else config.model.name
+        self.version = client.model_version if client else config.model.version
+        self.hits = self.misses = 0
+
+    def process(self, image: ImageRecord) -> ScoringResult | None:
+        key = (image.image_id, self.name, self.version)
+        attrs = self.cache.get_attributes(*key)
+        if attrs is None:
+            self.misses += 1
+            if self.client is None:
+                return None
+            if isinstance(self.client, ReviewClient):
+                attrs, review = self.client.analyze_photo(
+                    image.image_id, image.file_path, self.version
+                )
+                # Retain feedback and metadata under the exact prompt revision.
+                self.cache.store_inference(*key, review.model_dump())
+                self._save_metadata(image, review)
+            else:
+                attrs = self.client.analyze_image(
+                    image.image_id, image.file_path, self.version
+                )
+            attrs.scored_at = datetime.now(timezone.utc)
+            self.cache.store_attributes(attrs)
+        else:
+            self.hits += 1
+
+        result = self.reducer.compute_scores(image.image_id, image.relative_path, attrs)
+        result.explanation = self.explainer.generate(
+            attrs, result.contributions, result.final_score
+        )
+        stored = self.cache.get_inference(*key)
+        if stored:
+            result.critique = stored.raw_response.get("critique", "")
+            result.tip = stored.raw_response.get("tip", "")
+        result.metadata = self.cache.get_metadata(
+            image.image_id, model_name=self._metadata_key
+        )
+        if result.metadata is None:
+            # Older releases stored metadata under the model ID alone.
+            result.metadata = self.cache.get_metadata(
+                image.image_id, model_name=self.name
+            )
+        if result.metadata is None and self.client is not None:
+            try:
+                if isinstance(self.client, ReviewClient):
+                    # Repair an incomplete cache from the saved review or EXIF.
+                    # A missing caption never justifies a second paid request.
+                    raw = stored.raw_response if stored else {}
+                    vision = MetadataResponse.model_validate({"description": "", **raw})
+                else:
+                    vision = self.client.analyze_metadata(image.file_path)
+                result.metadata = self._save_metadata(image, vision)
+            except (InferenceError, OSError, ValueError) as exc:
+                logger.warning("Missing metadata for %s: %s", image.filename, exc)
+        return result
+
+    @property
+    def _metadata_key(self) -> str:
+        # Keep CLI metadata separate from desktop sync even when both use Gemini.
+        return f"{self.name}@{self.version}"
+
+    def _save_metadata(
+        self, image: ImageRecord, vision: MetadataResponse
+    ) -> ImageMetadata:
+        exif = extract_exif(image.file_path) or {}
+        metadata = ImageMetadata(
+            date_taken=exif.get("timestamp"),
+            latitude=exif.get("latitude"),
+            longitude=exif.get("longitude"),
+            description=vision.description,
+            location_name=vision.location_name,
+            location_country=vision.location_country,
+        )
+        self.cache.store_metadata(
+            image.image_id, metadata, model_name=self._metadata_key
+        )
+        return metadata

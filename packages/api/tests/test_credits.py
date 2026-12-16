@@ -17,14 +17,6 @@ class MockSupabaseTable:
     def select(self, *args):
         return self
 
-    def insert(self, data):
-        self._data.append(data)
-        return self
-
-    def update(self, data):
-        self._update_data = data
-        return self
-
     def eq(self, field, value):
         self._filters[field] = value
         return self
@@ -46,6 +38,7 @@ class MockSupabase:
 
     def __init__(self):
         self._tables = {}
+        self.rpc = MagicMock()
 
     def table(self, name):
         if name not in self._tables:
@@ -83,28 +76,33 @@ class TestCreditService:
 
     @pytest.mark.asyncio
     async def test_get_balance_new_user(self, mock_supabase):
-        """Test getting balance initializes record for new user."""
+        """Looking up a balance before claiming a trial keeps the user eligible."""
         mock_supabase.set_table_data("credits", [])
         service = CreditService(mock_supabase)
 
         balance = await service.get_balance("user-123")
 
         assert balance == 0
+        assert not mock_supabase.table("credits")._data
 
     @pytest.mark.asyncio
     async def test_deduct_credit_success(self, mock_supabase):
         """Test successful credit deduction."""
-        mock_supabase.set_table_data("credits", [{"balance": 10}])
+        mock_supabase.rpc.return_value.execute.return_value.data = {"applied": True, "balance": 9}
         service = CreditService(mock_supabase)
 
         new_balance = await service.deduct_credit("user-123", amount=1)
 
         assert new_balance == 9
+        mock_supabase.rpc.assert_called_once_with(
+            "apply_credit_change",
+            {"p_user_id": "user-123", "p_kind": "inference", "p_amount": 1, "p_payment_id": None},
+        )
 
     @pytest.mark.asyncio
     async def test_deduct_credit_insufficient(self, mock_supabase):
         """Test deduction fails with insufficient credits."""
-        mock_supabase.set_table_data("credits", [{"balance": 0}])
+        mock_supabase.rpc.return_value.execute.return_value.data = {"applied": False, "balance": 0}
         service = CreditService(mock_supabase)
 
         with pytest.raises(InsufficientCreditsError) as exc_info:
@@ -116,22 +114,38 @@ class TestCreditService:
     @pytest.mark.asyncio
     async def test_add_credits(self, mock_supabase):
         """Test adding credits from purchase."""
-        mock_supabase.set_table_data("credits", [{"balance": 50}])
+        mock_supabase.rpc.return_value.execute.return_value.data = {"applied": True, "balance": 150}
         service = CreditService(mock_supabase)
 
         new_balance = await service.add_credits("user-123", amount=100, stripe_payment_id="cs_123")
 
         assert new_balance == 150
+        mock_supabase.rpc.assert_called_once_with(
+            "apply_credit_change",
+            {
+                "p_user_id": "user-123",
+                "p_kind": "purchase",
+                "p_amount": 100,
+                "p_payment_id": "cs_123",
+            },
+        )
 
     @pytest.mark.asyncio
     async def test_refund_credit(self, mock_supabase):
         """Test refunding credits."""
-        mock_supabase.set_table_data("credits", [{"balance": 10}])
+        mock_supabase.rpc.return_value.execute.return_value.data = {"applied": True, "balance": 11}
         service = CreditService(mock_supabase)
 
         new_balance = await service.refund_credit("user-123", amount=1)
 
         assert new_balance == 11
+        assert mock_supabase.rpc.call_args.args[1]["p_kind"] == "refund"
+
+    @pytest.mark.parametrize("amount", [0, -1])
+    async def test_invalid_amount(self, mock_supabase, amount):
+        with pytest.raises(ValueError):
+            await CreditService(mock_supabase).deduct_credit("user-123", amount)
+        mock_supabase.rpc.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_get_transactions(self, mock_supabase):

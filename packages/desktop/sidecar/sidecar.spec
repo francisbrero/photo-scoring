@@ -1,51 +1,48 @@
 # -*- mode: python ; coding: utf-8 -*-
-from PyInstaller.utils.hooks import collect_all
+"""Bundle only imported core modules and the scoring defaults used by Electron."""
 
-datas = [('../../../configs', 'configs')]
-binaries = []
-hiddenimports = ['uvicorn.logging', 'uvicorn.loops', 'uvicorn.loops.auto', 'uvicorn.protocols', 'uvicorn.protocols.http', 'uvicorn.protocols.http.auto', 'uvicorn.protocols.websockets', 'uvicorn.protocols.websockets.auto', 'uvicorn.lifespan', 'uvicorn.lifespan.on']
-tmp_ret = collect_all('photo_score')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
+from pathlib import Path
+import sys
+from importlib.metadata import distribution
 
-
-a = Analysis(
-    ['server.py'],
-    pathex=[],
-    binaries=binaries,
-    datas=datas,
-    hiddenimports=hiddenimports,
-    hookspath=[],
-    hooksconfig={},
-    runtime_hooks=[],
-    excludes=[],
-    noarchive=False,
-    optimize=0,
+here = Path(SPECPATH)
+root = here.parents[2]
+uv = Path(sys.executable).parent / ("uv.exe" if sys.platform == "win32" else "uv")
+uv_package = distribution("uv")
+worker_files = [
+    (str(here / "ai_worker.py"), "local-ai"),
+    (str(root / "pyproject.toml"), "local-ai"),
+    (str(root / "uv.lock"), "local-ai"),
+    *[
+        (str(source), str(Path("local-ai") / source.parent.relative_to(root)))
+        for source in (root / "photo_score").rglob("*.py")
+    ],
+    *[
+        (str(uv_package.locate_file(file)), "local-ai/licenses/uv")
+        for file in uv_package.files if file.name.startswith("LICENSE")
+    ],
+]
+analysis = Analysis(
+    [str(here / "server.py")],
+    pathex=[str(root)],
+    binaries=[(str(uv), "bin")],
+    datas=[(str(root / "configs" / "default.yaml"), "configs"), *worker_files],
+    hiddenimports=[
+        "uvicorn.logging",
+        "uvicorn.loops.auto",
+        "uvicorn.protocols.http.auto",
+        "uvicorn.protocols.websockets.auto",
+        "uvicorn.lifespan.on",
+        "pillow_heif",
+    ],
+    excludes=["torch", "torchvision", "transformers", "pytest"],
 )
-pyz = PYZ(a.pure)
-
-exe = EXE(
-    pyz,
-    a.scripts,
+executable = EXE(
+    PYZ(analysis.pure),
+    analysis.scripts,
     [],
     exclude_binaries=True,
-    name='sidecar',
-    debug=False,
-    bootloader_ignore_signals=False,
-    strip=False,
-    upx=True,
+    name="sidecar",
     console=True,
-    disable_windowed_traceback=False,
-    argv_emulation=False,
-    target_arch=None,
-    codesign_identity=None,
-    entitlements_file=None,
 )
-coll = COLLECT(
-    exe,
-    a.binaries,
-    a.datas,
-    strip=False,
-    upx=True,
-    upx_exclude=[],
-    name='sidecar',
-)
+bundle = COLLECT(executable, analysis.binaries, analysis.datas, name="bundle")

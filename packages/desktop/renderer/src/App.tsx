@@ -1,21 +1,33 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Cloud, Cpu, FolderOpen, LoaderCircle, Monitor, RotateCw, Square } from 'lucide-react';
+import welcomePhoto from '../../../webapp/public/samples/1.webp';
 import { Layout } from './components/Layout';
 import { PhotoGrid } from './components/PhotoBrowser';
-import { ScoreViewer } from './components/ScoreViewer';
 import { FolderLibrary } from './components/FolderLibrary';
 import { Settings } from './components/Settings';
+import { LocalModel } from './components/LocalModel';
+import { useLocalAI } from './hooks/useLocalAI';
 import { TriageView } from './components/Triage/TriageView';
 import { usePhotos } from './hooks/usePhotos';
-import { checkHealth, getAuthStatus, getCredits, type AuthStatus } from './services/sidecar';
-import type { PhotoWithScore } from './types/photo';
+import { useSelection } from './hooks/useSelection';
+import {
+  checkHealth,
+  getAuthStatus,
+  getApiKeyStatus,
+  type AuthStatus,
+  type Backend,
+} from './services/sidecar';
 
 function App() {
-  const [sidecarReady, setSidecarReady] = useState(false);
-  const [selectedPhoto, setSelectedPhoto] = useState<PhotoWithScore | null>(null);
-  const [showSettings, setShowSettings] = useState(false);
-  const [showTriage, setShowTriage] = useState(false);
-  const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
+  const [ready, setReady] = useState<boolean | null>(null);
+  const [panel, setPanel] = useState<'settings' | 'triage' | null>(null);
+  const [account, setAccount] = useState<AuthStatus | null>(null);
+  const [hasKey, setHasKey] = useState<boolean | null>(null);
+  const setup = useLocalAI(ready === true);
+  const refreshLocalAI = setup.update;
   const {
+    backend,
+    changeBackend,
     photos,
     isLoading,
     error,
@@ -23,244 +35,308 @@ function App() {
     loadPhotos,
     scorePhoto,
     scoreAllPhotos,
+    scoringAll,
+    stopScoring,
     getLastDirectory,
     initialized,
     setInitialized,
     folderLibrary,
     removeFromLibrary,
   } = usePhotos();
+  const selection = useSelection(photos, currentDirectory);
 
-  // Check sidecar health and auth status on mount
   useEffect(() => {
-    const checkSidecar = async () => {
-      const healthy = await checkHealth();
-      setSidecarReady(healthy);
-
-      if (healthy) {
-        try {
-          const status = await getAuthStatus();
-          // If authenticated, also fetch current credits
-          if (status.authenticated) {
-            try {
-              const { credits } = await getCredits();
-              status.credits = credits;
-            } catch {
-              // Keep credits from auth status if credits fetch fails
-            }
-          }
-          setAuthStatus(status);
-        } catch {
-          setAuthStatus({ authenticated: false, user_email: null, credits: null });
-        }
-      }
+    let active = true;
+    const update = () =>
+      checkHealth().then((healthy) => {
+        if (active) setReady(healthy);
+      });
+    update();
+    const timer = setInterval(update, ready ? 30000 : 2000);
+    return () => {
+      active = false;
+      clearInterval(timer);
     };
+  }, [ready]);
 
-    checkSidecar();
-    const interval = setInterval(checkSidecar, 30000); // Check every 30s instead of 5s
-    return () => clearInterval(interval);
-  }, []);
-
-  // Refresh auth status when settings is closed
-  const handleSettingsClose = useCallback(async () => {
-    setShowSettings(false);
-    try {
-      const status = await getAuthStatus();
-      // If authenticated, also fetch current credits
-      if (status.authenticated) {
-        try {
-          const { credits } = await getCredits();
-          status.credits = credits;
-        } catch {
-          // Keep credits from auth status if credits fetch fails
-        }
-      }
-      setAuthStatus(status);
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  // Auto-load last directory when sidecar is ready
+  // A local session does not need to look up an account, even if a login is saved.
   useEffect(() => {
-    if (sidecarReady && !initialized) {
+    if (!ready || backend !== 'cloud' || panel || scoringAll) return;
+    let active = true;
+    getAuthStatus()
+      .then((status) => {
+        if (active) setAccount(status);
+      })
+      .catch(() => {
+        if (active) setAccount(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [ready, backend, panel, scoringAll]);
+
+  useEffect(() => {
+    if (!ready || backend !== 'openrouter' || panel) return;
+    let active = true;
+    getApiKeyStatus()
+      .then((status) => {
+        if (active) setHasKey(status.is_set);
+      })
+      .catch(() => {
+        if (active) setHasKey(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [ready, backend, panel]);
+
+  useEffect(() => {
+    if (ready && !initialized) {
       setInitialized(true);
       const lastDir = getLastDirectory();
-      if (lastDir) {
-        loadPhotos(lastDir);
-      }
+      if (lastDir) loadPhotos(lastDir);
     }
-  }, [sidecarReady, initialized, setInitialized, getLastDirectory, loadPhotos]);
+  }, [ready, initialized, setInitialized, getLastDirectory, loadPhotos]);
 
-  const handleOpenFolder = useCallback(async () => {
+  const openFolder = useCallback(async () => {
     const directory = await window.electron.dialog.openDirectory();
-    if (directory) {
-      loadPhotos(directory);
-    }
+    if (directory) loadPhotos(directory);
   }, [loadPhotos]);
 
-  // Listen for menu events
-  useEffect(() => {
-    const unsubscribe = window.electron.on('menu:open-folder', handleOpenFolder);
-    return unsubscribe;
-  }, [handleOpenFolder]);
+  useEffect(() => window.electron.onOpenFolder(openFolder), [openFolder]);
+  useEffect(
+    () =>
+      window.electron.sidecar.onRestart(() => {
+        // The restarted process has a new port. Refresh thumbnail links and
+        // recover any scores the previous process finished writing.
+        setReady(true);
+        void refreshLocalAI();
+        if (currentDirectory) loadPhotos(currentDirectory);
+      }),
+    [currentDirectory, loadPhotos, refreshLocalAI],
+  );
 
-  const handleScoreAll = useCallback(() => {
-    scoreAllPhotos();
-  }, [scoreAllPhotos]);
-
-  const unscoredCount = photos.filter((p) => !p.score).length;
-  const scoredCount = photos.length - unscoredCount;
+  const scoring = scoringAll || photos.some((p) => p.isScoring);
+  const remaining = photos.filter((photo) => !photo.score).length;
+  const count = photos.length;
+  const name = folderLibrary.find((folder) => folder.path === currentDirectory)?.name;
+  const loggedOut = backend === 'cloud' && account && !account.authenticated;
+  const blocked =
+    (backend === 'local' && !setup.available) ||
+    (backend === 'cloud' && !account?.authenticated) ||
+    (backend === 'openrouter' && !hasKey);
+  const close = () => setPanel(null);
 
   return (
     <Layout
-      onSettingsClick={() => setShowSettings(true)}
-      onTriageClick={() => setShowTriage(true)}
+      onSettingsClick={() => setPanel('settings')}
+      onTriageClick={() => setPanel('triage')}
+      busy={scoring || isLoading || !ready}
     >
-      {!sidecarReady ? (
-        <div className="flex items-center justify-center h-full">
-          <div className="text-center">
-            <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-            <p className="text-gray-600 dark:text-gray-400">Starting scoring engine...</p>
-          </div>
+      {!ready ? (
+        <div
+          role="status"
+          className="flex flex-col gap-3 items-center justify-center h-full text-gray-300"
+        >
+          <LoaderCircle className="text-violet-300 animate-spin" size={32} />
+          {ready === null
+            ? 'Starting scoring engine…'
+            : 'Waiting for the local scoring engine. If it stays offline, restart PhotoScore.'}
         </div>
       ) : (
         <div className="flex h-full">
-          {/* Folder Library Sidebar */}
           <FolderLibrary
             folders={folderLibrary}
             currentPath={currentDirectory}
             onSelectFolder={loadPhotos}
             onRemoveFolder={removeFromLibrary}
-            onAddFolder={handleOpenFolder}
+            onAddFolder={openFolder}
           />
-
-          {/* Main Content */}
-          <div className="flex-1 flex flex-col h-full">
-            {photos.length === 0 ? (
-              <div className="flex items-center justify-center h-full">
-                <div className="text-center max-w-md">
-                  <svg
-                    className="w-16 h-16 mx-auto mb-4 text-gray-400"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={1.5}
-                      d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-                    />
-                  </svg>
-                  <h2 className="text-xl font-semibold text-gray-800 dark:text-gray-100 mb-2">
-                    {folderLibrary.length === 0 ? 'Welcome to Photo Scorer' : 'Select a Folder'}
-                  </h2>
-                  <p className="text-gray-600 dark:text-gray-400 mb-6">
-                    {folderLibrary.length === 0
-                      ? 'Add a folder to your library to get started with scoring.'
-                      : 'Select a folder from the library or add a new one.'}
-                  </p>
-                  <button
-                    onClick={handleOpenFolder}
-                    className="bg-blue-500 hover:bg-blue-600 text-white px-6 py-3 rounded-lg font-medium"
-                  >
-                    Add Folder
-                  </button>
-                </div>
+          <div className="flex-1 min-w-0 flex flex-col h-full">
+            {error && (
+              <div
+                role="alert"
+                className="break-all bg-rose-500/10 text-rose-200 px-6 py-3 text-sm"
+              >
+                {error}
               </div>
+            )}
+            {!count ? (
+              isLoading ? (
+                <div role="status" className="m-auto flex items-center gap-2 text-gray-300">
+                  <LoaderCircle className="animate-spin" size={18} /> Reading photos…
+                </div>
+              ) : (
+                <div className="flex flex-1 items-center justify-center p-8">
+                  <section className="max-w-[740px] w-full">
+                    <img
+                      src={welcomePhoto}
+                      alt=""
+                      className="w-full aspect-[2.4] max-h-[39vh] object-cover object-[50%_42%] rounded-2xl mb-7"
+                    />
+                    <div className="flex items-center justify-between gap-6">
+                      <div>
+                        <h2 className="text-2xl font-semibold tracking-tight">
+                          {currentDirectory ? 'No photos to display' : 'Choose a folder to review'}
+                        </h2>
+                        <p className="text-sm text-gray-400 mt-2 leading-6">
+                          {currentDirectory
+                            ? 'Try a folder with JPEG, PNG, HEIC, WebP or AVIF files.'
+                            : 'Rank photos on this device, inspect each score and copy your picks.'}
+                        </p>
+                      </div>
+                      <button className="control primary" onClick={openFolder}>
+                        <FolderOpen size={18} />
+                        Add folder
+                      </button>
+                    </div>
+                    <div className="text-gray-400 mt-6 text-sm flex gap-2 items-center flex-wrap">
+                      <Monitor size={16} />
+                      Local estimates work offline.
+                      <button
+                        className="text-violet-300 hover:underline"
+                        onClick={() => setPanel('settings')}
+                      >
+                        {setup.available
+                          ? 'Manage Local AI'
+                          : setup.status?.state === 'installing'
+                            ? 'View AI download'
+                            : 'Set up Local AI'}
+                      </button>
+                    </div>
+                  </section>
+                </div>
+              )
             ) : (
               <>
-                {/* Header bar */}
-                <div className="flex items-center gap-4 p-4 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
-                  <span className="text-sm text-gray-500 dark:text-gray-400 truncate flex-1">
-                    {currentDirectory}
+                <div className="flex items-center flex-wrap px-6 pt-5 pb-2 gap-3">
+                  <h2
+                    className="text-xl font-semibold tracking-tight truncate max-w-[42%] mr-auto"
+                    title={currentDirectory ?? undefined}
+                  >
+                    {name}
+                  </h2>
+                  <span className="text-sm text-gray-400 tabular-nums">
+                    {count - remaining}/{count} scored
                   </span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm text-gray-600 dark:text-gray-400">
-                      {scoredCount}/{photos.length} scored
-                    </span>
-                    {unscoredCount > 0 && (
+                  <label className="control">
+                    {backend === 'local' ? (
+                      <Cpu size={16} />
+                    ) : backend === 'quick' ? (
+                      <Monitor size={16} />
+                    ) : (
+                      <Cloud size={16} />
+                    )}
+                    <select
+                      aria-label="Scoring mode"
+                      value={backend}
+                      disabled={scoring || isLoading}
+                      onChange={(event) => changeBackend(event.target.value as Backend)}
+                    >
+                      <option value="quick">Local estimate</option>
+                      <option value="local">Local AI · Qwen</option>
+                      <option value="openrouter">OpenRouter key</option>
+                      <option value="cloud">Cloud AI</option>
+                    </select>
+                  </label>
+                  {scoringAll ? (
+                    <button className="control" onClick={stopScoring} title="Stop after this photo">
+                      <Square size={13} />
+                      Stop
+                    </button>
+                  ) : (
+                    selection.pending.size > 0 && (
                       <button
-                        onClick={handleScoreAll}
-                        className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-1.5 rounded text-sm font-medium"
+                        className="control primary"
+                        onClick={() => scoreAllPhotos(selection.pending)}
+                        disabled={scoring || isLoading || blocked}
                       >
-                        Score All ({unscoredCount})
+                        {selection.filter === 'favorites' ? 'Score favorites' : 'Score All'} (
+                        {selection.pending.size})
+                      </button>
+                    )
+                  )}
+                  <button
+                    className="tool"
+                    title="Refresh folder"
+                    disabled={scoring || isLoading}
+                    onClick={() => currentDirectory && loadPhotos(currentDirectory)}
+                  >
+                    <RotateCw size={17} />
+                  </button>
+                </div>
+                {backend === 'local' && (
+                  <div className="px-6 py-2">
+                    <LocalModel setup={setup} />
+                  </div>
+                )}
+                {backend === 'cloud' && (
+                  <div className="px-6 py-2 text-sm text-gray-300">
+                    Resized previews go to OpenRouter via your account. Each new review uses one
+                    credit.{' '}
+                    {loggedOut ? (
+                      <button
+                        onClick={() => setPanel('settings')}
+                        className="text-violet-300 underline"
+                      >
+                        Log in
+                      </button>
+                    ) : (
+                      account?.credits != null && <span>{account.credits} available.</span>
+                    )}
+                  </div>
+                )}
+                {backend === 'openrouter' && (
+                  <div className="px-6 py-2 text-sm text-gray-300">
+                    New reviews send resized photos to Gemini via OpenRouter. Provider charges
+                    apply.{' '}
+                    {hasKey === false && (
+                      <button
+                        onClick={() => setPanel('settings')}
+                        className="text-violet-300 underline"
+                      >
+                        Add key
                       </button>
                     )}
                   </div>
-                </div>
-
-                {/* Auth warning */}
-                {authStatus && !authStatus.authenticated && (
-                  <div className="bg-yellow-50 dark:bg-yellow-900/20 text-yellow-700 dark:text-yellow-400 px-4 py-2 text-sm flex items-center justify-between">
-                    <span>Log in to score your photos.</span>
-                    <button
-                      onClick={() => setShowSettings(true)}
-                      className="px-3 py-1 bg-yellow-600 hover:bg-yellow-700 text-white rounded text-xs font-medium"
-                    >
-                      Log in
-                    </button>
-                  </div>
                 )}
-
-                {/* Low credits warning - only show if we know credits are 0, not if null/unknown */}
-                {authStatus?.authenticated && typeof authStatus.credits === 'number' && authStatus.credits <= 0 && (
-                  <div className="bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 px-4 py-2 text-sm flex items-center justify-between">
-                    <span>No credits remaining. Purchase more to continue scoring.</span>
-                    <button
-                      onClick={() => setShowSettings(true)}
-                      className="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-xs font-medium"
-                    >
-                      Buy Credits
-                    </button>
-                  </div>
-                )}
-
-                {/* Error message */}
-                {error && (
-                  <div className="bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 px-4 py-2 text-sm">
-                    {error}
-                  </div>
-                )}
-
-                {/* Loading indicator */}
                 {isLoading && (
-                  <div className="bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 px-4 py-2 text-sm flex items-center gap-2">
-                    <div className="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
-                    Loading photos...
-                  </div>
+                  <p role="status" className="px-6 py-2 text-gray-400 text-sm">
+                    Checking saved scores…
+                  </p>
                 )}
-
-                {/* Photo grid */}
-                <div className="flex-1 overflow-hidden">
-                  <PhotoGrid
-                    photos={photos}
-                    onScorePhoto={scorePhoto}
-                    onSelectPhoto={setSelectedPhoto}
-                  />
-                </div>
+                <PhotoGrid
+                  photos={photos}
+                  directory={currentDirectory!}
+                  selection={selection}
+                  onScorePhoto={scorePhoto}
+                  busy={scoring || isLoading}
+                  blocked={blocked}
+                  error={error}
+                />
               </>
             )}
           </div>
         </div>
       )}
-
-      {/* Score viewer modal */}
-      {selectedPhoto && (
-        <ScoreViewer
-          photo={selectedPhoto}
-          onClose={() => setSelectedPhoto(null)}
-          onScore={() => scorePhoto(selectedPhoto.image_id)}
+      {panel === 'settings' && <Settings onClose={close} setup={setup} busy={scoring} />}
+      {panel === 'triage' && (
+        <TriageView
+          setup={setup}
+          initialMode={backend === 'local' ? 'local' : 'quick'}
+          initialDirectory={currentDirectory}
+          initialCount={new Set(photos.map((photo) => photo.image_id)).size}
+          onReviewed={(folder, mode, showScores) => {
+            if (showScores) selection.setFilter('all');
+            changeBackend(mode, folder);
+          }}
+          favorites={selection.favorites}
+          addFavorites={selection.addFavorites}
+          favoriteWarning={selection.warning}
+          onClose={close}
         />
       )}
-
-      {/* Settings modal */}
-      {showSettings && <Settings onClose={handleSettingsClose} />}
-
-      {/* Triage modal */}
-      {showTriage && <TriageView onClose={() => setShowTriage(false)} />}
     </Layout>
   );
 }
-
 export default App;

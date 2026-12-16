@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 pytest_plugins = ["tests.conftest_integration"]
 
 from .conftest_integration import (  # noqa: E402
-    LOCAL_SUPABASE_SERVICE_KEY,
+    INTERNAL_HEADERS,
     requires_supabase,
 )
 
@@ -55,8 +55,8 @@ def _insert_triage_photo(supabase_admin, job_id, storage_path, filename="test.jp
 class TestTriageCleanup:
     """Test the /internal/cleanup endpoint for expired triage jobs."""
 
-    def _cleanup_url(self):
-        return f"/api/triage/internal/cleanup?x-internal-key={LOCAL_SUPABASE_SERVICE_KEY}"
+    def _cleanup(self, client):
+        return client.post("/api/triage/internal/cleanup", headers=INTERNAL_HEADERS)
 
     def test_cleanup_expired_job_with_photos(
         self, integration_client, supabase_admin, test_user, sample_jpeg_bytes
@@ -75,7 +75,7 @@ class TestTriageCleanup:
         _insert_triage_photo(supabase_admin, job_id, storage_path, "photo1.jpg")
 
         # Run cleanup
-        response = integration_client.post(self._cleanup_url())
+        response = self._cleanup(integration_client)
         assert response.status_code == 200
 
         data = response.json()
@@ -97,7 +97,7 @@ class TestTriageCleanup:
         # No photos inserted — this is an empty job
 
         # Run cleanup
-        response = integration_client.post(self._cleanup_url())
+        response = self._cleanup(integration_client)
         assert response.status_code == 200
 
         data = response.json()
@@ -119,7 +119,7 @@ class TestTriageCleanup:
         _insert_triage_photo(supabase_admin, job_id, storage_path, "missing.jpg")
 
         # Run cleanup — should not fail even though storage file doesn't exist
-        response = integration_client.post(self._cleanup_url())
+        response = self._cleanup(integration_client)
         assert response.status_code == 200
 
         data = response.json()
@@ -134,12 +134,40 @@ class TestTriageCleanup:
         response = integration_client.post("/api/triage/internal/cleanup")
         assert response.status_code == 401
 
-        response = integration_client.post("/api/triage/internal/cleanup?x-internal-key=wrong-key")
+        response = integration_client.post(
+            "/api/triage/internal/cleanup", headers={"X-Internal-Key": "wrong-key"}
+        )
         assert response.status_code == 401
+
+    def test_cleanup_reads_all_pages_before_deleting_job(
+        self, integration_client, supabase_admin, test_user
+    ):
+        job_id = _create_expired_job(supabase_admin, test_user["id"])
+        prefix = f"triage/{test_user['id']}/{job_id}/"
+        supabase_admin.table("triage_photos").insert(
+            [
+                {
+                    "job_id": job_id,
+                    "original_filename": f"{n}.jpg",
+                    "storage_path": prefix + f"{n}.jpg",
+                }
+                for n in range(1001)
+            ]
+        ).execute()
+        # The final file sorts last, beyond the default 1,000-row cap.
+        bucket = supabase_admin.storage.from_("photos")
+        path = prefix + "999.jpg"
+        bucket.upload(path, b"sample", {"content-type": "image/jpeg"})
+        try:
+            result = self._cleanup(integration_client).json()
+            assert result["files_deleted"] == 1001
+            assert bucket.list(prefix.rstrip("/")) == []
+        finally:
+            bucket.remove([path])
 
     def test_cleanup_no_expired_jobs(self, integration_client):
         """Cleanup with no expired jobs should return zeros."""
-        response = integration_client.post(self._cleanup_url())
+        response = self._cleanup(integration_client)
         assert response.status_code == 200
 
         data = response.json()
