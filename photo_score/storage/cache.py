@@ -431,22 +431,15 @@ class Cache:
             if row is None:
                 return None
 
-            scored_at = None
-            if row["scored_at"]:
-                scored_at = datetime.fromisoformat(row["scored_at"])
-
-            return NormalizedAttributes(
-                image_id=row["image_id"],
-                composition=row["composition"],
-                subject_strength=row["subject_strength"],
-                visual_appeal=row["visual_appeal"],
-                sharpness=row["sharpness"],
-                exposure_balance=row["exposure_balance"],
-                noise_level=row["noise_level"],
-                model_name=row["model_name"],
-                model_version=row["model_version"],
-                scored_at=scored_at,
-            )
+            try:
+                return NormalizedAttributes.model_validate(dict(row))
+            except ValueError:
+                # Omit an incomplete local model from comparisons. A normal
+                # offline scoring run can then repair just this photo. Never
+                # turn corrupt paid data into a new billable request.
+                if row["model_name"].startswith("local/"):
+                    return None
+                raise
 
     def store_attributes(self, attributes: NormalizedAttributes) -> None:
         """Store normalized attributes in cache.

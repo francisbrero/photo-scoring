@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from photo_score.config import ScoringConfig
 from photo_score.inference.base import InferenceClient, ReviewClient
 from photo_score.inference.errors import InferenceError
-from photo_score.inference.schemas import MetadataResponse
+from photo_score.inference.schemas import MetadataResponse, PhotoReview
 from photo_score.ingestion.metadata import extract_exif
 from photo_score.scoring.explanations import ExplanationGenerator
 from photo_score.scoring.reducer import ScoringReducer
@@ -14,6 +14,17 @@ from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageMetadata, ImageRecord, ScoringResult
 
 logger = logging.getLogger(__name__)
+
+
+def saved_review(
+    cache: Cache, image_id: str, model_name: str, model_version: str
+) -> PhotoReview | None:
+    """Optional feedback must never invalidate a usable set of ratings."""
+    try:
+        stored = cache.get_inference(image_id, model_name, model_version)
+        return PhotoReview.model_validate(stored.raw_response) if stored else None
+    except (TypeError, ValueError):
+        return None
 
 
 class ScoringPipeline:
@@ -63,10 +74,10 @@ class ScoringPipeline:
         result.explanation = self.explainer.generate(
             attrs, result.contributions, result.final_score
         )
-        stored = self.cache.get_inference(*key)
+        stored = saved_review(self.cache, *key)
         if stored:
-            result.critique = stored.raw_response.get("critique", "")
-            result.tip = stored.raw_response.get("tip", "")
+            result.critique = stored.critique
+            result.tip = stored.tip
         result.metadata = self.cache.get_metadata(
             image.image_id, model_name=self._metadata_key
         )
@@ -80,8 +91,7 @@ class ScoringPipeline:
                 if isinstance(self.client, ReviewClient):
                     # Repair an incomplete cache from the saved review or EXIF.
                     # A missing caption never justifies a second paid request.
-                    raw = stored.raw_response if stored else {}
-                    vision = MetadataResponse.model_validate({"description": "", **raw})
+                    vision = stored or MetadataResponse(description="")
                 else:
                     vision = self.client.analyze_metadata(image.file_path)
                 result.metadata = self._save_metadata(image, vision)

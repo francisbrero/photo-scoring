@@ -23,7 +23,7 @@ from photo_score.inference.quick import QuickClient
 from photo_score.ingestion.discover import compute_image_id, image_record
 from photo_score.models import CLI_REVISION, CLOUD_REVISION, DEFAULT_VISION_MODEL
 from photo_score.scoring.explanations import ExplanationGenerator
-from photo_score.scoring.pipeline import ScoringPipeline
+from photo_score.scoring.pipeline import ScoringPipeline, saved_review
 from photo_score.scoring.reducer import ScoringReducer
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord, NormalizedAttributes
@@ -146,15 +146,14 @@ def _result(
     local = attrs.model_name == QuickClient.model_name
     critique = {}
     if attrs.model_version in (CLI_REVISION, local_ai.model_version):
-        stored = cache.get_inference(
-            attrs.image_id, attrs.model_name, attrs.model_version
+        stored = saved_review(
+            cache, attrs.image_id, attrs.model_name, attrs.model_version
         )
         if stored:
-            raw = stored.raw_response
             critique = {
-                "description": raw.get("description", ""),
-                "explanation": raw.get("critique", ""),
-                "improvements": [raw["tip"]] if raw.get("tip") else [],
+                "description": stored.description,
+                "explanation": stored.critique,
+                "improvements": [stored.tip],
             }
     elif not local:
         critique = cache.get_critique(_critique_key(attrs)) or {}

@@ -2,6 +2,7 @@
 
 import errno
 import json
+import sqlite3
 import sys
 import threading
 from pathlib import Path
@@ -226,6 +227,31 @@ def review(score=0.8):
     )
 
 
+@pytest.mark.parametrize("damaged", ["{", '{"critique":42}'])
+def test_corrupt_critique_does_not_hide_cached_scores(engine, tmp_path, damaged):
+    photos = tmp_path / "album"
+    photos.mkdir()
+    photo = photos / "1.png"
+    Image.new("RGB", (18, 12), "blue").save(photo)
+    client = TestClient(app)
+    with patch.object(engine, "_review", return_value=review()) as worker:
+        request = {"image_path": str(photo)}
+        first = client.post(SCORE, json=request).json()
+        with sqlite3.connect(tmp_path / "test.db") as connection:
+            connection.execute(
+                "UPDATE inference_results SET raw_response = ?", (damaged,)
+            )
+        replay = client.post(SCORE, json=request).json()
+        assert replay["cached"] and replay["final_score"] == first["final_score"]
+        assert replay["explanation"] and not replay["improvements"]
+        config = {"mode": "local", "directory": str(photos), "target": "1"}
+        start = client.post("/api/triage/start", json=config).json()
+        result = client.get("/api/triage/" + start["job_id"] + "/results").json()
+        assert result["pass1_survivors"] == 1
+        assert result["selected_photos"][0]["image_id"] == first["image_id"]
+        worker.assert_called_once()
+
+
 @pytest.mark.parametrize("failure", [None, OSError(errno.ENOEXEC, "private")])
 def test_failed_launch_offers_explicit_repair_and_reuses_weights(
     engine, monkeypatch, tmp_path, failure
@@ -235,11 +261,11 @@ def test_failed_launch_offers_explicit_repair_and_reuses_weights(
     weights = engine.manager.path / "model.safetensors"
     original = weights.stat().st_mtime_ns
     # The unmocked case launches the empty, non-executable test file.
-    with patch.object(engine, "_spawn", wraps=engine._spawn, side_effect=failure):
-        with pytest.raises(
-            ModelNotAvailableError, match="Repair Local AI setup"
-        ) as exc:
-            engine.analyze_photo("a", tmp_path / "a.png", engine.model_version)
+    with (
+        patch.object(engine, "_spawn", wraps=engine._spawn, side_effect=failure),
+        pytest.raises(ModelNotAvailableError, match="Repair Local AI setup") as exc,
+    ):
+        engine.analyze_photo("a", tmp_path / "a.png", engine.model_version)
     assert "private" not in str(exc.value)
     client = TestClient(app)
     status = client.get(SETUP).json()
@@ -273,9 +299,11 @@ def test_failed_launch_offers_explicit_repair_and_reuses_weights(
 
 def test_memory_pressure_during_launch_leaves_installation_ready(engine, tmp_path):
     _installed(engine)
-    with patch.object(engine, "_spawn", side_effect=OSError(errno.ENOMEM, "private")):
-        with pytest.raises(LocalInferenceError, match="memory"):
-            engine.analyze_photo("a", tmp_path / "a.png", engine.model_version)
+    with (
+        patch.object(engine, "_spawn", side_effect=OSError(errno.ENOMEM, "private")),
+        pytest.raises(LocalInferenceError, match="memory"),
+    ):
+        engine.analyze_photo("a", tmp_path / "a.png", engine.model_version)
     assert engine.status().state == "ready"
     assert not engine.status().repair_required
     assert engine.receipt.is_file()

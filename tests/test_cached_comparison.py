@@ -1,5 +1,6 @@
 """Verify the comparison uses exact scores, fixed budgets and no inference."""
 
+import sqlite3
 from unittest.mock import patch
 
 import httpx
@@ -98,6 +99,20 @@ def test_comparison_rejects_stale_input_and_omits_incomplete_models(saved):
     (folder / "new.png").replace(folder / "0.png")
     with pytest.raises(PhotoChangedError):
         compare_saved(records, picks, db)
+
+
+def test_one_damaged_local_rating_only_excludes_its_own_model(saved):
+    db, _, records, picks = saved
+    with sqlite3.connect(db.db_path) as connection:
+        connection.execute(
+            "UPDATE normalized_attributes SET sharpness = 9 WHERE image_id = ? AND model_name = ?",
+            (picks[0], QwenLocalClient.model_name),
+        )
+    rows = compare_saved(records, picks, db)
+    assert len(rows) == 6
+    assert not any(row.method.startswith("Qwen") for row in rows)
+    assert next(r.hits_at_30 for r in rows if r.method == "Quick · Portfolio") == 2
+    assert db.get_keepers(collection_id(records)) == sorted(picks)
 
 
 def test_comparison_cli_and_qwen_replay_after_weights_removal(saved, tmp_path):

@@ -86,6 +86,13 @@ class TestCache:
         result = temp_cache.get_attributes("nonexistent")
         assert result is None
 
+    def test_bad_paid_rating_is_not_a_cache_miss(self, temp_cache: Cache):
+        temp_cache.store_attributes(_make_attrs(model_name="example/paid"))
+        with sqlite3.connect(temp_cache.db_path) as connection:
+            connection.execute("UPDATE normalized_attributes SET sharpness = 5")
+        with pytest.raises(ValueError, match="sharpness"):
+            temp_cache.get_attributes("abc123", "example/paid", "1.0")
+
     def test_has_attributes(self, temp_cache: Cache):
         """Should correctly check for attribute existence."""
         attrs = _make_attrs(image_id="exists123", composition=0.5)
