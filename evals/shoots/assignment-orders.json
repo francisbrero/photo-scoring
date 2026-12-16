@@ -1,0 +1,12 @@
+{
+  "apple-curator": {
+    "clarke": "a87bb5a5d36e0b348f5891a3aacf377eb08c26807b018b900cbfd408b5090fc7",
+    "rainbird": "5723bb6c173c3dc73ddebec51ac8d642925d29a4a4b2230f17b223b2c296e942",
+    "wright": "50b4e3f45cfd22b661d2cf39db0db11d6c7048776d43e0760422c30a0712a974"
+  },
+  "curator": {
+    "clarke": "bcbf8adbb1c26b0284a4193a9a892525c5e69eddda35499c060a86f9b8e888af",
+    "rainbird": "d606c46d8073debb715c147e169b1946f2e48223c602b54d90a14a432546fd21",
+    "wright": "2d34d1f5b165dda1d7d5a0a9de38153d62413830a50c40051f7f602dbb5c2ea2"
+  }
+}
