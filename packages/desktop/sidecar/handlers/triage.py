@@ -573,13 +573,11 @@ def get_triage_status(job_id: str):
     )
 
 
-@router.get("/{job_id}/results", response_model=TriageResultsResponse)
-def get_triage_results(job_id: str, thumbnails: bool = True):
-    job = _get_job(job_id, completed=True)
+def _result_photos(job: Job, thumbnails: bool) -> list[TriagePhoto]:
+    """Validate sources and prepare any requested previews off the event loop."""
     for record in job.records:
         record.require_current()
     photos = []
-    missed = set(job.keeper_report.missed_ids) if job.keeper_report else set()
     preview_size = 640 if len(job.picks) <= 3 else 240
     for record in job.picks:
         thumbnail = None
@@ -599,6 +597,17 @@ def get_triage_results(job_id: str, thumbnails: bool = True):
                 rating=job.ratings.get(record.image_id),
             )
         )
+    return photos
+
+
+@router.get("/{job_id}/results", response_model=TriageResultsResponse)
+async def get_triage_results(job_id: str, thumbnails: bool = True):
+    job = _get_job(job_id, completed=True)
+    photos = await asyncio.to_thread(_result_photos, job, thumbnails)
+    # Cancel and start also run on this loop. Recheck after the file work
+    # and publish without yielding, so a deleted job cannot taint a blind test.
+    _get_job(job_id, completed=True)
+    missed = set(job.keeper_report.missed_ids) if job.keeper_report else set()
     exploratory = Cache().record_ranking(collection_id(job.records), job.keeper_ids)
     return TriageResultsResponse(
         job_id=job_id,

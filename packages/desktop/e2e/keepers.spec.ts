@@ -162,7 +162,27 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await dialog.getByRole('button', { name: 'Start Triage' }).click();
     await expect(dialog.getByRole('alert')).toContainText('The folder changed');
     await fs.unlink(changed);
-    await dialog.getByRole('button', { name: 'Start Triage' }).click();
+    let release!: () => void;
+    const readingResults = new Promise<void>((ready) => {
+      release = ready;
+    });
+    await window.route(
+      /\/api\/triage\/[^/]+\/results\?/,
+      async (route) => {
+        await readingResults;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    try {
+      await dialog.getByRole('button', { name: 'Start Triage' }).click();
+      await expect(dialog.getByText('Preparing shortlist…')).toBeVisible({ timeout: 15000 });
+      await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+      await window.keyboard.press('Escape');
+      await expect(dialog.getByText('Preparing shortlist…')).toBeVisible();
+    } finally {
+      release();
+    }
     const comparison = dialog.getByRole('region', { name: 'Keeper test' });
     await expect(comparison).toContainText('30% to review', { timeout: 15000 });
     await expect(comparison).toContainText('Below 90% recall');

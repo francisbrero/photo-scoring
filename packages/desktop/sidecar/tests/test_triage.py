@@ -1,10 +1,13 @@
 """Desktop shortlist, contact-sheet mapping, cancellation and non-destructive copy."""
 
+import asyncio
+import threading
 from pathlib import Path
 from unittest.mock import patch
 
 import httpx
 import pytest
+from fastapi import BackgroundTasks, HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -137,8 +140,6 @@ def test_no_fallback_to_second_payment_method(folder):
 
 @pytest.mark.asyncio
 async def test_cancellation_stops_before_processing(folder):
-    from fastapi import BackgroundTasks
-
     tasks = BackgroundTasks()
     response = await triage.start_triage(
         triage.TriageConfig(directory=str(folder)), tasks
@@ -146,3 +147,37 @@ async def test_cancellation_stops_before_processing(folder):
     await triage.cancel_triage(response.job_id)
     await tasks()
     assert triage.Cache().get_stats()["total_entries"] == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("replace", [False, True])
+async def test_cancelled_or_replaced_result_does_not_count_as_seen(folder, replace):
+    config = triage.TriageConfig(directory=str(folder))
+    tasks = BackgroundTasks()
+    job = await triage.start_triage(config, tasks)
+    await tasks()
+    first = triage._triage_jobs[job.job_id]
+    key = triage.collection_id(first.records)
+    started = threading.Event()
+    release = threading.Event()
+    prepare = triage._result_photos
+
+    def blocked(*args):
+        started.set()
+        assert release.wait(5)
+        return prepare(*args)
+
+    with patch.object(triage, "_result_photos", side_effect=blocked):
+        pending = asyncio.create_task(triage.get_triage_results(job.job_id, False))
+        try:
+            assert await asyncio.to_thread(started.wait, 5)
+            if replace:
+                await triage.start_triage(config, BackgroundTasks())
+            else:
+                await triage.cancel_triage(job.job_id)
+        finally:
+            release.set()
+        with pytest.raises(HTTPException) as exc:
+            await pending
+        assert exc.value.status_code == 404
+    assert not triage.Cache().has_baseline(key)

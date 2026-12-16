@@ -77,6 +77,7 @@ export function TriageView({
   const [passes, setPasses] = useState<1 | 2>(2);
   const [job, setJob] = useState<TriageJob | null>(null);
   const [status, setStatus] = useState<TriageStatus | null>(null);
+  const ending = useRef<'results' | 'cancel' | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -103,6 +104,7 @@ export function TriageView({
         ? Math.min(Number(target), count)
         : 0;
   const processing = job && !results;
+  const receiving = status?.status === 'completed';
   const saved = selected.size > 0 && [...selected].every((id) => favorites.has(id));
   const smallList = results && results.final_selected <= 3;
   const added = results
@@ -146,14 +148,19 @@ export function TriageView({
     let active = true;
     let failures = 0;
     let timer: ReturnType<typeof setTimeout>;
+    const stopped = () => !active || ending.current === 'cancel';
     async function poll(id: string) {
+      if (stopped()) return;
       try {
         const next = await getTriageStatus(id);
-        if (!active) return;
+        if (stopped()) return;
         setStatus(next);
         if (next.status === 'completed') {
+          // Claim the job before the next render disables Cancel. The engine
+          // records a first look when it returns this shortlist.
+          ending.current = 'results';
           const data = await getTriageResults(id);
-          if (!active) return;
+          if (stopped()) return;
           setError('');
           setResults(data);
           setSelected(new Set(data.selected_photos.map((p) => p.image_id)));
@@ -170,7 +177,7 @@ export function TriageView({
           timer = setTimeout(() => poll(id), 900);
         }
       } catch (reason) {
-        if (!active) return;
+        if (stopped()) return;
         if (reason instanceof TriageConflict) {
           setJob(null);
           setError(reason.message);
@@ -242,6 +249,7 @@ export function TriageView({
 
   async function start() {
     if (!directory || needsReference) return;
+    ending.current = null;
     setStatus(null);
     const data = await startTriage({
       mode,
@@ -260,8 +268,16 @@ export function TriageView({
   }
 
   async function cancel() {
-    if (!job) return;
-    await cancelTriage(job.job_id);
+    if (!job || ending.current) return;
+    ending.current = 'cancel';
+    try {
+      await cancelTriage(job.job_id);
+    } catch (error) {
+      // Restart polling if the stop failed while a status request was pending.
+      ending.current = null;
+      setJob({ ...job });
+      throw error;
+    }
     setJob(null);
     setStatus(null);
   }
@@ -446,13 +462,15 @@ export function TriageView({
             <div className="p-7 space-y-4">
               <h3 role="status" className="flex gap-3 items-center font-medium text-base">
                 <LoaderCircle size={18} className="text-violet-300 animate-spin" />
-                {status?.progress?.message || 'Starting triage…'}
+                {receiving
+                  ? 'Preparing shortlist…'
+                  : status?.progress?.message || 'Starting triage…'}
               </h3>
               <progress
                 aria-label="Triage progress"
                 className="w-full accent-violet-300"
                 max={100}
-                value={status?.progress?.percentage || 0}
+                value={receiving ? 100 : status?.progress?.percentage || 0}
               />
               <p className="text-gray-400">
                 {mode === 'local'
@@ -463,7 +481,7 @@ export function TriageView({
                       ? 'Checking local estimates and saved scores.'
                       : 'Reviewing contact sheets.'}
               </p>
-              <button disabled={busy} className="control" onClick={() => run(cancel)}>
+              <button disabled={busy || receiving} className="control" onClick={() => run(cancel)}>
                 {mode === 'local' ? 'Stop after this photo' : 'Cancel'}
               </button>
             </div>
