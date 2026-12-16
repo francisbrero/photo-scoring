@@ -47,6 +47,13 @@ if __name__ == "__main__":
         const="assignments",
         help="Rank the new projects without a description.",
     )
+    study.add_argument(
+        "--confirmation",
+        action="store_const",
+        dest="study",
+        const="confirmation",
+        help="Rank the last three projects without a description.",
+    )
     args = parser.parse_args()
     criterion = args.criteria or (
         "keepers" if args.backend in KEEPER_BACKENDS else "portfolio"

@@ -12,6 +12,11 @@ from photo_score.storage.models import ImageRecord
 from .dataset import albums, records, references
 from .ranking import opaque_photos
 
+BRIEF_STUDIES = {
+    "assignments": assignments.FIRST,
+    "confirmation": assignments.CONFIRMATION,
+}
+
 
 def inputs(root: Path, study: str) -> dict[str, list[ImageRecord]]:
     if study in ("dev", "holdout"):
@@ -21,8 +26,8 @@ def inputs(root: Path, study: str) -> dict[str, list[ImageRecord]]:
 
     if study == "frames":
         return {"pilot": opaque_photos(root, COLLECTION, 86)}
-    if study == "assignments":
-        return assignments.inputs(root)
+    if study in BRIEF_STUDIES:
+        return assignments.inputs(root, BRIEF_STUDIES[study])
     projects = {"landscapes": landscapes.PROJECTS, "shoots": SHOOTS}[study]
     return {
         name: opaque_photos(root / name, collection, n)
@@ -55,7 +60,9 @@ def answers(root: Path, study: str) -> dict[str, list[str]]:
                 for n in scene["marked"]
             ]
         }
-    if study == "assignments":
-        return assignments.references(assignments.prepare(root, offline=True))
+    if study in BRIEF_STUDIES:
+        trial = BRIEF_STUDIES[study]
+        sheets = assignments.prepare(root, offline=True, study=trial)
+        return assignments.references(sheets, trial)
     key = {"landscapes": landscapes.SELECTION, "shoots": SELECTION}[study]
     return json.loads(verified(root / "selection.json", key))

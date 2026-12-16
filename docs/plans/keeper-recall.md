@@ -99,6 +99,8 @@ The three subjects below were fixed on receipt of intent alone. The evaluator ha
 | Remembered places | empty places remembered from childhood seen at night | 67 | 20 | 8 |
 | Malvern Hills | strangers met walking in the Malvern Hills against softly blurred natural surroundings | 65 | 19 | 10 |
 
+The [confirmation](../../evals/shoots/ASSIGNMENTS.md#mac-confirmation) failed. Commit `9212a33` fixed all 48 orders and every digest reproduced. With 77 review slots, the Mac ranking found the same number of submissions on each project with and without the correct brief. Both recovered 10/26. The portable method fell from 15 to 14. We did not add text controls or another download to the app. We have closed this experiment.
+
 ## What contributes to Qwen selection?
 
 The local model gives three aesthetic judgments. The library averages each with a matching pixel estimate. [This was useful on a 40-photo editorial comparison](../../evals/triage/README.md#development-findings). On the seven previously inspected REAL-CUR holdout albums, the Qwen Standout mix captured 52 of 143 five-star photos. Using the three original model judgments at the same weights captured 69. The 75/25 Mac blend captured 92. A post-hoc 25% contribution from raw Qwen to the Mac blend added three hits. We will not promote that combination on the strength of a small retrospective improvement.

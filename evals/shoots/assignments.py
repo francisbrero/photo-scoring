@@ -37,7 +37,7 @@ FIRST = Study(
 CONFIRMATION = Study(
     "confirmation",
     "0fffb8ad5a748e3f8b55fc095a7344e4688df425f24631a30833bf4d2c282a26",
-    "",
+    "6fe6897ba6bfdee57569e43d0475aa965bcb778fe245a57098c8ca154a83f117",
 )
 
 

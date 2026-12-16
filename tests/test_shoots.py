@@ -3,6 +3,7 @@
 import base64
 import csv
 import json
+import zlib
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
@@ -91,8 +92,43 @@ def test_crop_excludes_borders_captions_and_metadata():
         prepare.crop(source, [4, 10, 120, 125], 3)
 
 
-def test_assignment_inputs_pin_the_brief_and_all_candidates():
-    projects = assignments.studies()
+def test_embedded_jpegs_use_the_same_geometry_and_exclude_page_text():
+    buf = BytesIO()
+    buf.write(b"caption A")
+    ranges = []
+    for dimensions, color in [((54, 37), "red"), ((72, 48), "yellow")]:
+        begin = buf.tell()
+        Image.new("RGB", dimensions, color).save(buf, "JPEG")
+        ranges.append([begin, buf.tell()])
+        buf.write(b"other label")
+    start = buf.tell()
+    buf.write(zlib.compress(b"test profile"))
+    page = {
+        "boxes": [["left", 0, 0, 54, 37], ["right", 54, 0, 108, 37]],
+        "jpeg_ranges": ranges,
+        "icc_range": [start, buf.tell()],
+    }
+    with prepare.sheet_image(buf.getvalue(), page) as sheet:
+        assert sheet.size == (108, 37)
+        assert sheet.info["icc_profile"] == b"test profile"
+        assert sheet.getpixel((53, 12))[1] < 5
+        assert sheet.getpixel((54, 12))[1] > 250
+        with Image.open(BytesIO(prepare.crop(sheet, [54, 0, 108, 37], 90))) as cell:
+            assert cell.size == (33, 50)
+            assert not cell.info
+    with pytest.raises(ValueError):
+        prepare.sheet_image(buf.getvalue(), {**page, "jpeg_ranges": ranges[:1]})
+
+
+@pytest.mark.parametrize(
+    ("study", "counts"),
+    [
+        (assignments.FIRST, {"clarke": 9, "rainbird": 8, "wright": 10}),
+        (assignments.CONFIRMATION, {"cromie": 8, "baskerville": 8, "davis": 10}),
+    ],
+)
+def test_assignment_inputs_pin_the_brief_and_all_candidates(study, counts):
+    projects = assignments.studies(study)
     captions = {}
     assert set(projects).isdisjoint(briefs.BRIEFS)
     for name, group in projects.items():
@@ -103,16 +139,21 @@ def test_assignment_inputs_pin_the_brief_and_all_candidates():
             cells = {row[0] for row in page["boxes"]}
             assert len(cells) == len(page["boxes"]) and not used & cells
             assert set(page.get("clockwise", {})) <= cells
+            if "jpeg_ranges" in page:
+                assert len(page["jpeg_ranges"]) == len(cells)
+                for start, stop in [*page["jpeg_ranges"], page["icc_range"]]:
+                    assert 0 <= start < stop <= page["size"]
             used.update(cells)
         assert len(used) == group["count"]
         captions[name] = {caption: caption for caption in used}
-    selections = assignments.references(captions)
-    assert {name: len(set(ids)) for name, ids in selections.items()} == {
-        "clarke": 9,
-        "rainbird": 8,
-        "wright": 10,
-    }
-    assert sum(map(len, selections.values())) == 27
+    selections = assignments.references(captions, study)
+    assert {name: len(set(ids)) for name, ids in selections.items()} == counts
+    assert sum(map(len, selections.values())) == sum(counts.values())
+    committed = json.loads(study.file("orders.json").read_text())
+    assert set(committed) == {"curator", "apple-curator"}
+    for order in committed.values():
+        assert order.keys() == counts.keys()
+        assert all(len(bytes.fromhex(value)) == 32 for value in order.values())
 
 
 def test_assignment_freeze_never_accesses_the_selections(tmp_path):

@@ -53,3 +53,26 @@ uv run --frozen --offline --extra curator --with tokenizers==0.22.2 python -m ev
 ```
 
 For the app's other methods without a description, use the standard [shoot comparison](README.md#reproduce) with the flag `--assignments`. For example, `uv run --frozen --offline python -m evals.shoots --data "$assignments" --assignments --backend quick --criteria quality` reproduces the technical control.
+
+## Mac confirmation
+
+**No project gained a hit from adding the brief.** We took the first three eligible new photographers. The [rule](../../docs/plans/keeper-recall.md#confirming-the-mac-result) required gains over both controls on at least two projects and five percentage points overall. We fixed the phrases in `36fe578`, the [260 inputs](confirmation-sheets.json) in `c660c19` and [all 48 order digests](confirmation-orders.json) in `9212a33`. A separate agent withheld the [26 submission IDs](confirmation-picks.tsv) until those commits were pushed. All digests reproduced. No inputs were skipped.
+
+| Starting method | Project | Slots | Picks | Unguided | Matched brief | Median of six unrelated briefs | Prefix to 90%, unguided → matched |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple Vision + Curator | Local portraits | 38 | 8 | 4 | 4 | 5 | 123 → 99 |
+| Apple Vision + Curator | Remembered places | 20 | 8 | 3 | 3 | 3 | 57 → 43 |
+| Apple Vision + Curator | Malvern Hills | 19 | 10 | 3 | 3 | 3 | 47 → 60 |
+| Curator | Local portraits | 38 | 8 | 4 | 3 | 4.5 | 97 → 73 |
+| Curator | Remembered places | 20 | 8 | 5 | 5 | 4.5 | 55 → 28 |
+| Curator | Malvern Hills | 19 | 10 | 6 | 6 | 5 | 35 → 55 |
+
+With the same 77 reviews, the primary Mac method missed 16/26 in both conditions. Curator missed 11 unguided and 12 with the brief. A random order would recover 7.69 on average. Reaching 90% on each project required 227 reviews in total with the Mac blend and 202 after adding the brief. These totals use the retrospective minimum for each project. None met the target. On the same photos without a brief, Apple Vision found 9 and Quick Portfolio found 7. The earlier improvement did not generalize. The app has no new text model to install.
+
+### Input and identity checks
+
+- [Sharon Cromie’s portraits](https://sharoncromiephoto.wordpress.com/assignments/assignment-1-the-square-mile/) appear on five unmarked sheets with 128 distinct sequential print IDs. We used the photographic area of every cell, applying the embedded Adobe RGB profile before conversion to sRGB. Both the individual gallery images and a separate final sheet confirmed all eight identities. We checked luminance at four sizes from 24 to 48 pixels square. One exhibit was cropped slightly, so we checked every candidate in full and with a 95% crop at each of 25 positions. The alternative crops were used for matching only.
+- [Bethea Baskerville-Muscutt](https://betheabaskervillemuscutt.wordpress.com/2017/11/17/the-square-mile-final-photographs-and-analysis/) published two unmarked digital sheets with 67 unique camera IDs and five gaps in the numbering. All eight linked originals had matching camera captions. Visual checks at 16, 24, 32 and 48 pixels square corroborated the matches. Several dark frames are visually similar, so we used the unique camera IDs to disambiguate them. Both this and Cromie’s project describe the intent retrospectively.
+- Kevin Davis published a [planning post](https://learninglog780.wordpress.com/2017/09/26/collections-brief-initial-thoughts/) before the [contact sheets](https://learninglog780.wordpress.com/2017/10/10/collections-contact-sheets/) and [submission](https://learninglog780.wordpress.com/2017/10/15/collecting-submission/). The post has a later edit date. Use the original October series and exclude the rework. The four PDFs contain 65 JPEGs with consecutive camera numbers. Poppler 26.03.0 verified each embedded stream in page order. The manifest records the original byte ranges, including the photographic Adobe RGB profile. We normalized both native sizes to 546 × 364 with Lanczos, rotated 90° clockwise and removed two pixels from each edge. Every published selection matched exactly one frame across seven grayscale sizes and two color checks.
+
+These are complete *published* pools. No shutter logs were available. All 260 metadata-free crops matched a separate extraction pixel for pixel. We scored only the opaque PNGs, excluding print labels, gallery files and individual camera numbers. Use a new directory and add `--confirmation` to each of the three commands above to repeat this trial. The first command downloads about 35 MB of JPEGs and PDFs. Add `--with-vision` when ranking for the primary test. For the other app methods, use `--confirmation` in place of `--assignments` in the shoot comparison.
