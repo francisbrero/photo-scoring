@@ -583,15 +583,16 @@
           : 'Choose a ranking to see how it did on each shoot. Only rankings present in every selected export appear here.');
         if(primary && methods.includes(primary)){
           if(initial && curves){
-            const {hits,reviewed,shown,previews}=initial, {total,picks,late}=files[0];
+            const {hits,reviewed,shown,previews,changed}=initial, {total,picks,late}=files[0];
             if(![hits,reviewed,shown].every(Number.isSafeInteger) || hits<0 ||
               hits>picks || hits>reviewed || reviewed>shown || shown>total ||
-              !['failed','ready','pending','empty'].includes(previews))throw new Error();
+              typeof changed!=='boolean' || !['failed','ready','pending','empty'].includes(previews))throw new Error();
             const extra=shown-reviewed, over=10*shown>3*total;
             const status=previews==='failed'?'Previews unavailable'
               :previews==='pending'?'Check all previews to confirm'
               :previews==='empty'?'No photos scored'
-              :!late && !over && 10*hits>=9*picks?'Target met':'';
+              :late || changed?'Exploratory comparison'
+              :!over && 10*hits>=9*picks?'Target met':'';
             text('original',`Your ${primary} shortlist · ${hits} of ${picks} found in ${reviewed}`
               +(extra?` · ${extra} extra shown`:'')+(over?' · Over 30% budget':'')
               +(status?' · '+status:''));

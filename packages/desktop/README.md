@@ -101,6 +101,8 @@ After sealing, **Copy my keepers** saves every original you chose in the blind r
 
 The app and CLI remember the first answer key for a collection. They also check for previously ranked photos, even in a different folder. Opening a folder with no scores leaves it eligible. Once you see scores or a shortlist, a new test that reuses any of those photos is marked **Exploratory comparison**. This includes cached library scores, CLI score exports and renamed copies. Changing your picks also makes the comparison exploratory. You can still review, compare and export as usual.
 
+Choose your setup before seeing results. A rerun with a different primary ranking, burst setting, number of review slots or actual order is exploratory. The same applies if you use the CLI to compare rankings first and then choose a winner. Rerunning the original setup with the same order is fine, including after a preview failed or to fill in additional comparison scores. Exported comparisons are projections across methods, so their exploratory flag covers the answer key alone.
+
 The check uses local content hashes. It cannot detect earlier suggestions in other apps, on another computer, in older releases or on edited copies. For an independent test, choose keepers on a fresh collection before looking at scores. A qualifying result also requires working previews. Opening all photos leaves the budgeted shortlist.
 
 The [owner-rated album benchmark](../../evals/selection/README.md) tests other photographers’ preferences. The [contact sheet test](../../evals/frames/README.md) measures exact frame choices in closely related series. No method has established 90% recall for your own photos. Keep checking originals before discarding anything.

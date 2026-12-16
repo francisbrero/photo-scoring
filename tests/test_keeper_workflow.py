@@ -541,6 +541,58 @@ def test_interrupted_publication_restores_links_and_remembers_any_exposure(
         assert "90% recall within 30% review: exploratory" in later.output
 
 
+def test_only_the_first_primary_test_can_confirm_a_target(album, tmp_path):
+    (album / "bad.jpg").unlink()
+    records = discover_images(album)
+    cache.Cache().save_keepers(collection_id(records), [records[0].image_id])
+
+    def run(name, *args, top="30%"):
+        result = _triage(album, tmp_path / name, "--check-blind", *args, top=top)
+        assert result.exit_code == 0, result.output
+        assert "Keeper recall" in result.output
+        return result.output
+
+    assert "Exploratory comparison" not in run("first")
+    for changed in (
+        run("criterion", "--criteria", "portfolio"),
+        run("grouping", "--group-similar"),
+        run("budget", top="2"),
+    ):
+        assert "90% recall within 30% review: exploratory" in changed
+        assert "first test" in changed
+    (album / "a.png").rename(album / "renamed.png")
+    # 30% of six rounds down to one. Changing notation is harmless.
+    assert "Exploratory comparison" not in run("replay", top="1")
+
+
+def test_the_full_order_matters_even_if_the_first_hits_are_unchanged(album):
+    photos = discover_images(album)
+    first = comparison.primary_hash("quick", "standout", False, 2, photos)
+    unchanged = comparison.primary_hash("quick", "standout", False, 2, photos)
+    changed = comparison.primary_hash(
+        "quick", "standout", False, 2, photos[:2] + photos[2:][::-1]
+    )
+    assert len(first) == 32 and first == unchanged and first != changed
+    # Both technical modes reuse the same order and criterion.
+    assert comparison.primary_hash("quick", "quality", True, 2, photos) == (
+        comparison.primary_hash("local", "quality", True, 2, photos)
+    )
+
+
+def test_comparing_before_choosing_a_primary_is_exploratory(album, tmp_path):
+    (album / "bad.jpg").unlink()
+    records = discover_images(album)
+    cache.Cache().save_keepers(collection_id(records), [records[0].image_id])
+    output = CliRunner().invoke(
+        cli.app,
+        ["compare", "-i", str(album), "--check-blind", "--include-builtins", "--csv"],
+    )
+    assert output.exit_code == 0, output.output
+    assert len(list(csv.DictReader(output.stdout.splitlines()))) >= 3
+    later = _triage(album, tmp_path / "later", "--check-blind")
+    assert "90% recall within 30% review: exploratory" in later.output
+
+
 def test_cli_sealed_and_folder_references_change_metrics_only(album, tmp_path):
     records = discover_images(album)
     ids = {r.filename: r.image_id for r in records}

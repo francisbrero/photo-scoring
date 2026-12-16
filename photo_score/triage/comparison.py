@@ -1,5 +1,7 @@
 """Compare complete cached rankings, optionally filling offline ratings first."""
 
+import hashlib
+import json
 from collections.abc import Callable, Iterator
 from contextlib import nullcontext
 from pathlib import Path
@@ -41,6 +43,19 @@ def ranking_name(mode: str, criteria: str) -> str:
     if criteria == "quality":
         return "Technical quality"
     return f"{client} · {criteria.title()}"
+
+
+def primary_hash(
+    mode: str, criteria: str, grouped: bool, target: int, ordered: list[ImageRecord]
+) -> bytes:
+    """Bind the primary test to one method, budget and actual full order."""
+    data = (
+        ranking_name(mode, criteria),
+        grouped,
+        target,
+        [r.image_id for r in ordered],
+    )
+    return hashlib.sha256(json.dumps(data, separators=(",", ":")).encode()).digest()
 
 
 def comparison_methods(

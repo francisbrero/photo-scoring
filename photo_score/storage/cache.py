@@ -7,7 +7,7 @@ import sqlite3
 from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import ValidationError
 
@@ -19,6 +19,7 @@ from photo_score.storage.models import (
 
 DEFAULT_CACHE_DIR = Path.home() / ".photo_score"
 DEFAULT_CACHE_DB = DEFAULT_CACHE_DIR / "cache.db"
+TestIssue = Literal["reference", "ranking"]
 
 # Only pre-versioning rows use this historic identity. Never attribute old
 # reviews to a newer model or sync them as newly generated reviews.
@@ -174,24 +175,44 @@ class Cache:
         keeper_ids: list[str] | None,
         *,
         image_ids: Iterable[str],
-    ) -> bool:
-        """Return whether these picks arrived after scores or a different test.
+        primary_hash: bytes | None = None,
+    ) -> TestIssue | None:
+        """Return why a result is exploratory, or None for an eligible test.
 
-        The first reference and prior photo exposure are checked separately.
-        Neither table supplies information to any ranking.
+        The first reference, photo exposure and first primary ranking are kept
+        separately. None of these tables supplies information to any ranking.
         """
         digest = _reference_hash(keeper_ids)
         keys = _exposure_keys(image_ids)
         with sqlite3.connect(self.db_path) as conn:
             _first_reference(conn, collection_id, digest, keys)
             _record_exposures(conn, keys)
-            if digest is None:
-                return False
+            if digest is None and primary_hash is None:
+                return None
             previous = conn.execute(
                 "SELECT reference_hash FROM keeper_baselines WHERE collection_id = ?",
                 (collection_id,),
             ).fetchone()
-        return previous[0] != digest
+            if previous[0] is None:
+                return "reference" if digest else None
+            # Record the first setup in this same transaction. Comparing
+            # rankings before picking a primary leaves no independent winner.
+            conn.execute(
+                "INSERT OR IGNORE INTO keeper_trials VALUES (?, ?)",
+                (collection_id, primary_hash),
+            )
+            if digest is None:
+                return None
+            if previous[0] != digest:
+                return "reference"
+            if primary_hash is not None:
+                first = conn.execute(
+                    "SELECT primary_hash FROM keeper_trials WHERE collection_id = ?",
+                    (collection_id,),
+                ).fetchone()
+                if first[0] != primary_hash:
+                    return "ranking"
+        return None
 
     def _ensure_dir(self) -> None:
         """Keep the app's private choices, features and credentials owner-only."""
@@ -228,6 +249,12 @@ class Cache:
                 CREATE TABLE IF NOT EXISTS keeper_baselines (
                     collection_id TEXT PRIMARY KEY,
                     reference_hash TEXT
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS keeper_trials (
+                    collection_id TEXT PRIMARY KEY,
+                    primary_hash BLOB
                 )
             """)
             conn.execute("""

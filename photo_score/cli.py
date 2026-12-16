@@ -668,6 +668,7 @@ def triage(
         # Use custom criteria
         photo-score triage -i ./vacation -o ./best --top 10% --backend cloud -c "dramatic skies"
     """
+    from photo_score.triage.comparison import cached_reviews, primary_hash
     from photo_score.triage.keepers import evaluate_keepers
     from photo_score.triage.local import (
         CRITERIA,
@@ -758,6 +759,7 @@ def triage(
     typer.echo(f"Backend: {backend}")
     report = None
     reference = None
+    primary = None
     cache = Cache()
     try:
         if backend == "cloud":
@@ -789,7 +791,6 @@ def triage(
                 )
             else:
                 from photo_score.inference.local.qwen_client import QwenLocalClient
-                from photo_score.triage.comparison import cached_reviews
 
                 scored = (
                     cached_reviews(images, cache, QwenLocalClient)
@@ -811,6 +812,9 @@ def triage(
                     hits = len(scored)
                     ratings = {row.image_id: rating(row, criteria) for row in scored}
             selection = rank_photos(images, ratings, cache, group_similar=group_similar)
+            primary = primary_hash(
+                backend, criteria, group_similar, target_count, selection.ordered
+            )
             chosen = selection.ordered[:target_count]
             for record in images:
                 if record.image_id not in ratings:
@@ -840,12 +844,15 @@ def triage(
         typer.echo(f"Error during triage: {e}")
         raise typer.Exit(code=1)
 
-    exploratory = False
+    issue = None
 
     def record_exposure() -> None:
-        nonlocal exploratory
-        exploratory = cache.record_ranking(
-            collection_id(images), reference, image_ids=(r.image_id for r in images)
+        nonlocal issue
+        issue = cache.record_ranking(
+            collection_id(images),
+            reference,
+            image_ids=(r.image_id for r in images),
+            primary_hash=primary,
         )
 
     if result.selected_paths:
@@ -880,7 +887,13 @@ def triage(
         typer.echo("No photos selected. No output was written.")
 
     if report is not None:
-        if exploratory:
+        if issue == "ranking":
+            typer.echo(
+                "Exploratory comparison. The first test used a different ranking, "
+                "grouping or budget, or the rankings were compared first. "
+                "Check this setup on a new collection."
+            )
+        elif issue:
             typer.echo(_LATE_REFERENCE)
         precision = _test_percent(report.precision)
         typer.echo(
@@ -889,7 +902,7 @@ def triage(
             f"photos ({_test_percent(report.review_fraction)}). Precision: {precision}."
         )
         verdict = "met" if report.passed else "missed"
-        if exploratory:
+        if issue:
             verdict = "exploratory"
         elif not report.feasible:
             verdict = "infeasible at this keeper count"
@@ -1031,8 +1044,11 @@ def compare(
         raise typer.Exit(1)
     total = len(records)
     n = len(reference)
-    exploratory = cache.record_ranking(
-        collection_id(records), reference, image_ids=(r.image_id for r in records)
+    exploratory = (
+        cache.record_ranking(
+            collection_id(records), reference, image_ids=(r.image_id for r in records)
+        )
+        is not None
     )
     if csv_output:
         import csv

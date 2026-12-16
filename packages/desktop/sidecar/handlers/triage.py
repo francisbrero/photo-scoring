@@ -24,12 +24,13 @@ from photo_score.inference.image_utils import (
 from photo_score.inference.quick import QuickClient
 from photo_score.ingestion.discover import discover_images
 from photo_score.scoring.pipeline import ScoringPipeline
-from photo_score.storage.cache import Cache
+from photo_score.storage.cache import Cache, TestIssue
 from photo_score.storage.models import ImageRecord
 from photo_score.triage.comparison import (
     ComparisonRow,
     comparison_details,
     comparison_methods,
+    primary_hash,
     ranking_name,
     score_comparison,
 )
@@ -149,6 +150,7 @@ class TriageResultsResponse(BaseModel):
     saved_keeper_ranks: dict[str, dict[str, int]]
     comparison_notes: list[str]
     exploratory: bool
+    test_issue: TestIssue | None
     missed_keepers: list[ImageRecord]
     unscored_photos: list[ImageRecord]
     alternatives: dict[str, list[ImageRecord]]
@@ -321,15 +323,25 @@ class Job:
     unscored: list[ImageRecord] = field(default_factory=list)
     alternatives: dict[str, list[ImageRecord]] = field(default_factory=dict)
 
-    def record_exposure(self) -> bool:
+    def record_exposure(self) -> TestIssue | None:
         # If all reviews failed, an ordinary result just identifies the files
         # to check. There is no ranking to influence a future blind review.
         if not self.picks and not self.keeper_ids:
-            return False
+            return None
+        primary = None
+        if self.config.on_device:
+            primary = primary_hash(
+                self.config.mode,
+                self.config.criteria,
+                self.config.group_similar,
+                self.target,
+                self.picks + self.remaining,
+            )
         return Cache().record_ranking(
             collection_id(self.records),
             self.keeper_ids,
             image_ids=(r.image_id for r in self.records),
+            primary_hash=primary,
         )
 
     def advance(self, phase: str, done: int, total: int, message: str) -> None:
@@ -760,7 +772,7 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
     _get_job(job_id, completed=True)
     missed = job.keeper_report.missed_ids if job.keeper_report else []
     records = {r.image_id: r for r in job.records}
-    exploratory = job.record_exposure()
+    issue = job.record_exposure()
     cutoff = len(job.picks)
     results = TriageResultsResponse(
         job_id=job_id,
@@ -777,7 +789,8 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
         saved_rankings=job.saved_rankings,
         saved_keeper_ranks=job.saved_keeper_ranks,
         comparison_notes=job.comparison_notes,
-        exploratory=exploratory,
+        exploratory=issue is not None,
+        test_issue=issue,
         missed_keepers=[records[key] for key in missed],
         unscored_photos=job.unscored,
         alternatives=job.alternatives,

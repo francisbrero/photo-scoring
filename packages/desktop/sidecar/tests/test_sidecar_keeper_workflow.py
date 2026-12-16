@@ -676,9 +676,16 @@ def test_comparison_before_results_records_the_original_answer_key(
     response = client.get(f"{BASE}/{start.json()['job_id']}/comparison")
     assert response.status_code == 200 and len(response.json()) == 3
     assert _reference(client, album)["previously_ranked"]
-    assert not _run(client, album, keeper_folder=str(keepers))["exploratory"]
+    # This first request used the API defaults of 10% and grouping off.
+    replay = _run(
+        client, album, target="10%", group_similar=False, keeper_folder=str(keepers)
+    )
+    assert not replay["exploratory"] and replay["test_issue"] is None
+    changed = _run(client, album, keeper_folder=str(keepers))
+    assert changed["exploratory"] and changed["test_issue"] == "ranking"
     (keepers / "a.png").write_bytes((album / "b.png").read_bytes())
-    assert _run(client, album, keeper_folder=str(keepers))["exploratory"]
+    replaced = _run(client, album, keeper_folder=str(keepers))
+    assert replaced["exploratory"] and replaced["test_issue"] == "reference"
 
 
 def test_saved_comparison_replays_the_jobs_burst_setting(client, album):

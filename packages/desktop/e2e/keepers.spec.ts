@@ -645,6 +645,13 @@ test('a projection cannot confirm a shortlist with missing previews', async () =
     await button('Start Triage').click();
     await button('Compare saved rankings').click();
     await checkReport('Target met');
+    // Same exact hits and choices, but we have already seen the other settings.
+    await button('New Triage').click();
+    await dialog.getByLabel(/Show one per burst/).check();
+    await button('Start Triage').click();
+    await expect(comparison).toContainText('The first test used a different ranking');
+    await button('Compare saved rankings').click();
+    await checkReport('Exploratory comparison');
   } finally {
     release();
     await app.close();

@@ -8,7 +8,13 @@ interface Props {
     primary: string;
     counts: string;
     curves: number[][];
-    initial: { hits: number; reviewed: number; shown: number; previews: ShortlistPreviews };
+    initial: {
+      hits: number;
+      reviewed: number;
+      shown: number;
+      previews: ShortlistPreviews;
+      changed: boolean;
+    };
   };
 }
 

@@ -13,6 +13,31 @@ from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageMetadata, NormalizedAttributes
 
 
+def test_only_the_first_primary_digest_is_kept_across_concurrent_tests(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from hashlib import sha256
+
+    database = tmp_path / "cache.db"
+    local = Cache(database)
+    options = [sha256(f"ranking {i}".encode()).digest() for i in range(6)]
+
+    def submit(primary):
+        return local.record_ranking(
+            "set", ["pick"], image_ids=["pick", "pass"], primary_hash=primary
+        )
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(submit, options))
+    assert results.count(None) == 1
+    assert results.count("ranking") == 5
+    winner = options[results.index(None)]
+    with sqlite3.connect(database) as conn:
+        assert conn.execute("SELECT * FROM keeper_trials").fetchall() == [
+            ("set", winner)
+        ]
+    assert submit(winner) is None
+
+
 def test_exposure_history_tracks_overlap_without_paths_or_membership(tmp_path):
     database = tmp_path / "cache.db"
     local = Cache(database)

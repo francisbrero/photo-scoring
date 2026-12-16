@@ -14,7 +14,7 @@ interface Props {
   report: KeeperReport;
   total: number;
   groupSimilar: boolean;
-  exploratory: boolean;
+  testIssue: TriageResults['test_issue'];
 }
 
 export function SavedRankings({
@@ -27,7 +27,7 @@ export function SavedRankings({
   report,
   total,
   groupSimilar,
-  exploratory,
+  testIssue,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [baseline, setBaseline] = useState(primary);
@@ -82,7 +82,9 @@ export function SavedRankings({
       total,
       report.keeper_count,
       Number(groupSimilar),
-      Number(exploratory),
+      // Like the CLI comparison, an export contains no primary method.
+      // Flag changed or late choices separately from rerunning a new setup.
+      Number(testIssue === 'reference'),
       Math.floor(total / 10),
       Math.floor(total / 5),
       report.budget,
@@ -124,7 +126,13 @@ export function SavedRankings({
       primary,
       counts: csvText(reportRows()),
       curves,
-      initial: { hits: report.hits, reviewed: report.reviewed, shown: reviewCount, previews },
+      initial: {
+        hits: report.hits,
+        reviewed: report.reviewed,
+        shown: reviewCount,
+        previews,
+        changed: testIssue === 'ranking',
+      },
     };
   }
 

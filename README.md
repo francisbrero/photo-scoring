@@ -139,6 +139,8 @@ Use **Export comparison** or `--csv` to save just the counts and method names. E
 
 ### Evaluate selection quality
 
+Choose the primary method, grouping and number of review slots before you see any rankings. Start with **Check my picks** on desktop or `photo-score triage` with `--keepers` or `--check-blind`. The app and CLI remember the first test on this device. Changing the setup or the actual order marks the rerun exploratory. Running `photo-score compare` first also makes subsequent tests on that same set exploratory. The comparison CSV always describes projections across methods, so its flag covers the answer key alone.
+
 Treat a shortlist as a first pass. Across 16 published shoots at the 30% budget, Apple Vision found 61 of 153 photographer picks, Apple Vision + Curator found 66 and Curator found 69. The blend did better on a different task, finding 92 of 143 five-star photos on seven owner-rated albums. **We have not reached 90% keeper recall.** Keep access to your originals. The [evaluation plan](docs/plans/keeper-recall.md) explains the evidence and the next personal test.
 
 Choose **Selection benchmarks** on the desktop welcome screen to explore [published photographer choices](evals/selection/REPORT.md), owner ratings and burst preferences. After a keeper test, choose **Compare saved rankings → Explore results** for the same charts with your counts. Open **Your tests** to compare local CSV exports across several independent shoots.

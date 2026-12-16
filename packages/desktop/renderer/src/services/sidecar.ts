@@ -452,6 +452,7 @@ export interface TriageResults {
   saved_keeper_ranks: Record<string, Record<string, number>>;
   comparison_notes: string[];
   exploratory: boolean;
+  test_issue: 'reference' | 'ranking' | null;
   missed_keepers: ImageRecord[];
   unscored_photos: ImageRecord[];
   alternatives: Record<string, ImageRecord[]>;

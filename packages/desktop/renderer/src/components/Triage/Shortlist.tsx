@@ -263,8 +263,9 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
           </div>
           {results.exploratory && (
             <p className="mt-2 text-sm text-amber-200">
-              The first picks differed, or some photos were ranked before you chose. For an
-              independent test, make your picks before viewing suggestions in any folder.
+              {results.test_issue === 'ranking'
+                ? 'The first test used a different ranking, grouping or budget, or the rankings were compared first. Check this setup on a new collection.'
+                : 'The first picks differed, or some photos were ranked before you chose. For an independent test, make your picks before viewing suggestions in any folder.'}
             </p>
           )}
           <div className="flex items-center flex-wrap gap-x-5 gap-y-2 text-sm text-gray-300 mt-2">
@@ -310,7 +311,7 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
             report={report}
             total={results.total_input}
             groupSimilar={groupSimilar}
-            exploratory={results.exploratory}
+            testIssue={results.test_issue}
           />
         </section>
       )}
