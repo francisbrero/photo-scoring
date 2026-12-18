@@ -98,6 +98,16 @@ uv run --frozen --offline photo-score triage -i ./photos -o ./shortlist --top 30
 
 Apple Vision scores can vary by OS and CPU architecture. For the same results as the packaged Apple Silicon app, use an arm64 Python environment on the same macOS version. Check with `uv run --frozen python -c "import platform; print(platform.machine())"`.
 
+If that prints `x86_64` on Apple Silicon, install a separate native CLI without replacing your existing environment. From the repository root, run
+
+```sh
+UV_PROJECT_ENVIRONMENT="$PWD/build/arm64-cli" UV_PYTHON=cpython-3.11-macos-aarch64-none \
+  uv sync --frozen --no-dev
+./build/arm64-cli/bin/photo-score triage --help
+```
+
+Use `./build/arm64-cli/bin/photo-score` in place of `uv run --frozen --offline photo-score` for the Quick and Apple Vision examples below. It shares the desktop app’s local cache and sealed keeper tests. Setup may download Python and packages. Ranking runs offline.
+
 For another offline option choose **Local AI · Curator → Download Curator**. Setup downloads about 310 MB of weights plus a CPU runtime. The model runs independently of Qwen. On supported Macs, **Apple Vision + Curator** (`--backend apple-curator`) combines their ranks within the folder, giving 75% weight to Vision. Install Curator once to use either option.
 
 ```sh

@@ -35,6 +35,10 @@ When each folder represents one shoot, choose that scope **before looking at sco
 
 The proposed first test on a supported Mac is Apple Vision, grouping off, at 30% in each folder. Rank, normalize and group frames within each shoot only. Round the budget down in each folder without transferring unused slots. A two-photo folder has zero slots at 30%. A folder with no chosen keepers is unmeasured. Neither can establish success. Record all individual outcomes, including infeasible cases. A pooled average cannot certify the goal. Changing the partition after seeing results makes the new test exploratory.
 
+**Workflow check · 2026-12-19.** The [CLI test](../../tests/test_folder_shortlists.py) includes one shoot with nine hits out of nine and another with zero out of one. A combined 90% would hide the failure. A third folder has no keepers. The [desktop test](../../packages/desktop/e2e/folders.spec.ts) checks that opening an extra photo affects only its own folder, including after reload and in the saved summary.
+
+In an isolated profile, the packaged engine sealed six synthetic choices before ranking. The native CLI used that reference after the engine closed. After restart the desktop and CLI agreed on all 56 selected originals and every per-folder count. Switching the burst setting made the rerun exploratory. These checks verify counting and reproducibility. Personal recall still requires independent choices from the photographer.
+
 ## Plan
 
 1. **Establish the baseline.** Reproduce the existing estimates and local Qwen rankings with a fixed set of keeper IDs and a separate review budget. On the 60-photo DIV2K regression set the AI editor’s top 12 Portfolio picks are fixed. Both shipping methods found 7 of those 12 in 18 picks. This is a regression test for editorial agreement.
