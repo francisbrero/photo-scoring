@@ -15,6 +15,7 @@ from photo_score.triage.groups import (
     fingerprint,
     group_fingerprints,
 )
+from photo_score.triage.local import folder_sets
 
 FINGERPRINT_MODEL = "local/visual-groups"
 KEEPER_MODES = ("apple", "apple-curator", "curator")
@@ -83,6 +84,7 @@ def keeper_ratings(
     assess: Callable[[Path], curator.Assessment] | None = None,
     *,
     mode: str = "curator",
+    per_folder: bool = False,
     progress: Callable[[int, int], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
 ) -> tuple[dict[str, float], int]:
@@ -119,6 +121,14 @@ def keeper_ratings(
             ratings[record.image_id] = scores["curator"][0]
         hits += all(hit for _, hit in scores.values())
     if mode == "apple-curator":
+        if per_folder:
+            combined = {}
+            for folder in folder_sets(records).values():
+                ids = [r.image_id for r in folder if r.image_id in ratings]
+                combined.update(
+                    blend({k: native[k] for k in ids}, {k: ratings[k] for k in ids})
+                )
+            return combined, hits
         return blend(native, ratings), hits
     return (native if mode == "apple" else ratings), hits
 

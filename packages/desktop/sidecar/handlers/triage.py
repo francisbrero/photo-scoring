@@ -26,19 +26,26 @@ from photo_score.ingestion.discover import discover_images
 from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.storage.cache import Cache, TestIssue
 from photo_score.storage.models import ImageRecord, PhotoChangedError
+from photo_score.triage.collections import (
+    Collection,
+    collections,
+    layout_id,
+    rank_collections,
+    trial_hash,
+)
 from photo_score.triage.comparison import (
     CombinedShortlists,
     ComparisonRow,
     comparison_details,
     comparison_methods,
-    primary_hash,
     ranking_name,
     score_comparison,
 )
 from photo_score.triage.grid import GridGenerator, create_fine_grid_generator
-from photo_score.triage.keepers import KeeperReport, evaluate_keepers
+from photo_score.triage.keepers import KeeperReport
 from photo_score.triage.local import (
     CRITERIA,
+    folder_sets,
     review_ratings,
     unique_photos,
 )
@@ -55,8 +62,8 @@ from photo_score.triage.reference import (
     reference_for,
     validate_keepers,
 )
-from photo_score.triage.selection import KEEPER_MODES, keeper_ratings, rank_photos
-from photo_score.triage.selector import TriageSelector, interleave, target_size
+from photo_score.triage.selection import KEEPER_MODES, keeper_ratings
+from photo_score.triage.selector import TriageSelector, interleave
 
 from .auth import get_auth_token
 from .copying import CopyRequest, copy_originals
@@ -78,6 +85,8 @@ class TriageConfig(BaseModel):
     criteria: str = Field(default="standout", description="Selection criteria")
     passes: int = Field(default=2, ge=1, le=2, description="Number of passes")
     group_similar: bool = False
+    per_folder: bool = False
+    layout_id: str | None = None
     include_builtins: bool = False
     include_curator: bool = False
     include_qwen: bool = False
@@ -133,6 +142,18 @@ class TriagePhoto(BaseModel):
     rating: float | None = None
 
 
+class FolderResult(BaseModel):
+    """IDs reference the parent photo list without repeating previews or file paths."""
+
+    name: str
+    image_ids: list[str]
+    target: int
+    keeper_report: KeeperReport | None = None
+    saved_rankings: list[ComparisonRow] = Field(default_factory=list)
+    saved_keeper_ranks: dict[str, dict[str, int]] = Field(default_factory=dict)
+    combined_at_30: CombinedShortlists | None = None
+
+
 class TriageResultsResponse(BaseModel):
     """Response with triage results."""
 
@@ -147,6 +168,7 @@ class TriageResultsResponse(BaseModel):
     criteria: str
     keeper_report: KeeperReport | None
     primary_ranking: str
+    folders: list[FolderResult]
     saved_rankings: list[ComparisonRow]
     saved_keeper_ranks: dict[str, dict[str, int]]
     combined_at_30: CombinedShortlists | None
@@ -158,16 +180,34 @@ class TriageResultsResponse(BaseModel):
     alternatives: dict[str, list[ImageRecord]]
 
 
-def _records(directory: Path, *, strict: bool = False) -> list[ImageRecord]:
+def _records(
+    directory: Path, *, strict: bool = False, per_folder: bool = False
+) -> list[ImageRecord]:
     if not directory.is_dir():
         raise HTTPException(400, "Select a photo directory")
     try:
-        records = unique_photos(discover_images(directory, strict=strict))
+        records = unique_photos(
+            discover_images(directory, strict=strict or per_folder),
+            separate_folders=per_folder,
+        )
     except (OSError, ValueError) as exc:
         raise HTTPException(400, str(exc)) from exc
     if not 1 <= len(records) <= 2000:
         raise HTTPException(400, "Choose a folder with 1 to 2,000 distinct photos.")
     return records
+
+
+@router.get("/folders")
+def folder_layout(directory: Path):
+    """Show the exact split before requesting any scores or decisions."""
+    records = _records(directory, per_folder=True)
+    return {
+        "layout_id": layout_id(records),
+        "folders": [
+            {"name": name, "total": len(rows)}
+            for name, rows in folder_sets(records).items()
+        ],
+    }
 
 
 class BlindReviewRequest(BaseModel):
@@ -307,6 +347,9 @@ class Job:
     config: TriageConfig
     records: list[ImageRecord]
     target: int
+    scopes: list[Collection]
+    primary: bytes | None = None
+    folders: list[FolderResult] = field(default_factory=list)
     status: str = "pending"
     delivered: bool = False
     skip_comparisons: bool = False
@@ -331,20 +374,11 @@ class Job:
         # to check. There is no ranking to influence a future blind review.
         if not self.picks and not self.keeper_ids:
             return None
-        primary = None
-        if self.config.on_device:
-            primary = primary_hash(
-                self.config.mode,
-                self.config.criteria,
-                self.config.group_similar,
-                self.target,
-                self.picks + self.remaining,
-            )
         return Cache().record_ranking(
             collection_id(self.records),
             self.keeper_ids,
             image_ids=(r.image_id for r in self.records),
-            primary_hash=primary,
+            primary_hash=self.primary,
         )
 
     def advance(self, phase: str, done: int, total: int, message: str) -> None:
@@ -422,6 +456,10 @@ async def _prepare_triage(config: TriageConfig, background_tasks: BackgroundTask
         config.include_builtins or config.include_curator or config.include_qwen
     ) and not checking:
         raise HTTPException(400, "Choose your keepers before comparing rankings.")
+    if config.layout_id is not None and not config.per_folder:
+        raise HTTPException(400, "A folder layout requires per-folder shortlists.")
+    if config.per_folder and not config.on_device:
+        raise HTTPException(400, "Per-folder shortlists require an offline mode.")
     if not config.on_device and (config.group_similar or checking):
         raise HTTPException(400, "Grouping and keeper checks require a local mode.")
     if config.mode == "account" and not get_auth_token():
@@ -442,14 +480,26 @@ async def _prepare_triage(config: TriageConfig, background_tasks: BackgroundTask
             check_separate_folders(directory, config.keeper_folder)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
-    records = await asyncio.to_thread(_records, directory, strict=checking)
+    records = await asyncio.to_thread(
+        _records, directory, strict=checking, per_folder=config.per_folder
+    )
+    if config.per_folder:
+        stamp = layout_id(records)
+        if config.layout_id is not None and config.layout_id != stamp:
+            raise HTTPException(
+                409, "The folder layout changed. Check the split again."
+            )
+        config.layout_id = stamp
     if (
         config.blind_collection_id is not None
         and collection_id(records) != config.blind_collection_id
     ):
         raise HTTPException(409, "The folder changed. Reopen the blind review.")
     try:
-        target = target_size(config.target, len(records))
+        scopes = collections(records, config.target, per_folder=config.per_folder)
+        target = sum(scope.target for scope in scopes)
+        if not target and not checking:
+            raise ValueError("No folder has a review slot. Choose a larger target.")
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     keepers = None
@@ -481,7 +531,7 @@ async def _prepare_triage(config: TriageConfig, background_tasks: BackgroundTask
     # Discard previous results only after a new scan succeeds.
     _triage_jobs.clear()
     job_id = str(uuid.uuid4())
-    job = Job(config, records, target, keeper_ids=keepers)
+    job = Job(config, records, target, scopes, keeper_ids=keepers)
     _triage_jobs[job_id] = job
     background_tasks.add_task(run_triage_background, job)
     return TriageStartResponse(
@@ -520,6 +570,7 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
             cache,
             curator.assess,
             mode=job.config.mode,
+            per_folder=job.config.per_folder,
             progress=progress,
             cancelled=cancelled,
         )
@@ -568,9 +619,9 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
         job.comparison_notes.append(
             "You stopped extra comparisons. Run the same test to reuse saved reviews and finish."
         )
-    selection = await asyncio.to_thread(
-        rank_photos,
-        job.records,
+    shortlists = await asyncio.to_thread(
+        rank_collections,
+        job.scopes,
         ratings,
         cache,
         group_similar=job.config.group_similar,
@@ -579,40 +630,59 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
         ),
         cancelled=cancelled,
     )
-    job.ratings = selection.ratings
+    if cancelled():
+        return []
+    job.primary = trial_hash(
+        shortlists, job.config.mode, job.config.criteria, job.config.group_similar
+    )
+    job.ratings = ratings
     job.unscored = [r for r in job.records if r.image_id not in ratings]
-    picks = selection.ordered[: job.target]
-    job.remaining = selection.ordered[job.target :]
-    records = {r.image_id: r for r in selection.ordered}
+    picks = [photo for row in shortlists for photo in row.picks]
+    job.remaining = [
+        photo for row in shortlists for photo in row.ranking.ordered[row.scope.target :]
+    ]
+    records = {r.image_id: r for r in job.records}
     shown = {r.image_id for r in picks}
-    for group in selection.groups:
-        unseen = [records[key] for key in group if key not in shown]
-        if group[0] in shown and unseen:
-            job.alternatives[group[0]] = unseen
-    if job.keeper_ids is not None and not cancelled():
-        order = list(records)
-        job.keeper_report = evaluate_keepers(
-            [r.image_id for r in job.records],
-            job.keeper_ids,
-            order,
-            reviewed=len(picks),
-            before_grouping=selection.before_grouping,
-        )
-        # Snapshot rankings with the shortlist. Cache changes in another
-        # process must never change this test when the window reloads.
+    reference = set(job.keeper_ids or [])
+    if reference:
         job.primary_ranking = ranking_name(job.config.mode, job.config.criteria)
-        (
-            job.saved_rankings,
-            job.saved_keeper_ranks,
-            job.combined_at_30,
-        ) = await asyncio.to_thread(
-            comparison_details,
-            job.records,
-            job.keeper_ids,
-            cache,
-            group_similar=job.config.group_similar,
-            primary_order=(job.primary_ranking, order),
+    for row in shortlists:
+        if cancelled():
+            return []
+        for group in row.ranking.groups:
+            unseen = [records[key] for key in group if key not in shown]
+            if group[0] in shown and unseen:
+                job.alternatives[group[0]] = unseen
+        summary = FolderResult(
+            name=row.scope.name,
+            image_ids=[r.image_id for r in row.scope.records],
+            target=row.scope.target,
         )
+        if ids := row.scope.keepers(reference):
+            summary.keeper_report = row.evaluate(reference)
+            # A reload must preserve these exact ranks even if the cache changes.
+            (
+                summary.saved_rankings,
+                summary.saved_keeper_ranks,
+                summary.combined_at_30,
+            ) = await asyncio.to_thread(
+                comparison_details,
+                row.scope.records,
+                ids,
+                cache,
+                group_similar=job.config.group_similar,
+                primary_order=(
+                    job.primary_ranking,
+                    [r.image_id for r in row.ranking.ordered],
+                ),
+            )
+        if job.config.per_folder:
+            job.folders.append(summary)
+        else:
+            job.keeper_report = summary.keeper_report
+            job.saved_rankings = summary.saved_rankings
+            job.saved_keeper_ranks = summary.saved_keeper_ranks
+            job.combined_at_30 = summary.combined_at_30
     return picks
 
 
@@ -700,7 +770,7 @@ async def run_triage_background(job: Job):
                 paths = await _grid_pass(job, paths, True, selector)
             picks = [records[path] for path in paths[: job.target]]
         if job.status != "cancelled":
-            if not picks and not job.unscored:
+            if not picks and not job.unscored and job.target:
                 raise RuntimeError("No usable photos were scored.")
             job.picks = picks
             job.status = "completed"
@@ -766,7 +836,15 @@ def _checked_job(job: Job) -> Job:
         except (OSError, ValueError) as exc:
             raise changed from exc
         by_name = {r.relative_path: r for r in current}
-        by_id = {r.image_id: r for r in unique_photos(current)}
+        try:
+            fresh = unique_photos(current, separate_folders=job.config.per_folder)
+        except ValueError as exc:
+            raise changed from exc
+        if job.config.per_folder and (
+            not fresh or layout_id(fresh) != job.config.layout_id
+        ):
+            raise
+        by_id = {r.image_id: r for r in fresh}
         if by_id.keys() != {r.image_id for r in job.records}:
             raise
         # A new duplicate can sort before an existing representative. Preserve
@@ -783,6 +861,14 @@ def _checked_job(job: Job) -> Job:
     return replace(
         job,
         records=refresh(job.records),
+        folders=[
+            folder.model_copy(
+                update={
+                    "name": str(Path(by_id[folder.image_ids[0]].relative_path).parent)
+                }
+            )
+            for folder in job.folders
+        ],
         picks=refresh(job.picks),
         remaining=refresh(job.remaining),
         unscored=refresh(job.unscored),
@@ -836,7 +922,12 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
     # Cancel and start also run on this loop. Recheck after the file work
     # and publish without yielding, so a deleted job cannot taint a blind test.
     _get_job(job_id, completed=True)
-    missed = job.keeper_report.missed_ids if job.keeper_report else []
+    reports = (
+        [job.keeper_report]
+        if not job.folders
+        else [row.keeper_report for row in job.folders]
+    )
+    missed = [key for report in reports if report for key in report.missed_ids]
     records = {r.image_id: r for r in job.records}
     issue = job.record_exposure()
     cutoff = len(job.picks)
@@ -851,6 +942,7 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
         target=job.config.target,
         criteria=job.config.criteria,
         keeper_report=job.keeper_report,
+        folders=job.folders,
         primary_ranking=job.primary_ranking,
         saved_rankings=job.saved_rankings,
         saved_keeper_ranks=job.saved_keeper_ranks,
@@ -867,9 +959,14 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
 
 
 @router.get("/{job_id}/comparison", response_model=list[ComparisonRow])
-async def compare_triage(job_id: str):
+async def compare_triage(job_id: str, folder: int | None = None):
     """Only show aggregate comparisons after a completed, requested keeper test."""
     job = await _review_job(job_id)
+    if job.folders and job.keeper_ids:
+        if folder is None or not 0 <= folder < len(job.folders):
+            raise HTTPException(400, "Select a folder by its zero-based index.")
+        job.record_exposure()
+        return job.folders[folder].saved_rankings
     if not job.keeper_ids or not job.keeper_report:
         raise HTTPException(400, "Run a keeper test first.")
     if job.saved_rankings:

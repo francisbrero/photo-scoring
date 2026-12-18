@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Callable, Iterable
+from pathlib import Path
 
 from PIL import Image
 
@@ -16,12 +17,32 @@ CRITERIA = ("standout", "quality", "portfolio")
 logger = logging.getLogger(__name__)
 
 
-def unique_photos(records: Iterable[ImageRecord]) -> list[ImageRecord]:
+def unique_photos(
+    records: Iterable[ImageRecord], *, separate_folders: bool = False
+) -> list[ImageRecord]:
     """Keep the first path for each distinct file, in discovery order."""
     unique: dict[str, ImageRecord] = {}
     for record in records:
-        unique.setdefault(record.image_id, record)
+        first = unique.setdefault(record.image_id, record)
+        if (
+            separate_folders
+            and first is not record
+            and Path(first.relative_path).parent != Path(record.relative_path).parent
+        ):
+            raise ValueError(
+                "The same photo appears in more than one folder. "
+                "Choose disjoint shoots or rank them as one collection."
+            )
     return list(unique.values())
+
+
+def folder_sets(records: list[ImageRecord]) -> dict[str, list[ImageRecord]]:
+    """Partition distinct originals by their immediate containing directory."""
+    folders: dict[str, list[ImageRecord]] = {}
+    for record in records:
+        name = str(Path(record.relative_path).parent)
+        folders.setdefault(name, []).append(record)
+    return dict(sorted(folders.items()))
 
 
 def photo_scores(

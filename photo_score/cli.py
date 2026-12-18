@@ -18,7 +18,9 @@ from photo_score.output.csv_writer import write_csv
 from photo_score.scoring.composite import CompositeResult
 from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.storage.cache import Cache
-from photo_score.storage.models import PhotoChangedError, ScoringResult
+from photo_score.storage.models import ImageRecord, PhotoChangedError, ScoringResult
+from photo_score.triage.comparison import ComparisonDetails
+from photo_score.triage.keepers import KeeperReport
 from photo_score.triage.reference import collection_id
 
 app = typer.Typer(
@@ -602,6 +604,13 @@ def triage(
             help="Use quick estimates, apple, apple-curator, curator, local Qwen, or paid cloud grids.",
         ),
     ] = "quick",
+    per_folder: Annotated[
+        bool,
+        typer.Option(
+            "--per-folder",
+            help="Rank each containing folder separately. Round each percentage down, even to zero.",
+        ),
+    ] = False,
     group_similar: Annotated[
         bool,
         typer.Option(
@@ -668,8 +677,8 @@ def triage(
         # Use custom criteria
         photo-score triage -i ./vacation -o ./best --top 10% --backend cloud -c "dramatic skies"
     """
-    from photo_score.triage.comparison import cached_reviews, primary_hash
-    from photo_score.triage.keepers import evaluate_keepers
+    from photo_score.triage.collections import collections, rank_collections, trial_hash
+    from photo_score.triage.comparison import cached_reviews
     from photo_score.triage.local import (
         CRITERIA,
         rating,
@@ -682,8 +691,8 @@ def triage(
         contains_directory,
         reference_for,
     )
-    from photo_score.triage.selection import KEEPER_MODES, keeper_ratings, rank_photos
-    from photo_score.triage.selector import TriageResult, TriageSelector, target_size
+    from photo_score.triage.selection import KEEPER_MODES, keeper_ratings
+    from photo_score.triage.selector import TriageResult, TriageSelector
 
     setup_logging(verbose)
     logger = logging.getLogger(__name__)
@@ -695,6 +704,8 @@ def triage(
     criteria = criteria or ("keepers" if backend in KEEPER_MODES else "standout")
     if backend in KEEPER_MODES and criteria != "keepers":
         raise typer.BadParameter("This model ranks for keepers. Omit --criteria.")
+    if backend == "cloud" and per_folder:
+        raise typer.BadParameter("Per-folder shortlists require an offline mode.")
     if backend == "cloud" and (group_similar or keepers or check_blind):
         raise typer.BadParameter("Grouping and keeper checks require a local mode.")
     if keepers and check_blind:
@@ -732,12 +743,12 @@ def triage(
         discovered = discover_images(
             input_dir,
             DEFAULT_EXTENSIONS,
-            strict=keepers is not None or check_blind,
+            strict=per_folder or keepers is not None or check_blind,
             exclude=output_dir if nested else None,
         )
+        images = unique_photos(discovered, separate_folders=per_folder)
     except (OSError, ValueError) as exc:
         raise typer.BadParameter(str(exc)) from exc
-    images = unique_photos(discovered)
 
     if not images:
         if keepers is not None or check_blind:
@@ -748,7 +759,8 @@ def triage(
     typer.echo(f"Found {len(images)} images.")
 
     try:
-        target_count = target_size(top, len(images))
+        scopes = collections(images, top, per_folder=per_folder)
+        target_count = sum(scope.target for scope in scopes)
     except ValueError as e:
         typer.echo(f"Error: Invalid --top value '{top}': {e}")
         raise typer.Exit(code=1)
@@ -757,7 +769,15 @@ def triage(
     typer.echo(f"Target: {target_count} photos ({target_share})")
     typer.echo(f"Criteria: {criteria}")
     typer.echo(f"Backend: {backend}")
-    report = None
+    if per_folder:
+        typer.echo(
+            f"Separate budgets for {len(scopes)} folders. No transfers between folders."
+        )
+        if target_count == 0 and keepers is None and not check_blind:
+            raise typer.BadParameter(
+                "No folder has a review slot. Choose a larger --top value."
+            )
+    reports = []
     reference = None
     primary = None
     cache = Cache()
@@ -787,7 +807,11 @@ def triage(
 
             if backend in KEEPER_MODES:
                 ratings, hits = keeper_ratings(
-                    images, cache, mode=backend, progress=progress
+                    images,
+                    cache,
+                    mode=backend,
+                    progress=progress,
+                    per_folder=per_folder,
                 )
             else:
                 from photo_score.inference.local.qwen_client import QwenLocalClient
@@ -811,11 +835,11 @@ def triage(
                 else:
                     hits = len(scored)
                     ratings = {row.image_id: rating(row, criteria) for row in scored}
-            selection = rank_photos(images, ratings, cache, group_similar=group_similar)
-            primary = primary_hash(
-                backend, criteria, group_similar, target_count, selection.ordered
+            shortlists = rank_collections(
+                scopes, ratings, cache, group_similar=group_similar
             )
-            chosen = selection.ordered[:target_count]
+            primary = trial_hash(shortlists, backend, criteria, group_similar)
+            chosen = [photo for row in shortlists for photo in row.picks]
             for record in images:
                 if record.image_id not in ratings:
                     typer.echo(f"Could not score: {record.relative_path}", err=True)
@@ -823,15 +847,16 @@ def triage(
                 raise InferenceError("No photos could be reviewed.")
             typer.echo(f"Cached reviews: {hits}")
             if group_similar:
-                typer.echo(f"Groups of similar photos: {len(selection.groups)}")
+                count = sum(len(row.ranking.groups) for row in shortlists)
+                typer.echo(f"Groups of similar photos: {count}")
             if reference is not None:
-                report = evaluate_keepers(
-                    [r.image_id for r in images],
-                    reference,
-                    [r.image_id for r in selection.ordered],
-                    reviewed=len(chosen),
-                    before_grouping=selection.before_grouping,
-                )
+                keys = set(reference)
+                reports = [(row.scope, row.evaluate(keys)) for row in shortlists]
+            elif per_folder:
+                for row in shortlists:
+                    typer.echo(
+                        f"Folder {row.scope.name}: {len(row.picks)}/{len(row.scope.records)}"
+                    )
             result = TriageResult(
                 total_input=len(images),
                 pass1_survivors=len(ratings),
@@ -858,7 +883,7 @@ def triage(
 
     if result.selected_paths:
         try:
-            if report is not None:
+            if reports:
                 check_test_output(output_dir)
             for record in images:
                 record.require_current()
@@ -883,11 +908,11 @@ def triage(
         typer.echo(f"  API calls: {result.api_calls}")
         typer.echo(f"  Output: {output_dir} ({created} symlinks)")
     else:
-        if report is not None:
+        if reports:
             record_exposure()
         typer.echo("No photos selected. No output was written.")
 
-    if report is not None:
+    if reports:
         if issue == "ranking":
             typer.echo(
                 "Exploratory comparison. The first test used a different ranking, "
@@ -896,43 +921,64 @@ def triage(
             )
         elif issue:
             typer.echo(_LATE_REFERENCE)
-        precision = _test_percent(report.precision)
-        typer.echo(
-            f"Keeper recall: {report.hits}/{report.keeper_count} "
-            f"({_test_percent(report.recall)}) in {report.reviewed}/{report.total_input} "
-            f"photos ({_test_percent(report.review_fraction)}). Precision: {precision}."
-        )
-        verdict = "met" if report.passed else "missed"
-        if issue:
-            verdict = "exploratory"
-        elif not report.feasible:
-            verdict = "infeasible at this keeper count"
-        elif report.reviewed > report.budget:
-            verdict = "over budget"
-        typer.echo(
-            f"90% recall within 30% review: {verdict}. "
-            f"Target requires at least {report.needed_hits} "
-            f"{'keeper' if report.needed_hits == 1 else 'keepers'} in at most "
-            f"{report.budget} {'photo' if report.budget == 1 else 'photos'}. "
-            f"Photos needed for 90%: {report.min_review_for_90 or 'unreachable'}. "
-            f"Unscored: {report.unscored}."
-        )
-        by_id = {record.image_id: record for record in images}
-        if effect := report.grouping:
+        for scope, report in reports:
+            if per_folder:
+                typer.echo(f"\nFolder {scope.name} · {len(scope.records)} photos")
+            _print_keeper_report(report, scope.records, issue)
+        if per_folder and not issue:
+            met = sum(report.passed is True for _, report in reports)
+            unknown = sum(report.passed is None for _, report in reports)
             typer.echo(
-                f"Burst grouping replaced {effect.replaced} of {report.reviewed} photos. "
-                f"Keepers gained: {len(effect.gained)}. Lost: {len(effect.lost)}."
+                f"Folders meeting both targets: {met}/{len(reports)}. Unmeasured: {unknown}."
             )
-            for label, changed in (("Gained", effect.gained), ("Lost", effect.lost)):
-                for key, before in changed.items():
-                    typer.echo(
-                        f"  {label} keeper (rank {before} to {report.keeper_ranks[key]}): "
-                        f"{by_id[key].relative_path}"
-                    )
-        for key in report.missed_ids:
-            rank = report.keeper_ranks[key]
-            position = f"rank {rank}" if rank else "unscored"
-            typer.echo(f"Missed keeper: {by_id[key].relative_path} ({position})")
+
+
+def _print_keeper_report(
+    report: KeeperReport, images: list[ImageRecord], issue: str | None
+) -> None:
+    if not report.keeper_count:
+        typer.echo(
+            f"No keepers in this folder. Recall unmeasured. "
+            f"Reviewed {report.reviewed}/{report.total_input}. Unscored: {report.unscored}."
+        )
+        return
+    precision = _test_percent(report.precision)
+    typer.echo(
+        f"Keeper recall: {report.hits}/{report.keeper_count} "
+        f"({_test_percent(report.recall)}) in {report.reviewed}/{report.total_input} "
+        f"photos ({_test_percent(report.review_fraction)}). Precision: {precision}."
+    )
+    verdict = "met" if report.passed else "missed"
+    if issue:
+        verdict = "exploratory"
+    elif not report.feasible:
+        verdict = "infeasible at this keeper count"
+    elif report.reviewed > report.budget:
+        verdict = "over budget"
+    typer.echo(
+        f"90% recall within 30% review: {verdict}. "
+        f"Target requires at least {report.needed_hits} "
+        f"{'keeper' if report.needed_hits == 1 else 'keepers'} in at most "
+        f"{report.budget} {'photo' if report.budget == 1 else 'photos'}. "
+        f"Photos needed for 90%: {report.min_review_for_90 or 'unreachable'}. "
+        f"Unscored: {report.unscored}."
+    )
+    by_id = {record.image_id: record for record in images}
+    if effect := report.grouping:
+        typer.echo(
+            f"Burst grouping replaced {effect.replaced} of {report.reviewed} photos. "
+            f"Keepers gained: {len(effect.gained)}. Lost: {len(effect.lost)}."
+        )
+        for label, changed in (("Gained", effect.gained), ("Lost", effect.lost)):
+            for key, before in changed.items():
+                typer.echo(
+                    f"  {label} keeper (rank {before} to {report.keeper_ranks[key]}): "
+                    f"{by_id[key].relative_path}"
+                )
+    for key in report.missed_ids:
+        rank = report.keeper_ranks[key]
+        position = f"rank {rank}" if rank else "unscored"
+        typer.echo(f"Missed keeper: {by_id[key].relative_path} ({position})")
 
 
 def _test_percent(fraction: float | None) -> str:
@@ -968,6 +1014,17 @@ def compare(
     check_blind: Annotated[
         bool, typer.Option("--check-blind", help="Use the sealed desktop review.")
     ] = False,
+    per_folder: Annotated[
+        bool,
+        typer.Option("--per-folder", help="Compare each containing folder separately."),
+    ] = False,
+    folder: Annotated[
+        str | None,
+        typer.Option(
+            "--folder",
+            help="Compare just one relative folder, e.g. 'Day 1' or '.' for top-level photos.",
+        ),
+    ] = None,
     include_builtins: Annotated[
         bool,
         typer.Option(
@@ -1010,6 +1067,7 @@ def compare(
     ] = False,
 ) -> None:
     """Compare saved rankings against the same picks. Uses only cache by default."""
+    from photo_score.triage.collections import collections
     from photo_score.triage.comparison import (
         comparison_details,
         comparison_methods,
@@ -1028,40 +1086,93 @@ def compare(
     try:
         if keepers:
             check_separate_folders(input_dir, keepers)
-        records = unique_photos(discover_images(input_dir, strict=True))
+        split = per_folder or folder is not None
+        records = unique_photos(
+            discover_images(input_dir, strict=True), separate_folders=split
+        )
+        scopes = collections(records, "30%", per_folder=split)
+        if folder is not None:
+            scopes = [scope for scope in scopes if scope.name == str(Path(folder))]
+            if not scopes or not folder.strip():
+                raise ValueError("Choose a relative folder containing original photos.")
+        if csv_output and len(scopes) > 1:
+            raise ValueError("Use --folder to export one comparison CSV per folder.")
         cache = Cache()
         reference = reference_for(records, cache, folder=keepers, sealed=check_blind)
+        keeper_ids = set(reference)
+        chosen = [r for scope in scopes for r in scope.records]
+        if not any(r.image_id in keeper_ids for r in chosen):
+            raise ValueError("No keepers in this folder. Recall unmeasured.")
         for method in comparison_methods(
             include_builtins=include_builtins,
             include_curator=include_curator,
             include_qwen=include_qwen,
         ):
             typer.echo(f"Checking {method} offline…", err=True)
-            skipped = score_comparison(method, records, cache)
+            skipped = score_comparison(method, chosen, cache)
             if skipped:
                 typer.echo(
-                    f"{method} incomplete. Missing {skipped} of {len(records)} reviews.",
+                    f"{method} incomplete. Missing {skipped} of {len(chosen)} reviews.",
                     err=True,
                 )
-        rows, positions, combined = comparison_details(
-            records, reference, cache, group_similar=group_similar
-        )
+        comparisons = []
+        for scope in scopes:
+            ids = scope.keepers(keeper_ids)
+            details = (
+                comparison_details(
+                    scope.records, ids, cache, group_similar=group_similar
+                )
+                if ids
+                else None
+            )
+            comparisons.append((scope, len(ids), details))
     except (OSError, ValueError, PhotoChangedError, InferenceError) as exc:
         raise typer.BadParameter(str(exc)) from exc
-    if not rows:
+    if not any(details and details.rows for _, _, details in comparisons):
         typer.echo(
             "No complete saved reviews. Run offline triage on this folder first.",
             err=True,
         )
         raise typer.Exit(1)
-    total = len(records)
-    n = len(reference)
     exploratory = (
         cache.record_ranking(
             collection_id(records), reference, image_ids=(r.image_id for r in records)
         )
         is not None
     )
+    if exploratory and not csv_output:
+        typer.echo(_LATE_REFERENCE)
+    for scope, n, details in comparisons:
+        if split and not csv_output:
+            typer.echo(f"\nFolder: {scope.name}")
+        if details is None:
+            typer.echo("No keepers in this folder. Recall unmeasured.")
+        elif not details.rows:
+            typer.echo("No complete saved reviews for this folder.")
+        else:
+            _print_comparison(
+                scope.records,
+                n,
+                details,
+                group_similar=group_similar,
+                exploratory=exploratory,
+                csv_output=csv_output,
+                keeper_ranks=keeper_ranks,
+            )
+
+
+def _print_comparison(
+    records: list[ImageRecord],
+    n: int,
+    details: ComparisonDetails,
+    *,
+    group_similar: bool,
+    exploratory: bool,
+    csv_output: bool,
+    keeper_ranks: bool,
+) -> None:
+    total = len(records)
+    rows, positions, combined = details
     if csv_output:
         import csv
         import sys
@@ -1093,8 +1204,6 @@ def compare(
                 ]
             )
         return
-    if exploratory:
-        typer.echo(_LATE_REFERENCE)
     typer.echo(
         f"{total} distinct photos, {n} keepers. Complete saved reviews only. "
         f"Grouping {'on' if group_similar else 'off'}."

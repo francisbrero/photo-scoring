@@ -66,6 +66,111 @@ def _run(client, album, **options):
     return client.get(url + "/results").json()
 
 
+def _nested_album(album):
+    for day, size in enumerate((3, 6, 8), 1):
+        child = album / str(day)
+        child.mkdir()
+        for i in range(size):
+            Image.new("RGB", (24, 24), (i, day, 97)).save(child / f"{i}.png")
+
+
+def test_folder_layout_is_only_a_preview_and_rejects_stale_membership(client, album):
+    _nested_album(album)
+    source = {"directory": str(album)}
+    preview = client.get(BASE + "/folders", params=source).json()
+    assert set(preview) == {"layout_id", "folders"}
+    assert preview["folders"] == [
+        {"name": name, "total": n}
+        for name, n in zip([".", "1", "2", "3"], [7, 3, 6, 8], strict=True)
+    ]
+    assert not _reference(client, album)["previously_ranked"]
+    config = {**source, "per_folder": True, "layout_id": preview["layout_id"]}
+    assert (
+        client.post(BASE + "/start", json={**config, "mode": "openrouter"}).status_code
+        == 400
+    )
+    assert (
+        client.post(BASE + "/start", json={**config, "per_folder": False}).status_code
+        == 400
+    )
+    (album / "1/0.png").rename(album / "3/new.png")
+    assert client.post(BASE + "/start", json=config).status_code == 409
+    (album / "2/new.png").write_bytes((album / "3/new.png").read_bytes())
+    assert client.get(BASE + "/folders", params=source).status_code == 400
+    assert client.post(BASE + "/start", json=config).status_code == 400
+    assert not _reference(client, album)["previously_ranked"]
+
+
+def test_one_blind_review_separate_budgets_grouping_and_exposures(client, album):
+    _nested_album(album)
+    reference = _reference(client, album)
+    ids = {p["relative_path"]: p["image_id"] for p in reference["photos"]}
+    keepers = [ids[k] for k in ("bad.jpg", "1/0.png", "3/3.png")]
+    assert (
+        client.post(
+            REFERENCE,
+            json={
+                "directory": str(album),
+                "collection_id": reference["collection_id"],
+                "keeper_ids": keepers,
+                "passed_ids": sorted(set(ids.values()) - set(keepers)),
+            },
+        ).status_code
+        == 200
+    )
+    result = _run(client, album, check_blind=True, per_folder=True)
+    assert result["total_input"] == 24 and result["final_selected"] == 5
+    assert result["keeper_report"] is None and not result["exploratory"]
+    assert result["primary_ranking"] == "Quick · Standout"
+    assert not result["saved_rankings"] and not result["saved_keeper_ranks"]
+    initial = {photo["image_id"] for photo in result["selected_photos"]}
+    rows = result["folders"]
+    assert [row["target"] for row in rows] == [2, 0, 1, 2]
+    assert [len(initial.intersection(row["image_ids"])) for row in rows] == [2, 0, 1, 2]
+    for row in rows:
+        for photo_id in row["image_ids"]:
+            assert all(
+                p["image_id"] in row["image_ids"]
+                for p in result["alternatives"].get(photo_id, [])
+            )
+    assert rows[0]["keeper_report"]["unscored"] == 1
+    assert rows[0]["keeper_report"]["keeper_ranks"] == {ids["bad.jpg"]: None}
+    assert rows[1]["keeper_report"]["feasible"] is False
+    assert rows[2]["keeper_report"] is None
+    assert set(rows[3]["saved_keeper_ranks"]) == {ids["3/3.png"]}
+    url = f"{BASE}/{result['job_id']}"
+    assert client.get(url + "/comparison").status_code == 400
+    assert client.get(url + "/comparison?folder=-1").status_code == 400
+    assert client.get(url + "/comparison?folder=3").json() == rows[3]["saved_rankings"]
+    (album / "3").rename(album / "new")
+    resumed = client.get(url + "/results?thumbnails=false").json()
+    assert resumed["folders"][3] == {**rows[3], "name": "new"}
+    repeated = _run(client, album, check_blind=True, per_folder=True)
+    assert not repeated["exploratory"]
+    # Moving one photo changes the test even when the top-level set is unchanged.
+    (album / "1/0.png").rename(album / "new/moved.png")
+    assert client.get(f"{BASE}/{repeated['job_id']}/results").status_code == 409
+    assert (
+        _run(client, album, check_blind=True, per_folder=True)["test_issue"]
+        == "ranking"
+    )
+    assert _run(client, album, check_blind=True)["test_issue"] == "ranking"
+
+
+def test_empty_review_limits_still_count_missed_keepers(client, album, tmp_path):
+    keepers = tmp_path / "chosen"
+    keepers.mkdir()
+    (keepers / "chosen.png").write_bytes((album / "a.png").read_bytes())
+    trial = _run(
+        client, album, target="1%", per_folder=True, keeper_folder=str(keepers)
+    )
+    assert trial["selected_photos"] == []
+    assert len(trial["remaining_photos"]) == 6
+    report = trial["folders"][0]["keeper_report"]
+    assert report["reviewed"] == report["hits"] == 0
+    assert report["recall"] == 0 and not report["passed"]
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("valid", [True, False])
 async def test_reload_during_discovery_waits_for_the_original_start(
@@ -834,7 +939,9 @@ def test_reloading_moves_checked_paths_by_content_without_reranking(
         name = "new-" + str(len(names)) + original.suffix
         original.rename(album / name)
         names[photo["image_id"]] = name
-    monkeypatch.setattr(triage, "rank_photos", lambda *_: pytest.fail("Reranked"))
+    monkeypatch.setattr(
+        triage, "rank_collections", lambda *_, **__: pytest.fail("Reranked")
+    )
 
     response = client.get(url + "/results?thumbnails=false")
     assert response.status_code == 200

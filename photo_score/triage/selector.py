@@ -34,8 +34,8 @@ TRIAGE_MODELS = [SECOND_OPINION_MODEL, DEFAULT_VISION_MODEL]
 COORD_PATTERN = re.compile(r"\b([A-T])(\d{1,2})\b", re.IGNORECASE)
 
 
-def target_size(target: str, total: int) -> int:
-    """Round percentages down exactly. Keep one frame for tiny nonempty sets."""
+def target_size(target: str, total: int, *, allow_zero: bool = False) -> int:
+    """Round percentages down. Single shortlists keep at least one by default."""
     target = target.strip()
     try:
         if target.endswith("%"):
@@ -45,7 +45,8 @@ def target_size(target: str, total: int) -> int:
                 # for percentages immediately below a whole-frame boundary.
                 with localcontext() as context:
                     context.prec = max(context.prec, len(target) + len(str(total)))
-                    return min(total, max(1, int(total * percent / 100)))
+                    count = int(total * percent / 100)
+                    return min(total, count if allow_zero else max(1, count))
         else:
             count = int(target)
             if count > 0:
