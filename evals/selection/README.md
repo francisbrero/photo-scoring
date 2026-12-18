@@ -111,6 +111,27 @@ On the development studies (`dev`, `shoots`, `burst-dev` and `frames`), prepare 
 - `--mode combine` reuses the direct ratings. The `combined` result gives 75% weight to the Mac blend and 25% to the five-word rating’s rank in the collection. Tied ratings share the midpoint of their ranks.
 - `--mode context` repeats the [experiment with four references](../../docs/plans/keeper-recall.md#can-the-rest-of-the-shoot-give-qwen-useful-context). The references are the highest-ranked other photos in the Mac blend. The candidate itself always comes last. Its cache key includes the ordered reference IDs, prompt and image sizes. Both the contextual rating and its combination with the Mac blend get their own order and digest.
 
+<details>
+<summary>Check the contextual ratings against the recorded run</summary>
+
+Set `study` and `data` to the study name and its prepared directory. After the contextual run, this command hashes the exact JSON output produced from the saved ratings. It skips inference and keeps the answer key closed.
+
+```sh
+uv run --frozen --offline python -m evals.selection.levels \
+  --study "$study" --data "$data" --mode context --freeze --cache-only | shasum -a 256
+```
+
+| Study | SHA256 |
+| --- | --- |
+| `shoots` | `8851d6ad4ca14fc656dc531fa36adf9013c3b9319aa7f316d9aa7f2d66a8718e` |
+| `dev` | `ce57e9baed1297b454d2d86b6367626f447bc32e41adc02ddc65801b7c6f119b` |
+| `burst-dev` | `44bdba4ae23449fc2ec8f6233013ad8e343b43859b69434ce056d2e76a537ad6` |
+| `frames` | `d2eafc0f71f673c3322f338c3aa07396070e130d4109bacbe10e927e31df29e6` |
+
+These are reproduction checks recorded after the analysis. They cover both ordered lists via their digests, the input counts and the mean probability mass. Small numerical differences can change the checksum. The [reported counts](../../docs/plans/keeper-recall.md#can-the-rest-of-the-shoot-give-qwen-useful-context) used native arm64 on macOS 26.7.3, Python 3.11.16, Torch 2.11.0, Transformers 5.3.0 and Pillow 12.0.0.
+
+</details>
+
 ### Specialist ratings
 
 The [ScoreLens comparison](../../docs/plans/keeper-recall.md#can-a-specialist-trained-on-several-kinds-of-ratings-do-better) tests the three aesthetic domains of the [six-domain checkpoint](https://huggingface.co/Ray2627/ScoreLens/tree/797e07684909e9e00b0e1b55db56a8e7fb5dc978/ScoreLens). It is an offline research experiment. The [loader](scorelens.py) verifies the two SHA256 values before loading any tensors. It uses no Python code from the checkpoint. The desktop app does not download this model.

@@ -14,6 +14,7 @@ Report hits, misses, size of K, actual review fraction, precision, recall and th
 
 - **Published photographer choices.** Fourteen photographers chose 153 exposures from 2,924 candidates across 16 shoots. The per-shoot budgets add up to 869 photos. The primary Apple Vision + Curator ranking found 66 picks (43.1%). Getting to 90% on each shoot would have required 2,246 reviews (76.8%), even knowing where to stop. Curator alone found 69 in budget. Deferring similar frames helped Curator on this set and hurt the blend.
 - **Personal taste.** On the seven reserved owner albums, the blend recovered 92 of 143 five-star photos (64.3%) in 438 reviews. None of those albums reached 90%. Five-star ratings are only a proxy for a final edit.
+- **Keep the current rankings.** [Giving Qwen four reference photos](#can-the-rest-of-the-shoot-give-qwen-useful-context) improved the combined ranking on shoots but hurt it on albums and bursts. [Adding ScoreLens](#can-a-specialist-trained-on-several-kinds-of-ratings-do-better) initially helped on all three, then lost submissions and five-star photos in the repeat. Neither change earned a new test on unseen photographers.
 - **Four independent shoots.** On [1,002 further exposures](../../evals/selection/REPORT.md#four-new-shoots), no desktop ranking reached 90% on any shoot in budget. The experimental switch found 15 of 38 picks. The strongest observed app results were 19/38 with plain Qwen Standout or grouped Qwen Portfolio. The heuristics found 15 and 17 respectively under those settings.
 - **Human choices and AI judgments differ.** Independent AI editors picked 20 of the 36 submitted frames on four earlier projects and 27 of 38 on the four new projects. They saw every candidate. A rating or an editor's judgment cannot substitute for the photographer's own decisions.
 - **People can disagree on the same task.** Even with access to every answer in a [six-city study](#can-one-list-meet-the-goal-for-different-people), a single 30-photo shortlist per city could meet the target for at most 95 of 152 individual selections.
@@ -317,6 +318,24 @@ For each candidate, show the four highest-ranked **other** photos according to t
 Use the same development collections. The candidate score is the same 75/25 combination as above, with the contextual rating replacing the individual one. It must match or beat the original Mac blend on all three sets, beat the individual combination on at least two, and improve over both by five percentage points on at least one. Measure direct scores, probability mass and the nine-scene pilot separately. Only a qualifying combination warrants testing on the remaining regression cases.
 
 At these sample sizes, the five-point requirement means at least 25/42 submissions, 153/205 five-star photos or 23/60 burst winners. For any repeat, compare just the qualifying combination with the Mac blend on the remaining 12 shoots, seven owners and 152 series. Use the same [repeat criteria as for the specialist](#can-a-specialist-trained-on-several-kinds-of-ratings-do-better). Keep the four newest shoots excluded.
+
+**Outcome · 2026-12-19.** The extra context failed the criteria in `26cd3d2` and `67d9915`. Adding four references to the five-word combination gained one submission, lost one five-star photo and lost three burst winners. It beat the individual combination on only one of the three sets, found four fewer five-star photos than the Mac blend and missed all three five-point thresholds. We stopped after development.
+
+| Ranking | Shoots, 226 slots | Reviews for 90% | Albums, 410 slots | Reviews for 90% | Bursts, 58 slots | First in burst | Pilot, 25 slots |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mac blend | 20/42 | 611 | 142/205 | 851 | 16/60 | 26/60 | 2/10 |
+| Five words | 19/42 | 611 | 132/205 | 810 | 17/60 | 20/60 | 3/10 |
+| Five words with context | 17/42 | 618 | 128/205 | 858 | 18/60 | 22/60 | 3/10 |
+| Mac blend with five words | 22/42 | 619 | 139/205 | 781 | 20/60 | 26/60 | 3/10 |
+| Mac blend with contextual ratings | 23/42 | 631 | 138/205 | 780 | 17/60 | 26/60 | 3/10 |
+
+No ranking in the table reached 90% on any shoot or album in budget. Compared with the Mac blend alone, the last row gained two picks on Lully and one on Gallery, with the other shoots tied. Across seven albums it tied four times and lost three times. Its shorter total review length for 90% on the albums came at the expense of hits at the actual cutoff.
+
+All 2,417 inputs had four distinct references excluding the candidate. The five words received 96.70% of first-token probability on average, with a minimum of 87.90%. The [offline replay](../../evals/selection/README.md#direct-five-word-ratings) matched every full order for the 13 collections, both with and without the Mac blend. A separate calculation reconstructed scores from the five logits and combined the ranks as exact fractions.
+
+**Resuming on a laptop.** After the first 585 photos, we ran the same half-precision weights on Metal one layer at a time across small groups of inputs. This let us release each layer before loading the next. The original process held about 5.1 GB of Metal memory at checkpoints. The two completed runs after resuming peaked at 1.30 and 1.54 GB in our samples. These are Metal allocations on one Mac. The experiment did not change the app’s Qwen runtime.
+
+We checked 36 contextual ratings and three individual ratings against the original process. The five logits, response probability mass and rating matched exactly in all 39 cases. For the pilot and albums we also reused visual features for identical ordered references within a group of inputs. This matched all seven values on 60 contextual and three individual examples. Finally we recomputed two contextual examples per collection and three individual examples without feature reuse. The input tensors and outputs agreed on all 29. The repository command uses the ordinary model loader and processes all five photos together.
 
 ## Can a specialist trained on several kinds of ratings do better?
 
