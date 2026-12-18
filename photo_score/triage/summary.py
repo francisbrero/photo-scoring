@@ -1,0 +1,107 @@
+"""Aggregate evidence for the actual test, separate from hypothetical rankings."""
+
+from photo_score.storage.cache import TestIssue
+from photo_score.triage.collections import Collection
+from photo_score.triage.comparison import ranking_name
+from photo_score.triage.keepers import KeeperReport, keeper_percent
+
+
+def _verdict(
+    report: KeeperReport, spent: int, previews: str, issue: TestIssue | None
+) -> str:
+    if not report.keeper_count:
+        return "Unmeasured (no keepers)"
+    if issue:
+        return "Exploratory comparison"
+    if previews == "failed":
+        return "Previews unavailable"
+    if not report.feasible:
+        return "Too many keepers for this budget"
+    if spent > report.budget:
+        return "Over 30% budget"
+    if not report.passed:
+        return "Below 90% recall"
+    if previews == "unchecked":
+        return "Numeric thresholds met at export (CLI)"
+    if previews != "loaded":
+        return "Check all previews to confirm"
+    return "Target met"
+
+
+def keeper_summary(
+    reports: list[tuple[Collection, KeeperReport]],
+    *,
+    mode: str,
+    criteria: str,
+    grouped: bool,
+    per_folder: bool,
+    blind: bool,
+    issue: TestIssue | None,
+    extras: set[str] | None = None,
+    loaded: set[int] | None = None,
+    failed: set[int] | None = None,
+) -> str:
+    """Never include paths, file IDs, individual decisions or alternative rankings."""
+    method = ranking_name(mode, criteria)
+    if criteria == "quality":
+        method += " (Qwen)" if mode == "local" else " (Quick)"
+    lines = [
+        "Photo Scorer keeper test",
+        f"Method  {method}",
+        f"Burst grouping  {'on' if grouped else 'off'}",
+        f"Keeper source  {'Sealed blind review' if blind else 'Original copies'}",
+        "Goal  Find at least 90% of keepers within 30% of each collection.",
+        "Extra photos count toward review cost. Only initial matches count as hits.",
+    ]
+    if issue == "ranking":
+        lines.append(
+            "Exploratory. An earlier setup, split, budget or order differed, or comparisons came first."
+        )
+    elif issue:
+        lines.append(
+            "Exploratory. Choices changed or some photos were already scored or ranked."
+        )
+    else:
+        lines.append(
+            "Only independent choices on held-out photos can confirm this test."
+        )
+    if loaded is None:
+        lines.append(
+            "CLI snapshot at export. Later reviews and preview loading are untracked."
+        )
+    if per_folder:
+        lines.append(
+            "Folder numbers follow the order shown. Each limit applies separately."
+        )
+    for index, (scope, report) in enumerate(reports):
+        extra = sum(r.image_id in extras for r in scope.records) if extras else 0
+        spent = report.reviewed + extra
+        if loaded is None:
+            previews = "unchecked"
+        elif not report.reviewed:
+            previews = "empty shortlist"
+        elif failed and index in failed:
+            previews = "failed"
+        else:
+            previews = "loaded" if index in loaded else "pending"
+        title = f"Folder {index + 1}" if per_folder else "Collection"
+        lines.extend(
+            [
+                "",
+                f"{title}  {_verdict(report, spent, previews, issue)}",
+                f"Review  {spent}/{report.total_input} photos ({keeper_percent(spent / report.total_input)}). Limit {report.budget}.",
+                f"Initial shortlist  {report.reviewed}. Requested slots {scope.target}. Extra photos {extra}.",
+                f"Initial previews  {previews}. Unscored originals {report.unscored}.",
+            ]
+        )
+        if report.keeper_count:
+            missing = sum(rank is None for rank in report.keeper_ranks.values())
+            needed = report.min_review_for_90
+            lines.extend(
+                [
+                    f"Exact keeper recall  {report.hits}/{report.keeper_count} ({keeper_percent(report.recall)}). Required hits {report.needed_hits}.",
+                    f"Missed keepers  {report.misses}, including {missing} unscored.",
+                    f"Photos needed for 90% recall  {needed if needed is not None else 'unreachable in the scored list'}.",
+                ]
+            )
+    return "\n".join(lines) + "\n"

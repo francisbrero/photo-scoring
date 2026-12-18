@@ -3,6 +3,20 @@
 from pydantic import BaseModel
 
 
+def keeper_percent(fraction: float | None) -> str:
+    """Keep rounding from implying that an exact review threshold was met."""
+    if fraction is None:
+        return "n/a"
+    text = f"{fraction:.1%}"
+    if fraction < 0.9 and text == "90.0%":
+        return "<90%"
+    if fraction > 0.3 and text == "30.0%":
+        return ">30%"
+    if fraction < 1 and text == "100.0%":
+        return "<100%"
+    return text
+
+
 class GroupingEffect(BaseModel):
     """Keepers crossing the original cutoff, with their ranks before grouping."""
 

@@ -64,6 +64,7 @@ from photo_score.triage.reference import (
 )
 from photo_score.triage.selection import KEEPER_MODES, keeper_ratings
 from photo_score.triage.selector import TriageSelector, interleave
+from photo_score.triage.summary import keeper_summary
 
 from .auth import get_auth_token
 from .copying import CopyRequest, copy_originals
@@ -350,8 +351,10 @@ class Job:
     scopes: list[Collection]
     primary: bytes | None = None
     folders: list[FolderResult] = field(default_factory=list)
+    reports: list[tuple[Collection, KeeperReport]] = field(default_factory=list)
     status: str = "pending"
     delivered: bool = False
+    test_issue: TestIssue | None = None
     skip_comparisons: bool = False
     progress: TriageProgress | None = None
     error: str | None = None
@@ -658,8 +661,12 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
             image_ids=[r.image_id for r in row.scope.records],
             target=row.scope.target,
         )
-        if ids := row.scope.keepers(reference):
-            summary.keeper_report = row.evaluate(reference)
+        if reference:
+            report = row.evaluate(reference)
+            job.reports.append((row.scope, report))
+            if report.keeper_count:
+                summary.keeper_report = report
+        if summary.keeper_report:
             # A reload must preserve these exact ranks even if the cache changes.
             (
                 summary.saved_rankings,
@@ -668,7 +675,7 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
             ) = await asyncio.to_thread(
                 comparison_details,
                 row.scope.records,
-                ids,
+                row.scope.keepers(reference),
                 cache,
                 group_similar=job.config.group_similar,
                 primary_order=(
@@ -929,7 +936,8 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
     )
     missed = [key for report in reports if report for key in report.missed_ids]
     records = {r.image_id: r for r in job.records}
-    issue = job.record_exposure()
+    if not job.delivered:
+        job.test_issue = job.record_exposure()
     cutoff = len(job.picks)
     results = TriageResultsResponse(
         job_id=job_id,
@@ -948,14 +956,48 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
         saved_keeper_ranks=job.saved_keeper_ranks,
         combined_at_30=job.combined_at_30,
         comparison_notes=job.comparison_notes,
-        exploratory=issue is not None,
-        test_issue=issue,
+        exploratory=job.test_issue is not None,
+        test_issue=job.test_issue,
         missed_keepers=[records[key] for key in missed],
         unscored_photos=job.unscored,
         alternatives=job.alternatives,
     )
     job.delivered = True
     return results
+
+
+class SummaryRequest(BaseModel):
+    extras: set[str] = Field(max_length=2000)
+    loaded: set[int] = Field(max_length=2000)
+    failed: set[int] = Field(max_length=2000)
+
+
+@router.post("/{job_id}/summary")
+def export_summary(job_id: str, request: SummaryRequest):
+    """Use the original test even if a model, cache, or file has since changed."""
+    job = _get_job(job_id, completed=True)
+    if not job.delivered or not job.reports:
+        raise HTTPException(400, "Open the completed keeper test first.")
+    if not (request.loaded | request.failed) <= set(range(len(job.reports))):
+        raise HTTPException(400, "The review folders changed.")
+    available = {r.image_id for r in job.remaining + job.unscored}
+    if not request.extras <= available:
+        raise HTTPException(400, "Review the extra photos before saving.")
+    config = job.config
+    return {
+        "text": keeper_summary(
+            job.reports,
+            mode=config.mode,
+            criteria=config.criteria,
+            grouped=config.group_similar,
+            per_folder=config.per_folder,
+            blind=config.check_blind,
+            issue=job.test_issue,
+            extras=request.extras,
+            loaded=request.loaded,
+            failed=request.failed,
+        )
+    }
 
 
 @router.get("/{job_id}/comparison", response_model=list[ComparisonRow])

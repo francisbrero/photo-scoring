@@ -151,7 +151,7 @@ For example, after a blind review of the parent folder, run
 
 ```sh
 uv run --frozen --offline photo-score triage -i ./shoots -o ./picks \
-  --backend apple --top 30% --per-folder --check-blind
+  --backend apple --top 30% --per-folder --check-blind --test-summary ./keeper-test.txt
 uv run --frozen --offline photo-score compare -i ./shoots --check-blind --per-folder
 uv run --frozen --offline photo-score compare -i ./shoots --check-blind \
   --folder 'Day 1' --csv > day-one.csv
@@ -160,6 +160,8 @@ uv run --frozen --offline photo-score compare -i ./shoots --check-blind \
 Choose `--backend quick` on systems without Apple Vision. Use `--keepers ./my-original-picks` in place of `--check-blind` for a separate folder of unedited originals. Keep the same input root on each command. For CSV output, choose one relative directory with `--folder` or use `--folder .` for top-level photos. The export contains aggregate counts only.
 
 Percentages round down in each folder, including to zero. A count such as `--top 5` gives each folder up to five slots. Unused slots stay in that folder. Each distinct photo counts once. Exact copies in different folders require resolving the overlap or using one ranking. A folder with no keepers is unmeasured. Use each individual result to judge the two thresholds.
+
+Use **Save test summary** in the app or `--test-summary` on a CLI keeper test to save the actual result for one collection or every folder in the split. Choose a new `.txt` file outside the source, keeper and output folders on the CLI. The summary records the method, exact counts, limits, misses and unscored keepers without names or IDs. The CLI measures the initial shortlist at export. The desktop also records preview status and extra photos opened so far. The comparison CSV shows how other methods would have performed.
 
 ### Evaluate selection quality
 

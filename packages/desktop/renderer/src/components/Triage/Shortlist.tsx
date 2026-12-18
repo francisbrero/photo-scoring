@@ -1,8 +1,22 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FolderReview } from './FolderReview';
 import { keeperVerdict, previewState } from './target';
-import { Check, ChevronDown, ChevronUp, ExternalLink, Layers, Maximize2 } from 'lucide-react';
-import { getBaseUrl, type TriagePhoto, type TriageResults } from '../../services/sidecar';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  ExternalLink,
+  Layers,
+  Maximize2,
+} from 'lucide-react';
+import { downloadText } from '../../../../../shared/review';
+import {
+  getBaseUrl,
+  keeperSummary,
+  type TriagePhoto,
+  type TriageResults,
+} from '../../services/sidecar';
 import {
   KeeperPosition,
   ReviewImage,
@@ -68,6 +82,8 @@ export function Shortlist({
     keeper_report: report,
   } = results;
   const [base, setBase] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [summaryError, setSummaryError] = useState('');
   const [expanded, setExpanded] = useState(draft?.expanded ?? '');
   const [seenAll, setSeen] = useState(() => new Set(draft?.seen));
   const seen = ids ? new Set([...seenAll].filter((id) => ids.has(id))) : seenAll;
@@ -106,6 +122,41 @@ export function Shortlist({
   const comparison = winner ? [winner, ...extra] : extra;
   const previews = previewState(results.final_selected, allLoaded, previewError);
   const verdict = report && keeperVerdict(report, reviewCount, previews, results.exploratory);
+
+  async function saveSummary() {
+    setSaving(true);
+    setSummaryError('');
+    try {
+      const text = await keeperSummary(all.job_id, seenAll, loaded, failed);
+      downloadText(text, 'keeper-test.txt');
+    } catch (reason) {
+      setSummaryError(
+        reason instanceof Error ? reason.message : 'Could not save the test summary.',
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const actions = all.primary_ranking && (
+    <div className="flex items-center flex-wrap gap-3 text-sm">
+      {keeperCopy}
+      <button
+        type="button"
+        className="inline-flex items-center gap-1 text-violet-300 hover:underline"
+        title="Save the initial result and review cost for the whole test, without paths or photo IDs"
+        disabled={saving}
+        onClick={saveSummary}
+      >
+        <Download size={14} /> Save test summary
+      </button>
+      {summaryError && (
+        <p role="alert" className="text-amber-200">
+          {summaryError}
+        </p>
+      )}
+    </div>
+  );
 
   function verifyPreview(id: string, ready: boolean) {
     if (!ready) {
@@ -290,7 +341,7 @@ export function Shortlist({
         seen={seenAll}
         loaded={loaded}
         failed={failed}
-        keeperCopy={keeperCopy}
+        actions={actions}
       />
       {previewError && (
         <p role="alert" className="text-amber-200 mb-3">
@@ -368,7 +419,7 @@ export function Shortlist({
                 {missed.length === 1 ? 'keeper' : 'keepers'}
               </button>
             )}
-            {!scope && keeperCopy}
+            {!scope && actions}
           </div>
           {report.grouping && (
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-300">

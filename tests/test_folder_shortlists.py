@@ -56,6 +56,7 @@ def _invoke(*args):
 def test_pooled_ninety_percent_cannot_hide_a_missed_shoot(shoots, tmp_path):
     root, kept = shoots
     output = tmp_path / "picks"
+    snapshot = tmp_path / "test.txt"
     run = _invoke(
         "triage",
         "-i",
@@ -69,6 +70,8 @@ def test_pooled_ninety_percent_cannot_hide_a_missed_shoot(shoots, tmp_path):
         "--per-folder",
         "--keepers",
         kept,
+        "--test-summary",
+        snapshot,
     )
     assert run.exit_code == 0, (run.output, run.exception)
     assert "No keepers in this folder. Recall unmeasured" in run.output
@@ -76,6 +79,14 @@ def test_pooled_ninety_percent_cannot_hide_a_missed_shoot(shoots, tmp_path):
     assert "Keeper recall: 0/1 (0.0%) in 3/10" in run.output
     assert "Folders meeting both targets: 1/3. Unmeasured: 1." in run.output
     assert "Keeper recall: 9/10" not in run.output
+    text = snapshot.read_text()
+    assert "Folder 1  Unmeasured" in text
+    assert "Folder 2  Numeric thresholds met at export (CLI)" in text
+    assert "Folder 3  Below 90% recall" in text
+    assert "Exact keeper recall  9/9 (100.0%). Required hits 9." in text
+    assert "Review  3/10 photos (30.0%). Limit 3." in text
+    assert "Target met" not in text and "9/10" not in text
+    assert all(value not in text for value in (str(root), ".png", "nested", "day 1"))
     expected = {root / "day 1" / f"{i:02}.png" for i in range(9)}
     expected.update(root / "day 2/nested" / f"{i:02}.png" for i in range(3))
     assert {p.resolve() for p in output.iterdir() if p.is_symlink()} == expected
@@ -111,8 +122,26 @@ def test_pooled_ninety_percent_cannot_hide_a_missed_shoot(shoots, tmp_path):
         "apple",
         "--keepers",
         kept,
+        "--test-summary",
+        tmp_path / "second.txt",
     )
     assert "Exploratory comparison" in retry.output
+    assert "Collection  Exploratory comparison" in (tmp_path / "second.txt").read_text()
+
+
+def test_summary_file_cannot_overwrite_a_file_or_alter_a_collection(shoots, tmp_path):
+    root, kept = shoots
+    existing = tmp_path / "existing.txt"
+    existing.write_text("unchanged")
+    output = tmp_path / "out"
+    cmd = ("triage", "-i", root, "-o", output, "--top", "30%", "--test-summary")
+    assert _invoke(*cmd, tmp_path / "a.txt").exit_code != 0
+    for path in (root / "out.txt", kept / "out.txt", existing, tmp_path / "out.png"):
+        assert _invoke(*cmd, path, "--keepers", kept).exit_code != 0
+    assert not output.exists()
+    assert not (root / "out.txt").exists()
+    assert not (kept / "out.txt").exists()
+    assert existing.read_text() == "unchanged"
 
 
 def test_small_shoots_round_down_even_if_no_slots_remain(shoots, tmp_path):

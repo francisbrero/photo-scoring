@@ -21,6 +21,7 @@ from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord, PhotoChangedError, ScoringResult
 from photo_score.triage.comparison import ComparisonDetails
 from photo_score.triage.keepers import KeeperReport
+from photo_score.triage.keepers import keeper_percent as _test_percent
 from photo_score.triage.reference import collection_id
 
 app = typer.Typer(
@@ -635,6 +636,14 @@ def triage(
             help="Compare against the sealed blind review from the desktop app.",
         ),
     ] = False,
+    test_summary: Annotated[
+        Path | None,
+        typer.Option(
+            "--test-summary",
+            help="Save the actual keeper test to a new .txt file without paths or IDs.",
+            dir_okay=False,
+        ),
+    ] = None,
     passes: Annotated[
         int,
         typer.Option(
@@ -710,6 +719,23 @@ def triage(
         raise typer.BadParameter("Grouping and keeper checks require a local mode.")
     if keepers and check_blind:
         raise typer.BadParameter("Choose --keepers or --check-blind.")
+    if test_summary is not None:
+        if not (keepers or check_blind):
+            raise typer.BadParameter(
+                "--test-summary requires --keepers or --check-blind."
+            )
+        if test_summary.suffix.lower() != ".txt" or not test_summary.parent.is_dir():
+            raise typer.BadParameter("Choose a .txt file in an existing folder.")
+        if test_summary.exists() or test_summary.is_symlink():
+            raise typer.BadParameter("Choose a new file for the summary.")
+        if any(
+            contains_directory(root, test_summary)
+            for root in (input_dir, keepers, output_dir)
+            if root
+        ):
+            raise typer.BadParameter(
+                "Save the summary outside input, keeper and output folders."
+            )
     if contains_directory(output_dir, input_dir):
         raise typer.BadParameter("Output cannot be the input folder or its parent.")
     if keepers:
@@ -931,6 +957,25 @@ def triage(
             typer.echo(
                 f"Folders meeting both targets: {met}/{len(reports)}. Unmeasured: {unknown}."
             )
+        if test_summary is not None:
+            from photo_score.triage.summary import keeper_summary
+
+            summary = keeper_summary(
+                reports,
+                mode=backend,
+                criteria=criteria,
+                grouped=group_similar,
+                per_folder=per_folder,
+                blind=check_blind,
+                issue=issue,
+            )
+            try:
+                with test_summary.open("x", encoding="utf-8") as file:
+                    file.write(summary)
+            except OSError as exc:
+                typer.echo(f"Could not save the test summary: {exc}", err=True)
+                raise typer.Exit(1) from exc
+            typer.echo("Saved keeper test summary.")
 
 
 def _print_keeper_report(
@@ -979,20 +1024,6 @@ def _print_keeper_report(
         rank = report.keeper_ranks[key]
         position = f"rank {rank}" if rank else "unscored"
         typer.echo(f"Missed keeper: {by_id[key].relative_path} ({position})")
-
-
-def _test_percent(fraction: float | None) -> str:
-    """Keep rounding from implying that an exact review threshold was met."""
-    if fraction is None:
-        return "n/a"
-    text = f"{fraction:.1%}"
-    if fraction < 0.9 and text == "90.0%":
-        return "<90%"
-    if fraction > 0.3 and text == "30.0%":
-        return ">30%"
-    if fraction < 1 and text == "100.0%":
-        return "<100%"
-    return text
 
 
 _LATE_REFERENCE = (

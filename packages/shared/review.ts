@@ -71,9 +71,11 @@ export function csvText(rows: (string | number | null | undefined)[][]) {
 }
 
 export function downloadCsv(rows: (string | number | null | undefined)[][], filename: string) {
-  const blob = new Blob([csvText(rows)], {
-    type: 'text/csv;charset=utf-8',
-  });
+  downloadText(csvText(rows), filename, 'text/csv');
+}
+
+export function downloadText(text: string, filename: string, type = 'text/plain') {
+  const blob = new Blob([text], { type: type + ';charset=utf-8' });
   const link = document.createElement('a');
   link.download = filename;
   link.href = URL.createObjectURL(blob);

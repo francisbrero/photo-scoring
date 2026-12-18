@@ -489,6 +489,22 @@ export interface FolderResult extends Pick<
   target: number;
 }
 
+export async function keeperSummary(
+  jobId: string,
+  extras: ReadonlySet<string>,
+  loaded: ReadonlySet<number>,
+  failed: ReadonlySet<number>,
+): Promise<string> {
+  const response = await fetch(`${await getBaseUrl()}/api/triage/${jobId}/summary`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ extras: [...extras], loaded: [...loaded], failed: [...failed] }),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || 'Could not save your test summary.');
+  return data.text;
+}
+
 export async function startTriage(config: TriageConfig): Promise<TriageJob> {
   const baseUrl = await getBaseUrl();
   const response = await fetch(`${baseUrl}/api/triage/start`, {

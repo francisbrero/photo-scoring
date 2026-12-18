@@ -9,10 +9,10 @@ interface Props {
   seen: ReadonlySet<string>;
   loaded: ReadonlySet<number>;
   failed: ReadonlySet<number>;
-  keeperCopy: ReactNode;
+  actions: ReactNode;
 }
 
-export function FolderReview({ results, current, open, seen, loaded, failed, keeperCopy }: Props) {
+export function FolderReview({ results, current, open, seen, loaded, failed, actions }: Props) {
   const { folders, primary_ranking: testing, exploratory } = results;
   if (!folders?.length) return null;
   const initial = new Set(results.selected_photos.map((p) => p.image_id));
@@ -20,7 +20,7 @@ export function FolderReview({ results, current, open, seen, loaded, failed, kee
     <section aria-label="Folder results" className="mb-5">
       <div className="flex items-center justify-between gap-3 mb-2">
         <h3 className="font-medium">Review by folder</h3>
-        {keeperCopy}
+        {actions}
       </div>
       <div className="max-h-48 overflow-y-auto rounded-lg border border-gray-700 divide-y divide-gray-700 bg-gray-900">
         {folders.map(({ name, image_ids, keeper_report: report }, index) => {

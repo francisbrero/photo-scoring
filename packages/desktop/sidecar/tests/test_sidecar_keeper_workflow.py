@@ -142,6 +142,24 @@ def test_one_blind_review_separate_budgets_grouping_and_exposures(client, album)
     assert client.get(url + "/comparison").status_code == 400
     assert client.get(url + "/comparison?folder=-1").status_code == 400
     assert client.get(url + "/comparison?folder=3").json() == rows[3]["saved_rankings"]
+    progress = {"extras": [ids["bad.jpg"]] * 2, "loaded": [0], "failed": [3]}
+    text = client.post(url + "/summary", json=progress).json()["text"]
+    assert "Folder 1  Over 30% budget" in text and "Review  3/7" in text
+    assert "Missed keepers  1, including 1 unscored." in text
+    assert "Folder 2  Too many keepers" in text
+    assert "Folder 3  Unmeasured" in text
+    assert "Folder 4  Previews unavailable" in text
+    assert str(album) not in text and not any(k in text for k in (*ids, *ids.values()))
+    for invalid in [
+        {"loaded": [-1]},
+        {"failed": [4]},
+        {"extras": list(initial)},
+        {"extras": ["unknown"]},
+    ]:
+        assert (
+            client.post(url + "/summary", json={**progress, **invalid}).status_code
+            == 400
+        )
     (album / "3").rename(album / "new")
     resumed = client.get(url + "/results?thumbnails=false").json()
     assert resumed["folders"][3] == {**rows[3], "name": "new"}
@@ -169,6 +187,54 @@ def test_empty_review_limits_still_count_missed_keepers(client, album, tmp_path)
     report = trial["folders"][0]["keeper_report"]
     assert report["reviewed"] == report["hits"] == 0
     assert report["recall"] == 0 and not report["passed"]
+
+
+def test_summary_requires_results_and_cannot_turn_pending_previews_into_a_pass(
+    client, album, tmp_path, monkeypatch
+):
+    keepers = tmp_path / "choices"
+    keepers.mkdir()
+    (keepers / "kept.png").write_bytes((album / "a.png").read_bytes())
+    monkeypatch.setattr(
+        apple,
+        "assess",
+        lambda p: apple.VisionRating(score=float(p.name == "a.png"), utility=False),
+    )
+    data = {
+        "directory": str(album),
+        "mode": "apple",
+        "target": "30%",
+        "keeper_folder": str(keepers),
+    }
+    response = client.post(BASE + "/start", json=data)
+    url = f"{BASE}/{response.json()['job_id']}"
+    progress = {"extras": [], "loaded": [], "failed": []}
+    assert client.post(url + "/summary", json=progress).status_code == 400
+    assert client.get(url + "/results?thumbnails=false").status_code == 200
+
+    def summary(**flags):
+        return client.post(url + "/summary", json={**progress, **flags}).json()["text"]
+
+    assert "Check all previews to confirm" in summary()
+    assert "Collection  Target met" in summary(loaded=[0])
+    assert "Collection  Previews unavailable" in summary(loaded=[0], failed=[0])
+    repeat = _run(client, album, keeper_folder=str(keepers))
+    url = f"{BASE}/{repeat['job_id']}"
+    assert repeat["test_issue"] == "ranking"
+    with monkeypatch.context() as context:
+        context.setattr(
+            triage.Job, "record_exposure", lambda _: pytest.fail("Changed trial")
+        )
+        assert "Collection  Exploratory comparison" in summary(loaded=[0])
+        assert (
+            client.get(url + "/results?thumbnails=false").json()["test_issue"]
+            == "ranking"
+        )
+    ordinary = _run(client, album)
+    assert (
+        client.post(f"{BASE}/{ordinary['job_id']}/summary", json=progress).status_code
+        == 400
+    )
 
 
 @pytest.mark.asyncio
