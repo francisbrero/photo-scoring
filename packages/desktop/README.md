@@ -79,6 +79,14 @@ Click any point in the large preview to inspect original detail, or press **Z** 
 
 The two paid modes send contact sheets via account credits or an OpenRouter key. They support one or two passes and a custom selection instruction. See [the local triage evaluation](../../evals/triage/README.md) for ratings, rankings and known limitations.
 
+### Several shoots in one parent folder
+
+In an offline mode, turn on **Rank each folder separately** under **Keep** when each folder represents a different shoot. Check the list of limits before starting. The app ranks photos directly inside each folder together, including a separate group for top-level photos. Each percentage rounds down independently. At 30%, a folder of 14 gets four slots, one of eight gets two and one of three gets zero. A count applies to every folder. Unused space stays in its own folder.
+
+For a keeper test, choose the scope before ranking. Finish one blind review for the whole parent or choose one separate folder with all your original picks. Exact copies in one folder count once. If a photo appears in two folders, choose disjoint shoots or turn off separate ranking. Keep the default single ranking if folders are only for storage.
+
+Choose a row in **Review by folder** to inspect that shortlist. Open every folder to check its previews. Each row tracks the original keeper matches and counts extra photos you open in that folder. Folders without keepers remain unmeasured. **Export comparison** saves one folder at a time. **Favorite picks** and **Copy to Folder** use checked photos across all folders. Changing the split after seeing rankings makes the new test exploratory.
+
 ### Check a shortlist against your picks
 
 The [goal](../../docs/plans/keeper-recall.md) is to see at least 90% of the photos you would keep in the first 30% you review. Run this optional check before looking at the app’s suggestions. Choose **Check my picks** on the welcome screen, or open **Triage**, choose an offline mode and expand **Test against my picks**. Browse to the complete collection. Ranking waits for your choices unless you close the test or click **Skip test**.

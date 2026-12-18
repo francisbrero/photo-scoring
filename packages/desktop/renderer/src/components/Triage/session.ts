@@ -6,6 +6,7 @@ const key = 'photoscore:shortlist:reload';
 
 export interface ReviewDraft {
   jobId: string;
+  folder?: number;
   checked: string[];
   seen: string[];
   more: string[];
@@ -40,6 +41,7 @@ function readDraft(): ReviewDraft | { jobId: string } | undefined {
     if (Object.keys(data).length === 1) return { jobId: data.jobId };
     if (
       typeof data.expanded === 'string' &&
+      (data.folder === undefined || (Number.isInteger(data.folder) && data.folder >= 0)) &&
       [data.checked, data.seen, data.more].every(
         (ids) => Array.isArray(ids) && ids.every((id) => typeof id === 'string'),
       )

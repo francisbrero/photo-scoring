@@ -309,6 +309,8 @@ export interface TriageConfig {
   target: string;
   criteria: string;
   passes: 1 | 2;
+  per_folder?: boolean;
+  layout_id?: string;
   group_similar?: boolean;
   include_builtins?: boolean;
   include_curator?: boolean;
@@ -317,6 +319,19 @@ export interface TriageConfig {
   blind_collection_id?: string;
   keeper_folder?: string;
   keeper_folder_id?: string;
+}
+
+export interface FolderLayout {
+  layout_id: string;
+  folders: { name: string; total: number }[];
+}
+
+export async function getFolderLayout(directory: string): Promise<FolderLayout> {
+  const query = new URLSearchParams({ directory });
+  const response = await fetch(`${await getBaseUrl()}/api/triage/folders?${query}`);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || 'Could not check the folders.');
+  return data;
 }
 
 export interface BlindCollection {
@@ -445,6 +460,7 @@ export interface TriagePhoto extends ImageRecord {
 }
 
 export interface TriageResults {
+  folders?: FolderResult[];
   job_id: string;
   total_input: number;
   final_selected: number;
@@ -462,6 +478,15 @@ export interface TriageResults {
   missed_keepers: ImageRecord[];
   unscored_photos: ImageRecord[];
   alternatives: Record<string, ImageRecord[]>;
+}
+
+export interface FolderResult extends Pick<
+  TriageResults,
+  'keeper_report' | 'saved_rankings' | 'saved_keeper_ranks' | 'combined_at_30'
+> {
+  name: string;
+  image_ids: string[];
+  target: number;
 }
 
 export async function startTriage(config: TriageConfig): Promise<TriageJob> {

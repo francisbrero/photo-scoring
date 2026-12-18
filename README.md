@@ -143,6 +143,24 @@ With two or more complete rankings, the desktop and `photo-score compare` also s
 
 Use **Export comparison** or `--csv` to save just the counts and method names. Each row includes two 0/1 flags. `group_similar` records the burst setting. `exploratory` flags a late or changed answer key on this device. These files contain no photos, paths, identifiers or individual decisions.
 
+### Test several shoots together
+
+If each folder is a separate shoot, turn on **Rank each folder separately** in offline triage. The desktop app previews each limit before scoring. One blind review or keeper folder covers the whole tree. Each directory gets its own ranking and review budget for the photos directly inside it, including photos at the top level. Keep the default single ranking when subfolders are just storage.
+
+For example, after a blind review of the parent folder, run
+
+```sh
+uv run --frozen --offline photo-score triage -i ./shoots -o ./picks \
+  --backend apple --top 30% --per-folder --check-blind
+uv run --frozen --offline photo-score compare -i ./shoots --check-blind --per-folder
+uv run --frozen --offline photo-score compare -i ./shoots --check-blind \
+  --folder 'Day 1' --csv > day-one.csv
+```
+
+Choose `--backend quick` on systems without Apple Vision. Use `--keepers ./my-original-picks` in place of `--check-blind` for a separate folder of unedited originals. Keep the same input root on each command. For CSV output, choose one relative directory with `--folder` or use `--folder .` for top-level photos. The export contains aggregate counts only.
+
+Percentages round down in each folder, including to zero. A count such as `--top 5` gives each folder up to five slots. Unused slots stay in that folder. Each distinct photo counts once. Exact copies in different folders require resolving the overlap or using one ranking. A folder with no keepers is unmeasured. Use each individual result to judge the two thresholds.
+
 ### Evaluate selection quality
 
 Choose the primary method, grouping and number of review slots before you see any rankings. Start with **Check my picks** on desktop or `photo-score triage` with `--keepers` or `--check-blind`. The app and CLI remember the first test on this device. Changing the setup or the actual order marks the rerun exploratory. Running `photo-score compare` first also makes subsequent tests on that same set exploratory. The comparison CSV always describes projections across methods, so its flag covers the answer key alone.

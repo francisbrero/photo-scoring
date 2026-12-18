@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { FolderReview } from './FolderReview';
+import { keeperVerdict, previewState } from './target';
 import { Check, ChevronDown, ChevronUp, ExternalLink, Layers, Maximize2 } from 'lucide-react';
 import { getBaseUrl, type TriagePhoto, type TriageResults } from '../../services/sidecar';
 import {
@@ -23,7 +25,42 @@ interface Props {
 // Two decimals keep a miss like 359/399 below 90% throughout the 2,000-photo limit.
 const percent = (n: number) => (n * 100).toFixed(2).replace(/\.?0+$/, '') + '%';
 
-export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupSimilar }: Props) {
+function folderResults(all: TriageResults, index: number, ids: Set<string> | null): TriageResults {
+  const folder = all.folders?.[index];
+  if (!folder || !ids) return all;
+  const inside = (p: TriagePhoto) => ids.has(p.image_id);
+  const selected = all.selected_photos.filter(inside);
+  const skipped = all.unscored_photos.filter(inside);
+  return {
+    ...all,
+    total_input: ids.size,
+    final_selected: selected.length,
+    pass1_survivors: ids.size - skipped.length,
+    selected_photos: selected,
+    unscored_photos: skipped,
+    remaining_photos: all.remaining_photos.filter(inside),
+    missed_keepers: all.missed_keepers.filter(inside),
+    keeper_report: folder.keeper_report,
+    saved_rankings: folder.saved_rankings,
+    saved_keeper_ranks: folder.saved_keeper_ranks,
+    combined_at_30: folder.combined_at_30,
+  };
+}
+
+export function Shortlist({
+  draft,
+  results: all,
+  selected,
+  toggle,
+  keeperCopy,
+  groupSimilar,
+}: Props) {
+  const [folder, setFolder] = useState(
+    draft?.folder !== undefined && all.folders?.[draft.folder] ? draft.folder : 0,
+  );
+  const scope = all.folders?.[folder];
+  const ids = useMemo(() => (scope ? new Set(scope.image_ids) : null), [scope]);
+  const results = useMemo(() => folderResults(all, folder, ids), [all, folder, ids]);
   const {
     alternatives,
     missed_keepers: missed,
@@ -32,16 +69,23 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
   } = results;
   const [base, setBase] = useState('');
   const [expanded, setExpanded] = useState(draft?.expanded ?? '');
-  const [seen, setSeen] = useState(() => new Set(draft?.seen));
-  const [more, setMore] = useState<TriagePhoto[]>(() => {
+  const [seenAll, setSeen] = useState(() => new Set(draft?.seen));
+  const seen = ids ? new Set([...seenAll].filter((id) => ids.has(id))) : seenAll;
+  const [moreAll, setMore] = useState<TriagePhoto[]>(() => {
     const additional = new Set(draft?.more);
-    return results.remaining_photos.filter((p) => additional.has(p.image_id));
+    return all.remaining_photos.filter((p) => additional.has(p.image_id));
   });
+  const more = useMemo(
+    () => (ids ? moreAll.filter((p) => ids.has(p.image_id)) : moreAll),
+    [moreAll, ids],
+  );
   const [batchStart, setBatchStart] = useState(0);
   const nextCard = useRef<HTMLButtonElement | null>(null);
-  const [previewError, setPreviewError] = useState(false);
+  const [failed, setFailed] = useState(new Set<number>());
+  const previewError = failed.has(folder);
   const verified = useRef(new Set<string>());
-  const [allLoaded, setAllLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(new Set<number>());
+  const allLoaded = loaded.has(folder);
   const [detail, setDetail] = useState<PreviewSelection | null>(null);
   const extraPanel = useRef<HTMLElement>(null);
   const reviewCount = results.final_selected + seen.size;
@@ -60,27 +104,27 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
         : (alternatives[expanded] ?? []);
   const winner = results.selected_photos.find((p) => p.image_id === expanded);
   const comparison = winner ? [winner, ...extra] : extra;
-  const overBudget = report && reviewCount > report.budget;
-  const met = report?.passed && !overBudget && !results.exploratory && allLoaded && !previewError;
-
-  function verdict() {
-    if (!report) return null;
-    if (results.exploratory) return 'Exploratory comparison';
-    if (previewError) return 'Previews unavailable';
-    if (!report.feasible) return 'Too many keepers for this budget';
-    if (overBudget) return 'Over 30% budget';
-    if (!report.passed) return 'Below 90% recall';
-    return allLoaded ? 'Target met' : 'Check all previews to confirm';
-  }
+  const previews = previewState(results.final_selected, allLoaded, previewError);
+  const verdict = report && keeperVerdict(report, reviewCount, previews, results.exploratory);
 
   function verifyPreview(id: string, ready: boolean) {
     if (!ready) {
-      setPreviewError(true);
+      setFailed((current) => new Set(current).add(folder));
       return;
     }
-    if (!report) return;
+    if ((!report && !scope) || allLoaded) return;
     verified.current.add(id);
-    if (verified.current.size === results.final_selected) setAllLoaded(true);
+    if (results.selected_photos.every((p) => verified.current.has(p.image_id))) {
+      setLoaded((current) => new Set(current).add(folder));
+    }
+  }
+
+  function switchFolder(index: number) {
+    if (index === folder) return;
+    setFolder(index);
+    setExpanded('');
+    setDetail(null);
+    setBatchStart(-1);
   }
 
   useEffect(() => {
@@ -88,26 +132,27 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
       saveForReload({
         jobId: results.job_id,
         checked: [...selected],
-        seen: [...seen],
-        more: more.map((p) => p.image_id),
+        folder,
+        seen: [...seenAll],
+        more: moreAll.map((p) => p.image_id),
         expanded,
       });
     window.addEventListener('pagehide', save);
     return () => window.removeEventListener('pagehide', save);
-  }, [results.job_id, selected, seen, more, expanded]);
+  }, [results.job_id, selected, seenAll, moreAll, expanded, folder]);
 
   useEffect(() => {
     const refresh = () => {
       verified.current.clear();
-      setPreviewError(false);
-      setAllLoaded(false);
+      setFailed(new Set());
+      setLoaded(new Set());
       void getBaseUrl()
         .then(setBase)
-        .catch(() => setPreviewError(true));
+        .catch(() => setFailed(new Set(all.folders?.length ? all.folders.map((_, i) => i) : [0])));
     };
     refresh();
     return window.electron.sidecar.onRestart(refresh);
-  }, []);
+  }, [all.folders]);
 
   useEffect(() => {
     if (expanded) extraPanel.current?.focus();
@@ -161,7 +206,7 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
   function showNext() {
     setBatchStart(more.length);
     setExpanded('');
-    setMore([...more, ...next]);
+    setMore([...moreAll, ...next]);
     countExtras(next);
   }
 
@@ -238,6 +283,15 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
 
   return (
     <>
+      <FolderReview
+        results={all}
+        current={folder}
+        open={switchFolder}
+        seen={seenAll}
+        loaded={loaded}
+        failed={failed}
+        keeperCopy={keeperCopy}
+      />
       {previewError && (
         <p role="alert" className="text-amber-200 mb-3">
           Some previews failed. Verify the originals and rerun triage before relying on this list.
@@ -278,7 +332,9 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
                 {report.keeper_count === 1 ? 'keeper' : 'keepers'} found · {percent(report.recall)}
               </h3>
             </div>
-            <span className={met ? 'text-emerald-300' : 'text-amber-200'}>{verdict()}</span>
+            <span className={verdict === 'Target met' ? 'text-emerald-300' : 'text-amber-200'}>
+              {verdict}
+            </span>
           </div>
           {results.exploratory && (
             <p className="mt-2 text-sm text-amber-200">
@@ -291,7 +347,9 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
             <span>{percent(report.review_fraction)} to review</span>
             <span>
               {report.precision == null
-                ? 'No photos could be scored'
+                ? scope?.target === 0
+                  ? 'No review slots'
+                  : 'No photos could be scored'
                 : `${percent(report.precision)} of picks were keepers`}
             </span>
             <span>
@@ -310,7 +368,7 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
                 {missed.length === 1 ? 'keeper' : 'keepers'}
               </button>
             )}
-            {keeperCopy}
+            {!scope && keeperCopy}
           </div>
           {report.grouping && (
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-300">
@@ -328,16 +386,9 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
             </div>
           )}
           <SavedRankings
+            key={folder}
             primary={results.primary_ranking}
-            previews={
-              previewError
-                ? 'failed'
-                : !results.final_selected
-                  ? 'empty'
-                  : allLoaded
-                    ? 'ready'
-                    : 'pending'
-            }
+            previews={previews}
             inspect={inspectDifference}
             reviewCount={reviewCount}
             rows={results.saved_rankings}
@@ -352,7 +403,9 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
       )}
       {!results.final_selected && !report && (
         <p role="alert" className="mb-2 text-amber-200">
-          No photos could be scored. Check the original files or try another mode.
+          {scope?.target === 0
+            ? 'The chosen percentage rounds down to zero photos in this folder.'
+            : 'No photos could be scored. Check the original files or try another mode.'}
         </p>
       )}
       {skipped.length > 0 && (
@@ -401,7 +454,9 @@ export function Shortlist({ draft, results, selected, toggle, keeperCopy, groupS
             <p className="mb-3 text-xs text-gray-300">
               {results.final_selected
                 ? `The shortlist ended at rank ${results.final_selected}. Closest misses appear first, followed by any unscored photos.`
-                : 'No photos could be scored. Check the original files.'}
+                : scope?.target === 0
+                  ? 'This folder had no review slots.'
+                  : 'No photos could be scored. Check the original files.'}
             </p>
           )}
           <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(210px,1fr))]">

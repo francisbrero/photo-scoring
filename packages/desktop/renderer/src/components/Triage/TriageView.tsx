@@ -4,7 +4,8 @@ import { LocalModel } from '../LocalModel';
 import { BlindReview } from './BlindReview';
 import { Shortlist } from './Shortlist';
 import type { ResumedTriage } from './session';
-import { budgetWarning, targetSize } from './target';
+import { budgetWarning, folderLabel, targetSize } from './target';
+import { useFolderLayout } from './useFolderLayout';
 import { useTriageJob } from './useTriageJob';
 import type { ModelSetup } from '../../hooks/useLocalAI';
 import {
@@ -72,6 +73,7 @@ export function TriageView({
   const standard = criteriaOptions.some(({ value }) => value === previousCriteria);
   const [criteria, setCriteria] = useState(standard ? previousCriteria : 'standout');
   const [groupSimilar, setGroupSimilar] = useState(previous?.group_similar ?? false);
+  const [perFolder, setPerFolder] = useState(previous?.per_folder ?? false);
   const [includeBuiltins, setIncludeBuiltins] = useState(previous?.include_builtins ?? true);
   const [includeCurator, setIncludeCurator] = useState(previous?.include_curator ?? false);
   const [includeQwen, setIncludeQwen] = useState(previous?.include_qwen ?? false);
@@ -123,8 +125,18 @@ export function TriageView({
   const model =
     mode === 'curator' || mode === 'apple-curator' ? curator : mode === 'local' ? setup : null;
   const target = chosenTarget ?? (onDevice ? '30%' : '10%');
-  const keep = targetSize(target, count);
-  const warning = comparison && budgetWarning(count, keep, comparison.count);
+  const split = perFolder && onDevice;
+  const layout = useFolderLayout(
+    split && !processing && !results && count ? directory : null,
+    target,
+  );
+  const validTarget = targetSize(target, count) > 0;
+  const keep = split ? layout.slots : targetSize(target, count);
+  const ready = validTarget && (!split || !!layout.id) && (keep > 0 || !!comparison);
+  const warning = split
+    ? layout.folders.some(({ total, slots }) => slots * 10 > total * 3) &&
+      'At least one folder would exceed its 30% limit.'
+    : comparison && budgetWarning(count, keep, comparison.count);
   const receiving = status?.status === 'completed';
   const comparing = status?.progress?.phase === 'comparison';
   const finishing = status?.progress?.phase === 'finishing';
@@ -166,6 +178,20 @@ export function TriageView({
     return () => node.close();
   }, []);
 
+  useEffect(() => {
+    if (results) dialog.current?.scrollTo(0, 0);
+  }, [results]);
+
+  function budgetSummary() {
+    if (count > 2000) return 'Choose up to 2,000 distinct photos.';
+    if (!count) return 'Choose a photo folder.';
+    if (needsReference) return 'Add your picks before ranking.';
+    if (!validTarget) return 'Enter a positive count or a percentage up to 100%.';
+    if (split && !layout.id) return layout.error ? 'Check the folders above.' : 'Checking folders…';
+    if (!ready) return 'Choose a larger target to review at least one photo.';
+    return `Review ${keep} of ${split ? layout.total : count}`;
+  }
+
   async function run(action: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -183,6 +209,7 @@ export function TriageView({
   async function browse() {
     const folder = await window.electron.dialog.openDirectory();
     if (!folder) return;
+    layout.refresh();
     setDirectory(folder);
     setComparison(null);
     setIncludeCurator(false);
@@ -226,23 +253,30 @@ export function TriageView({
   }
 
   async function start() {
-    if (!directory || needsReference || (testing && !onDevice)) return;
-    await startJob({
-      mode,
-      directory,
-      target,
-      criteria: keeperMode ? 'keepers' : custom || criteria,
-      passes,
-      group_similar: onDevice && groupSimilar,
-      include_builtins: onDevice && !!comparison && !!extraMethods && includeBuiltins,
-      include_curator: onDevice && !!comparison && offerCurator && includeCurator,
-      include_qwen: onDevice && !!comparison && offerQwen && includeQwen,
-      check_blind: onDevice && comparison?.kind === 'blind',
-      blind_collection_id:
-        onDevice && comparison?.kind === 'blind' ? comparison.collectionId : undefined,
-      keeper_folder: onDevice && comparison?.kind === 'folder' ? comparison.path : undefined,
-      keeper_folder_id: onDevice && comparison?.kind === 'folder' ? comparison.folderId : undefined,
-    });
+    if (!directory || !ready || needsReference || (testing && !onDevice)) return;
+    try {
+      await startJob({
+        mode,
+        directory,
+        target,
+        criteria: keeperMode ? 'keepers' : custom || criteria,
+        passes,
+        group_similar: onDevice && groupSimilar,
+        per_folder: split,
+        layout_id: split ? layout.id : undefined,
+        include_builtins: onDevice && !!comparison && !!extraMethods && includeBuiltins,
+        include_curator: onDevice && !!comparison && offerCurator && includeCurator,
+        include_qwen: onDevice && !!comparison && offerQwen && includeQwen,
+        check_blind: onDevice && comparison?.kind === 'blind',
+        blind_collection_id:
+          onDevice && comparison?.kind === 'blind' ? comparison.collectionId : undefined,
+        keeper_folder: onDevice && comparison?.kind === 'folder' ? comparison.path : undefined,
+        keeper_folder_id:
+          onDevice && comparison?.kind === 'folder' ? comparison.folderId : undefined,
+      });
+    } finally {
+      if (split) layout.refresh();
+    }
   }
 
   function close(showScores = false) {
@@ -295,7 +329,7 @@ export function TriageView({
       disabled={busy}
       onClick={() => run(copyBlindChoices)}
     >
-      <Copy size={14} /> Copy my keepers
+      <Copy size={14} /> {split ? 'Copy all my keepers' : 'Copy my keepers'}
     </button>
   );
 
@@ -406,7 +440,7 @@ export function TriageView({
                     title="Leave the shortlist and open all photos outside the review budget"
                     onClick={() => close(true)}
                   >
-                    {results.keeper_report ? 'Open all photos' : 'Review scores'}
+                    {results.primary_ranking ? 'Open all photos' : 'Review scores'}
                   </button>
                 )}
                 <button
@@ -496,6 +530,7 @@ export function TriageView({
                     value={mode}
                     onChange={(event) => {
                       setError('');
+                      if (perFolder) layout.refresh();
                       setMode(event.target.value as TriageConfig['mode']);
                     }}
                   >
@@ -538,6 +573,64 @@ export function TriageView({
                       onChange={(event) => setTarget(event.target.value.trim())}
                     />
                   </div>
+                  {onDevice && (
+                    <label className="mt-3 flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        className="accent-violet-300"
+                        checked={perFolder}
+                        onChange={(e) => {
+                          layout.refresh();
+                          setPerFolder(e.target.checked);
+                        }}
+                      />
+                      Rank each folder separately
+                    </label>
+                  )}
+                  {split && (
+                    <div className="mt-2 rounded-lg bg-gray-900 p-3 text-xs text-gray-300">
+                      Each folder gets its own limit for photos directly inside it. Percentages
+                      round down, even to zero. Unused slots stay in that folder.
+                      {testing && ' Folders without keepers have no recall result.'}
+                      {layout.error ? (
+                        <p role="alert" className="mt-2 text-amber-200">
+                          {layout.error}{' '}
+                          <button className="underline" onClick={layout.refresh}>
+                            Retry
+                          </button>
+                        </p>
+                      ) : layout.id ? (
+                        <ul
+                          aria-label="Review limits"
+                          className="mt-2 max-h-32 overflow-y-auto divide-y divide-gray-800"
+                        >
+                          {layout.folders.map(({ name, slots, total }) => (
+                            <li
+                              key={name}
+                              className="flex items-center justify-between gap-3 py-1.5"
+                            >
+                              <span className="break-all">{folderLabel(name)}</span>
+                              <span
+                                className={
+                                  slots === 0 || slots * 10 > total * 3
+                                    ? 'shrink-0 text-amber-200'
+                                    : 'shrink-0 tabular-nums text-gray-100'
+                                }
+                              >
+                                {validTarget ? slots : '–'} of {total}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        count > 0 && (
+                          <p className="mt-2" role="status">
+                            Checking folders…
+                          </p>
+                        )
+                      )}
+                    </div>
+                  )}
                 </fieldset>
                 {!keeperMode && (
                   <fieldset>
@@ -742,15 +835,7 @@ export function TriageView({
               </fieldset>
               <div className="sticky bottom-0 flex gap-4 justify-between items-center border-t border-gray-700 p-5 bg-gray-800">
                 <div className="text-gray-300">
-                  {count > 2000
-                    ? 'Choose up to 2,000 distinct photos.'
-                    : !count
-                      ? 'Choose a photo folder.'
-                      : needsReference
-                        ? 'Add your picks before ranking.'
-                        : !keep
-                          ? 'Enter a positive count or a percentage up to 100%.'
-                          : `Review ${keep} of ${count}`}
+                  {budgetSummary()}
                   {warning && (
                     <p className="text-xs text-amber-200" role="status">
                       {warning}
@@ -758,7 +843,7 @@ export function TriageView({
                   )}
                 </div>
                 <div className="flex items-center gap-2">
-                  {model?.status?.state === 'missing' && directory && keep > 0 && count <= 2000 && (
+                  {model?.status?.state === 'missing' && directory && ready && count <= 2000 && (
                     <button
                       className="control"
                       disabled={busy || model.pending || needsReference}
@@ -774,7 +859,7 @@ export function TriageView({
                       !directory ||
                       !count ||
                       count > 2000 ||
-                      !keep ||
+                      !ready ||
                       needsReference ||
                       busy ||
                       (model !== null && !model.available)
