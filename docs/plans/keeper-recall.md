@@ -28,6 +28,12 @@ The 16-shoot summary combines studies conducted at different times. Some were us
 2. Record the initial verdict, exact missed frames and minimum review length. Check whether misses are mainly the wrong frame from a burst, a distinct moment that never appeared, or an unscored file. **Gained / lost** reveals what another ranking would change. Count any extra photos opened.
 3. Use **Export comparison** to save aggregate counts and open them in **Your tests**. Choose any proposed change on development shoots, freeze that choice and test on separate unseen shoots. Report the result of each shoot, including failures. Do not select a different winning ranking after reading the answers.
 
+### Testing a parent folder of separate shoots
+
+When each folder represents one shoot, choose that scope **before looking at scores**. Treat photos directly inside the parent as their own shoot. Use one independently selected keeper set for the tree, assign each original to its containing folder, and run the same method and settings separately in every folder. Do not infer keepers from dates, filenames, or which folder contains an image. If the folders describe unrelated storage choices, use the whole collection or choose the actual shoots separately.
+
+The proposed first test on a supported Mac is Apple Vision, grouping off, at 30% in each folder. Rank, normalize and group frames within each shoot only. Round the budget down in each folder without transferring unused slots. A two-photo folder has zero slots at 30%. A folder with no chosen keepers is unmeasured. Neither can establish success. Record all individual outcomes, including infeasible cases. A pooled average cannot certify the goal. Changing the partition after seeing results makes the new test exploratory.
+
 ## Plan
 
 1. **Establish the baseline.** Reproduce the existing estimates and local Qwen rankings with a fixed set of keeper IDs and a separate review budget. On the 60-photo DIV2K regression set the AI editor’s top 12 Portfolio picks are fixed. Both shipping methods found 7 of those 12 in 18 picks. This is a regression test for editorial agreement.
