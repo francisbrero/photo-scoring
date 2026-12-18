@@ -14,22 +14,17 @@ class TestSchemaCompatibility:
 
     def get_migration_columns(self, table_name: str) -> set[str]:
         """Extract column names from migration files, including ALTER TABLE additions."""
-        migration_files = {
-            "scored_photos": "003_scored_photos.sql",
-            "credits": "001_credits.sql",
-            "transactions": "002_transactions.sql",
-            "inference_cache": "004_inference_cache.sql",
-        }
-
-        migration_path = Path(__file__).parent.parent / "migrations" / migration_files[table_name]
-        migration_sql = migration_path.read_text()
+        # Only the canonical migrations are applied by a clean Supabase install.
+        root = Path(__file__).resolve().parents[3]
+        migration_dir = root / "supabase" / "migrations"
+        migration_sql = "\n".join(f.read_text() for f in sorted(migration_dir.glob("*.sql")))
 
         # Extract column definitions from CREATE TABLE
         columns = set()
 
         # Find CREATE TABLE block - handle IF NOT EXISTS
         create_match = re.search(
-            rf"CREATE TABLE\s+(?:IF NOT EXISTS\s+)?{table_name}\s*\((.*?)\);",
+            rf"CREATE TABLE\s+(?:IF NOT EXISTS\s+)?(?:public\.)?{table_name}\s*\((.*?)\);",
             migration_sql,
             re.DOTALL | re.IGNORECASE,
         )
@@ -55,22 +50,12 @@ class TestSchemaCompatibility:
                 if match:
                     columns.add(match.group(1).lower())
 
-        # Also scan all migration files for ALTER TABLE ADD COLUMN on this table
-        migration_dirs = [
-            Path(__file__).parent.parent / "migrations",
-            Path(__file__).parent.parent.parent.parent / "supabase" / "migrations",
-        ]
-        for mdir in migration_dirs:
-            if not mdir.exists():
-                continue
-            for migration_file in sorted(mdir.glob("*.sql")):
-                sql = migration_file.read_text()
-                for alter_match in re.finditer(
-                    rf"ALTER TABLE\s+{table_name}\s+ADD\s+COLUMN\s+(?:IF NOT EXISTS\s+)?(\w+)",
-                    sql,
-                    re.IGNORECASE,
-                ):
-                    columns.add(alter_match.group(1).lower())
+        for alter_match in re.finditer(
+            rf"ALTER TABLE\s+(?:public\.)?{table_name}\s+ADD\s+COLUMN\s+(?:IF NOT EXISTS\s+)?(\w+)",
+            migration_sql,
+            re.IGNORECASE,
+        ):
+            columns.add(alter_match.group(1).lower())
 
         return columns
 
@@ -86,7 +71,10 @@ class TestSchemaCompatibility:
 
         for node in ast.walk(tree):
             # Find function definition
-            if isinstance(node, ast.FunctionDef) and node.name == function_name:
+            if (
+                isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and node.name == function_name
+            ):
                 # Walk inside the function
                 for child in ast.walk(node):
                     # Look for method calls like .update({...})
@@ -126,12 +114,13 @@ class TestSchemaCompatibility:
         return columns
 
     def test_score_update_columns_exist_in_schema(self):
-        """Verify all columns updated in score_photo exist in the migration."""
+        """Verify all columns updated in score_library_photo exist in the migration."""
         migration_columns = self.get_migration_columns("scored_photos")
 
-        router_path = Path(__file__).parent.parent / "api" / "routers" / "photos.py"
-        code_columns = self.get_code_columns_for_update(router_path, "score_photo")
+        router_path = Path(__file__).parent.parent / "api" / "services" / "library.py"
+        code_columns = self.get_code_columns_for_update(router_path, "score_library_photo")
 
+        assert code_columns, "No score update found by schema check"
         # Check that all code columns exist in migration
         missing_columns = code_columns - migration_columns
         assert not missing_columns, (
@@ -141,18 +130,20 @@ class TestSchemaCompatibility:
         )
 
     def test_upload_insert_columns_exist_in_schema(self):
-        """Verify all columns inserted in upload_photo exist in the migration."""
+        """Verify all columns inserted in save_library_photo exist in the migration."""
         migration_columns = self.get_migration_columns("scored_photos")
 
-        router_path = Path(__file__).parent.parent / "api" / "routers" / "photos.py"
+        router_path = Path(__file__).parent.parent / "api" / "services" / "library.py"
         code_columns = self.get_code_columns_for_insert(router_path, "scored_photos")
 
-        missing_columns = code_columns - migration_columns
-        assert not missing_columns, (
-            f"Columns used in code but not in migration: {missing_columns}\n"
-            f"Migration columns: {migration_columns}\n"
-            f"Code columns: {code_columns}"
-        )
+        assert code_columns, "No upload insert found by schema check"
+        assert code_columns <= migration_columns
+
+    def test_fresh_install_has_photo_pipeline_tables(self):
+        for table in ["features_cache", "scoring_queue", "triage_jobs", "triage_photos"]:
+            assert "id" in self.get_migration_columns(table)
+        assert "image_hash" in self.get_migration_columns("scored_photos")
+        assert "critique" in self.get_migration_columns("inference_cache")
 
     def test_credits_columns_exist_in_schema(self):
         """Verify credits table columns match schema."""
@@ -165,14 +156,10 @@ class TestSchemaCompatibility:
             f"Expected columns {expected} not all in migration: {migration_columns}"
         )
 
-    def test_no_scored_at_column_in_photos_router(self):
-        """Verify photos.py doesn't use scored_at (it uses updated_at)."""
-        router_path = Path(__file__).parent.parent / "api" / "routers" / "photos.py"
-        source = router_path.read_text()
-
-        assert "scored_at" not in source, (
-            "Found 'scored_at' in photos.py - this column doesn't exist. Use 'updated_at' instead."
-        )
+    def test_no_scored_at_column_in_photo_library(self):
+        api = Path(__file__).parent.parent / "api"
+        for path in ["routers/photos.py", "services/library.py"]:
+            assert "scored_at" not in (api / path).read_text(), f"Use updated_at in {path}"
 
     def test_inference_cache_columns_exist(self):
         """Verify inference_cache table columns match what code uses."""
@@ -238,7 +225,7 @@ class TestMigrationSyntax:
             has_alter = "ALTER TABLE" in content
             has_create_function = "CREATE OR REPLACE FUNCTION" in content
             has_create_policy = "CREATE POLICY" in content
-            assert has_create or has_alter or has_create_function or has_create_policy, (
-                f"Supabase migration {migration_file.name} doesn't contain "
-                f"CREATE TABLE, ALTER TABLE, CREATE FUNCTION, or CREATE POLICY"
-            )
+            has_alter_function = "ALTER FUNCTION" in content
+            assert any(
+                [has_create, has_alter, has_create_function, has_create_policy, has_alter_function]
+            ), f"Supabase migration {migration_file.name} does not contain DDL"

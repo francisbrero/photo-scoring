@@ -1,8 +1,8 @@
 version: "1.0"
 
 model:
-  name: "local/qwen2-vl-2b-instruct"
-  version: "1.0"
+  name: "local/qwen3-vl-2b-instruct"
+  version: "local-review-v5"
   backend: "local"
 
 weights:

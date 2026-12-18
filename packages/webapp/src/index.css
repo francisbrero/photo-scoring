@@ -3,10 +3,10 @@
 /* Custom theme for Photo Score Viewer */
 @theme inline {
   /* Background colors */
-  --color-ps-bg: #1a1a2e;
-  --color-ps-card: #16213e;
-  --color-ps-accent: #0f3460;
-  --color-ps-highlight: #e94560;
+  --color-ps-bg: #101113;
+  --color-ps-card: #18191d;
+  --color-ps-accent: #303139;
+  --color-ps-highlight: #b6a0ff;
 
   /* Score colors */
   --color-score-excellent: #4ade80;
@@ -26,13 +26,14 @@
   -moz-osx-font-smoothing: grayscale;
 
   /* Dark theme (default) CSS variables */
-  --bg-primary: #1a1a2e;
-  --bg-secondary: #16213e;
-  --bg-tertiary: #0f3460;
+  --bg-primary: #101113;
+  --bg-secondary: #18191d;
+  --bg-tertiary: #303139;
   --text-primary: #f3f4f6;
   --text-secondary: #9ca3af;
-  --text-muted: #6b7280;
-  --border-color: #0f3460;
+  --text-muted: #a1a1ac;
+  --cloud-accent: #c0adff;
+  --border-color: #303139;
 }
 
 .light-theme {
@@ -41,41 +42,12 @@
   --bg-tertiary: #e2e8f0;
   --text-primary: #1e293b;
   --text-secondary: #475569;
-  --text-muted: #94a3b8;
+  --text-muted: #64748b;
+  --cloud-accent: #633cc2;
   --border-color: #e2e8f0;
 }
 
 body {
   min-width: 320px;
   min-height: 100vh;
-}
-
-/* Ken Burns effect for carousel images */
-@keyframes ken-burns {
-  0% {
-    transform: scale(1);
-  }
-  100% {
-    transform: scale(1.1);
-  }
-}
-
-.animate-ken-burns {
-  animation: ken-burns 8s ease-out forwards;
-}
-
-/* Scroll indicator animation */
-@keyframes scroll-down {
-  0% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
-.animate-scroll-down {
-  animation: scroll-down 1.5s ease-in-out infinite;
 }

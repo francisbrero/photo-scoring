@@ -1,30 +1,22 @@
-"""Triage service for grid-based photo filtering.
+"""Create contact sheets and rank grid selections in the hosted API."""
 
-Uses the photo_score.triage module for grid generation and model inference.
-"""
-
+import asyncio
 import base64
 import io
 import logging
 import re
-import uuid
+from collections import Counter
 from datetime import UTC, datetime
+from itertools import zip_longest
 
 import httpx
-from PIL import Image, ImageOps
+from PIL import Image
 from supabase import Client
 
 from ..config import get_settings
+from .images import prepare_preview
 
 logger = logging.getLogger(__name__)
-
-# Try to import HEIC support
-try:
-    import pillow_heif
-
-    pillow_heif.register_heif_opener()
-except ImportError:
-    pass
 
 # Grid settings
 COARSE_GRID_SIZE = 20  # 20x20 = 400 photos per grid
@@ -37,8 +29,8 @@ ROW_LABELS = "ABCDEFGHIJKLMNOPQRST"
 
 # Models for triage (same as composite scoring)
 TRIAGE_MODELS = [
-    "qwen/qwen2.5-vl-72b-instruct",
-    "google/gemini-2.5-flash",
+    "qwen/qwen3-vl-235b-a22b-instruct",
+    "google/gemini-3.1-flash-lite",
 ]
 
 # Coordinate pattern for parsing model responses
@@ -78,84 +70,35 @@ class TriageService:
     def __init__(self, supabase: Client):
         self.supabase = supabase
         self.settings = get_settings()
-        self.http_client = httpx.Client(timeout=180.0)
+        self.http_client: httpx.Client | None = None
 
-    async def create_job(
-        self,
-        user_id: str,
-        target: str = "10%",
-        criteria: str = "standout",
-        passes: int = 2,
-        job_id: str | None = None,
-    ) -> dict:
-        """Create a new triage job.
-
-        Args:
-            user_id: The user's ID.
-            target: Selection target (e.g., "10%" or "50").
-            criteria: Selection criteria.
-            passes: Number of passes (1 or 2).
-            job_id: Optional pre-generated job ID (for client-side uploads).
-
-        Returns:
-            The created job record.
-        """
-        if job_id is None:
-            job_id = str(uuid.uuid4())
-
-        result = (
+    async def claim_job(self, job_id: str, user_id: str) -> bool:
+        """Only one of the API and optional worker can start the paid grid calls."""
+        claim = (
             self.supabase.table("triage_jobs")
-            .insert(
+            .update(
                 {
-                    "id": job_id,
-                    "user_id": user_id,
-                    "status": "pending",
-                    "target": target,
-                    "criteria": criteria,
-                    "passes": passes,
-                    "phase": "uploading",
+                    "status": "processing",
+                    "phase": "coarse_pass",
+                    "started_at": datetime.now(UTC).isoformat(),
                 }
             )
-            .execute()
+            .eq("id", job_id)
+            .eq("user_id", user_id)
+            .in_("status", ["pending", "processing"])
+            .in_("phase", ["uploading", "grid_generation"])
         )
+        return bool((await asyncio.to_thread(claim.execute)).data)
 
-        return result.data[0] if result.data else {"id": job_id}
-
-    async def add_photo_to_job(
-        self,
-        job_id: str,
-        original_filename: str,
-        storage_path: str,
-        image_hash: str | None = None,
-        file_size: int | None = None,
-    ) -> dict:
-        """Add a photo to a triage job.
-
-        Args:
-            job_id: The triage job ID.
-            original_filename: Original filename.
-            storage_path: Path in Supabase storage.
-            image_hash: SHA256 hash of image content.
-            file_size: File size in bytes.
-
-        Returns:
-            The created photo record.
-        """
-        result = (
-            self.supabase.table("triage_photos")
-            .insert(
-                {
-                    "job_id": job_id,
-                    "original_filename": original_filename,
-                    "storage_path": storage_path,
-                    "image_hash": image_hash,
-                    "file_size": file_size,
-                }
+    async def _mark_selected(self, ids: list[str], column: str) -> None:
+        # Keep each PostgREST filter short, even on a 2,000-photo job.
+        for start in range(0, len(ids), 100):
+            update = (
+                self.supabase.table("triage_photos")
+                .update({column: True})
+                .in_("id", ids[start : start + 100])
             )
-            .execute()
-        )
-
-        return result.data[0] if result.data else {}
+            await asyncio.to_thread(update.execute)
 
     async def update_job_status(
         self,
@@ -193,7 +136,10 @@ class TriageService:
         updates.update(kwargs)
 
         if updates:
-            self.supabase.table("triage_jobs").update(updates).eq("id", job_id).execute()
+            query = self.supabase.table("triage_jobs").update(updates).eq("id", job_id)
+            result = await asyncio.to_thread(query.execute)
+            if not result.data and status != "failed":
+                raise RuntimeError("The triage job was cancelled.")
 
     async def get_job(self, job_id: str, user_id: str) -> dict | None:
         """Get a triage job by ID.
@@ -205,54 +151,53 @@ class TriageService:
         Returns:
             The job record or None.
         """
-        result = (
+        query = (
             self.supabase.table("triage_jobs")
             .select("*")
             .eq("id", job_id)
             .eq("user_id", user_id)
-            .execute()
+            .gt("expires_at", datetime.now(UTC).isoformat())
         )
-
+        result = await asyncio.to_thread(query.execute)
         return result.data[0] if result.data else None
 
-    async def get_active_jobs(self, user_id: str) -> list[dict]:
-        """Get all active (pending or processing) triage jobs for a user.
-
-        Args:
-            user_id: The user's ID.
-
-        Returns:
-            List of active job records.
-        """
-        result = (
+    async def get_active_jobs(self, user_id: str, include_completed: bool = False) -> list[dict]:
+        """Include recent selections when the browser asks for resumable results."""
+        states = ["pending", "processing"]
+        if include_completed:
+            states.append("completed")
+        query = (
             self.supabase.table("triage_jobs")
             .select("*")
             .eq("user_id", user_id)
-            .in_("status", ["pending", "processing"])
+            .in_("status", states)
+            .gt("expires_at", datetime.now(UTC).isoformat())
             .order("created_at", desc=True)
-            .execute()
         )
+        return (await asyncio.to_thread(query.execute)).data or []
 
-        return result.data or []
-
-    async def get_job_photos(self, job_id: str, selected_only: bool = False) -> list[dict]:
-        """Get photos for a triage job.
-
-        Args:
-            job_id: The triage job ID.
-            selected_only: If True, only return selected photos.
-
-        Returns:
-            List of photo records.
-        """
-        query = self.supabase.table("triage_photos").select("*").eq("job_id", job_id)
-
-        if selected_only:
-            query = query.eq("final_selected", True)
-
-        result = query.order("created_at").execute()
-
-        return result.data or []
+    async def get_job_photos(
+        self, job_id: str, selected_only: bool = False, *, photo_id: str | None = None
+    ) -> list[dict]:
+        """Read a whole job, including jobs above the PostgREST row limit."""
+        photos: list[dict] = []
+        page_size = 500
+        while True:
+            query = self.supabase.table("triage_photos").select("*").eq("job_id", job_id)
+            if selected_only:
+                query = query.eq("final_selected", True)
+            if photo_id:
+                query = query.eq("id", photo_id)
+            page = (
+                query.order("input_index")
+                .order("created_at")
+                .order("id")
+                .range(len(photos), len(photos) + page_size - 1)
+            )
+            rows = (await asyncio.to_thread(page.execute)).data or []
+            photos.extend(rows)
+            if len(rows) < page_size:
+                return photos
 
     async def run_triage(self, job_id: str, user_id: str) -> dict:
         """Run the triage process for a job.
@@ -295,27 +240,21 @@ class TriageService:
             criteria = job["criteria"]
             passes = job.get("passes", 2)
 
-            # Update job status
-            await self.update_job_status(
-                job_id,
-                status="processing",
-                phase="coarse_pass",
-                total_input=total_photos,
-                started_at=datetime.now(UTC).isoformat(),
-            )
-
             # Calculate target percentage
             if target.endswith("%"):
                 target_pct = float(target[:-1])
+                target_count = max(1, int(total_photos * target_pct / 100))
             else:
-                target_count = int(target)
+                target_count = min(total_photos, int(target))
                 target_pct = 100.0 * target_count / total_photos
 
             # Pass 1: Coarse selection with 20x20 grids
             # Images are downloaded per-grid to minimize memory usage
 
             # Be more permissive in coarse pass
-            coarse_target_pct = min(target_pct * 2.5, 50.0)
+            coarse_target_pct = (
+                max(target_pct, min(target_pct * 2.5, 50.0)) if passes == 2 else target_pct
+            )
 
             coarse_selected, coarse_grids, coarse_calls = await self._run_pass(
                 job_id,
@@ -327,11 +266,7 @@ class TriageService:
                 pass_name="coarse",
             )
 
-            # Mark coarse selections
-            for photo_id in coarse_selected:
-                self.supabase.table("triage_photos").update({"selected_coarse": True}).eq(
-                    "id", photo_id
-                ).execute()
+            await self._mark_selected(coarse_selected, "selected_coarse")
 
             logger.info(f"[TRIAGE] Coarse pass: {len(coarse_selected)}/{total_photos} selected")
 
@@ -344,7 +279,7 @@ class TriageService:
             fine_grids = 0
             fine_calls = 0
 
-            if passes == 2 and len(fine_photos) > 0:
+            if passes == 2 and len(fine_photos) > target_count:
                 # Pass 2: Fine selection with 4x4 grids
                 await self.update_job_status(job_id, phase="fine_pass")
 
@@ -361,25 +296,15 @@ class TriageService:
                     pass_name="fine",
                 )
 
-                # Mark fine selections
-                for photo_id in fine_selected:
-                    self.supabase.table("triage_photos").update({"selected_fine": True}).eq(
-                        "id", photo_id
-                    ).execute()
+                await self._mark_selected(fine_selected, "selected_fine")
 
                 final_selected = fine_selected
                 logger.info(f"[TRIAGE] Fine pass: {len(fine_selected)}/{len(fine_photos)} selected")
 
-            # Trim to exact target
-            target_count = max(1, int(total_photos * target_pct / 100))
-            if len(final_selected) > target_count:
-                final_selected = set(list(final_selected)[:target_count])
+            # The pass returns a ranked list, with deterministic tie breaking.
+            final_selected = final_selected[:target_count]
 
-            # Mark final selections
-            for photo_id in final_selected:
-                self.supabase.table("triage_photos").update({"final_selected": True}).eq(
-                    "id", photo_id
-                ).execute()
+            await self._mark_selected(final_selected, "final_selected")
 
             # Update job as complete
             await self.update_job_status(
@@ -493,7 +418,7 @@ class TriageService:
         target_pct: float,
         criteria: str,
         pass_name: str,
-    ) -> tuple[set[str], int, int]:
+    ) -> tuple[list[str], int, int]:
         """Run a single triage pass.
 
         Memory optimization: Downloads images one at a time, creates thumbnails
@@ -518,7 +443,7 @@ class TriageService:
         photos_per_grid = grid_size * grid_size
         num_grids = (len(photos) + photos_per_grid - 1) // photos_per_grid
 
-        selected_ids: set[str] = set()
+        picks: list[list[str]] = []
         api_calls = 0
 
         for grid_idx in range(num_grids):
@@ -535,7 +460,9 @@ class TriageService:
 
             # Download images ONE AT A TIME and create thumbnails (memory optimization)
             # Only thumbnails stay in memory, raw image bytes are discarded immediately
-            thumbnails = self._download_thumbnails_streaming(batch_photos, thumbnail_size)
+            thumbnails = await asyncio.to_thread(
+                self._download_thumbnails_streaming, batch_photos, thumbnail_size
+            )
 
             logger.info(
                 f"[TRIAGE] Grid {grid_idx + 1}/{num_grids}: "
@@ -559,9 +486,9 @@ class TriageService:
             thumbnails.clear()
             gc.collect()
 
-            # Build prompt
-            rows = min(grid_size, (len(batch_photos) + grid_size - 1) // grid_size)
-            cols = min(grid_size, len(batch_photos))
+            # Describe the grid that was actually produced, even when some downloads failed.
+            rows = min(grid_size, (len(coord_to_id) + grid_size - 1) // grid_size)
+            cols = min(grid_size, len(coord_to_id))
             last_row = ROW_LABELS[rows - 1]
             coord_range = f"A1-{last_row}{cols}"
 
@@ -569,7 +496,7 @@ class TriageService:
                 rows=rows,
                 cols=cols,
                 coord_range=coord_range,
-                total_photos=len(batch_photos),
+                total_photos=len(coord_to_id),
                 target_pct=target_pct,
                 criteria=criteria,
                 pass_name=pass_name,
@@ -577,44 +504,21 @@ class TriageService:
 
             logger.info(f"[TRIAGE] Grid {grid_idx + 1}/{num_grids}: querying vision models")
 
-            # Query models (union consensus)
-            union_coords: set[str] = set()
+            votes: Counter[str] = Counter()
             for model_id in TRIAGE_MODELS:
+                api_calls += 1
                 try:
-                    logger.info(f"[TRIAGE] Calling model: {model_id}")
-                    coords = await self._query_model(grid_image, prompt, model_id)
-                    logger.info(
-                        f"[TRIAGE] Model {model_id} returned "
-                        f"{len(coords)} coordinates: "
-                        f"{list(coords)[:10]}"
-                    )
-                    union_coords.update(coords)
-                    api_calls += 1
-                except Exception as e:
-                    logger.error(f"[TRIAGE] Model {model_id} FAILED: {e}")
-                    import traceback
-
-                    logger.error(traceback.format_exc())
-                    api_calls += 1
-
-            # Map coordinates to photo IDs
-            logger.info(
-                f"[TRIAGE] Union has {len(union_coords)} coords, "
-                f"coord_to_id has {len(coord_to_id)} mappings"
-            )
-            mapped_count = 0
-            for coord in union_coords:
-                coord_upper = coord.upper()
-                if coord_upper in coord_to_id:
-                    selected_ids.add(coord_to_id[coord_upper])
-                    mapped_count += 1
-                else:
-                    logger.warning(f"[TRIAGE] Coord {coord_upper} not in mapping")
-            logger.info(
-                f"[TRIAGE] Grid {grid_idx + 1}: "
-                f"mapped {mapped_count} coords to photo IDs, "
-                f"total selected: {len(selected_ids)}"
-            )
+                    votes.update(await self._query_model(grid_image, prompt, model_id))
+                except Exception as exc:
+                    logger.warning("Grid review failed with %s: %s", model_id, exc)
+            selected = [
+                coord_to_id[key]
+                for key in sorted(coord_to_id, key=lambda coord: -votes[coord])
+                if votes[key]
+            ]
+            if not selected:
+                raise RuntimeError("No matching grid coordinates returned by any model")
+            picks.append(selected)
 
             # Update progress
             await self.update_job_status(job_id, current_step=grid_idx + 1, total_steps=num_grids)
@@ -624,6 +528,9 @@ class TriageService:
             del coord_to_id
             gc.collect()
 
+        if not picks:
+            raise RuntimeError("No usable thumbnails were downloaded")
+        selected_ids = [item for group in zip_longest(*picks) for item in group if item is not None]
         return selected_ids, num_grids, api_calls
 
     def _generate_grid_from_thumbnails(
@@ -848,12 +755,7 @@ class TriageService:
             PIL Image thumbnail.
         """
         with Image.open(io.BytesIO(img_bytes)) as img:
-            # Apply EXIF orientation
-            img = ImageOps.exif_transpose(img)
-
-            # Convert to RGB
-            if img.mode not in ("RGB", "L"):
-                img = img.convert("RGB")
+            img = prepare_preview(img)
 
             # Center crop to square
             width, height = img.size
@@ -994,10 +896,14 @@ Do not include any explanation or other text. Just the coordinates."""
             "Content-Type": "application/json",
         }
 
-        response = self.http_client.post(OPENROUTER_API_URL, json=payload, headers=headers)
+        if self.http_client is None:
+            self.http_client = httpx.Client(timeout=180.0)
+        response = await asyncio.to_thread(
+            self.http_client.post, OPENROUTER_API_URL, json=payload, headers=headers
+        )
 
         if response.status_code != 200:
-            raise RuntimeError(f"API error {response.status_code}: {response.text}")
+            raise RuntimeError(f"OpenRouter returned HTTP {response.status_code}")
 
         result = response.json()
         content = result["choices"][0]["message"]["content"]
@@ -1006,7 +912,8 @@ Do not include any explanation or other text. Just the coordinates."""
         coords = set()
         matches = COORD_PATTERN.findall(content)
         for row_letter, col_num in matches:
-            coords.add(f"{row_letter.upper()}{col_num}")
+            if 1 <= int(col_num) <= COARSE_GRID_SIZE:
+                coords.add(f"{row_letter.upper()}{col_num}")
 
         return coords
 
@@ -1055,30 +962,20 @@ Output ONLY the coordinates (e.g., A1, C3, B2), separated by commas or spaces.
 
 Do not include any explanation or other text. Just the coordinates."""
 
-        # Try models in order
-        all_coords = set()
+        # Treat empty or malformed output as a failed review so the caller
+        # can refund the grid instead of reporting an empty success.
         for model_id in TRIAGE_MODELS:
             try:
-                coords = await self._query_model(grid_bytes, prompt, model_id)
-                all_coords.update(coords)
-                if coords:
-                    break  # Use first model that returns results
-            except Exception:
+                labels = await self._query_model(grid_bytes, prompt, model_id)
+            except Exception as exc:
+                logger.warning("Grid review failed with %s: %s", model_id, exc)
                 continue
-
-        # Convert coordinate strings (like "A1", "B3") to (row, col) tuples
-        result = []
-        for coord_str in all_coords:
-            # Parse "A1" -> (0, 0), "B3" -> (1, 2)
-            matches = COORD_PATTERN.findall(coord_str)
-            if matches:
-                row_letter, col_num = matches[0]
-                row_idx = ord(row_letter.upper()) - ord("A")
-                col_idx = int(col_num) - 1
-                result.append((row_idx, col_idx))
-
-        return result
+            if labels:
+                return sorted((ord(key[0]) - ord("A"), int(key[1:]) - 1) for key in labels)
+        raise RuntimeError("No matching grid coordinates returned by any model")
 
     def close(self):
         """Close the HTTP client."""
-        self.http_client.close()
+        if self.http_client is not None:
+            self.http_client.close()
+            self.http_client = None

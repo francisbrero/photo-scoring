@@ -164,6 +164,11 @@ class TestPrompts:
         assert "quality" in desc.lower()
         assert "technical" in desc.lower()
 
+    def test_portfolio_uses_overall_quality(self) -> None:
+        desc = get_criteria_description("portfolio")
+        assert "overall quality" in desc
+        assert "composition" in desc and "sharpness" in desc
+
     def test_custom_criteria(self) -> None:
         """Test custom criteria passthrough."""
         custom = "photos with dramatic sunsets"
@@ -273,11 +278,18 @@ class TestOutput:
         # Create an existing symlink
         old_link = output_dir / "old_link.jpg"
         old_link.symlink_to(source_images[0])
+        original = output_dir / source_images[0].name
+        original.write_bytes(b"keep this original")
+        notes = output_dir / "notes.txt"
+        notes.write_text("keep these notes")
 
         created = create_selection_folder(source_images[:2], output_dir, overwrite=True)
 
         assert created == 2
         assert not old_link.exists()  # Old link should be removed
+        assert original.read_bytes() == b"keep this original"
+        assert notes.read_text() == "keep these notes"
+        assert (output_dir / "photo_0_1.jpg").resolve() == source_images[0]
 
     def test_create_selection_folder_exists_error(
         self, tmp_path: Path, source_images: list[Path]

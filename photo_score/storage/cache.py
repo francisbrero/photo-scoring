@@ -15,9 +15,8 @@ from photo_score.storage.models import (
 DEFAULT_CACHE_DIR = Path.home() / ".photo_score"
 DEFAULT_CACHE_DB = DEFAULT_CACHE_DIR / "cache.db"
 
-# Legacy migration identity: all pre-existing rows were produced by cloud
-# inference, so we normalize them to the canonical cloud identity that the
-# desktop sidecar filters on.  This prevents stranding rows after upgrade.
+# Only pre-versioning rows use this historic identity. Never attribute old
+# reviews to a newer model or sync them as newly generated reviews.
 _LEGACY_MODEL_NAME = "anthropic/claude-3.5-sonnet"
 _LEGACY_MODEL_VERSION = "cloud-v1"
 
@@ -38,6 +37,14 @@ class Cache:
         self._ensure_dir()
         self._init_schema()
         self._migrate_schema()
+
+    def get_stats(self) -> dict[str, int]:
+        """Count cached sets of measurements across all model revisions."""
+        with sqlite3.connect(self.db_path) as conn:
+            count = conn.execute(
+                "SELECT COUNT(*) FROM normalized_attributes"
+            ).fetchone()[0]
+        return {"total_entries": count, "cache_size_bytes": self.db_path.stat().st_size}
 
     def _ensure_dir(self) -> None:
         """Ensure cache directory exists."""

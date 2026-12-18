@@ -1,330 +1,141 @@
-# Photo Scoring CLI
+# PhotoScore
 
-A CLI tool that analyzes photo collections using multiple vision models (via OpenRouter), scores them on aesthetic and technical quality, and produces ranked CSV output with educational critiques.
+Turn a folder of photos into a shortlist. Review the strongest frames, inspect six ratings and change the balance between aesthetics and technical quality without repeating the analysis.
 
-## Features
+## Start in your browser
 
-- **Multi-model composite scoring** - Uses Qwen, GPT-4o-mini, and Gemini for weighted consensus
-- **Feature extraction** - Pixtral extracts scene type, lighting, composition details
-- **Aesthetic scoring** - Composition, subject strength, visual appeal (0-1 scale)
-- **Technical scoring** - Sharpness, exposure, noise level (0-1 scale)
-- **LLM-powered critiques** - Educational, photography-instructor-style feedback
-- **Metadata extraction** - AI-generated descriptions and location detection
-- **SQLite caching** - Avoids redundant API calls
-- **Web viewer** - Review photos with scores and submit corrections
-- **HEIC support** - Handles iPhone photos natively
+Use Node.js 22.12 or newer and npm. From the repository root, run
 
-## Installation
-
-```bash
-# Clone the repository
-git clone https://github.com/francisbrero/photo-scoring.git
-cd photo-scoring
-
-# Install with uv (recommended)
-uv sync
-
-# Or with pip
-pip install -e .
+```sh
+npm --prefix packages/webapp ci
+npm --prefix packages/webapp run dev
 ```
 
-## Configuration
+Open the local address Vite prints, usually [localhost:5173](http://localhost:5173). No account, API key, Python environment or database is required for this workflow.
 
-Set your OpenRouter API key:
+1. Try the ten example photos. Their scores and written critiques are illustrative.
+2. Choose **Import photos** or drop files and folders into the workspace. The first successful import replaces the examples. Subsequent imports add distinct photos. You can stop a large import and drop the folder again to resume.
+3. Use **←** and **→** to browse, **F** to favorite, and **Esc** to exit the expanded view. Switch to the grid to compare the collection.
+4. Adjust the weights in **Settings**. The browser remembers the mix. Choose **Favorites** and **Export** to save a ranked CSV of the shortlist. Export from **All photos** to include the full collection.
 
-```bash
-export OPENROUTER_API_KEY="your-api-key"
+Local estimates use brightness, contrast, color, edge distribution and detail. They can miss intent, expression and the difference between deliberate motion and missed focus. Check your originals before making final decisions.
+
+The browser stores resized previews, scores and favorites in IndexedDB for the current origin. A different port, host or browser profile has a separate library. Use the trash icon to remove one preview or **Settings → Clear library** to delete the saved workspace. Export important ratings before clearing browser data. Original files stay untouched.
+
+**Get AI critique** is optional. It sends a resized JPEG to Gemini 3.1 Flash Lite via OpenRouter using the key you enter for that batch. Provider charges apply. The browser saves successful reviews and discards the key. It skips reviewed images in subsequent batches.
+
+## Keep full-resolution favorites
+
+The [desktop app](packages/desktop/README.md) works directly with folders. It can copy favorite originals into a new folder, export ranked scores and automatically shortlist photos with **Triage**. It starts with fast, offline pixel estimates. For on-device critiques, choose **Local AI · Qwen** in the scoring or triage menu and click **Download Local AI**. No account, API key or terminal is required in the packaged app.
+
+```sh
+cd packages/desktop
+npm ci
+(cd sidecar && uv sync --frozen)
+npm run build
+npm start
 ```
 
-Or create a `.env` file:
+For a self-contained macOS build see [local Apple Silicon packaging](packages/desktop/README.md#local-apple-silicon-package). A local build puts a shortcut and ZIP in `packages/release`. The browser's **Settings → Get desktop app** link checks GitHub for published installers.
 
-```
-OPENROUTER_API_KEY=your-api-key
-```
+## Work from the command line
 
-## Usage
+Use [uv](https://docs.astral.sh/uv/) and Python 3.11. The bundled photos make a reproducible first run.
 
-### Score Photos
-
-```bash
-# Basic usage - run calibration on sample images
-python calibrate.py -i /path/to/photos -o scores.csv -n 10
-
-# View results in web interface
-python serve_viewer.py --photos /path/to/photos --csv scores.csv
+```sh
+uv sync --frozen --dev
+uv run --frozen photo-score run -i packages/webapp/public/samples -o scores.csv
+uv run --frozen photo-score rescore -i packages/webapp/public/samples -o adjusted.csv -c configs/quick.yaml
 ```
 
-Open http://localhost:8080 to:
-- View photos sorted by score
-- See aesthetic/technical breakdowns
-- Read detailed critiques and improvement suggestions
-- Adjust scores with sliders
-- Export corrections as JSON/CSV
+Replace the sample path with a photo directory to scan recursively. JPEG, PNG, WebP, HEIC, HEIF and AVIF are recognized. Format support depends on your decoder. The CLI writes paths relative to that directory. Use a new output file or pass `--overwrite` to replace an old CSV.
 
----
+The first run computes six attributes per unique image. SQLite stores them in `~/.photo_score/cache.db` by SHA256 hash, model and revision. Copy [quick.yaml](configs/quick.yaml) and add a section like the one below to favor technical quality, then pass the edited file to `rescore`. Rescoring only reads stored measurements and reports cache misses.
 
-## Architecture
-
-### Processing Pipeline
-
-Each image goes through a 7-step pipeline:
-
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                      IMAGE PROCESSING PIPELINE (7 calls)                     │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                                                                              │
-│  1. FEATURE EXTRACTION (Pixtral 12B)                                        │
-│     └─> scene_type, subject_position, lighting, background, etc.            │
-│                                                                              │
-│  2-3. AESTHETIC SCORING (2 models)                                          │
-│     ├─> Qwen 2.5 VL 72B (50% weight)                                        │
-│     └─> Gemini 2.5 Flash (50% weight)                                       │
-│         └─> composition, subject_strength, visual_appeal (0-1 each)         │
-│                                                                              │
-│  4-5. TECHNICAL SCORING (2 models)                                          │
-│     ├─> Qwen 2.5 VL 72B (50% weight)                                        │
-│     └─> Gemini 2.5 Flash (50% weight)                                       │
-│         └─> sharpness, exposure, noise_level (0-1 each)                     │
-│                                                                              │
-│  6. METADATA EXTRACTION (Pixtral 12B)                                       │
-│     └─> description, location_name, location_country                        │
-│                                                                              │
-│  7. CRITIQUE GENERATION (Gemini 3 Flash - SOTA)                             │
-│     └─> summary, strengths, improvements, key_recommendation                │
-│                                                                              │
-└─────────────────────────────────────────────────────────────────────────────┘
+```yaml
+category_weights:
+  aesthetic: 0.35
+  technical: 0.65
 ```
 
-### Score Computation
+### View CLI results
 
-```
-Final Score = (Aesthetic Score × 0.6) + (Technical Score × 0.4) × 100
+Build the web app once after installing its dependencies. Use the same input directory you scored.
 
-Where:
-  Aesthetic Score = (Composition × 0.4) + (Subject Strength × 0.35) + (Visual Appeal × 0.25)
-  Technical Score = (Sharpness × 0.4) + (Exposure × 0.35) + (Noise Level × 0.25)
-```
-
----
-
-## Prompts
-
-All prompts are defined in `photo_score/inference/prompts_v2.py`:
-
-### 1. Feature Extraction Prompt
-
-Extracts structured metadata about the image:
-
-```
-Output: {
-  scene_type: landscape|portrait|street|architecture|nature|food|event|other
-  main_subject: "brief description"
-  subject_position: center|rule_of_thirds|off_center|multiple
-  background: clean|busy|blurred|contextual
-  lighting: natural_soft|natural_harsh|golden_hour|blue_hour|artificial|mixed|low_light
-  color_palette: vibrant|muted|monochrome|warm|cool|neutral
-  depth_of_field: shallow|medium|deep
-  time_of_day: dawn|morning|midday|afternoon|golden_hour|dusk|night|unknown
-  technical_issues: [blur, noise, overexposed, underexposed, tilted, none]
-  ...
-}
+```sh
+npm --prefix packages/webapp run build
+uv run --frozen python serve_viewer.py -p packages/webapp/public/samples -c scores.csv
 ```
 
-### 2. Aesthetic Scoring Prompt
+The viewer binds to loopback, opens a browser and honors saved scores until you adjust the slider. Favorites and changes in this view last until reload. Export to keep them. Use `--no-open` for a headless server, `--port 0` for a free port, or `--legacy` for the original human correction editor. The editor also works without a web build.
 
-Rates visual/artistic qualities with harsh calibration:
+### Run a vision model locally
 
-```
-Calibration:
-- 0.8-1.0: Exceptional, portfolio-worthy
-- 0.6-0.7: Strong, intentional photography
-- 0.4-0.5: Average, "camera did its job"
-- 0.2-0.3: Below average, tourist snapshot
-- 0.0-0.1: Poor, no aesthetic merit
+The desktop app and CLI share [Qwen3-VL 2B Instruct](https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct) weights, scores and feedback. The model evaluates framing, subject and visual appeal, then writes a description, critique and editing tip. Pillow estimates sharpness, exposure and noise control. Allow 4.26 GB for model weights plus space for PyTorch and working memory. The client selects Apple MPS or CUDA when available. CPU inference can be slow. Try a small folder first.
 
-Output: {
-  composition: 0.0-1.0,
-  subject_strength: 0.0-1.0,
-  visual_appeal: 0.0-1.0,
-  reasoning: "one sentence"
-}
+On Apple Silicon, use native arm64 Python for the optional AI packages. If your existing CLI environment is Intel, run `export UV_PROJECT_ENVIRONMENT="$PWD/build/arm64-venv" UV_PYTHON=cpython-3.11-macos-aarch64-none` in a new shell at the repository root before these commands. The packaged Apple Silicon app manages its own interpreter.
+
+```sh
+uv run --frozen --extra local photo-score hardware
+uv run --frozen --extra local photo-score models download
+uv run --frozen --extra local photo-score run -c configs/local.yaml -i ./photos -o local-reviews.csv
+uv run --frozen photo-score rescore -c configs/local.yaml -i ./photos -o local-revised.csv
 ```
 
-### 3. Technical Scoring Prompt
+The first two steps need internet access to install the optional packages and weights. For subsequent offline runs keep the environment installed and use `uv run --offline --frozen --extra local`. The model reads a preview up to 768 pixels on the long side. Use `models list` to see downloaded weights and `models delete` to remove the current model. Cached scores survive deletion.
 
-Rates camera work and execution:
+### Shortlist a folder
 
-```
-Output: {
-  sharpness: 0.0-1.0,
-  exposure: 0.0-1.0,
-  noise_level: 0.0-1.0 (1.0 = clean, no noise),
-  reasoning: "one sentence"
-}
+```sh
+uv run --frozen photo-score triage -i ./photos -o ./keepers --top 20% -c portfolio
+uv run --frozen --extra local photo-score triage -i ./photos -o ./ai-picks --top 12 --backend local -c standout
 ```
 
-### 4. Metadata Prompt
+Both use the same local ranking functions as desktop **Triage**. The default `quick` backend uses pixel estimates. `local` uses downloaded Qwen. Choose `standout` for aesthetics, `quality` for technical measurements or `portfolio` for the combined rating. Duplicate contents count once. The CLI creates symlinks in a dedicated output folder. See [triage evaluation](evals/triage/README.md) for a comparison against independent ratings.
 
-Extracts description and location:
+For a photo-by-photo comparison, open `packages/release/Photo-Scorer-Triage-Eval.html` if available. To rebuild the offline report from the saved ratings, run `uv run --frozen python -m evals.triage.report --out packages/release/Photo-Scorer-Triage-Eval.html`. The [evaluation instructions](evals/triage/README.md#reproduce-the-comparison) explain how to include public photo previews.
 
-```
-Output: {
-  description: "1-2 sentence description",
-  location_name: "specific place or null",
-  location_country: "country or null"
-}
-```
+### Optional cloud review
 
-### 5. Critique Prompt
+A bare `run` and a weights-only config stay offline, including when a key is available. To send resized previews to OpenRouter, explicitly choose `--backend cloud` or a config naming a cloud model such as [default.yaml](configs/default.yaml). Put `OPENROUTER_API_KEY` in your shell or a private `.env` file. With the latter, run
 
-Generates educational feedback as a photography instructor:
-
-```
-Input context:
-- All extracted features (scene_type, lighting, etc.)
-- All computed scores (composition, sharpness, etc.)
-- Final score
-
-Output: {
-  summary: "2-3 sentences: overall assessment",
-  working_well: [
-    "specific strength with WHY it works",
-    "another strength"
-  ],
-  could_improve: [
-    "specific issue with concrete suggestion",
-    "another improvement with actionable advice"
-  ],
-  key_recommendation: "single most impactful change"
-}
+```sh
+uv run --frozen --env-file .env photo-score run --backend cloud -i ./photos -o reviews.csv
+uv run --frozen photo-score rescore -c configs/default.yaml -i ./photos -o revised.csv
 ```
 
----
+The usual cloud review requests the six attributes, description, critique and an edit suggestion together. Retries can increase request counts. If the key, model or service is unavailable, the batch stops with a nonzero exit code and saves completed reviews. Rerun with a fresh CSV path or `--overwrite` to reuse them. The model and prompt revision are recorded with the results. CLI exports may include EXIF capture dates and GPS coordinates. Check them before sharing.
 
-## Scoring System
+| Workflow | Behavior |
+| --- | --- |
+| `run` with [quick.yaml](configs/quick.yaml) | CPU estimates via Pillow, also used in Electron |
+| `run` with [default.yaml](configs/default.yaml) | Gemini 3.1 Flash Lite via OpenRouter |
+| `calibrate` | Compares Qwen3 VL 235B and Gemini across seven requests per image. The `calibrate.py` entry point is retained. |
+| `triage --backend cloud` | Sends labeled contact sheets to the vision models. Supports custom text with `--criteria`. Provider charges apply. |
+| `benchmark` | Measures model responses on chosen tasks. Requires a key and incurs charges. |
+| `run` with [local.yaml](configs/local.yaml) | Downloaded Qwen3-VL 2B. The separate `auto` backend can fall back to paid cloud inference. |
 
-### Score Tiers
+Use `uv run --frozen photo-score COMMAND --help` for flags. The default score combines aesthetics at 60% and technical quality at 40%. Within each group the three attributes carry weights of 40%, 35% and 25%. Very low sharpness and exposure reduce the result. A high `noise_level` means a cleaner image.
 
-| Score | Tier | Description |
-|-------|------|-------------|
-| 85-100 | Excellent | Portfolio-worthy, exceptional |
-| 70-84 | Strong | Intentional, well-executed |
-| 50-69 | Competent | Solid, "camera did its job" |
-| 30-49 | Tourist | Below average snapshot |
-| 0-29 | Flawed | Technical issues, poor composition |
+## Project guide
 
-### Why Multi-Model?
+- [Web workspace](packages/webapp/README.md) includes the private studio, CSV viewer and optional account routes.
+- [Desktop companion](packages/desktop/README.md) uses Electron and a local Python sidecar.
+- [Hosted API](packages/api/README.md) uses FastAPI and Supabase. Hosted uploads store originals remotely.
+- [Architecture](ARCHITECTURE.md) covers the cache and data flow. [Refresh log](docs/refresh.md) records assumptions, model choices, verification and limitations.
 
-Using 3 models for scoring provides:
-- **Robustness** - Reduces impact of any single model's biases
-- **Consensus** - Weighted average smooths outlier scores
-- **Calibration** - Different models catch different issues
+## Run checks
 
----
-
-## Model Configuration
-
-| Task | Model | Weight | Cost/call |
-|------|-------|--------|-----------|
-| Feature Extraction | Pixtral 12B | - | ~$0.0003 |
-| Aesthetic Scoring | Qwen 2.5 VL 72B | 50% | ~$0.0002 |
-| Aesthetic Scoring | Gemini 2.5 Flash | 50% | ~$0.0008 |
-| Technical Scoring | Qwen 2.5 VL 72B | 50% | ~$0.0002 |
-| Technical Scoring | Gemini 2.5 Flash | 50% | ~$0.0008 |
-| Metadata | Pixtral 12B | - | ~$0.0003 |
-| Critique | **Gemini 3 Flash** | - | ~$0.002 |
-
-**Cost per image:** ~$0.005 (7 API calls)
-
-**Batch costs:**
-- 100 images: ~$0.50
-- 1,000 images: ~$5.00
-
-> **Note:** Gemini 3 Flash Preview is used for critiques due to superior reasoning. GPT-4o-mini was removed because it encodes images as ~37,000 tokens (vs ~3,000 for other models), making it 10x more expensive without improving quality.
-
----
-
-## Project Structure
-
-```
-photo-scoring/
-├── calibrate.py               # Main calibration script
-├── serve_viewer.py            # Web viewer server
-├── photo_score/
-│   ├── inference/
-│   │   ├── client.py          # OpenRouter API client
-│   │   ├── prompts_v2.py      # All prompt templates ⭐
-│   │   └── schemas.py         # Pydantic response models
-│   ├── scoring/
-│   │   ├── composite.py       # Multi-model scoring engine ⭐
-│   │   ├── reducer.py         # Score computation
-│   │   └── explanations.py    # (legacy) Score explanations
-│   ├── storage/
-│   │   ├── cache.py           # SQLite caching
-│   │   └── models.py          # Data models
-│   ├── ingestion/
-│   │   ├── discover.py        # Image discovery
-│   │   └── metadata.py        # EXIF extraction
-│   └── output/
-│       └── csv_writer.py      # CSV output
-├── configs/
-│   └── default.yaml           # Scoring configuration
-└── tests/
-    └── test_*.py              # Test suite
+```sh
+uv run --frozen pytest -q
+uv run --frozen ruff check .
+uv run --frozen ruff format --check .
+npm --prefix packages/webapp run build
+npm --prefix packages/webapp run lint
+(cd packages/webapp && npx playwright install chromium --only-shell && npm test)
 ```
 
-### Key Files
-
-| File | Purpose |
-|------|---------|
-| `prompts_v2.py` | All prompt templates - edit here to change scoring behavior |
-| `composite.py` | Orchestrates the 9-step pipeline, computes weighted scores |
-| `client.py` | Handles API calls, image encoding, JSON parsing, retries |
-| `calibrate.py` | CLI entry point for batch processing |
-| `serve_viewer.py` | Web UI for reviewing results |
-
----
-
-## Output Format
-
-The CSV output includes:
-
-| Column | Description |
-|--------|-------------|
-| `image_path` | Filename |
-| `final_score` | 0-100 composite score |
-| `aesthetic_score` | 0-1 weighted aesthetic |
-| `technical_score` | 0-1 weighted technical |
-| `composition` | 0-1 composition score |
-| `subject_strength` | 0-1 subject score |
-| `visual_appeal` | 0-1 appeal score |
-| `sharpness` | 0-1 sharpness score |
-| `exposure` | 0-1 exposure score |
-| `noise_level` | 0-1 noise score (1=clean) |
-| `scene_type` | Detected scene type |
-| `lighting` | Detected lighting |
-| `description` | AI-generated description |
-| `explanation` | Structured critique |
-| `improvements` | Actionable suggestions |
-
----
-
-## Development
-
-```bash
-# Run calibration on test images
-python calibrate.py -i test_photos/ -o results.csv -n 10
-
-# Start web viewer
-python serve_viewer.py --photos test_photos/ --csv results.csv
-
-# Run tests
-uv run pytest
-
-# Run specific test
-uv run pytest tests/test_reducer.py -v
-```
+Browser tests use local fixtures and intercept the optional OpenRouter request. The CLI viewer and HEIC fixture tests need the root Python environment. Component READMEs list the remaining checks.
 
 ## License
 

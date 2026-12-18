@@ -1,6 +1,8 @@
+from secrets import compare_digest
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+import httpx
+from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 from pydantic import BaseModel
@@ -9,6 +11,7 @@ from supabase import Client, create_client
 from .config import Settings, get_settings
 
 security = HTTPBearer()
+BearerCredentials = Annotated[HTTPAuthorizationCredentials, Depends(security)]
 
 
 class AuthenticatedUser(BaseModel):
@@ -24,62 +27,69 @@ def get_supabase_client(settings: Annotated[Settings, Depends(get_settings)]) ->
     return create_client(settings.supabase_url, settings.supabase_service_key)
 
 
+def require_internal_key(
+    settings: Annotated[Settings, Depends(get_settings)],
+    x_internal_key: Annotated[str | None, Header()] = None,
+) -> None:
+    """Keep worker credentials out of request URLs and access logs."""
+    if not x_internal_key or not compare_digest(
+        x_internal_key.encode(), settings.internal_api_key.encode()
+    ):
+        raise HTTPException(401, "Invalid internal API key")
+
+
 async def get_current_user(
-    credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
+    credentials: BearerCredentials,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> AuthenticatedUser:
-    """Validate JWT and extract user information.
-
-    Raises HTTPException 401 if token is invalid or expired.
-    Supports both HS256 (email/password) and RS256 (OAuth) tokens.
-    """
+    """Verify legacy shared-secret JWTs locally and asymmetric tokens via Supabase Auth."""
     token = credentials.credentials
-
     try:
-        # First, try to decode without verification to check the algorithm
-        unverified = jwt.get_unverified_header(token)
-        alg = unverified.get("alg", "HS256")
-
-        if alg == "HS256":
-            # Email/password auth - verify with JWT secret
+        algorithm = jwt.get_unverified_header(token).get("alg")
+        if algorithm == "HS256" and settings.supabase_jwt_secret:
             payload = jwt.decode(
                 token,
                 settings.supabase_jwt_secret,
                 algorithms=["HS256"],
                 audience="authenticated",
+                options={"require_aud": True, "require_sub": True, "require_exp": True},
             )
+            user_id = payload["sub"]
+        elif algorithm in ("RS256", "ES256"):
+            # Never use unverified claims for a service-key database query.
+            async with httpx.AsyncClient(timeout=8) as client:
+                response = await client.get(
+                    settings.supabase_url.rstrip("/") + "/auth/v1/user",
+                    headers={
+                        "apikey": settings.supabase_service_key,
+                        "Authorization": f"Bearer {token}",
+                    },
+                )
+            if response.status_code in (400, 401, 403):
+                raise JWTError("Rejected token")
+            response.raise_for_status()
+            payload = response.json()
+            if not isinstance(payload, dict) or payload.get("aud") != "authenticated":
+                raise JWTError("Invalid user")
+            user_id = payload.get("id")
         else:
-            # Other algorithms (ES256, RS256) - Supabase handles verification
-            # The token was issued by Supabase, so we trust it
-            # but verify the structure and audience
-            payload = jwt.decode(
-                token,
-                settings.supabase_jwt_secret,
-                algorithms=["HS256", "RS256", "ES256"],
-                audience="authenticated",
-                options={"verify_signature": False},  # Supabase already verified
-            )
+            raise JWTError("Unsupported algorithm")
 
-        user_id = payload.get("sub")
-        if user_id is None:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid token: missing subject",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-
+        if not isinstance(user_id, str) or not user_id:
+            raise JWTError("Missing subject")
         return AuthenticatedUser(
             id=user_id,
             email=payload.get("email"),
             role=payload.get("role", "authenticated"),
         )
-
-    except JWTError as e:
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="Authentication unavailable") from exc
+    except (JWTError, ValueError, TypeError, AttributeError) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid token: {e}",
+            detail="Invalid or expired token",
             headers={"WWW-Authenticate": "Bearer"},
-        ) from e
+        ) from exc
 
 
 # Type aliases for dependency injection

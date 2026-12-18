@@ -1,517 +1,57 @@
-# Architecture Overview
+# PhotoScore architecture
 
-This document describes the architecture for Photo Scoring, supporting both a standalone Electron desktop app and a cloud-hosted service.
+The basic unit of work is an image review. It contains six normalized attributes and optional feedback. Sorting, filtering and changing weights use the attributes already available. See the [quick start](README.md) for running examples and the [refresh log](docs/refresh.md) for assumptions and verification.
 
-## Design Principles
+## Where the photo goes
 
-1. **Image privacy varies by mode** — see [Product Modes](#product-modes) below for per-mode data-flow details
-2. **Inference once, score many** - Expensive vision model calls are cached; scoring/recommendations run from cached attributes
-3. **Offline-first** - Desktop app works fully offline once images are scored
-4. **Cloud-optional** - Cloud sync enables cross-device history, aggregate recommendations, and backup
+| Entry point | Processing | Saved data |
+| --- | --- | --- |
+| Browser studio at `/` | Local pixel measurements. Optional OpenRouter review sends a resized JPEG after explicit confirmation. | IndexedDB on the current origin stores previews, ratings, written reviews and favorites. |
+| CLI quick mode | Local Pillow measurements | SQLite and exported CSV |
+| CLI local AI | Qwen3-VL for aesthetics and feedback, Pillow for technical measurements | SQLite and exported CSV |
+| CLI cloud | Resized JPEG to OpenRouter | SQLite and exported CSV |
+| Desktop | Local estimates by default. Optional offline Qwen for reviews and triage. The OpenRouter key mode sends a resized JPEG directly. Cloud AI sends a resized JPEG and original hash to FastAPI. | SQLite, Electron preferences and favorites, plus account cache for hosted results |
+| Account web app at `/cloud` | Hosted upload to Supabase Storage. FastAPI sends a resized image to OpenRouter. | Cloud storage and account-scoped Postgres rows |
+| CSV viewer | Python serves listed files and scores on loopback. | In-memory favorites and score adjustments until reload or export |
 
-## Product Modes
+In the browser, indexed data belongs to the origin and browser profile. It cannot be shared automatically with the SQLite library. The desktop and CLI use the same local database. A CSV can contain filenames, timestamps, inferred places and GPS coordinates. Treat it as private.
 
-PhotoScorer operates in three distinct modes with different privacy and data-handling profiles:
+## Scoring and identity
 
-| # | Mode | Where image bytes go | What's persisted in cloud | Original photos stored remotely? |
-|---|------|---------------------|--------------------------|----------------------------------|
-| 1 | **Private Mode** (Desktop + own API key) | Sent directly to OpenRouter for triage; scoring still proxied through cloud API | Attributes + hashes | No |
-| 2 | **Credit Mode** (Desktop + cloud credits) | Sent to PhotoScorer API, proxied to OpenRouter | Attributes + hashes | No |
-| 3 | **Web Mode** (Web upload/triage) | Uploaded to Supabase Storage, processed server-side | Original photos + attributes | Yes (user-deletable) |
+All attributes range from 0 to 1. Higher values are better. The default aesthetic group uses composition, subject strength and visual appeal in proportions 40/35/25. The technical group uses sharpness, exposure balance and freedom from noise in the same proportions. The historical field `noise_level` means cleanliness.
 
-**Key distinctions:**
-- In all modes, image data is sent to an AI provider (OpenRouter) for analysis. No mode is fully "local-only."
-- Modes 1 and 2 never store original photos in the cloud — only attributes and hashes are persisted.
-- Mode 3 uploads original photos to cloud storage for server-side processing. Photos are stored to support results and can be deleted by the user at any time.
+The default score is 100 × (0.6 × aesthetic + 0.4 × technical). Sharpness below 0.2 and exposure below 0.1 apply proportional penalties of up to 50% and 30%, multiplied together. [ScoringReducer](photo_score/scoring/reducer.py) reads YAML weights and thresholds. [Shared TypeScript scoring](packages/shared/review.ts) reranks photos in both browser and Electron. The [hosted reducer](packages/api/api/services/scoring.py) uses the same defaults for both new and saved attributes. Pixel measurements use different browser and Pillow primitives, so the two estimators can return different attributes.
 
-See [ADR-012: Explicit Product Modes](docs/adr/012-product-modes.md) for the full decision record.
+[ScoringPipeline](photo_score/scoring/pipeline.py) looks up the SHA256 hash of the original bytes, model identifier and revision. Renaming a file or changing weights leaves this identity intact. Changing the prompt, preprocessing or estimator can change the measurements and requires a new revision. Cached feedback is independent of the user's chosen weights. A missing record in `rescore` is reported and skipped. No inference client is created.
 
-## Key Decisions
+| Python producer | Model | Revision |
+| --- | --- | --- |
+| Quick CLI and desktop | `local/pillow` | `quick-v3` |
+| Local AI CLI and desktop | `local/qwen3-vl-2b-instruct` | `local-review-v5` |
+| Direct OpenRouter CLI and desktop | `google/gemini-3.1-flash-lite` by default | `review-v2` |
+| Hosted account and desktop cloud | `google/gemini-3.1-flash-lite` | `cloud-v2` |
 
-| Decision | Choice | Rationale |
-|----------|--------|-----------|
-| **Sync strategy** | Background, automatic | Better UX; users don't need to think about it |
-| **Offline scoring** | Local inference if powerful machine, else blocked | Balances flexibility with simplicity |
-| **Personality recommendations** | On-demand computation | Simpler architecture; avoids background job complexity |
-| **Scoring configs** | Private only (for now) | Start simple; library feature planned for future |
-| **Auth provider** | Supabase Auth | Unified with PostgreSQL, reduces vendor count |
-| **Payment** | Stripe (future: 402x) | Industry standard; 402x for micropayments later |
-| **Desktop framework** | Electron | Familiar web tech stack; Python sidecar for core logic |
+[Model defaults](photo_score/models.py) are shared by the Python CLI and desktop. The independently deployed [API](packages/api/api/services/openrouter.py) and [browser client](packages/webapp/src/studio/analyze.ts) hold corresponding defaults. Keep the three entry points aligned when updating models. Historical rows retain their original identities. Desktop sync filters by the desktop cloud identity. Supabase stores paid results by user and image hash, with the producing model inside the attributes.
 
-## System Architecture
+## Component boundaries
 
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                              Shared Core                                     │
-│   photo_score/ (inference, scoring, explanations) - Python package          │
-└─────────────────────────────────────────────────────────────────────────────┘
+- [Browser](packages/webapp/README.md) uses React and Vite. Its default route avoids initializing authentication. Import hashes before decoding, handles one photo at a time and persists completed results so an interrupted batch can resume. The sample set is separate from imports. A browser OpenRouter key lives in memory for the submitted batch.
+- [CLI](photo_score/cli.py) discovers files recursively. A normal AI cache miss requests scores, a description and a critique together, then validates the response. EXIF is read from the local original. Comparative calibration and contact-sheet triage are distinct opt-in workflows.
+- [Viewer](serve_viewer.py) serves the built React app in CSV mode, or the original correction editor with `--legacy`. It restricts image access to rows in the selected CSV under the specified photo directory. Exported scores from a custom configuration remain visible until the user changes weights.
+- [Desktop](packages/desktop/README.md) starts a Python sidecar on an available loopback port. Electron attaches a session token to the main window's requests to that API. The sidecar reads files, generates previews and uses the Python scoring code. Triage copies checked selections to a separate destination and avoids overwriting existing files.
+- [API](packages/api/README.md) verifies Supabase sessions and checks ownership. [Account reviews](packages/api/api/services/reviews.py) share cached attributes, metadata, features and feedback across four synchronous routes. A short-lived [database claim](supabase/migrations/20261215020000_photo_reviews.sql) coordinates concurrent requests without holding a lock during inference. The provider response and debit commit together. The web upload page uses synchronous scoring. Hosted triage starts background processing. [Permanent library storage](packages/api/api/services/library.py) is shared by uploads and selections from temporary contact sheets. The queue endpoint reserves a credit, starts background processing and shares the same review cache. The [queue transaction](supabase/migrations/20261215030000_queued_reviews.sql) prevents duplicate submissions and repeat refunds. Edge workers are optional.
+- [Credit service](packages/api/api/services/credits.py) calls a [PostgreSQL function](supabase/migrations/20261215010000_credit_changes.sql) with the service role. Each balance change and its transaction commit together under a row lock. Checkout retries reuse the existing purchase by session ID. An account balance read cannot suppress the initial grant. The API publishes available plans to both web billing screens.
 
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                           Electron App (Desktop)                             │
-├─────────────────────────────────────────────────────────────────────────────┤
-│  Frontend (React/Vite)                                                       │
-│  ├── Photo browser & viewer                                                  │
-│  ├── Score dashboard & analytics                                             │
-│  ├── Scoring config editor                                                   │
-│  └── Recommendations UI (individual + personality insights)                  │
-├─────────────────────────────────────────────────────────────────────────────┤
-│  Local Backend (Python sidecar)                                              │
-│  ├── Image discovery & thumbnail generation                                  │
-│  ├── Inference orchestration                                                 │
-│  ├── Local SQLite cache (attributes + metadata)                              │
-│  └── Sync service ←→ Cloud                                                   │
-└─────────────────────────────────────────────────────────────────────────────┘
-              │                                      ▲
-              │ Sync attributes/metadata             │ Pull scoring configs
-              │ (NOT images)                         │ Pull recommendations
-              ▼                                      │
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                           Cloud Backend (Railway)                            │
-├─────────────────────────────────────────────────────────────────────────────┤
-│  API (FastAPI)                                                               │
-│  ├── /auth - User accounts, sessions (Supabase Auth)                         │
-│  ├── /inference - Proxied OpenRouter calls (deducts credits)                 │
-│  ├── /sync - Receive & store user's cached attributes                        │
-│  ├── /recommendations - Individual + aggregate "personality" analysis        │
-│  ├── /configs - Shareable scoring presets                                    │
-│  └── /billing - Credit purchases (Stripe, future: 402x)                      │
-├─────────────────────────────────────────────────────────────────────────────┤
-│  Supabase (PostgreSQL + Auth)                                                │
-│  ├── users, sessions (Supabase Auth)                                         │
-│  ├── credits, transactions                                                   │
-│  ├── cached_attributes (synced from clients)                                 │
-│  ├── scoring_configs (user + community presets)                              │
-│  └── personality_profiles (aggregate user patterns)                          │
-└─────────────────────────────────────────────────────────────────────────────┘
-              │
-              ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                           OpenRouter API                                     │
-│                     (Vision models - Qwen, Gemini)                           │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
+## On-device review and triage
 
-## Data Flow
+The [desktop installer](packages/desktop/sidecar/handlers/local_ai.py) bundles uv, the root dependency lockfile and the [worker](packages/desktop/sidecar/ai_worker.py). Only an explicit setup action installs a managed Python 3.11 interpreter and the locked local dependencies under `~/.photo_score/local-ai`. It reuses the [CLI model directory](photo_score/inference/local/model_manager.py), checks the SHA256 of the pinned weights, tests the processor and records the device and installation identity. Changing the runtime lock or weights requires setup again.
 
-### Inference Flow (Scoring a Photo)
+The scoring worker starts on the first uncached review and communicates over private pipes. It loads local files with the Hub offline, receives no API credentials and exits after three minutes idle. The sidecar validates reviews, uses the CLI cache identity and handles a bad photo separately from a failed model. No local mode falls back to a hosted review.
 
-```
-User clicks "Score" in Electron app
-    │
-    ▼
-┌─────────────────────────────┐
-│ Check local SQLite cache    │
-│ (lookup by SHA256 hash)     │
-└─────────────────────────────┘
-    │
-    ├── Cache HIT ──────────────────────────► Use cached attributes
-    │                                         (free, instant)
-    │
-    └── Cache MISS
-            │
-            ▼
-┌─────────────────────────────┐
-│ Check connection + credits  │
-└─────────────────────────────┘
-            │
-            ├── Online + has credits ────────► Cloud inference
-            │                                  (deducts 1 credit)
-            │
-            ├── Offline + powerful machine ──► Local inference
-            │                                  (free, uses local GPU)
-            │
-            └── Offline + weak machine ──────► Prompt user to
-                                               connect or buy credits
-```
+[Local triage](photo_score/triage/local.py) ranks distinct images by cached aesthetic, technical or default combined scores. Stable file order breaks ties. The [evaluation](evals/triage/README.md) runs this same code and verifies that the saved ratings reproduce the actual shortlist. Remote contact sheets require choosing a paid backend explicitly.
 
-### Cloud Inference Path
+`quick-v3` measures fine detail relative to coarse edges, the distribution of quiet and detailed regions, tonal spread, noise and clipping. For `local-review-v5`, Qwen supplies three integer ratings from 0 to 100. The client divides each by 100 and averages it with the corresponding aesthetic estimate. Both local backends measure technical attributes on a preview made directly from the oriented original, limited to 512 pixels on the long side. The longer Qwen preview is limited to 768 pixels.
 
-```
-┌─────────────────────────────┐
-│ Call cloud /inference       │
-│ (requires authentication)   │
-└─────────────────────────────┘
-            │
-            ▼
-┌─────────────────────────────┐
-│ Cloud backend:              │
-│ 1. Verify user credits      │
-│ 2. Call OpenRouter API      │
-│ 3. Deduct 1 credit          │
-│ 4. Return attributes        │
-└─────────────────────────────┘
-            │
-            ▼
-┌─────────────────────────────┐
-│ Store in local cache        │
-│ + background sync to cloud  │
-└─────────────────────────────┘
-```
+## Maintenance
 
-### Sync Flow (Attributes to Cloud)
-
-Sync runs **automatically in background** whenever the app has connectivity.
-
-```
-Local SQLite                              Supabase PostgreSQL
-┌──────────────────┐                     ┌──────────────────┐
-│ image_id (SHA256)│                     │ image_id (SHA256)│
-│ user_id          │ ───── sync ──────►  │ user_id          │
-│ attributes{}     │   (background,      │ attributes{}     │
-│ metadata{}       │    automatic)       │ metadata{}       │
-│ scored_at        │                     │ synced_at        │
-└──────────────────┘                     └──────────────────┘
-
-Benefits of cloud sync:
-- Cross-device access to scoring history
-- Backup of expensive inference results
-- Enables aggregate "personality" recommendations
-- Survives app reinstall/device change
-```
-
-## Component Details
-
-### Shared Core (`photo_score/`)
-
-The existing Python package, used by both desktop and cloud:
-
-```
-photo_score/
-├── inference/
-│   ├── client.py       # OpenRouter API client
-│   ├── prompts.py      # Vision model prompts
-│   └── schemas.py      # Pydantic response models
-├── scoring/
-│   ├── reducer.py      # Weighted score computation
-│   └── explanations.py # Template-based explanations
-├── storage/
-│   ├── cache.py        # SQLite cache interface
-│   └── models.py       # Data models
-└── recommendations/
-    ├── individual.py   # Per-photo suggestions (exists)
-    └── personality.py  # Aggregate pattern analysis (new)
-```
-
-### Cloud Backend (`packages/api/`)
-
-FastAPI application deployed on Railway:
-
-```
-packages/api/
-├── api/
-│   ├── main.py              # FastAPI app
-│   ├── routers/
-│   │   ├── auth.py          # Supabase Auth integration
-│   │   ├── inference.py     # Proxied OpenRouter calls
-│   │   ├── sync.py          # Attribute sync endpoints
-│   │   ├── recommendations.py
-│   │   ├── configs.py       # Scoring presets CRUD
-│   │   └── billing.py       # Stripe + future 402x
-│   ├── services/
-│   │   ├── credits.py       # Credit management
-│   │   ├── openrouter.py    # API proxy with metering
-│   │   └── personality.py   # Aggregate analysis
-│   ├── models/
-│   │   └── database.py      # SQLAlchemy models
-│   └── dependencies.py      # Auth, DB session
-├── workers/                  # Background jobs (optional)
-│   └── personality_analyzer.py
-├── Dockerfile
-└── railway.toml
-```
-
-### Desktop App (`packages/desktop/`)
-
-Electron app with Python sidecar:
-
-```
-packages/desktop/
-├── main/                     # Electron main process
-│   ├── index.ts
-│   ├── sidecar.ts           # Python process management
-│   └── ipc.ts               # IPC handlers
-├── renderer/                 # React frontend
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── PhotoBrowser/
-│   │   │   ├── ScoreViewer/
-│   │   │   ├── ConfigEditor/
-│   │   │   └── Recommendations/
-│   │   ├── hooks/
-│   │   ├── services/
-│   │   │   ├── api.ts       # Cloud API client
-│   │   │   └── sidecar.ts   # Local Python bridge
-│   │   └── stores/
-│   └── vite.config.ts
-├── sidecar/                  # Python backend
-│   ├── server.py            # Local HTTP/WebSocket server
-│   ├── handlers/
-│   └── pyproject.toml
-├── electron-builder.config.js
-└── package.json
-```
-
-## Database Schema (Supabase)
-
-```sql
--- Users (managed by Supabase Auth)
--- auth.users table is automatic
-
--- Credit balance and transactions
-CREATE TABLE credits (
-    user_id UUID PRIMARY KEY REFERENCES auth.users(id),
-    balance INTEGER NOT NULL DEFAULT 0,
-    updated_at TIMESTAMPTZ DEFAULT NOW()
-);
-
-CREATE TABLE transactions (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID REFERENCES auth.users(id),
-    amount INTEGER NOT NULL,  -- positive = purchase, negative = usage
-    type TEXT NOT NULL,       -- 'purchase', 'inference', 'refund'
-    stripe_payment_id TEXT,
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- Synced attributes from desktop clients
-CREATE TABLE cached_attributes (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID REFERENCES auth.users(id),
-    image_id TEXT NOT NULL,   -- SHA256 hash
-    attributes JSONB NOT NULL,
-    metadata JSONB,           -- EXIF, filename, etc.
-    scored_at TIMESTAMPTZ,
-    synced_at TIMESTAMPTZ DEFAULT NOW(),
-    UNIQUE(user_id, image_id)
-);
-
--- Scoring configuration presets (private only for now, future: shareable library)
-CREATE TABLE scoring_configs (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID REFERENCES auth.users(id),
-    name TEXT NOT NULL,
-    config JSONB NOT NULL,    -- weights, thresholds
-    is_public BOOLEAN DEFAULT FALSE,  -- reserved for future library feature
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- Aggregate personality analysis (computed on-demand, cached)
-CREATE TABLE personality_profiles (
-    user_id UUID PRIMARY KEY REFERENCES auth.users(id),
-    profile JSONB NOT NULL,   -- tendencies, strengths, suggestions
-    photo_count INTEGER,
-    computed_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- Indexes
-CREATE INDEX idx_cached_attributes_user ON cached_attributes(user_id);
-CREATE INDEX idx_cached_attributes_scored ON cached_attributes(scored_at);
-CREATE INDEX idx_transactions_user ON transactions(user_id);
-```
-
-## Credit System
-
-### Pricing Model
-
-```
-Cost to serve: ~$0.005 per image (7 OpenRouter API calls)
-Suggested pricing:
-  - 100 credits  = $2.00  ($0.020/image, 4x margin)
-  - 500 credits  = $8.00  ($0.016/image, 3.2x margin)
-  - 2000 credits = $25.00 ($0.0125/image, 2.5x margin)
-```
-
-### Credit Deduction Flow
-
-```python
-async def process_inference(user_id: str, image_hash: str, image_data: bytes):
-    # 1. Check balance
-    credits = await get_user_credits(user_id)
-    if credits.balance < 1:
-        raise InsufficientCreditsError()
-
-    # 2. Reserve credit (optimistic)
-    await deduct_credit(user_id, amount=1, type='inference')
-
-    try:
-        # 3. Call OpenRouter
-        attributes = await openrouter_client.analyze(image_data)
-
-        # 4. Store result
-        await store_attributes(user_id, image_hash, attributes)
-
-        return attributes
-    except Exception as e:
-        # 5. Refund on failure
-        await add_credit(user_id, amount=1, type='refund')
-        raise
-```
-
-## Personality Recommendations
-
-Personality analysis is computed **on-demand** when the user requests it (not pre-computed).
-
-### Data Points for Analysis
-
-From synced `cached_attributes`, compute aggregate patterns:
-
-```python
-personality_dimensions = {
-    # Aesthetic tendencies
-    "composition_style": {
-        "centered_vs_rule_of_thirds": float,  # -1 to 1
-        "minimalist_vs_complex": float,
-        "tight_vs_loose_framing": float,
-    },
-
-    # Technical patterns
-    "exposure_preference": {
-        "dark_moody_vs_bright_airy": float,
-        "high_contrast_vs_flat": float,
-    },
-
-    # Subject matter (from metadata/attributes)
-    "subject_distribution": {
-        "portraits": float,
-        "landscapes": float,
-        "street": float,
-        "macro": float,
-        # ...
-    },
-
-    # Scoring patterns
-    "score_distribution": {
-        "mean": float,
-        "std": float,
-        "top_10_percent_traits": list[str],  # what makes their best photos
-        "bottom_10_percent_traits": list[str],  # common weaknesses
-    }
-}
-```
-
-### Recommendation Types
-
-1. **Strength reinforcement**: "Your portraits consistently score high on subject_strength. This is a clear strength."
-
-2. **Weakness identification**: "Across your collection, exposure_balance tends to be your lowest scoring attribute. Consider..."
-
-3. **Style insights**: "Your photos lean toward high contrast and tight framing. You might enjoy exploring..."
-
-4. **Growth suggestions**: "You haven't shot many landscapes. Trying a new genre could help develop your composition skills."
-
-## API Endpoints
-
-### Authentication (Supabase)
-
-```
-POST /auth/signup          # Create account
-POST /auth/login           # Get session
-POST /auth/logout          # End session
-GET  /auth/me              # Current user + credits
-```
-
-### Inference
-
-```
-POST /inference/analyze
-  Body: { image_data: base64, image_hash: sha256 }
-  Response: { attributes: {...}, credits_remaining: int }
-  Cost: 1 credit
-```
-
-### Sync
-
-```
-POST /sync/attributes
-  Body: { attributes: [{image_id, attributes, metadata, scored_at}, ...] }
-  Response: { synced: int }
-
-GET  /sync/attributes
-  Query: ?since=timestamp
-  Response: { attributes: [...] }
-```
-
-### Recommendations
-
-```
-GET  /recommendations/personality
-  Response: { profile: {...}, suggestions: [...] }
-
-POST /recommendations/refresh
-  Response: { status: "computing" }  # triggers background job
-```
-
-### Billing
-
-```
-GET  /billing/plans           # Available credit packages
-POST /billing/checkout        # Create Stripe checkout session
-POST /billing/webhook         # Stripe webhook handler
-GET  /billing/transactions    # Transaction history
-```
-
-## Deployment
-
-### Cloud (Railway)
-
-```yaml
-# railway.toml
-[build]
-builder = "dockerfile"
-
-[deploy]
-healthcheckPath = "/health"
-healthcheckTimeout = 30
-
-[[services]]
-name = "api"
-```
-
-Environment variables:
-- `SUPABASE_URL`
-- `SUPABASE_SERVICE_KEY`
-- `OPENROUTER_API_KEY`
-- `STRIPE_SECRET_KEY`
-- `STRIPE_WEBHOOK_SECRET`
-
-### Desktop (Electron)
-
-Build targets:
-- macOS: `.dmg` (Apple Silicon + Intel)
-- Windows: `.exe` installer
-- Linux: `.AppImage`
-
-Python sidecar bundled with PyInstaller.
-
-## Security Considerations
-
-1. **API Key Protection**: In Credit and Web modes, the OpenRouter key is server-side only and never exposed to clients. In Private Mode, the user supplies their own key which is stored locally on their device
-2. **Image Privacy**: Varies by mode — desktop modes (Private/Credit) never store photos in the cloud but send image data to AI providers for analysis; Web Mode uploads photos to cloud storage for processing and retains them until the user deletes them
-3. **Rate Limiting**: Per-user rate limits on inference endpoint
-4. **Credit Validation**: Balance checked before every inference call
-5. **Row-Level Security**: Supabase RLS policies ensure users only access their own data
-
-## Future Considerations
-
-### 402x Payment Integration
-
-HTTP 402 Payment Required flow for seamless micropayments:
-
-```
-Client                         Server
-  │                              │
-  ├── POST /inference ──────────►│
-  │                              │ (insufficient credits)
-  │◄── 402 + payment details ────┤
-  │                              │
-  ├── (402x payment flow) ───────►│
-  │                              │
-  │◄── 200 + attributes ─────────┤
-```
-
-### Potential Expansions
-
-- **Team/organization accounts**: Shared credit pools
-- **API access**: Direct API for power users/integrations
-- **Preset marketplace**: Community scoring configs
-- **Batch processing**: Bulk discount pricing
+The [decision records](docs/adr/README.md), product drafts and historical experiments describe earlier design choices. The current entry points, tests and component READMEs describe supported behavior. Keep the [migration sequence](supabase/migrations) reproducible on an empty database. Review backfilled migrations against any existing deployment before applying them.

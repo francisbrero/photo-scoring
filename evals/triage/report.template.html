@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+  <title>Photo Scorer · Triage evaluation</title>
+  <style>
+    * { box-sizing: border-box }
+    :root { --ink:#242827; --muted:#595e59; --line:#d7dad4; --quick:#14635a; --local:#76458b; --paper:#f6f6f1 }
+    body { font: 15px/1.5 system-ui,sans-serif; margin:0; color:var(--ink); background:var(--paper); font-variant-numeric:tabular-nums }
+    main { max-width:1100px; margin:auto; padding:36px 26px 52px }
+    header, .row, nav, .name { display:flex; align-items:center; flex-wrap:wrap; gap:14px }
+    header { justify-content:space-between; border-bottom:1px solid var(--ink); padding-bottom:18px }
+    header span { text-transform:uppercase; font-weight:650; letter-spacing:2px; font-size:12px }
+    header span::before { content:""; display:inline-block; background:var(--ink); width:11px; height:11px; margin-right:9px; border-radius:2px }
+    h1 { font: normal clamp(38px,5vw,58px)/1.07 Georgia,serif; margin:32px 0 12px; letter-spacing:-1.6px }
+    h2 { font-size:18px; margin:0 }
+    p { margin:8px 0; color:var(--muted); max-width:75ch }
+    button,select,input { font:inherit; accent-color:var(--ink) }
+    button,select { color:inherit; cursor:pointer; padding:8px 12px; border:1px solid var(--line); background:white; border-radius:8px }
+    nav { gap:6px; font-size:14px }
+    nav button[aria-pressed=true] { color:white; background:var(--ink); border-color:var(--ink) }
+    label { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:14px }
+    label select { color:var(--ink) }
+    button:hover, select:hover { border-color:var(--ink) }
+    .row { justify-content:space-between; padding:20px 0 12px }
+    .controls { display:flex; align-items:center; flex-wrap:wrap; gap:16px }
+    .card { background:white; border:1px solid var(--line); border-radius:14px; padding:20px }
+    .card h2 { color:var(--color) }
+    .card .name { justify-content:space-between; font-size:13px }
+    .cards { display:grid; grid-template-columns:repeat(2,1fr); gap:14px; margin:14px 0 }
+    .quick { --color:var(--quick) }
+    .local { --color:var(--local) }
+    strong { font-weight:640 }
+    .big { font-size:36px; line-height:1.2; color:var(--color); letter-spacing:-1px; margin-right:6px }
+    .overlap { display:flex; gap:4px; margin:11px 0 18px }
+    .overlap i { background:#e9e9e4; border-radius:3px; flex:1; height:7px }
+    .overlap .match { background:var(--color) }
+    dl { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; margin:0; font-size:13px; color:var(--muted) }
+    dd { margin:2px 0 0; font-size:20px; font-weight:600; color:var(--ink) }
+    summary { cursor:pointer; font-weight:550; color:var(--muted); font-size:14px }
+    details { border-bottom:1px solid var(--line); padding-bottom:17px }
+    details p { font-size:14px; max-width:95ch }
+    article { display:grid; grid-template-columns:minmax(160px,24%) 1fr; gap:24px; padding:20px 0; border-top:1px solid var(--line); align-items:center }
+    article h2 { font-size:14px }
+    .pictures { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px }
+    img { display:block; max-width:100%; max-height:172px; margin:auto; border-radius:6px }
+    figure { margin:0; flex:1; min-width:85px }
+    figcaption { color:var(--muted); font-size:12px; margin-top:5px; text-align:center }
+    article p { color:var(--ink); margin:4px 0 12px; font-size:15px }
+    .rating { display:grid; grid-template-columns:125px 42px minmax(30px,1fr) 58px 60px; align-items:center; gap:10px; font-size:14px; margin:6px 0 }
+    .rating b { font-size:13px; color:var(--color); font-weight:600; text-align:right }
+    .rating span { text-align:right }
+    .rating .win { font-size:12px; border-radius:5px; background:var(--color); color:white; padding:2px 5px; text-align:center }
+    .rating .loss { font-size:12px; color:#9b402c; font-weight:650 }
+    .track { height:7px; background:#e6e7e2; overflow:hidden; border-radius:4px }
+    .track div { height:100%; background:var(--color); border-radius:4px }
+    .note { font-size:13px; margin-bottom:13px }
+    footer { border-top:1px solid var(--ink); color:var(--muted); font-size:13px; padding-top:16px }
+    #list { --color:var(--ink) }
+    @media(max-width:740px) {
+      main { padding:18px 16px 30px }
+      .cards { grid-template-columns:1fr }
+      .card { padding:15px }
+      .rating { grid-template-columns:96px 29px minmax(15px,1fr) 43px 48px; gap:5px; font-size:12px }
+      .rating b,.rating .win,.rating .loss { font-size:11px }
+      article { grid-template-columns:1fr; gap:14px }
+      img { max-height:235px }
+      label,nav,dl { font-size:12px }
+      nav button { padding:7px 8px }
+      .controls { gap:8px }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <span>Photo Scorer &nbsp; / &nbsp; Evaluation</span>
+    <nav aria-label="Photo set">
+      <button data-set="holdout" aria-pressed="true">Holdout · 60</button>
+      <button data-set="dev" aria-pressed="false">Development · 40</button>
+      <button data-set="stress" aria-pressed="false">Damage · 24</button>
+    </nav>
+  </header>
+  <h1>Triage, photo by photo</h1>
+  <p id="context"></p>
+  <div class="row">
+    <div class="controls">
+      <label>Rank by
+        <select id="goal">
+          <option value="portfolio">Portfolio</option>
+          <option value="standout">Standout</option>
+          <option value="quality">Technical quality</option>
+        </select>
+      </label>
+      <label id="cutoff">Keep
+        <select id="top">
+          <option value="10">Top 10%</option>
+          <option value="20" selected>Top 20%</option>
+          <option value="25">Top 25%</option>
+          <option value="50">Top 50%</option>
+        </select>
+      </label>
+      <label>Compare with
+        <select id="method">
+          <option value="local">Local AI</option>
+          <option value="unblended">Qwen only for aesthetics</option>
+        </select>
+      </label>
+    </div>
+    <strong id="baseline"></strong>
+  </div>
+  <div class="cards" id="cards" aria-live="polite"></div>
+  <details>
+    <summary>How to read the comparison</summary>
+    <p>A separate AI editor rated the 124 original previews and wrote the notes below before either scorer ran. These ratings reflect one subjective judgment. A photographer could reasonably choose differently.</p>
+    <p>Portfolio combines 60% aesthetics and 40% technique with penalties for severe defects. Standout uses aesthetics alone. Both methods use identical measurements of sharpness, exposure and noise. The reference rates each criterion independently.</p>
+    <p>In the app, Local AI averages each aesthetic measurement with the judgment of Qwen3-VL 2B Instruct. Choose “Qwen only for aesthetics” to isolate the model’s contribution in this report. Technical measurements stay the same.</p>
+    <p>Rank correlation is Spearman’s ρ, from −1 for reversed order through 0 for no monotonic association to +1 for perfect order. Pair agreement counts decisions between photos with different reference ratings. A predicted tie receives half credit. Mean error is the average absolute gap on the 100-point scale.</p>
+    <p>Shortlists round down with a minimum of one photo. Filename order resolves tied scores at the cutoff. The expected overlap by chance is the average for random selections of the same size.</p>
+    <p>Damage checks add one artificial defect per Kodak photo. An original wins only when its rating beats its damaged copy. Correlation, agreement and mean error always use the unaltered photos alone.</p>
+  </details>
+  <div class="row">
+    <h2 id="count"></h2>
+    <div class="controls">
+      <label>Order by
+        <select id="order">
+          <option value="reference">Reference</option>
+          <option value="quick">Local estimates</option>
+          <option value="local">Local AI</option>
+          <option value="difference">Largest rank gap</option>
+        </select>
+      </label>
+      <label><input id="filter" type="checkbox"> Only disagreements</label>
+    </div>
+  </div>
+  <p class="note" id="legend"></p>
+  <div id="list"></div>
+  <footer>Photo Scorer · DIV2K validation images and Kodak Lossless True Color Image Suite. The report works offline.</footer>
+</main>
+<script>
+  const data = null /* EVALUATION_DATA */
+  const $ = id => document.getElementById(id)
+  const methods = { reference: 'Reference', quick: 'Local estimates', local: 'Local AI' }
+  const esc = text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  const context = {
+    holdout: 'These 60 photos were set aside before tuning. Compare both local methods with an independent AI editor’s ratings, then inspect the photos they picked.',
+    dev: 'These 40 photos guided the changes to the estimates and Qwen instructions. Use the holdout set to judge how the methods generalize.',
+    stress: 'Each of 24 originals has one damaged copy. Six were blurred, six had noise added, six were darkened and six had highlights clipped.'
+  }
+  let split = 'holdout'
+  function render() {
+    const { reference, scores, pictures, variants } = data[split]
+    const comparison = $('method').value
+    methods.local = comparison === 'local' ? 'Local AI' : 'Qwen only'
+    $('order').querySelector('[value="local"]').textContent = methods.local
+    const rows = { reference, quick: scores.quick, local: scores[comparison] }
+    const names = Object.keys(reference).sort()
+    const n = names.length
+    const damage = split === 'stress'
+    const k = damage ? n : Math.max(1, Math.floor(n * Number($('top').value) / 100))
+    const key = $('goal').value
+    const value = (method, name) => Number(rows[method][name][key])
+    const ranked = {}, ranks = {}
+    for (const m of Object.keys(methods)) {
+      ranked[m] = names.slice().sort((a,b) => value(m,b) - value(m,a))
+      ranks[m] = Object.fromEntries(ranked[m].map((name,i) => [name, i+1]))
+    }
+    const kept = (m,name) => ranks[m][name] <= k
+    const wins = (m,name) => value(m,name) > value(m,variants[name])
+    $('context').textContent = context[split]
+    $('cutoff').style.display = damage ? 'none' : ''
+    $('baseline').textContent = damage ? '24 original / damaged pairs' :
+      `${k} picks · ${(k*k/n).toFixed(1)} expected matches by chance`
+    $('cards').innerHTML = ['quick','local'].map(method => {
+      const current = data[split].stats[method === 'local' ? comparison : method][key]
+      const matches = names.filter(name => damage ? wins(method, name) : kept('reference',name) && kept(method,name)).length
+      const average = ranked[method].slice(0,k).reduce((sum,name) => sum + value('reference',name), 0) / k
+      const caption = damage ? 'originals preferred' : 'reference picks matched'
+      const extra = damage ? 'Higher is better' : `${average.toFixed(1)} mean reference score`
+      return `<section class="card ${method}">
+        <div class="name"><h2>${methods[method]}</h2><span>${extra}</span></div>
+        <p><strong class="big">${matches}/${k}</strong> ${caption}</p>
+        <div class="overlap" aria-hidden="true">${Array.from({length:k},(_,i)=>`<i class="${i<matches?'match':''}"></i>`).join('')}</div>
+        <dl><div><dt>Rank correlation</dt><dd>${current.spearman?.toFixed(3) ?? '—'}</dd></div>
+        <div><dt>Pair agreement</dt><dd>${current.pairs_pct.toFixed(1)}%</dd></div>
+        <div><dt>Mean error</dt><dd>${current.mae.toFixed(1)} pts</dd></div></dl>
+      </section>`
+    }).join('')
+    const gap = name => Math.max(...['quick','local'].map(m=>Math.abs(ranks[m][name]-ranks.reference[name])))
+    const sorted = ranked[$('order').value] ?? names.slice().sort((a,b)=>gap(b)-gap(a))
+    const visible = sorted.filter(name => !$('filter').checked || ['quick','local'].some(m =>
+      damage ? !wins(m,name) : kept(m,name) !== kept('reference',name)))
+    $('count').textContent = `${visible.length} of ${n} ${damage ? 'pairs' : 'photos'}`
+    $('legend').textContent = damage
+      ? 'Each row shows rank among originals, then original and damaged scores. A tie counts as a miss.'
+      : 'Each row shows rank, score out of 100 and whether the photo made that shortlist.'
+    const figure = (name,label='') => pictures[name]
+      ? `<figure><img loading="lazy" src="${pictures[name]}" alt="${esc(name)}">${label?`<figcaption>${label}</figcaption>`:''}</figure>`
+      : ''
+    $('list').innerHTML = visible.map(name=>{
+      const variant = variants[name]
+      const scores = Object.entries(methods).map(([m,title]) => {
+        let marker = kept(m,name) ? '<span class="win">Pick</span>' : '<span>—</span>'
+        if (damage) {
+          marker = m==='reference' ? '<span>—</span>' :
+            `<span class="${wins(m,name)?'':'loss'}">${value(m,variant).toFixed(1)}</span>`
+        }
+        return `<div class="rating ${m}">
+          <strong>${title}</strong><b>#${ranks[m][name]}</b>
+          <div class="track"><div style="width:${value(m,name)}%"></div></div>
+          <span>${value(m,name).toFixed(1)}</span>${marker}</div>`
+      }).join('')
+      return `<article>
+        <div class="pictures">${figure(name,damage?'Original':'')}${damage?figure(variant,variant.split('-')[0]):''}</div>
+        <div><h2>${esc(name)}</h2><p>${esc(reference[name].note)}</p>${scores}</div>
+      </article>`
+    }).join('') || (damage
+      ? '<p>Both methods scored each original above its damaged copy.</p>'
+      : '<p>Both methods agree with the reference on every selection at this cutoff.</p>')
+  }
+  for (const button of document.querySelectorAll('nav button')) {
+    button.addEventListener('click', () => {
+      split = button.dataset.set
+      for (const item of document.querySelectorAll('nav button')) item.setAttribute('aria-pressed',String(item===button))
+      render()
+    })
+  }
+  for (const input of document.querySelectorAll('select,input')) input.addEventListener('change',render)
+  render()
+</script>
+</body>
+</html>

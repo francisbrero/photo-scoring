@@ -3,8 +3,8 @@
  */
 
 export interface TriageConfig {
-  target: string;  // e.g., "10%" or "50"
-  criteria: string;  // e.g., "standout", "quality", or custom
+  target: string; // e.g., "10%" or "50"
+  criteria: string; // e.g., "standout", "quality", or custom
   passes: 1 | 2;
 }
 
@@ -55,13 +55,13 @@ export interface TriageResults {
 }
 
 export interface ProceedResponse {
-  queued_count: number;
+  scored_count: number;
   credits_deducted: number;
 }
 
 export interface ActiveJobSummary {
   job_id: string;
-  status: 'pending' | 'processing';
+  status: 'pending' | 'processing' | 'completed';
   total_input: number;
   progress_percentage: number;
   phase: string;

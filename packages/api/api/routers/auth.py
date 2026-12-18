@@ -1,8 +1,8 @@
 from fastapi import APIRouter, HTTPException, status
-from gotrue.errors import AuthApiError
 from pydantic import BaseModel, EmailStr
+from supabase_auth.errors import AuthApiError
 
-from ..dependencies import CurrentUser, SupabaseClient
+from ..dependencies import BearerCredentials, CurrentUser, SupabaseClient
 from ..services.credits import CreditService
 
 # Number of free trial credits for new users
@@ -104,33 +104,22 @@ async def login(request: LoginRequest, supabase: SupabaseClient):
     except AuthApiError as e:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-        ) from e
-    except Exception as e:
-        # Log unexpected errors for debugging
-        import traceback
-
-        print(f"Login error: {e}")
-        traceback.print_exc()
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Login failed: {str(e)}",
+            detail="Invalid credentials",
         ) from e
 
 
 @router.post("/logout")
-async def logout(user: CurrentUser, supabase: SupabaseClient):
+async def logout(_user: CurrentUser, credentials: BearerCredentials, supabase: SupabaseClient):
     """End the current user session.
 
     Note: This invalidates the refresh token on Supabase side.
     The access token will remain valid until expiration.
     """
     try:
-        supabase.auth.admin.sign_out(user.id)
+        supabase.auth.admin.sign_out(credentials.credentials, scope="local")
         return {"message": "Logged out successfully"}
     except AuthApiError as e:
-        # Log error but don't fail - user wanted to logout
-        return {"message": "Logged out", "warning": str(e)}
+        raise HTTPException(status_code=502, detail="Unable to end session") from e
 
 
 @router.get("/me", response_model=UserInfo)

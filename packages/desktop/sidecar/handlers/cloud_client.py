@@ -1,9 +1,16 @@
 """Cloud API client for inference."""
 
-import base64
+import asyncio
 import os
+from pathlib import Path
 
 import httpx
+from PIL import Image
+
+from photo_score.inference.image_utils import (
+    encode_image_base64,
+    load_and_preprocess_image,
+)
 
 CLOUD_API_URL = os.environ.get(
     "PHOTO_SCORE_API_URL", "https://photo-score-api.onrender.com"
@@ -41,6 +48,16 @@ def get_auth_token() -> str | None:
     return _get_auth_token()
 
 
+def _encode_preview(image_path: str) -> str:
+    """Only hand a resized, re-encoded preview to the cloud service."""
+    try:
+        with load_and_preprocess_image(Path(image_path)) as image:
+            encoded, _ = encode_image_base64(image)
+            return encoded
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise CloudInferenceError("Unable to read this photo", status_code=422) from exc
+
+
 async def score_image(image_path: str, image_hash: str) -> dict:
     """Score an image using the cloud API.
 
@@ -67,10 +84,7 @@ async def score_image(image_path: str, image_hash: str) -> dict:
     if not token:
         raise AuthenticationError()
 
-    # Read and encode image
-    with open(image_path, "rb") as f:
-        image_data = f.read()
-    image_base64 = base64.b64encode(image_data).decode("utf-8")
+    image_base64 = await asyncio.to_thread(_encode_preview, image_path)
 
     try:
         async with httpx.AsyncClient() as client:
@@ -102,7 +116,7 @@ async def score_image(image_path: str, image_hash: str) -> dict:
             else:
                 try:
                     detail = response.json().get("detail", "Scoring failed")
-                except Exception:
+                except (ValueError, AttributeError):
                     detail = response.text or "Scoring failed"
                 raise CloudInferenceError(detail, status_code=response.status_code)
 
@@ -114,7 +128,7 @@ async def score_image(image_path: str, image_hash: str) -> dict:
         )
     except httpx.RequestError as e:
         raise CloudInferenceError(
-            f"Cannot connect to Photo Scorer service: {str(e)}",
+            f"Cannot connect to Photo Scorer service: {e!s}",
             status_code=503,
             retryable=True,
         )
@@ -170,7 +184,7 @@ async def push_attributes(attributes: list[dict]) -> dict:
         )
     except httpx.RequestError as e:
         raise CloudInferenceError(
-            f"Cannot connect to Photo Scorer service: {str(e)}",
+            f"Cannot connect to Photo Scorer service: {e!s}",
             status_code=503,
             retryable=True,
         )
@@ -223,7 +237,7 @@ async def pull_attributes(
         )
     except httpx.RequestError as e:
         raise CloudInferenceError(
-            f"Cannot connect to Photo Scorer service: {str(e)}",
+            f"Cannot connect to Photo Scorer service: {e!s}",
             status_code=503,
             retryable=True,
         )
@@ -263,7 +277,7 @@ async def get_sync_status() -> dict:
         )
     except httpx.RequestError as e:
         raise CloudInferenceError(
-            f"Cannot connect to Photo Scorer service: {str(e)}",
+            f"Cannot connect to Photo Scorer service: {e!s}",
             status_code=503,
             retryable=True,
         )
@@ -288,10 +302,7 @@ async def extract_metadata(image_path: str, image_hash: str) -> dict:
     if not token:
         raise AuthenticationError()
 
-    # Read and encode image
-    with open(image_path, "rb") as f:
-        image_data = f.read()
-    image_base64 = base64.b64encode(image_data).decode("utf-8")
+    image_base64 = await asyncio.to_thread(_encode_preview, image_path)
 
     try:
         async with httpx.AsyncClient() as client:
@@ -332,7 +343,7 @@ async def extract_metadata(image_path: str, image_hash: str) -> dict:
         )
     except httpx.RequestError as e:
         raise CloudInferenceError(
-            f"Cannot connect to Photo Scorer service: {str(e)}",
+            f"Cannot connect to Photo Scorer service: {e!s}",
             status_code=503,
             retryable=True,
         )

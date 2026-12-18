@@ -3,56 +3,54 @@ import type { Photo } from '../types/photo';
 import { apiFetch } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 
-interface UsePhotosResult {
-  photos: Photo[];
-  setPhotos: React.Dispatch<React.SetStateAction<Photo[]>>;
-  loading: boolean;
-  error: string | null;
-  refetch: () => void;
+async function fetchLibrary(token: string, signal: AbortSignal): Promise<Photo[]> {
+  const photos = new Map<string, Photo>();
+  let offset = 0;
+  while (!signal.aborted) {
+    const response = await apiFetch('/api/photos?limit=100&offset=' + offset, {
+      signal,
+      headers: { Authorization: 'Bearer ' + token },
+    });
+    if (!response.ok) throw new Error('Could not load photos (HTTP ' + response.status + ').');
+    const { photos: page, has_more } = await response.json();
+    if (!Array.isArray(page)) throw new Error('The server returned an invalid photo list.');
+    const previousSize = photos.size;
+    for (const photo of page) photos.set(photo.id, photo);
+    if (!has_more) break;
+    if (photos.size === previousSize)
+      throw new Error('Could not retrieve the next page of photos.');
+    offset += page.length;
+  }
+  return [...photos.values()];
 }
 
-export function usePhotos(): UsePhotosResult {
+export function usePhotos() {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { session } = useAuth();
-
-  const fetchPhotos = async () => {
-    // In production with embedded data, use window.__PHOTOS_DATA__
-    const windowWithData = window as Window & { __PHOTOS_DATA__?: Photo[] };
-    if (typeof window !== 'undefined' && windowWithData.__PHOTOS_DATA__) {
-      setPhotos(windowWithData.__PHOTOS_DATA__);
-      setLoading(false);
-      return;
-    }
-
-    if (!session?.access_token) {
-      setLoading(false);
-      return;
-    }
-
-    try {
-      const response = await apiFetch('/api/photos', {
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-        },
-      });
-      if (!response.ok) {
-        throw new Error(`Failed to fetch photos: ${response.statusText}`);
-      }
-      const data = await response.json();
-      // API returns { photos: [...] }, extract the array
-      setPhotos(data.photos || data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load photos');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const token = session?.access_token;
 
   useEffect(() => {
-    fetchPhotos();
-  }, [session?.access_token]);
+    if (!token) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    fetchLibrary(token, signal)
+      .then((items) => {
+        if (!signal.aborted) {
+          setPhotos(items);
+          setError(null);
+        }
+      })
+      .catch((reason) => {
+        if (!signal.aborted)
+          setError(reason instanceof Error ? reason.message : 'Failed to load photos');
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [token]);
 
-  return { photos, setPhotos, loading, error, refetch: fetchPhotos };
+  return { photos, setPhotos, loading, error };
 }

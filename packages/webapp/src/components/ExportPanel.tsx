@@ -1,3 +1,4 @@
+import { Download, FileJson } from 'lucide-react';
 import type { Photo } from '../types/photo';
 
 interface ExportPanelProps {
@@ -13,23 +14,22 @@ export function ExportPanel({
   onExportCSV,
   photos,
 }: ExportPanelProps) {
+  const action =
+    'flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] px-3 py-2 hover:bg-[var(--bg-tertiary)]';
   return (
-    <div className="text-center my-8 p-5 bg-[var(--bg-secondary)] rounded-xl max-w-3xl mx-auto">
-      <div className="text-[#4ade80] text-lg mb-2.5">
-        {correctionsCount} correction{correctionsCount !== 1 ? 's' : ''} made
-      </div>
-      <button
-        onClick={onExportJSON}
-        className="w-full bg-[#e94560] border-none text-white py-2.5 px-5 rounded-md cursor-pointer text-sm hover:bg-[#c73e54] transition-colors"
-      >
-        Export Corrections as JSON
-      </button>
+    <>
+      {correctionsCount > 0 && (
+        <button onClick={onExportJSON} className={action} aria-label="Export corrections as JSON">
+          <FileJson size={16} /> Corrections
+        </button>
+      )}
       <button
         onClick={() => onExportCSV(photos)}
-        className="w-full bg-[var(--bg-tertiary)] border-none text-[var(--text-primary)] py-2.5 px-5 rounded-md cursor-pointer text-sm mt-2.5 hover:opacity-80 transition-opacity"
+        className={action}
+        aria-label="Export updated CSV"
       >
-        Export Updated CSV
+        <Download size={16} /> Export CSV
       </button>
-    </div>
+    </>
   );
 }

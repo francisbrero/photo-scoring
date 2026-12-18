@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, Tray, nativeImage } from 'electron';
+import { app, BrowserWindow, Menu, shell } from 'electron';
 import * as path from 'path';
 import { setupIpcHandlers } from './ipc';
 import { SidecarManager } from './sidecar';
@@ -14,10 +14,9 @@ process.stderr.on('error', (err) => {
 });
 
 let mainWindow: BrowserWindow | null = null;
-let tray: Tray | null = null;
 let sidecarManager: SidecarManager | null = null;
 
-const isDev = process.env.NODE_ENV === 'development';
+const isDev = !app.isPackaged && process.env.NODE_ENV === 'development';
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -30,8 +29,16 @@ function createWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
     },
-    titleBarStyle: 'hiddenInset',
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     show: false,
+  });
+
+  const contents = mainWindow.webContents;
+  sidecarManager?.authorizeRenderer(contents);
+  contents.on('will-navigate', (event) => event.preventDefault());
+  contents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://')) void shell.openExternal(url);
+    return { action: 'deny' };
   });
 
   mainWindow.once('ready-to-show', () => {
@@ -39,34 +46,14 @@ function createWindow(): void {
   });
 
   if (isDev) {
-    // Try multiple ports in case default is in use
     const devServerUrl = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5174';
     mainWindow.loadURL(devServerUrl);
-    mainWindow.webContents.openDevTools();
   } else {
     mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
   }
 
   mainWindow.on('closed', () => {
     mainWindow = null;
-  });
-}
-
-function createTray(): void {
-  const icon = nativeImage.createEmpty();
-  tray = new Tray(icon);
-
-  const contextMenu = Menu.buildFromTemplate([
-    { label: 'Show Photo Scorer', click: () => mainWindow?.show() },
-    { type: 'separator' },
-    { label: 'Quit', click: () => app.quit() },
-  ]);
-
-  tray.setToolTip('Photo Scorer');
-  tray.setContextMenu(contextMenu);
-
-  tray.on('click', () => {
-    mainWindow?.show();
   });
 }
 
@@ -128,12 +115,7 @@ function createMenu(): void {
     },
     {
       label: 'Window',
-      submenu: [
-        { role: 'minimize' },
-        { role: 'zoom' },
-        { type: 'separator' },
-        { role: 'front' },
-      ],
+      submenu: [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, { role: 'front' }],
     },
   ];
 
@@ -142,7 +124,9 @@ function createMenu(): void {
 }
 
 async function initializeSidecar(): Promise<void> {
-  sidecarManager = new SidecarManager();
+  sidecarManager = new SidecarManager(() => {
+    mainWindow?.webContents.send('sidecar:ready');
+  });
 
   try {
     const port = await sidecarManager.start();
@@ -158,7 +142,6 @@ app.whenReady().then(async () => {
   setupIpcHandlers(sidecarManager!);
   createMenu();
   createWindow();
-  createTray();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -173,8 +156,10 @@ app.on('window-all-closed', () => {
   }
 });
 
-app.on('before-quit', async () => {
-  if (sidecarManager) {
-    await sidecarManager.stop();
-  }
+let stopping = false;
+app.on('before-quit', (event) => {
+  if (!sidecarManager || stopping) return;
+  event.preventDefault();
+  stopping = true;
+  void sidecarManager.stop().finally(() => app.quit());
 });

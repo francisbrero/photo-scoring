@@ -220,3 +220,4 @@ class TestBase64Handling:
         decoded = base64.b64decode(b64_data)
         result_img = Image.open(BytesIO(decoded))
         assert result_img.mode == "RGB"
+        assert result_img.getpixel((50, 50)) == pytest.approx((255, 127, 127), abs=3)

@@ -1,219 +1,64 @@
-import { useMemo, useState } from 'react';
-import type { Photo, Correction, PhotoFeatures } from '../types/photo';
-import { getScoreLevel, getScoreLabel, isScored } from '../types/photo';
+import { useState } from 'react';
+import { ImageOff, Lightbulb, SlidersHorizontal, Sparkles } from 'lucide-react';
+import type { Photo, Correction } from '../types/photo';
 import { ScoreBreakdown } from './ScoreBreakdown';
 import { CorrectionForm } from './CorrectionForm';
+import { Feedback } from './Feedback';
 import { Expandable } from './Expandable';
 
 interface PhotoCardProps {
   photo: Photo;
   correction?: Correction;
   onImageClick: (photo: Photo) => void;
-  onCorrectionUpdate: (
-    field: keyof Correction,
-    value: string | number,
-    photo: Photo
-  ) => void;
+  onCorrectionUpdate: (field: keyof Correction, value: string | number, photo: Photo) => void;
 }
 
-function formatExplanation(text: string): string {
-  if (!text) return '';
-  return text
-    .replace(/\*\*([^*]+)\*\*/g, '<strong style="color: #e94560">$1</strong>')
-    .split('\n\n')
-    .map((p) => p.trim())
-    .filter((p) => p)
-    .map((p) => `<p class="mb-3">${p}</p>`)
-    .join('');
-}
-
-function formatImprovement(text: string): string {
-  if (!text) return '';
-  return text.replace(
-    /\*\*([^*]+)\*\*/g,
-    '<strong style="color: #4ade80">$1</strong>'
-  );
-}
-
-const scoreColorClasses: Record<string, string> = {
-  excellent: 'text-[#4ade80]',
-  strong: 'text-[#a3e635]',
-  competent: 'text-[#facc15]',
-  tourist: 'text-[#fb923c]',
-  flawed: 'text-[#f87171]',
-  unscored: 'text-[var(--text-muted)]',
-};
-
-const scoreLabelClasses: Record<string, string> = {
-  excellent: 'bg-green-900',
-  strong: 'bg-lime-900',
-  competent: 'bg-yellow-900',
-  tourist: 'bg-orange-900',
-  flawed: 'bg-red-900',
-  unscored: 'bg-gray-700',
-};
-
-export function PhotoCard({
-  photo,
-  correction,
-  onImageClick,
-  onCorrectionUpdate,
-}: PhotoCardProps) {
-  const scored = isScored(photo);
-  const scoreLevel = getScoreLevel(photo.final_score);
-
-  const [imageError, setImageError] = useState(false);
-
-  const features = useMemo<PhotoFeatures>(() => {
-    if (!photo.features_json) return {};
-    try {
-      return JSON.parse(photo.features_json);
-    } catch {
-      return {};
-    }
-  }, [photo.features_json]);
-
-  // Use the signed URL from the API response
-  const imageSrc = photo.image_url;
-
+export function PhotoCard({ photo, correction, onImageClick, onCorrectionUpdate }: PhotoCardProps) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   return (
-    <div className="bg-[var(--bg-secondary)] rounded-xl overflow-hidden shadow-lg hover:-translate-y-1 transition-transform duration-200">
-      {/* Image */}
-      {imageSrc && !imageError ? (
-        <img
-          src={imageSrc}
-          alt={photo.image_path}
-          onClick={() => {
-            console.log('Image clicked, photo:', photo);
-            onImageClick(photo);
-          }}
-          onError={() => setImageError(true)}
-          loading="lazy"
-          className="w-full h-[300px] object-cover cursor-pointer bg-[var(--bg-tertiary)]"
-        />
-      ) : (
-        <div
-          className="w-full h-[300px] bg-[var(--bg-tertiary)] flex items-center justify-center cursor-pointer"
-          onClick={() => {
-            console.log('Placeholder clicked, photo:', photo);
-            onImageClick(photo);
-          }}
-        >
-          <div className="text-center text-[var(--text-muted)]">
-            <svg className="w-12 h-12 mx-auto mb-2 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-            </svg>
-            <span className="text-sm">Image unavailable</span>
-          </div>
-        </div>
-      )}
-
-      <div className="p-4">
-        {/* Filename */}
-        <div className="font-bold text-sm text-[var(--text-secondary)] mb-2 break-all">
-          {photo.original_filename || photo.image_path}
-        </div>
-
-        {/* Score Row */}
-        <div className="flex items-center justify-between mb-3">
-          <div className={`text-4xl font-bold ${scoreColorClasses[scoreLevel]}`}>
-            {scored ? photo.final_score!.toFixed(1) : '—'}
-          </div>
-          <span
-            className={`text-xs px-2 py-1 rounded uppercase ${scoreLabelClasses[scoreLevel]}`}
-          >
-            {getScoreLabel(photo.final_score)}
-          </span>
-        </div>
-
-        {/* Metrics */}
-        {scored && (
-          <ScoreBreakdown
-            aesthetic={photo.aesthetic_score || 0}
-            technical={photo.technical_score || 0}
+    <article className="min-w-0 overflow-hidden rounded-xl border border-[var(--border-color)] bg-[var(--bg-secondary)]">
+      <button
+        type="button"
+        className="block aspect-[3/2] w-full cursor-pointer overflow-hidden bg-[var(--bg-tertiary)]"
+        aria-label={'Review ' + (photo.original_filename || photo.image_path)}
+        onClick={() => onImageClick(photo)}
+      >
+        {photo.image_url && failedUrl !== photo.image_url ? (
+          <img
+            src={photo.image_url}
+            alt={photo.description ?? ''}
+            onError={() => setFailedUrl(photo.image_url)}
+            loading="lazy"
+            className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.03]"
           />
+        ) : (
+          <span className="flex h-full flex-col items-center justify-center gap-3 text-[var(--text-muted)]">
+            <ImageOff size={28} />
+            Image unavailable
+          </span>
         )}
-
-        {/* Description */}
-        {photo.description && (
-          <div className="text-sm text-[var(--text-secondary)] mb-3 leading-relaxed">
-            {photo.description}
-          </div>
-        )}
-
-        {/* Tags */}
-        <div className="flex flex-wrap gap-2 mb-4">
-          {photo.scene_type && (
-            <span className="bg-[var(--bg-tertiary)] px-2.5 py-1 rounded-full text-xs text-[var(--text-secondary)]">
-              {photo.scene_type}
-            </span>
-          )}
-          {photo.lighting && (
-            <span className="bg-[var(--bg-tertiary)] px-2.5 py-1 rounded-full text-xs text-[var(--text-secondary)]">
-              {photo.lighting}
-            </span>
-          )}
-          {photo.subject_position && (
-            <span className="bg-[var(--bg-tertiary)] px-2.5 py-1 rounded-full text-xs text-[var(--text-secondary)]">
-              {photo.subject_position}
-            </span>
-          )}
-          {features.color_palette && (
-            <span className="bg-[var(--bg-tertiary)] px-2.5 py-1 rounded-full text-xs text-[var(--text-secondary)]">
-              {features.color_palette}
-            </span>
-          )}
+      </button>
+      <div className="px-5 pb-1">
+        <div className="py-5">
+          <ScoreBreakdown photo={photo} />
         </div>
-
-        {/* Location */}
-        {photo.location_name && (
-          <div className="text-sm text-[#e94560] mb-3">
-            📍 {photo.location_name}
-            {photo.location_country && `, ${photo.location_country}`}
-          </div>
-        )}
-
-        {/* Explanation */}
         {photo.explanation && (
-          <Expandable title="Critique" icon="📝">
-            <div
-              className="px-3 pb-3 text-sm leading-relaxed text-gray-300"
-              dangerouslySetInnerHTML={{
-                __html: formatExplanation(photo.explanation),
-              }}
-            />
+          <Expandable title="Critique" icon={Sparkles}>
+            <Feedback text={photo.explanation} />
           </Expandable>
         )}
-
-        {/* Improvements */}
         {photo.improvements && (
-          <Expandable title="How to Improve" icon="💡">
-            <div className="px-3 pb-3">
-              {photo.improvements.split(' | ').map((imp, i) => (
-                <div
-                  key={i}
-                  className="text-sm text-gray-400 p-2.5 bg-[#0f3460] rounded-md mb-2 last:mb-0 leading-relaxed"
-                  dangerouslySetInnerHTML={{ __html: formatImprovement(imp) }}
-                />
-              ))}
-            </div>
+          <Expandable title="How to improve" icon={Lightbulb}>
+            <Feedback text={photo.improvements} />
           </Expandable>
         )}
-
-        {/* Model Scores */}
-        <div className="text-[11px] text-[var(--text-muted)] mt-2 mb-3">
-          {photo.qwen_aesthetic && <span className="mr-3">Qwen: {photo.qwen_aesthetic}</span>}
-          {photo.gpt4o_aesthetic && <span className="mr-3">GPT: {photo.gpt4o_aesthetic}</span>}
-          {photo.gemini_aesthetic && <span>Gemini: {photo.gemini_aesthetic}</span>}
-        </div>
-
-        {/* Correction Form */}
-        <CorrectionForm
-          photo={photo}
-          correction={correction}
-          onUpdate={onCorrectionUpdate}
-        />
+        <Expandable
+          title={correction ? 'Your assessment · Edited' : 'Your assessment'}
+          icon={SlidersHorizontal}
+        >
+          <CorrectionForm photo={photo} correction={correction} onUpdate={onCorrectionUpdate} />
+        </Expandable>
       </div>
-    </div>
+    </article>
   );
 }

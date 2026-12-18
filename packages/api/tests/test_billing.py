@@ -18,6 +18,9 @@ def client(monkeypatch):
     monkeypatch.setenv("STRIPE_PRICE_ID_500", "price_500")
     monkeypatch.setenv("STRIPE_PRICE_ID_2000", "price_2000")
 
+    from api.config import get_settings
+
+    get_settings.cache_clear()
     from api.main import create_app
 
     app = create_app()
@@ -87,3 +90,50 @@ def test_webhook_rejects_invalid_signature(client):
     )
     assert response.status_code == 400
     assert "Invalid signature" in response.json()["detail"]
+
+
+def test_webhook_disabled_without_a_secret(client, monkeypatch):
+    from api.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "stripe_webhook_secret", "")
+    assert not any(plan["available"] for plan in client.get("/api/billing/plans").json())
+    response = client.post(
+        "/api/billing/webhook", content=b"{}", headers={"Stripe-Signature": "invalid"}
+    )
+    assert response.status_code == 503
+
+
+def test_checkout_matches_displayed_price_and_checks_return_origin(client, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock
+
+    from api.dependencies import AuthenticatedUser, get_current_user
+
+    client.app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(id="local-user")
+    stripe = MagicMock()
+    monkeypatch.setattr("api.routers.billing.stripe.StripeClient", lambda key: stripe)
+    price = SimpleNamespace(type="one_time", active=True, currency="usd", unit_amount=900)
+    stripe.v1.prices.retrieve_async = AsyncMock(return_value=price)
+    create = stripe.v1.checkout.sessions.create_async = AsyncMock(
+        return_value=SimpleNamespace(id="cs_test", url="https://checkout.stripe.com/test")
+    )
+    plan = client.get("/api/billing/plans").json()[0]
+    assert plan["available"]
+    request = {
+        "plan_id": plan["id"],
+        "success_url": "http://localhost:5173/settings?checkout=success",
+        "cancel_url": "http://localhost:5173/settings?checkout=cancel",
+    }
+    route = "/api/billing/checkout"
+    assert (
+        client.post(route, json={**request, "cancel_url": "https://example.com/"}).status_code
+        == 400
+    )
+    assert client.post(route, json=request).status_code == 503
+    create.assert_not_awaited()
+    price.unit_amount = plan["price_cents"]
+    assert client.post(route, json=request).json()["session_id"] == "cs_test"
+    sent = create.await_args.args[0]
+    assert sent["metadata"]["credits"] == str(plan["credits"])
+    assert sent["client_reference_id"] == "local-user"
+    assert sent["line_items"] == [{"price": "price_100", "quantity": 1}]

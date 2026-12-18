@@ -3,6 +3,7 @@
 # Criteria presets
 CRITERIA_STANDOUT = "standout"
 CRITERIA_QUALITY = "quality"
+CRITERIA_PORTFOLIO = "portfolio"
 
 STANDOUT_DESCRIPTION = """photos that stand out and catch the eye. Look for:
 - Memorable moments and compelling subjects
@@ -11,7 +12,12 @@ STANDOUT_DESCRIPTION = """photos that stand out and catch the eye. Look for:
 - Emotional resonance or storytelling
 - Unique perspectives or creative framing"""
 
-QUALITY_DESCRIPTION = """photos with the best overall quality. Evaluate:
+QUALITY_DESCRIPTION = """photos with the strongest technical quality. Look for:
+- Clear focus on the intended subject
+- Exposure that preserves important detail in shadows and highlights
+- Minimal distracting motion blur, grain or artifacts"""
+
+PORTFOLIO_DESCRIPTION = """photos with the best overall quality for a portfolio. Evaluate:
 - Technical excellence (sharpness, exposure, focus)
 - Strong composition and visual balance
 - Good lighting and color
@@ -23,7 +29,7 @@ def get_criteria_description(criteria: str) -> str:
     """Get the description for a criteria preset or return custom text.
 
     Args:
-        criteria: Either 'standout', 'quality', or custom text.
+        criteria: Either 'standout', 'quality', 'portfolio', or custom text.
 
     Returns:
         The criteria description to use in the prompt.
@@ -32,6 +38,8 @@ def get_criteria_description(criteria: str) -> str:
         return STANDOUT_DESCRIPTION
     elif criteria.lower() == CRITERIA_QUALITY:
         return QUALITY_DESCRIPTION
+    elif criteria.lower() == CRITERIA_PORTFOLIO:
+        return PORTFOLIO_DESCRIPTION
     else:
         # Custom criteria provided by user
         return criteria

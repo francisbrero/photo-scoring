@@ -1,49 +1,27 @@
-import { contextBridge, ipcRenderer, shell } from 'electron';
+import { contextBridge, ipcRenderer } from 'electron';
 
-export interface ElectronAPI {
-  sidecar: {
-    getPort: () => Promise<number | null>;
-    isRunning: () => Promise<boolean>;
+function subscribe(event: 'menu:open-folder' | 'sidecar:ready', callback: () => void) {
+  const receive = () => callback();
+  ipcRenderer.on(event, receive);
+  return () => {
+    ipcRenderer.removeListener(event, receive);
   };
-  dialog: {
-    openDirectory: () => Promise<string | null>;
-    openFile: (filters?: { name: string; extensions: string[] }[]) => Promise<string | null>;
-    saveFile: (defaultPath?: string, filters?: { name: string; extensions: string[] }[]) => Promise<string | null>;
-    showMessage: (options: {
-      type?: 'none' | 'info' | 'error' | 'question' | 'warning';
-      title?: string;
-      message: string;
-      detail?: string;
-      buttons?: string[];
-    }) => Promise<{ response: number }>;
-  };
-  shell: {
-    showItemInFolder: (fullPath: string) => void;
-  };
-  on: (channel: string, callback: (...args: unknown[]) => void) => () => void;
 }
 
-const electronAPI: ElectronAPI = {
+const electronAPI = {
   sidecar: {
-    getPort: () => ipcRenderer.invoke('sidecar:getPort'),
-    isRunning: () => ipcRenderer.invoke('sidecar:isRunning'),
+    getPort: (): Promise<number | null> => ipcRenderer.invoke('sidecar:getPort'),
+    onRestart: (callback: () => void) => subscribe('sidecar:ready', callback),
   },
   dialog: {
-    openDirectory: () => ipcRenderer.invoke('dialog:openDirectory'),
-    openFile: (filters) => ipcRenderer.invoke('dialog:openFile', filters),
-    saveFile: (defaultPath, filters) => ipcRenderer.invoke('dialog:saveFile', defaultPath, filters),
-    showMessage: (options) => ipcRenderer.invoke('dialog:showMessage', options),
+    openDirectory: (destination = false): Promise<string | null> =>
+      ipcRenderer.invoke('dialog:openDirectory', destination),
   },
   shell: {
-    showItemInFolder: (fullPath: string) => shell.showItemInFolder(fullPath),
+    showItemInFolder: (filePath: string) => ipcRenderer.send('shell:showItemInFolder', filePath),
   },
-  on: (channel: string, callback: (...args: unknown[]) => void) => {
-    const subscription = (_event: Electron.IpcRendererEvent, ...args: unknown[]) => callback(...args);
-    ipcRenderer.on(channel, subscription);
-    return () => {
-      ipcRenderer.removeListener(channel, subscription);
-    };
-  },
+  onOpenFolder: (callback: () => void) => subscribe('menu:open-folder', callback),
 };
 
+export type ElectronAPI = typeof electronAPI;
 contextBridge.exposeInMainWorld('electron', electronAPI);

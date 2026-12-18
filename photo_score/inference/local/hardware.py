@@ -1,6 +1,7 @@
 """Hardware capability detection for local inference."""
 
 from dataclasses import dataclass
+from importlib.util import find_spec
 
 
 @dataclass
@@ -14,7 +15,6 @@ class HardwareCapabilities:
     can_run_local: bool
 
 
-# Qwen2-VL-2B minimum VRAM requirements
 MIN_CUDA_VRAM_GB = 4.0  # 4-bit quantization
 
 
@@ -22,7 +22,7 @@ def detect_capabilities() -> HardwareCapabilities:
     """Detect hardware capabilities for local inference.
 
     Checks for CUDA and MPS (Apple Silicon) support.
-    Qwen2-VL-2B needs ~4GB VRAM (4-bit) or ~4GB unified memory (fp16 on MPS).
+    Fall back to CPU when the optional packages are installed.
     """
     has_cuda = False
     has_mps = False
@@ -40,21 +40,20 @@ def detect_capabilities() -> HardwareCapabilities:
     except ImportError:
         pass
 
-    # Determine best device
+    available = all(
+        find_spec(name) is not None for name in ("torch", "torchvision", "transformers")
+    )
     if has_cuda and cuda_vram_gb is not None and cuda_vram_gb >= MIN_CUDA_VRAM_GB:
         device = "cuda"
-        can_run = True
     elif has_mps:
         device = "mps"
-        can_run = True
     else:
         device = "cpu"
-        can_run = False
 
     return HardwareCapabilities(
         has_cuda=has_cuda,
         has_mps=has_mps,
         cuda_vram_gb=cuda_vram_gb,
         device=device,
-        can_run_local=can_run,
+        can_run_local=available,
     )

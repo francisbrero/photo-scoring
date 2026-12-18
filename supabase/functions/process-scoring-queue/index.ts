@@ -3,7 +3,7 @@
 // It is triggered by pg_notify when new jobs are added to the queue,
 // or can be invoked directly via HTTP to process pending jobs.
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -23,22 +23,24 @@ interface ScoringJob {
 
 // Call the FastAPI internal endpoint to process the photo
 async function processPhotoViaApi(
-  photoId: string,
-  userId: string,
+  job: ScoringJob,
   apiBaseUrl: string,
   internalApiKey: string
 ): Promise<{ success: boolean; error?: string; finalScore?: number }> {
   try {
     const response = await fetch(
-      `${apiBaseUrl}/api/photos/internal/process-queue?x-internal-key=${encodeURIComponent(internalApiKey)}`,
+      `${apiBaseUrl}/api/photos/internal/process-queue`,
       {
         method: "POST",
+        redirect: "error",
         headers: {
           "Content-Type": "application/json",
+          "X-Internal-Key": internalApiKey,
         },
         body: JSON.stringify({
-          photo_id: photoId,
-          user_id: userId,
+          queue_id: job.id,
+          photo_id: job.photo_id,
+          user_id: job.user_id,
         }),
       }
     );
@@ -67,7 +69,6 @@ async function processPhotoViaApi(
 
 // Process a single job from the queue
 async function processJob(
-  supabase: ReturnType<typeof createClient>,
   job: ScoringJob,
   apiBaseUrl: string,
   internalApiKey: string
@@ -76,8 +77,7 @@ async function processJob(
 
   // Process the photo via the FastAPI backend
   const result = await processPhotoViaApi(
-    job.photo_id,
-    job.user_id,
+    job,
     apiBaseUrl,
     internalApiKey
   );
@@ -95,7 +95,7 @@ async function processJob(
 
 // Process all pending jobs in the queue
 async function processPendingJobs(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient,
   apiBaseUrl: string,
   internalApiKey: string,
   limit: number = 10
@@ -120,7 +120,7 @@ async function processPendingJobs(
   let failed = 0;
 
   for (const job of jobs) {
-    const result = await processJob(supabase, job, apiBaseUrl, internalApiKey);
+    const result = await processJob(job, apiBaseUrl, internalApiKey);
     if (result.success) {
       succeeded++;
     } else {
@@ -141,19 +141,15 @@ Deno.serve(async (req) => {
     // Get environment variables
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    // API_BASE_URL should point to the FastAPI backend
-    // For production, this would be something like https://api.photo-scoring.example.com
-    // For local development, use http://localhost:8000 or the appropriate host
-    const apiBaseUrl = Deno.env.get("API_BASE_URL") || "http://localhost:8000";
-    // Internal API key for authenticating with the FastAPI backend
-    // If not set, defaults to the service role key
-    const internalApiKey =
-      Deno.env.get("INTERNAL_API_KEY") || supabaseServiceKey;
-
-    if (!supabaseUrl || !supabaseServiceKey) {
-      throw new Error("Missing required environment variables");
+    const apiBaseUrl = Deno.env.get("API_BASE_URL")?.replace(/\/+$/, "");
+    const internalApiKey = Deno.env.get("INTERNAL_API_KEY");
+    if (!apiBaseUrl) {
+      throw new Error("Missing API_BASE_URL");
     }
 
+    if (!supabaseUrl || !supabaseServiceKey) {
+      throw new Error("Missing Supabase environment variables");
+    }
     if (!internalApiKey) {
       throw new Error("Missing internal API key");
     }
@@ -197,7 +193,6 @@ Deno.serve(async (req) => {
 
       if (job && !jobError) {
         const result = await processJob(
-          supabase,
           job,
           apiBaseUrl,
           internalApiKey

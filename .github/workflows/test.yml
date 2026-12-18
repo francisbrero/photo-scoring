@@ -128,7 +128,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: "npm"
           cache-dependency-path: "packages/webapp/package-lock.json"
 
@@ -140,6 +140,21 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: astral-sh/setup-uv@v4
+
+      - name: Install CLI for viewer and image fixtures
+        working-directory: .
+        run: uv sync --frozen --no-dev
+
+      - name: Test studio and CLI viewer
+        run: |
+          npx playwright install --with-deps chromium --only-shell
+          npm test
 
   desktop-check:
     runs-on: ubuntu-latest
@@ -153,7 +168,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: "npm"
           cache-dependency-path: "packages/desktop/package-lock.json"
 
@@ -190,10 +205,7 @@ jobs:
           cache-dependency-glob: "packages/desktop/sidecar/uv.lock"
 
       - name: Install sidecar dependencies
-        run: uv sync --dev
-
-      - name: Install root photo-score package
-        run: uv pip install -e ../../../
+        run: uv sync --frozen --extra dev
 
       - name: Check formatting with ruff
         run: uvx ruff format --check .
@@ -202,4 +214,7 @@ jobs:
         run: uvx ruff check .
 
       - name: Smoke-test FastAPI app import
-        run: uv run python -c "from server import app"
+        run: .venv/bin/python -c "from server import app"
+
+      - name: Test local scoring, reviews and sync
+        run: PYTHONPATH=../../.. .venv/bin/python -m pytest -q

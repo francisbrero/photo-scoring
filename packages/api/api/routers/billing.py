@@ -1,16 +1,15 @@
 """Billing router for credit purchases and management."""
 
-import hashlib
-import hmac
-import json
 from datetime import datetime
+from urllib.parse import urlsplit
+from uuid import UUID
 
-import httpx
-from fastapi import APIRouter, Header, HTTPException, Request, status
-from pydantic import BaseModel
+import stripe
+from fastapi import APIRouter, Header, HTTPException, Request
+from pydantic import BaseModel, HttpUrl, ValidationError
 from supabase import create_client
 
-from ..config import get_settings
+from ..config import Settings, get_settings
 from ..dependencies import CurrentUser, SupabaseClient
 from ..services.credits import CreditService
 
@@ -38,14 +37,15 @@ class PlanResponse(BaseModel):
     credits: int
     price_cents: int
     description: str
+    available: bool
 
 
 class CheckoutRequest(BaseModel):
     """Request to create a checkout session."""
 
     plan_id: str
-    success_url: str
-    cancel_url: str
+    success_url: HttpUrl
+    cancel_url: HttpUrl
 
 
 class CheckoutResponse(BaseModel):
@@ -81,121 +81,133 @@ async def get_balance(user: CurrentUser, supabase: SupabaseClient):
     return BalanceResponse(balance=balance, user_id=user.id)
 
 
+def _configured_price(plan: dict, settings: Settings) -> str:
+    if not settings.stripe_secret_key.strip() or not settings.stripe_webhook_secret.strip():
+        return ""
+    return getattr(settings, f"stripe_price_id_{plan['credits']}", "").strip()
+
+
 @router.get("/plans", response_model=list[PlanResponse])
 async def get_plans():
-    """List available credit packages."""
-    return [PlanResponse(**plan) for plan in CREDIT_PLANS]
+    """Expose the same prices and availability to every checkout screen."""
+    settings = get_settings()
+    return [
+        PlanResponse(**plan, available=bool(_configured_price(plan, settings)))
+        for plan in CREDIT_PLANS
+    ]
 
 
 @router.post("/checkout", response_model=CheckoutResponse)
 async def create_checkout(request: CheckoutRequest, user: CurrentUser):
-    """Create a Stripe checkout session for purchasing credits."""
     settings = get_settings()
-
-    # Find the requested plan
     plan = next((p for p in CREDIT_PLANS if p["id"] == request.plan_id), None)
     if not plan:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid plan_id: {request.plan_id}",
-        )
-
-    # Get the Stripe price ID for this plan
-    price_id = getattr(settings, f"stripe_price_id_{plan['credits']}", None)
+        raise HTTPException(400, "Invalid plan")
+    price_id = _configured_price(plan, settings)
     if not price_id:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Stripe price not configured for plan: {request.plan_id}",
-        )
+        raise HTTPException(503, "Purchases are unavailable for this plan.")
+    for url in (request.success_url, request.cancel_url):
+        parts = urlsplit(str(url))
+        if f"{parts.scheme}://{parts.netloc}" not in settings.cors_origins:
+            raise HTTPException(400, "Unrecognized checkout return address.")
 
-    # Create Stripe checkout session
-    async with httpx.AsyncClient() as client:
-        response = await client.post(
-            "https://api.stripe.com/v1/checkout/sessions",
-            auth=(settings.stripe_secret_key, ""),
-            data={
+    client = stripe.StripeClient(settings.stripe_secret_key)
+    try:
+        # A misconfigured price must never charge a different amount from the UI.
+        price = await client.v1.prices.retrieve_async(price_id)
+        if (
+            not price.active
+            or price.type != "one_time"
+            or price.currency != "usd"
+            or price.unit_amount != plan["price_cents"]
+        ):
+            raise HTTPException(503, "This checkout price is unavailable.")
+        session = await client.v1.checkout.sessions.create_async(
+            {
                 "mode": "payment",
-                "payment_method_types[]": "card",
-                "line_items[0][price]": price_id,
-                "line_items[0][quantity]": 1,
-                "success_url": request.success_url,
-                "cancel_url": request.cancel_url,
+                "payment_method_types": ["card"],
+                "line_items": [{"price": price_id, "quantity": 1}],
+                "success_url": str(request.success_url),
+                "cancel_url": str(request.cancel_url),
                 "client_reference_id": user.id,
-                "metadata[user_id]": user.id,
-                "metadata[plan_id]": plan["id"],
-                "metadata[credits]": str(plan["credits"]),
-            },
+                "metadata": {
+                    "user_id": user.id,
+                    "plan_id": plan["id"],
+                    "credits": str(plan["credits"]),
+                },
+            }
         )
+    except stripe.StripeError as exc:
+        raise HTTPException(502, "Could not start Stripe Checkout.") from exc
+    if not session.url:
+        raise HTTPException(502, "Stripe did not return a checkout link.")
+    return CheckoutResponse(checkout_url=session.url, session_id=session.id)
 
-        if response.status_code != 200:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Stripe error: {response.text}",
-            )
 
-        session = response.json()
+class CheckoutMetadata(BaseModel):
+    user_id: UUID
+    plan_id: str
+    credits: int
 
-    return CheckoutResponse(
-        checkout_url=session["url"],
-        session_id=session["id"],
-    )
+
+class PaidSession(BaseModel):
+    id: str
+    client_reference_id: UUID
+    mode: str
+    amount_total: int
+    currency: str
+    metadata: CheckoutMetadata
 
 
 @router.post("/webhook")
 async def stripe_webhook(
     request: Request,
-    stripe_signature: str = Header(None, alias="Stripe-Signature"),
+    stripe_signature: str | None = Header(None, alias="Stripe-Signature"),
 ):
-    """Handle Stripe webhook events.
-
-    Processes checkout.session.completed to add credits.
-    Note: This endpoint is called by Stripe, not authenticated users.
-    """
+    """Fulfill paid Checkout sessions once, including concurrent webhook retries."""
     settings = get_settings()
-
     if not stripe_signature:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Missing Stripe-Signature header",
-        )
+        raise HTTPException(400, "Missing Stripe-Signature header")
+    if not settings.stripe_webhook_secret.strip():
+        raise HTTPException(503, "Stripe webhooks are disabled.")
+    try:
+        event = stripe.Webhook.construct_event(
+            await request.body(), stripe_signature, settings.stripe_webhook_secret
+        ).to_dict()
+    except stripe.SignatureVerificationError as exc:
+        raise HTTPException(400, "Invalid signature") from exc
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise HTTPException(400, "Invalid event") from exc
 
-    # Get raw body for signature verification
-    body = await request.body()
-
-    # Verify webhook signature
-    if not verify_stripe_signature(body, stripe_signature, settings.stripe_webhook_secret):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid signature",
-        )
-
-    # Parse event
-    event = json.loads(body)
-    event_type = event.get("type")
-
-    if event_type == "checkout.session.completed":
+    if event.get("type") not in (
+        "checkout.session.completed",
+        "checkout.session.async_payment_succeeded",
+    ):
+        return {"status": "ignored"}
+    try:
         session = event["data"]["object"]
+        if session["payment_status"] != "paid":
+            return {"status": "pending"}
+        paid = PaidSession.model_validate(session)
+    except (KeyError, TypeError, ValidationError) as exc:
+        raise HTTPException(400, "Invalid checkout session") from exc
 
-        # Extract metadata
-        user_id = session.get("metadata", {}).get("user_id")
-        credits_str = session.get("metadata", {}).get("credits")
-        session_id = session.get("id")
+    plan = next((p for p in CREDIT_PLANS if p["id"] == paid.metadata.plan_id), None)
+    if (
+        not plan
+        or not paid.id.startswith("cs_")
+        or paid.mode != "payment"
+        or paid.client_reference_id != paid.metadata.user_id
+        or paid.metadata.credits != plan["credits"]
+        or paid.amount_total != plan["price_cents"]
+        or paid.currency != "usd"
+    ):
+        raise HTTPException(400, "Checkout details do not match the credit plan.")
 
-        if not user_id or not credits_str:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Missing user_id or credits in session metadata",
-            )
-
-        credits = int(credits_str)
-
-        # Create Supabase client for database operations
-        supabase = create_client(settings.supabase_url, settings.supabase_service_key)
-
-        # Add credits to user account
-        credit_service = CreditService(supabase)
-        await credit_service.add_credits(user_id, credits, stripe_payment_id=session_id)
-
+    supabase = create_client(settings.supabase_url, settings.supabase_service_key)
+    await CreditService(supabase).add_credits(
+        str(paid.metadata.user_id), plan["credits"], stripe_payment_id=paid.id
+    )
     return {"status": "ok"}
 
 
@@ -214,27 +226,3 @@ async def get_transactions(
         transactions=[TransactionResponse(**t) for t in transactions],
         total=len(transactions),
     )
-
-
-def verify_stripe_signature(payload: bytes, signature: str, secret: str) -> bool:
-    """Verify Stripe webhook signature.
-
-    Uses the simple signature verification method.
-    """
-    # Parse signature header
-    elements = dict(item.split("=") for item in signature.split(","))
-    timestamp = elements.get("t")
-    expected_sig = elements.get("v1")
-
-    if not timestamp or not expected_sig:
-        return False
-
-    # Compute expected signature
-    signed_payload = f"{timestamp}.{payload.decode('utf-8')}"
-    computed_sig = hmac.new(
-        secret.encode("utf-8"),
-        signed_payload.encode("utf-8"),
-        hashlib.sha256,
-    ).hexdigest()
-
-    return hmac.compare_digest(computed_sig, expected_sig)

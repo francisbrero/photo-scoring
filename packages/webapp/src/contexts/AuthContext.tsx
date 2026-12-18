@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   useCallback,
   type ReactNode,
@@ -27,55 +28,50 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [credits, setCredits] = useState<number | null>(null);
+  const active = useRef<Session | null>(null);
+  const request = useRef<AbortController | null>(null);
 
-  // Fetch user info (and trigger trial credit grant for new users)
-  const fetchUserInfo = useCallback(async (accessToken: string) => {
+  const refreshCredits = useCallback(async () => {
+    request.current?.abort();
+    const token = active.current?.access_token;
+    if (!token) return;
+    const controller = new AbortController();
+    request.current = controller;
     try {
       const response = await apiFetch('/api/auth/me', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
+        headers: { Authorization: 'Bearer ' + token },
+        signal: controller.signal,
       });
-      if (response.ok) {
-        const data = await response.json();
-        setCredits(data.credit_balance);
-      }
-    } catch (error) {
-      console.error('Failed to fetch user info:', error);
+      if (!response.ok) throw Error();
+      const { credit_balance } = await response.json();
+      if (!controller.signal.aborted) setCredits(credit_balance);
+    } catch {
+      if (!controller.signal.aborted) setCredits(null);
     }
   }, []);
 
   useEffect(() => {
-    // Get initial session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      setLoading(false);
-      if (session?.access_token) {
-        fetchUserInfo(session.access_token);
-      }
-    });
-
-    // Listen for auth changes
+    // Supabase also emits INITIAL_SESSION. A parallel getSession() was
+    // triggering duplicate first-use grants and stale balance updates.
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user.id !== active.current?.user.id) setCredits(null);
+      active.current = session;
       setSession(session);
-      setUser(session?.user ?? null);
       setLoading(false);
-      if (session?.access_token) {
-        fetchUserInfo(session.access_token);
-      } else {
-        setCredits(null);
-      }
+      void refreshCredits();
     });
 
-    return () => subscription.unsubscribe();
-  }, [fetchUserInfo]);
+    return () => {
+      subscription.unsubscribe();
+      request.current?.abort();
+      active.current = null;
+    };
+  }, [refreshCredits]);
 
   const signUp = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signUp({
@@ -122,14 +118,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error };
   }, []);
 
-  const refreshCredits = useCallback(async () => {
-    if (session?.access_token) {
-      await fetchUserInfo(session.access_token);
-    }
-  }, [session, fetchUserInfo]);
-
   const value = {
-    user,
+    user: session?.user ?? null,
     session,
     loading,
     credits,

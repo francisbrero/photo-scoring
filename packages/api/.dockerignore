@@ -1,0 +1,7 @@
+*
+!pyproject.toml
+!uv.lock
+!api/
+!api/**/*.py
+**/__pycache__/
+**/.env*

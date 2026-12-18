@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from PIL import Image
-from PIL.ExifTags import TAGS, GPSTAGS
+from PIL.ExifTags import GPSTAGS, IFD, TAGS
 
 logger = logging.getLogger(__name__)
 
@@ -73,11 +73,11 @@ def extract_exif(file_path: Path) -> dict[str, Any] | None:
             if not exif_data:
                 return None
 
-            # Build a tag name -> value mapping
-            exif: dict[str, Any] = {}
-            for tag_id, value in exif_data.items():
-                tag_name = TAGS.get(tag_id, str(tag_id))
-                exif[tag_name] = value
+            # Cameras store capture time, lens and GPS in subdirectories.
+            # Reading the pointer itself returns an integer offset.
+            tags = {**exif_data, **exif_data.get_ifd(IFD.Exif)}
+            exif = {TAGS.get(key, str(key)): value for key, value in tags.items()}
+            exif["GPSInfo"] = exif_data.get_ifd(IFD.GPSInfo)
 
             result: dict[str, Any] = {}
 
@@ -87,7 +87,7 @@ def extract_exif(file_path: Path) -> dict[str, Any] | None:
                     result["timestamp"] = datetime.strptime(
                         exif["DateTimeOriginal"], "%Y:%m:%d %H:%M:%S"
                     )
-                except ValueError:
+                except (TypeError, ValueError):
                     pass
 
             # Camera info

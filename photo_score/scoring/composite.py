@@ -6,32 +6,25 @@ from pathlib import Path
 
 from photo_score.inference.client import OpenRouterClient, OpenRouterError
 from photo_score.inference.prompts_v2 import (
-    FEATURE_EXTRACTION_PROMPT,
     AESTHETIC_SCORING_PROMPT,
-    TECHNICAL_SCORING_PROMPT,
-    METADATA_PROMPT,
     CRITIQUE_PROMPT,
+    FEATURE_EXTRACTION_PROMPT,
+    METADATA_PROMPT,
+    TECHNICAL_SCORING_PROMPT,
 )
+from photo_score.inference.schemas import AestheticResponse, TechnicalResponse
+from photo_score.models import DEFAULT_VISION_MODEL, SECOND_OPINION_MODEL
 
 logger = logging.getLogger(__name__)
 
-# Model configuration for composite scoring
-# Using Qwen + Gemini (no GPT-4o-mini) for 73% cost reduction
-# GPT-4o-mini encodes images as ~37K tokens vs ~3K for others
+SCORERS = [(SECOND_OPINION_MODEL, 0.5), (DEFAULT_VISION_MODEL, 0.5)]
 MODELS = {
-    "feature_extraction": "mistralai/pixtral-12b",  # ~$0.0003/call
-    "aesthetic_scorers": [
-        ("qwen/qwen2.5-vl-72b-instruct", 0.50),  # ~$0.0002/call
-        ("google/gemini-2.5-flash", 0.50),  # ~$0.0008/call
-    ],
-    "technical_scorers": [
-        ("qwen/qwen2.5-vl-72b-instruct", 0.50),
-        ("google/gemini-2.5-flash", 0.50),
-    ],
-    "metadata": "mistralai/pixtral-12b",  # ~$0.0003/call
-    "critique": "google/gemini-3-flash-preview",  # ~$0.002/call - SOTA for reasoning
+    "feature_extraction": DEFAULT_VISION_MODEL,
+    "aesthetic_scorers": SCORERS,
+    "technical_scorers": SCORERS,
+    "metadata": DEFAULT_VISION_MODEL,
+    "critique": DEFAULT_VISION_MODEL,
 }
-# Total: 7 API calls, ~$0.005/image
 
 
 @dataclass
@@ -115,11 +108,12 @@ class CompositeScorer:
         self.client = OpenRouterClient(api_key=api_key)
 
     def extract_features(self, image_path: Path) -> FeatureExtraction:
-        """Extract detailed features using Pixtral."""
+        """Extract detailed features for critique."""
         try:
             result = self.client.call_api(
                 image_path,
                 FEATURE_EXTRACTION_PROMPT,
+                max_tokens=1024,
                 model=MODELS["feature_extraction"],
             )
             return FeatureExtraction(
@@ -151,11 +145,12 @@ class CompositeScorer:
             result = self.client.call_api(
                 image_path, AESTHETIC_SCORING_PROMPT, model=model_id
             )
-            score.composition = float(result.get("composition", 0))
-            score.subject_strength = float(result.get("subject_strength", 0))
-            score.visual_appeal = float(result.get("visual_appeal", 0))
+            parsed = AestheticResponse.model_validate(result)
+            score.composition = parsed.composition
+            score.subject_strength = parsed.subject_strength
+            score.visual_appeal = parsed.visual_appeal
             score.reasoning = result.get("reasoning", "")
-        except OpenRouterError as e:
+        except (OpenRouterError, ValueError) as e:
             score.success = False
             score.error = str(e)
             logger.warning(f"Aesthetic scoring failed for {model_id}: {e}")
@@ -168,18 +163,21 @@ class CompositeScorer:
             result = self.client.call_api(
                 image_path, TECHNICAL_SCORING_PROMPT, model=model_id
             )
-            score.sharpness = float(result.get("sharpness", 0))
-            score.exposure = float(result.get("exposure", 0))
-            score.noise_level = float(result.get("noise_level", 0))
+            parsed = TechnicalResponse.model_validate(
+                {**result, "exposure_balance": result.get("exposure")}
+            )
+            score.sharpness = parsed.sharpness
+            score.exposure = parsed.exposure_balance
+            score.noise_level = parsed.noise_level
             score.reasoning = result.get("reasoning", "")
-        except OpenRouterError as e:
+        except (OpenRouterError, ValueError) as e:
             score.success = False
             score.error = str(e)
             logger.warning(f"Technical scoring failed for {model_id}: {e}")
         return score
 
     def get_metadata(self, image_path: Path) -> tuple[str, str, str]:
-        """Get description and location using Pixtral."""
+        """Get description and location for critique."""
         try:
             result = self.client.call_api(
                 image_path, METADATA_PROMPT, model=MODELS["metadata"]
@@ -341,13 +339,7 @@ class CompositeScorer:
     ) -> CompositeResult:
         """Score a single image using the composite system.
 
-        API calls made:
-        - 1x Pixtral for feature extraction (optional)
-        - 3x aesthetic scoring (Qwen, GPT-4o-mini, Gemini)
-        - 3x technical scoring (Qwen, GPT-4o-mini, Gemini)
-        - 1x Pixtral for metadata
-
-        Total: 8 API calls per image (7 if features disabled)
+        Two independent judges, metadata, critique and optional scene features.
         """
         result = CompositeResult(image_path=str(image_path.name))
 
@@ -367,6 +359,10 @@ class CompositeScorer:
             logger.info(f"Technical scoring ({model_id}): {image_path.name}")
             score = self.get_technical_score(image_path, model_id)
             result.technical_scores.append(score)
+
+        for group in (result.aesthetic_scores, result.technical_scores):
+            if not any(score.success for score in group):
+                raise OpenRouterError("No valid scores for one or more categories")
 
         # Metadata
         logger.info(f"Extracting metadata: {image_path.name}")

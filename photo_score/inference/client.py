@@ -10,39 +10,39 @@ from pydantic import ValidationError
 
 from photo_score.inference.errors import CloudInferenceError
 from photo_score.inference.image_utils import (
-    load_and_preprocess_image,
     encode_image_base64,
+    load_and_preprocess_image,
 )
 from photo_score.inference.parsing import extract_json_from_response
 from photo_score.inference.prompts import (
     AESTHETIC_PROMPT,
-    TECHNICAL_PROMPT,
     METADATA_PROMPT,
+    REVIEW_PROMPT,
+    TECHNICAL_PROMPT,
 )
 from photo_score.inference.schemas import (
     AestheticResponse,
-    TechnicalResponse,
     MetadataResponse,
+    PhotoReview,
+    TechnicalResponse,
 )
+from photo_score.models import CLI_REVISION, DEFAULT_VISION_MODEL
 from photo_score.storage.models import NormalizedAttributes
 
 logger = logging.getLogger(__name__)
 
 OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"
 
-# Model tiers for different tasks
-# Scoring requires nuanced judgment - use higher quality model
-MODEL_SCORING = "anthropic/claude-3.5-sonnet"  # $3/M input, $15/M output
-# Metadata is simpler (description + location) - use cheaper model
-MODEL_METADATA = (
-    "anthropic/claude-3-haiku"  # $0.25/M input, $1.25/M output (12x cheaper)
-)
+MODEL_SCORING = DEFAULT_VISION_MODEL
+MODEL_METADATA = DEFAULT_VISION_MODEL
 
 
 class OpenRouterError(CloudInferenceError):
     """Error from OpenRouter API."""
 
-    pass
+
+class ProviderUnavailableError(OpenRouterError):
+    """The provider, key or model is unavailable for the whole batch."""
 
 
 class OpenRouterClient:
@@ -51,8 +51,8 @@ class OpenRouterClient:
     def __init__(
         self,
         api_key: str | None = None,
-        model_name: str = "anthropic/claude-3.5-sonnet",
-        model_version: str = "unknown",
+        model_name: str = DEFAULT_VISION_MODEL,
+        model_version: str = CLI_REVISION,
     ):
         """Initialize client.
 
@@ -77,15 +77,18 @@ class OpenRouterClient:
         Returns:
             Tuple of (base64_data, media_type)
         """
-        img = load_and_preprocess_image(image_path)
-        return encode_image_base64(img)
+        try:
+            with load_and_preprocess_image(image_path) as img:
+                return encode_image_base64(img)
+        except (OSError, ValueError) as e:
+            raise OpenRouterError(f"Unable to read {image_path.name}: {e}") from e
 
     def call_api(
         self,
         image_path: Path,
         prompt: str,
         model: str | None = None,
-        max_tokens: int = 256,
+        max_tokens: int = 1024,
     ) -> dict:
         """Make API call with image and prompt.
 
@@ -96,7 +99,7 @@ class OpenRouterClient:
             image_path: Path to image file.
             prompt: Text prompt for analysis.
             model: Model to use (defaults to self.model_name).
-            max_tokens: Maximum tokens in response (default 256).
+            max_tokens: Maximum tokens in response (default 1024).
 
         Returns:
             Parsed JSON response from model.
@@ -122,6 +125,7 @@ class OpenRouterClient:
             ],
             "max_tokens": max_tokens,
             "temperature": 0,
+            "response_format": {"type": "json_object"},
         }
 
         headers = {
@@ -129,49 +133,47 @@ class OpenRouterClient:
             "Content-Type": "application/json",
         }
 
-        # Retry logic for rate limits, timeouts, and connection errors
-        max_retries = 5
-        last_error = None
-        for attempt in range(max_retries):
+        for attempt in range(4):
             try:
                 response = self.client.post(
                     OPENROUTER_API_URL, json=payload, headers=headers
                 )
-            except (
-                httpx.TimeoutException,
-                httpx.RemoteProtocolError,
-                httpx.ConnectError,
-            ) as e:
-                wait_time = 2 ** (attempt + 1)
-                logger.warning(
-                    f"Network error on attempt {attempt + 1}, waiting {wait_time}s before retry: {e}"
-                )
-                last_error = e
-                time.sleep(wait_time)
-                continue
-
-            if response.status_code == 429:
-                wait_time = 2 ** (attempt + 1)
-                logger.warning(f"Rate limited, waiting {wait_time}s before retry")
-                time.sleep(wait_time)
-                continue
-
-            if response.status_code != 200:
-                raise OpenRouterError(
-                    f"API error {response.status_code}: {response.text}"
-                )
-
-            break
-        else:
-            raise OpenRouterError(f"Max retries exceeded: {last_error}")
-
-        result = response.json()
-        content = result["choices"][0]["message"]["content"]
+            except httpx.TransportError as e:
+                if attempt == 3:
+                    raise ProviderUnavailableError("OpenRouter unavailable") from e
+            else:
+                if response.status_code == 200:
+                    break
+                if attempt == 3 or response.status_code not in (
+                    429,
+                    500,
+                    502,
+                    503,
+                    504,
+                ):
+                    code = response.status_code
+                    if code in (401, 402, 403, 404, 429) or code >= 500:
+                        reason = {
+                            401: "Check OPENROUTER_API_KEY.",
+                            402: "Check OpenRouter credits.",
+                            403: "Check model access.",
+                            404: f"Check model ID and availability ({use_model}).",
+                            429: "Rate limit reached. Retry later.",
+                        }.get(code, "Service unavailable. Retry later.")
+                        raise ProviderUnavailableError(
+                            f"OpenRouter HTTP {code}. {reason}"
+                        )
+                    raise OpenRouterError(f"OpenRouter returned HTTP {code}")
+            time.sleep(2**attempt)
 
         try:
+            result = response.json()
+            content = result["choices"][0]["message"]["content"]
+            if not isinstance(content, str):
+                raise ValueError("Missing content")
             return extract_json_from_response(content)
-        except ValueError as e:
-            raise OpenRouterError(str(e))
+        except (KeyError, IndexError, TypeError, ValueError) as e:
+            raise OpenRouterError("Invalid or incomplete OpenRouter response") from e
 
     def analyze_aesthetic(self, image_path: Path) -> AestheticResponse:
         """Analyze aesthetic qualities of an image."""
@@ -190,44 +192,27 @@ class OpenRouterClient:
             raise OpenRouterError(f"Invalid technical response: {e}")
 
     def analyze_metadata(self, image_path: Path) -> MetadataResponse:
-        """Get description and location metadata for an image.
-
-        Uses a cheaper model (Claude 3 Haiku) since this task is simpler
-        than nuanced photo scoring.
-        """
-        result = self.call_api(image_path, METADATA_PROMPT, model=MODEL_METADATA)
+        """Retrieve metadata separately if only the attributes are cached."""
+        result = self.call_api(image_path, METADATA_PROMPT)
         try:
             return MetadataResponse.model_validate(result)
         except ValidationError as e:
-            raise OpenRouterError(f"Invalid metadata response: {e}")
+            raise OpenRouterError("Invalid metadata response") from e
+
+    def analyze_photo(
+        self, image_id: str, image_path: Path, model_version: str
+    ) -> tuple[NormalizedAttributes, PhotoReview]:
+        result = self.call_api(image_path, REVIEW_PROMPT)
+        try:
+            review = PhotoReview.model_validate(result)
+        except ValidationError as e:
+            raise OpenRouterError("Incomplete or out-of-range photo review") from e
+        return review.attributes(image_id, self.model_name, model_version), review
 
     def analyze_image(
         self, image_id: str, image_path: Path, model_version: str
     ) -> NormalizedAttributes:
-        """Run full analysis on an image.
-
-        Args:
-            image_id: Unique identifier for the image.
-            image_path: Path to the image file.
-            model_version: Version string for the model.
-
-        Returns:
-            NormalizedAttributes with all scores.
-        """
-        aesthetic = self.analyze_aesthetic(image_path)
-        technical = self.analyze_technical(image_path)
-
-        return NormalizedAttributes(
-            image_id=image_id,
-            composition=aesthetic.composition,
-            subject_strength=aesthetic.subject_strength,
-            visual_appeal=aesthetic.visual_appeal,
-            sharpness=technical.sharpness,
-            exposure_balance=technical.exposure_balance,
-            noise_level=technical.noise_level,
-            model_name=self.model_name,
-            model_version=model_version,
-        )
+        return self.analyze_photo(image_id, image_path, model_version)[0]
 
     def close(self) -> None:
         """Close the HTTP client."""

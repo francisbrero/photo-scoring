@@ -1,17 +1,40 @@
 """Photos router for fetching and serving scored photos."""
 
-import hashlib
-import uuid
+import asyncio
+import json
+import logging
+from collections.abc import AsyncIterator
 from datetime import datetime
 
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    UploadFile,
+    status,
+)
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
-from ..config import get_settings
-from ..dependencies import CurrentUser, SupabaseClient
-from ..services.credits import CreditService, InsufficientCreditsError
+from ..dependencies import CurrentUser, SupabaseClient, require_internal_key
+from ..services.library import (
+    IMAGE_EXTENSIONS,
+    MAX_FILE_SIZE,
+    ScoreResponse,
+    UploadResponse,
+    download_photo,
+    photo_urls,
+    save_library_photo,
+    scene_columns,
+    score_library_photo,
+)
 from ..services.openrouter import InferenceError, OpenRouterService
+from ..services.reviews import decode_preview, review_image
+from ..services.scoring import Attributes, ScoringWeights, compute_scores
+from .photo_serve import redirect_photo, serve_photo
 
 router = APIRouter()
 
@@ -60,8 +83,53 @@ class PhotosListResponse(BaseModel):
     has_more: bool
 
 
+def _json_object(value: object) -> dict:
+    """Some older rows stored their JSON as text."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _photo_response(row: dict, image_url: str | None) -> PhotoResponse:
+    model_scores = _json_object(row.get("model_scores"))
+    features = _json_object(row.get("features_json"))
+    scene = scene_columns(features)
+    return PhotoResponse(
+        id=row["id"],
+        image_path=row["storage_path"],
+        original_filename=row.get("original_filename"),
+        image_url=image_url,
+        final_score=row.get("final_score"),
+        aesthetic_score=row.get("aesthetic_score"),
+        technical_score=row.get("technical_score"),
+        # Individual attribute scores from model_scores JSONB
+        composition=model_scores.get("composition"),
+        subject_strength=model_scores.get("subject_strength"),
+        visual_appeal=model_scores.get("visual_appeal"),
+        sharpness=model_scores.get("sharpness"),
+        exposure_balance=model_scores.get("exposure_balance"),
+        noise_level=model_scores.get("noise_level"),
+        description=row.get("description"),
+        explanation=row.get("explanation"),
+        improvements=row.get("improvements"),
+        scene_type=row.get("scene_type") or scene["scene_type"],
+        lighting=row.get("lighting") or scene["lighting"],
+        subject_position=row.get("subject_position") or scene["subject_position"],
+        location_name=row.get("location_name"),
+        location_country=row.get("location_country"),
+        features_json=json.dumps(features) if features else None,
+        qwen_aesthetic=model_scores.get("qwen_aesthetic"),
+        gpt4o_aesthetic=model_scores.get("gpt4o_aesthetic"),
+        gemini_aesthetic=model_scores.get("gemini_aesthetic"),
+        created_at=row["created_at"],
+    )
+
+
 @router.get("", response_model=PhotosListResponse)
-async def list_photos(
+def list_photos(
     user: CurrentUser,
     supabase: SupabaseClient,
     limit: int = Query(default=50, ge=1, le=200),
@@ -85,63 +153,15 @@ async def list_photos(
         query = query.order(sort_by)
 
     # Apply pagination
-    query = query.range(offset, offset + limit - 1)
+    query = query.order("id").range(offset, offset + limit - 1)
 
     result = query.execute()
 
     # Get total count
     total = result.count if result.count is not None else len(result.data)
 
-    # Transform to response format
-    photos = []
-    for row in result.data:
-        # Extract model scores from JSONB if present
-        model_scores = row.get("model_scores") or {}
-
-        # Generate signed URL for the image (valid for 1 hour)
-        image_url = None
-        storage_path = row.get("storage_path")
-        if storage_path:
-            try:
-                signed_url_response = supabase.storage.from_("photos").create_signed_url(
-                    storage_path, expires_in=3600
-                )
-                if signed_url_response and "signedURL" in signed_url_response:
-                    image_url = signed_url_response["signedURL"]
-            except Exception:
-                pass  # Skip if signed URL generation fails
-
-        photos.append(
-            PhotoResponse(
-                id=row["id"],
-                image_path=row["storage_path"],
-                original_filename=row.get("original_filename"),
-                image_url=image_url,
-                final_score=row.get("final_score"),
-                aesthetic_score=row.get("aesthetic_score"),
-                technical_score=row.get("technical_score"),
-                # Individual attribute scores from model_scores JSONB
-                composition=model_scores.get("composition"),
-                subject_strength=model_scores.get("subject_strength"),
-                visual_appeal=model_scores.get("visual_appeal"),
-                sharpness=model_scores.get("sharpness"),
-                exposure_balance=model_scores.get("exposure_balance"),
-                noise_level=model_scores.get("noise_level"),
-                description=row.get("description"),
-                explanation=row.get("explanation"),
-                improvements=row.get("improvements"),
-                scene_type=row.get("scene_type"),
-                lighting=row.get("lighting"),
-                subject_position=row.get("subject_position"),
-                location_name=row.get("location_name"),
-                location_country=row.get("location_country"),
-                features_json=str(row.get("features_json")) if row.get("features_json") else None,
-                qwen_aesthetic=model_scores.get("qwen_aesthetic"),
-                gpt4o_aesthetic=model_scores.get("gpt4o_aesthetic"),
-                gemini_aesthetic=model_scores.get("gemini_aesthetic"),
-                created_at=row["created_at"],
-            )
-        )
+    urls = photo_urls(supabase, result.data)
+    photos = [_photo_response(row, urls.get(row["storage_path"])) for row in result.data]
 
     return PhotosListResponse(
         photos=photos,
@@ -153,7 +173,7 @@ async def list_photos(
 
 
 @router.get("/{photo_id}", response_model=PhotoResponse)
-async def get_photo(
+def get_photo(
     photo_id: str,
     user: CurrentUser,
     supabase: SupabaseClient,
@@ -174,50 +194,8 @@ async def get_photo(
         )
 
     row = result.data[0]
-    model_scores = row.get("model_scores") or {}
-
-    # Generate signed URL for the image (valid for 1 hour)
-    image_url = None
-    storage_path = row.get("storage_path")
-    if storage_path:
-        try:
-            signed_url_response = supabase.storage.from_("photos").create_signed_url(
-                storage_path, expires_in=3600
-            )
-            if signed_url_response and "signedURL" in signed_url_response:
-                image_url = signed_url_response["signedURL"]
-        except Exception:
-            pass  # Skip if signed URL generation fails
-
-    return PhotoResponse(
-        id=row["id"],
-        image_path=row["storage_path"],
-        original_filename=row.get("original_filename"),
-        image_url=image_url,
-        final_score=row.get("final_score"),
-        aesthetic_score=row.get("aesthetic_score"),
-        technical_score=row.get("technical_score"),
-        # Individual attribute scores from model_scores JSONB
-        composition=model_scores.get("composition"),
-        subject_strength=model_scores.get("subject_strength"),
-        visual_appeal=model_scores.get("visual_appeal"),
-        sharpness=model_scores.get("sharpness"),
-        exposure_balance=model_scores.get("exposure_balance"),
-        noise_level=model_scores.get("noise_level"),
-        description=row.get("description"),
-        explanation=row.get("explanation"),
-        improvements=row.get("improvements"),
-        scene_type=row.get("scene_type"),
-        lighting=row.get("lighting"),
-        subject_position=row.get("subject_position"),
-        location_name=row.get("location_name"),
-        location_country=row.get("location_country"),
-        features_json=str(row.get("features_json")) if row.get("features_json") else None,
-        qwen_aesthetic=model_scores.get("qwen_aesthetic"),
-        gpt4o_aesthetic=model_scores.get("gpt4o_aesthetic"),
-        gemini_aesthetic=model_scores.get("gemini_aesthetic"),
-        created_at=row["created_at"],
-    )
+    urls = photo_urls(supabase, [row])
+    return _photo_response(row, urls.get(row["storage_path"]))
 
 
 @router.delete("/{photo_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -226,108 +204,40 @@ async def delete_photo(
     user: CurrentUser,
     supabase: SupabaseClient,
 ):
-    """Delete a scored photo.
-
-    Also deletes the image from Supabase Storage.
-    """
-    # First get the photo to find storage path
-    result = (
-        supabase.table("scored_photos")
-        .select("storage_path")
-        .eq("id", photo_id)
+    """Keep the library record available for a retry if storage fails."""
+    photo = await _owned_photo(supabase, photo_id, user.id)
+    active = (
+        supabase.table("scoring_queue")
+        .select("id")
+        .eq("photo_id", photo_id)
         .eq("user_id", user.id)
-        .execute()
+        .in_("status", ["pending", "processing"])
     )
-
-    if not result.data:
+    if (await asyncio.to_thread(active.execute)).data:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Photo not found",
+            409, "Wait for the current review to finish before deleting this photo."
         )
-
-    storage_path = result.data[0]["storage_path"]
-
-    # Delete from storage
     try:
-        supabase.storage.from_("photos").remove([storage_path])
-    except Exception:
-        # Log but don't fail if storage delete fails
-        pass
+        bucket = supabase.storage.from_("photos")
+        await asyncio.to_thread(bucket.remove, [photo["storage_path"]])
+    except Exception as exc:
+        raise HTTPException(502, "Could not remove the photo from storage. Please retry.") from exc
 
-    # Delete from database
-    supabase.table("scored_photos").delete().eq("id", photo_id).eq("user_id", user.id).execute()
-
-    return None
+    delete = supabase.table("scored_photos").delete().eq("id", photo_id).eq("user_id", user.id)
+    await asyncio.to_thread(delete.execute)
 
 
 @router.get("/{photo_id}/image")
 async def get_photo_image(
-    photo_id: str,
-    user: CurrentUser,
-    supabase: SupabaseClient,
-):
-    """Get a signed URL for the photo image.
-
-    Returns a redirect to a signed Supabase Storage URL.
-    The signed URL is valid for 1 hour.
-    """
-    # First verify the photo belongs to the user
-    result = (
-        supabase.table("scored_photos")
-        .select("storage_path")
-        .eq("id", photo_id)
-        .eq("user_id", user.id)
-        .execute()
-    )
-
-    if not result.data:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Photo not found",
-        )
-
-    storage_path = result.data[0]["storage_path"]
-
-    # Generate signed URL (valid for 1 hour)
-    try:
-        signed_url_response = supabase.storage.from_("photos").create_signed_url(
-            storage_path, expires_in=3600
-        )
-
-        if not signed_url_response or "signedURL" not in signed_url_response:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Failed to generate signed URL",
-            )
-
-        return RedirectResponse(
-            url=signed_url_response["signedURL"],
-            status_code=status.HTTP_302_FOUND,
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Storage error: {str(e)}",
-        ) from e
+    photo_id: str, user: CurrentUser, supabase: SupabaseClient
+) -> RedirectResponse:
+    """Get a signed URL for one owned photo."""
+    photo = await _owned_photo(supabase, photo_id, user.id)
+    return await redirect_photo(supabase, photo["storage_path"])
 
 
-class UploadResponse(BaseModel):
-    """Response after uploading a photo."""
-
-    id: str
-    storage_path: str
-    message: str
-
-
-class ScoreResponse(BaseModel):
-    """Response after scoring a photo."""
-
-    id: str
-    final_score: float | None
-    aesthetic_score: float | None
-    technical_score: float | None
-    description: str | None
-    credits_remaining: int
+# Both older image URLs share one ownership check and signing implementation.
+router.add_api_route("/serve/{path:path}", serve_photo, methods=["GET"])
 
 
 class QueuedScoreResponse(BaseModel):
@@ -383,25 +293,6 @@ class ScoreDirectResponse(BaseModel):
     cached: bool
 
 
-class ScoringWeights(BaseModel):
-    """Custom weights for rescoring photos."""
-
-    # Aesthetic attribute weights (should sum to 1.0)
-    composition: float = Field(default=0.4, ge=0.0, le=1.0)
-    subject_strength: float = Field(default=0.35, ge=0.0, le=1.0)
-    visual_appeal: float = Field(default=0.25, ge=0.0, le=1.0)
-    # Technical attribute weights (should sum to 1.0)
-    sharpness: float = Field(default=0.4, ge=0.0, le=1.0)
-    exposure_balance: float = Field(default=0.35, ge=0.0, le=1.0)
-    noise_level: float = Field(default=0.25, ge=0.0, le=1.0)
-    # Category weights (should sum to 1.0)
-    aesthetic_weight: float = Field(default=0.6, ge=0.0, le=1.0)
-    technical_weight: float = Field(default=0.4, ge=0.0, le=1.0)
-    # Threshold penalties
-    sharpness_threshold: float = Field(default=0.2, ge=0.0, le=1.0)
-    exposure_threshold: float = Field(default=0.1, ge=0.0, le=1.0)
-
-
 class RescoreRequest(BaseModel):
     """Request body for rescoring photos."""
 
@@ -418,20 +309,11 @@ class RescoreRequest(BaseModel):
     )
 
 
-class RescoredPhoto(BaseModel):
-    """A photo with recomputed scores."""
-
+class RescoredPhoto(Attributes):
     id: str
     final_score: float
     aesthetic_score: float
     technical_score: float
-    # Raw attributes for reference
-    composition: float | None
-    subject_strength: float | None
-    visual_appeal: float | None
-    sharpness: float | None
-    exposure_balance: float | None
-    noise_level: float | None
 
 
 class RescoreResponse(BaseModel):
@@ -460,127 +342,16 @@ async def upload_photo(
     If the same image (by content hash) has already been uploaded by this user,
     returns the existing photo instead of creating a duplicate.
     """
-    # Validate file type
-    allowed_types = ["image/jpeg", "image/png", "image/heic", "image/heif", "image/webp"]
-    if file.content_type not in allowed_types:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"File type not supported. Use: {', '.join(allowed_types)}",
-        )
-
-    # Read file content
-    content = await file.read()
-
-    # Check file size (50MB limit)
-    max_size = 50 * 1024 * 1024
-    if len(content) > max_size:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="File size exceeds 50MB limit",
-        )
-
-    # Convert HEIC/HEIF to JPEG for browser compatibility
-    content_type = file.content_type
-    file_ext = (
-        file.filename.split(".")[-1].lower() if file.filename and "." in file.filename else "jpg"
+    if file.content_type not in IMAGE_EXTENSIONS:
+        raise HTTPException(400, "File type not supported. Use JPEG, PNG, WebP or HEIF.")
+    response, _ = await asyncio.to_thread(
+        save_library_photo,
+        supabase,
+        user.id,
+        await file.read(MAX_FILE_SIZE + 1),
+        file.filename or "photo.jpg",
     )
-
-    if content_type in ["image/heic", "image/heif"] or file_ext in ["heic", "heif"]:
-        from io import BytesIO
-
-        from PIL import Image, ImageOps
-
-        try:
-            # pillow-heif is registered in openrouter service
-            import pillow_heif
-
-            pillow_heif.register_heif_opener()
-        except ImportError:
-            pass
-
-        try:
-            img = Image.open(BytesIO(content))
-            img = ImageOps.exif_transpose(img)  # Fix orientation
-            if img.mode not in ("RGB", "L"):
-                img = img.convert("RGB")
-
-            buffer = BytesIO()
-            img.save(buffer, format="JPEG", quality=90)
-            content = buffer.getvalue()
-            content_type = "image/jpeg"
-            file_ext = "jpg"
-        except Exception as e:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Failed to process HEIC image: {str(e)}",
-            ) from e
-
-    # Compute image hash for deduplication
-    image_hash = hashlib.sha256(content).hexdigest()
-
-    # Check if this image already exists for this user
-    existing = (
-        supabase.table("scored_photos")
-        .select("id, storage_path")
-        .eq("user_id", user.id)
-        .eq("image_hash", image_hash)
-        .execute()
-    )
-
-    if existing.data:
-        # Return existing photo instead of creating duplicate
-        existing_photo = existing.data[0]
-        return UploadResponse(
-            id=existing_photo["id"],
-            storage_path=existing_photo["storage_path"],
-            message="Photo already exists. Returning existing photo.",
-        )
-
-    # Generate unique filename
-    unique_id = str(uuid.uuid4())
-    storage_path = f"{user.id}/{unique_id}.{file_ext}"
-
-    # Upload to Supabase Storage
-    try:
-        supabase.storage.from_("photos").upload(
-            storage_path,
-            content,
-            {"content-type": content_type},
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to upload file: {str(e)}",
-        ) from e
-
-    # Create database record with image hash
-    photo_id = unique_id
-    try:
-        supabase.table("scored_photos").insert(
-            {
-                "id": photo_id,
-                "user_id": user.id,
-                "storage_path": storage_path,
-                "original_filename": file.filename,
-                "image_hash": image_hash,
-            }
-        ).execute()
-    except Exception as e:
-        # Clean up storage on failure
-        try:
-            supabase.storage.from_("photos").remove([storage_path])
-        except Exception:
-            pass
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to create photo record: {str(e)}",
-        ) from e
-
-    return UploadResponse(
-        id=photo_id,
-        storage_path=storage_path,
-        message="Photo uploaded successfully. Use /photos/{id}/score to score it.",
-    )
+    return response
 
 
 @router.post("/score-direct", response_model=ScoreDirectResponse)
@@ -589,187 +360,19 @@ async def score_direct(
     user: CurrentUser,
     supabase: SupabaseClient,
 ):
-    """Score an image directly without storing it.
-
-    This endpoint runs the full scoring pipeline (attributes, features,
-    critique, metadata) on a base64-encoded image. The image is NOT stored
-    in Supabase - only the inference results are cached.
-
-    Perfect for desktop apps that keep photos local.
-
-    Costs 1 credit per unique image. Cached results are free.
-    """
-    inference_service = OpenRouterService()
-
-    # Decode image
-    try:
-        image_data = inference_service.decode_base64_image(request.image_data)
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid base64 image data: {str(e)}",
-        ) from e
-
-    # Compute hash
-    image_hash = request.image_hash or inference_service.compute_image_hash(image_data)
-
-    # Check inference cache
-    cache_result = (
-        supabase.table("inference_cache")
-        .select("attributes, critique")
-        .eq("user_id", user.id)
-        .eq("image_hash", image_hash)
-        .execute()
+    """Review a preview without storing the image. Share the account's cached scores."""
+    result = await review_image(
+        supabase, user.id, decode_preview(request.image_data), request.image_hash
     )
-
-    # Check features cache
-    features_cache = (
-        supabase.table("features_cache")
-        .select("features")
-        .eq("user_id", user.id)
-        .eq("image_hash", image_hash)
-        .execute()
-    )
-
-    # Check metadata cache
-    metadata_cache = (
-        supabase.table("metadata_cache")
-        .select("metadata")
-        .eq("user_id", user.id)
-        .eq("image_hash", image_hash)
-        .execute()
-    )
-
-    credit_service = CreditService(supabase)
-    cached = bool(cache_result.data)
-
-    if cached:
-        # Use cached attributes (free)
-        cached_data = cache_result.data[0]
-        attributes = cached_data["attributes"]
-        cached_critique = cached_data.get("critique")
-        new_balance = await credit_service.get_balance(user.id)
-    else:
-        # Deduct credit for new inference
-        try:
-            new_balance = await credit_service.deduct_credit(user.id, 1)
-        except InsufficientCreditsError as e:
-            raise HTTPException(
-                status_code=status.HTTP_402_PAYMENT_REQUIRED,
-                detail=str(e),
-            ) from e
-
-        # Run AI inference for attributes
-        try:
-            attributes = await inference_service.analyze_image(image_data, image_hash)
-        except InferenceError as e:
-            await credit_service.refund_credit(user.id, 1)
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE
-                if e.retryable
-                else status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=e.message,
-            ) from e
-
-        cached_critique = None
-
-    # Compute scores
-    scores = inference_service.compute_scores(attributes)
-
-    # Get or extract features
-    if features_cache.data:
-        features = features_cache.data[0]["features"]
-    else:
-        try:
-            features = await inference_service.extract_features(image_data)
-            # Cache features
-            try:
-                supabase.table("features_cache").insert(
-                    {"user_id": user.id, "image_hash": image_hash, "features": features}
-                ).execute()
-            except Exception:
-                pass
-        except InferenceError:
-            features = {
-                "scene_type": "other",
-                "main_subject": "unclear",
-                "subject_position": "center",
-                "background": "unknown",
-                "lighting": "unknown",
-                "color_palette": "neutral",
-                "depth_of_field": "medium",
-                "time_of_day": "unknown",
-            }
-
-    # Get or generate critique
-    if cached_critique:
-        explanation = cached_critique.get("explanation", "")
-        improvements = cached_critique.get("improvements", [])
-    else:
-        try:
-            critique = await inference_service.generate_critique(
-                image_data, features, attributes, scores["final_score"]
-            )
-            explanation = inference_service.format_explanation(critique)
-            improvements = critique.get("could_improve", [])
-            if critique.get("key_recommendation"):
-                improvements.append(critique["key_recommendation"])
-        except InferenceError:
-            explanation = "Unable to generate detailed critique."
-            improvements = []
-
-    # Get or extract metadata
-    if metadata_cache.data:
-        metadata = metadata_cache.data[0]["metadata"]
-        description = metadata.get("description", "")
-    else:
-        try:
-            metadata = await inference_service.analyze_image_metadata(image_data, image_hash)
-            description = metadata.get("description", "")
-            # Cache metadata
-            try:
-                supabase.table("metadata_cache").insert(
-                    {"user_id": user.id, "image_hash": image_hash, "metadata": metadata}
-                ).execute()
-            except Exception:
-                pass
-        except InferenceError:
-            description = ""
-
-    # Cache inference results (if not already cached)
-    if not cached:
-        try:
-            supabase.table("inference_cache").insert(
-                {
-                    "user_id": user.id,
-                    "image_hash": image_hash,
-                    "attributes": attributes,
-                    "critique": {
-                        "explanation": explanation,
-                        "improvements": improvements,
-                        "description": description,
-                    },
-                }
-            ).execute()
-        except Exception:
-            pass
-
     return ScoreDirectResponse(
-        image_hash=image_hash,
-        final_score=scores["final_score"],
-        aesthetic_score=scores["aesthetic_score"],
-        technical_score=scores["technical_score"],
-        composition=attributes.get("composition", 0.5),
-        subject_strength=attributes.get("subject_strength", 0.5),
-        visual_appeal=attributes.get("visual_appeal", 0.5),
-        sharpness=attributes.get("sharpness", 0.5),
-        exposure_balance=attributes.get("exposure_balance", 0.5),
-        noise_level=attributes.get("noise_level", 0.5),
-        explanation=explanation,
-        improvements=improvements,
-        description=description,
-        credits_remaining=new_balance,
-        cached=cached,
+        image_hash=result.image_hash,
+        **result.scores,
+        **Attributes.model_validate(result.attributes).model_dump(),
+        explanation=result.critique.get("explanation", ""),
+        improvements=result.critique.get("improvements", []),
+        description=result.metadata["description"],
+        credits_remaining=result.balance,
+        cached=result.cached,
     )
 
 
@@ -778,97 +381,31 @@ async def queue_photo_scoring(
     photo_id: str,
     user: CurrentUser,
     supabase: SupabaseClient,
+    background_tasks: BackgroundTasks,
 ):
-    """Queue a photo for background scoring.
-
-    This endpoint deducts 1 credit from the user's balance upfront and
-    adds the photo to the scoring queue. A background worker (Supabase Edge
-    Function) will process the job. Use the /status endpoint to poll for
-    completion, or the photo will be updated in the database when done.
-
-    If the job fails, the credit will be refunded.
-    """
-    # Verify photo exists and belongs to user
-    result = (
-        supabase.table("scored_photos")
-        .select("*")
-        .eq("id", photo_id)
-        .eq("user_id", user.id)
-        .execute()
+    """Reserve one credit for a queued review. Refund on a cache hit or failure."""
+    result = await asyncio.to_thread(
+        supabase.rpc("enqueue_photo", {"p_user_id": user.id, "p_photo_id": photo_id}).execute
     )
+    job = result.data
+    if job["state"] == "missing":
+        raise HTTPException(404, "Photo not found")
+    if job["state"] == "scored":
+        raise HTTPException(400, "Photo has already been scored")
+    if job["state"] == "busy":
+        raise HTTPException(400, "Photo is already queued for scoring")
+    if job["state"] == "insufficient":
+        raise HTTPException(402, "Insufficient credits to queue this photo.")
 
-    if not result.data:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Photo not found",
-        )
-
-    photo = result.data[0]
-
-    # Check if already scored
-    if photo.get("final_score") is not None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Photo has already been scored",
-        )
-
-    # Check if already queued
-    existing_queue = (
-        supabase.table("scoring_queue").select("id, status").eq("photo_id", photo_id).execute()
-    )
-
-    if existing_queue.data:
-        queue_entry = existing_queue.data[0]
-        if queue_entry["status"] in ("pending", "processing"):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Photo is already queued for scoring",
-            )
-
-    # Deduct credit upfront
-    credit_service = CreditService(supabase)
-    try:
-        new_balance = await credit_service.deduct_credit(user.id, 1)
-    except InsufficientCreditsError as e:
-        raise HTTPException(
-            status_code=status.HTTP_402_PAYMENT_REQUIRED,
-            detail=str(e),
-        ) from e
-
-    # Add to scoring queue
-    queue_entry = (
-        supabase.table("scoring_queue")
-        .upsert(
-            {
-                "user_id": user.id,
-                "photo_id": photo_id,
-                "status": "pending",
-                "retry_count": 0,
-            },
-            on_conflict="photo_id",
-        )
-        .execute()
-    )
-
-    queue_id = queue_entry.data[0]["id"] if queue_entry.data else "unknown"
-
-    # Get queue position (optional)
-    position_result = (
-        supabase.table("scoring_queue")
-        .select("id", count="exact")
-        .eq("status", "pending")
-        .lt("created_at", queue_entry.data[0]["created_at"] if queue_entry.data else "now()")
-        .execute()
-    )
-    position = (position_result.count or 0) + 1
-
+    # The API and an optional Edge worker can race safely to claim one job.
+    background_tasks.add_task(process_queued_photo, supabase, user.id, photo_id, job["id"])
     return QueuedScoreResponse(
         id=photo_id,
-        queue_id=queue_id,
+        queue_id=job["id"],
         status="queued",
-        position=position,
-        message="Photo queued for scoring. Poll /status endpoint for updates.",
-        credits_remaining=new_balance,
+        position=None,
+        message="Photo queued for scoring. Poll /status for updates.",
+        credits_remaining=job["balance"],
     )
 
 
@@ -878,87 +415,35 @@ async def get_scoring_status(
     user: CurrentUser,
     supabase: SupabaseClient,
 ):
-    """Get the scoring queue status for a photo.
-
-    Returns the current status of the scoring job. If completed, the photo
-    data will have been updated with scores. If failed, check error_message.
-    """
-    # Verify photo belongs to user
-    photo_result = (
-        supabase.table("scored_photos")
-        .select("id, final_score")
-        .eq("id", photo_id)
-        .eq("user_id", user.id)
-        .execute()
+    """Show direct scores too, even if an earlier queue attempt failed."""
+    photo = await _owned_photo(supabase, photo_id, user.id)
+    query = (
+        supabase.table("scoring_queue").select("*").eq("photo_id", photo_id).eq("user_id", user.id)
     )
-
-    if not photo_result.data:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Photo not found",
-        )
-
-    # If photo is already scored and not in queue, return completed status
-    photo = photo_result.data[0]
+    rows = (await asyncio.to_thread(query.execute)).data
+    job = rows[0] if rows else {}
     if photo.get("final_score") is not None:
-        # Check if there's a completed queue entry
-        queue_result = (
-            supabase.table("scoring_queue").select("*").eq("photo_id", photo_id).execute()
-        )
-        if queue_result.data:
-            q = queue_result.data[0]
-            return QueueStatusResponse(
-                photo_id=photo_id,
-                status=q["status"],
-                position=None,
-                error_message=q.get("error_message"),
-                created_at=q["created_at"],
-                started_at=q.get("started_at"),
-                completed_at=q.get("completed_at"),
-            )
-        # No queue entry but scored - must have been scored directly
         return QueueStatusResponse(
             photo_id=photo_id,
             status="completed",
             position=None,
             error_message=None,
-            created_at=datetime.now(),
-            started_at=None,
-            completed_at=datetime.now(),
+            created_at=job.get("created_at") or photo["created_at"],
+            started_at=job.get("started_at"),
+            completed_at=photo.get("updated_at") or job.get("completed_at"),
         )
-
-    # Check queue status
-    queue_result = supabase.table("scoring_queue").select("*").eq("photo_id", photo_id).execute()
-
-    if not queue_result.data:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Photo is not in the scoring queue",
-        )
-
-    q = queue_result.data[0]
-
-    # Calculate position if pending
+    if not job:
+        raise HTTPException(404, "Photo is not in the scoring queue")
     position = None
-    if q["status"] == "pending":
-        position_result = (
+    if job["status"] == "pending":
+        previous = (
             supabase.table("scoring_queue")
-            .select("id", count="exact")
+            .select("id", count="exact", head=True)
             .eq("status", "pending")
-            .lt("created_at", q["created_at"])
-            .execute()
+            .lt("created_at", job["created_at"])
         )
-        position = (position_result.count or 0) + 1
-
-    return QueueStatusResponse(
-        photo_id=photo_id,
-        status=q["status"],
-        position=position,
-        error_message=q.get("error_message"),
-        created_at=q["created_at"],
-        started_at=q.get("started_at"),
-        completed_at=q.get("completed_at"),
-    )
+        position = ((await asyncio.to_thread(previous.execute)).count or 0) + 1
+    return QueueStatusResponse(**job, position=position)
 
 
 @router.post("/{photo_id}/score", response_model=ScoreResponse)
@@ -967,308 +452,54 @@ async def score_photo(
     user: CurrentUser,
     supabase: SupabaseClient,
 ):
-    """Score a previously uploaded photo (synchronous).
-
-    This endpoint deducts 1 credit from the user's balance and
-    processes the scoring pipeline synchronously. For background
-    processing, use the /score/queue endpoint instead.
-    """
-    # Verify photo exists and belongs to user
-    result = (
-        supabase.table("scored_photos")
-        .select("*")
-        .eq("id", photo_id)
-        .eq("user_id", user.id)
-        .execute()
-    )
-
-    if not result.data:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Photo not found",
-        )
-
-    photo = result.data[0]
-
-    # Check if already scored
+    """Review an uploaded photo. A new review costs one credit, cache hits are free."""
+    photo = await _owned_photo(supabase, photo_id, user.id)
     if photo.get("final_score") is not None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Photo has already been scored",
+        raise HTTPException(400, "Photo has already been scored")
+
+    image = await download_photo(supabase, photo["storage_path"])
+    return await score_library_photo(supabase, user.id, photo_id, image)
+
+
+async def _owned_photo(supabase: SupabaseClient, photo_id: str, user_id: str) -> dict:
+    query = supabase.table("scored_photos").select("*").eq("id", photo_id).eq("user_id", user_id)
+    rows = (await asyncio.to_thread(query.execute)).data
+    if not rows:
+        raise HTTPException(404, "Photo not found")
+    return rows[0]
+
+
+async def _library_rows(
+    supabase: SupabaseClient,
+    user_id: str,
+    columns: str,
+    required: str,
+    ids: list[str] | None = None,
+) -> AsyncIterator[dict]:
+    """Page through every matching row, including collections over 1,000 photos."""
+    wanted = None if ids is None else set(ids)
+    if wanted is not None and not wanted:
+        return
+    offset = 0
+    while True:
+        query = (
+            supabase.table("scored_photos")
+            .select(columns)
+            .eq("user_id", user_id)
+            .not_.is_(required, "null")
+            .order("id")
         )
-
-    storage_path = photo["storage_path"]
-
-    # Download image from Supabase Storage
-    try:
-        download_result = supabase.storage.from_("photos").download(storage_path)
-        # Supabase returns bytes directly, but ensure we have bytes
-        if isinstance(download_result, bytes):
-            image_data = download_result
-        elif hasattr(download_result, "read"):
-            image_data = download_result.read()
-        else:
-            image_data = bytes(download_result)
-
-        # Debug: Log image data info
-        import logging
-
-        logger = logging.getLogger(__name__)
-        logger.info(f"Downloaded image: {len(image_data)} bytes")
-        logger.info(f"First 50 bytes: {image_data[:50]}")
-        logger.info(f"Image data type: {type(image_data)}")
-
-        # Check for common image signatures
-        if image_data[:2] == b"\xff\xd8":
-            logger.info("Detected JPEG signature")
-        elif image_data[:8] == b"\x89PNG\r\n\x1a\n":
-            logger.info("Detected PNG signature")
-        elif image_data[:4] == b"RIFF" and image_data[8:12] == b"WEBP":
-            logger.info("Detected WebP signature")
-        else:
-            logger.warning(f"Unknown image format, first bytes: {image_data[:20].hex()}")
-
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to download image: {str(e)}",
-        ) from e
-
-    # Compute image hash for caching
-    image_hash = hashlib.sha256(image_data).hexdigest()
-
-    # Check caches for inference results and features
-    cache_result = (
-        supabase.table("inference_cache")
-        .select("attributes")
-        .eq("user_id", user.id)
-        .eq("image_hash", image_hash)
-        .execute()
-    )
-
-    features_cache = (
-        supabase.table("features_cache")
-        .select("features")
-        .eq("user_id", user.id)
-        .eq("image_hash", image_hash)
-        .execute()
-    )
-
-    credit_service = CreditService(supabase)
-    inference_service = OpenRouterService()
-    cached_attributes = bool(cache_result.data)
-    cached_features = bool(features_cache.data)
-
-    if cached_attributes:
-        # Use cached attributes (free)
-        attributes = cache_result.data[0]["attributes"]
-        new_balance = await credit_service.get_balance(user.id)
-    else:
-        # Deduct credit for new inference
-        try:
-            new_balance = await credit_service.deduct_credit(user.id, 1)
-        except InsufficientCreditsError as e:
-            raise HTTPException(
-                status_code=status.HTTP_402_PAYMENT_REQUIRED,
-                detail=str(e),
-            ) from e
-
-        # Run AI inference
-        try:
-            attributes = await inference_service.analyze_image(image_data, image_hash)
-        except InferenceError as e:
-            # Refund on failure
-            await credit_service.refund_credit(user.id, 1)
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE
-                if e.retryable
-                else status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=e.message,
-            ) from e
-
-        # Cache the inference result
-        try:
-            supabase.table("inference_cache").insert(
-                {
-                    "user_id": user.id,
-                    "image_hash": image_hash,
-                    "attributes": attributes,
-                }
-            ).execute()
-        except Exception:
-            pass  # Don't fail if caching fails
-
-    # Extract features (for rich critique context)
-    if cached_features:
-        features = features_cache.data[0]["features"]
-    else:
-        try:
-            features = await inference_service.extract_features(image_data)
-            # Cache features
-            try:
-                supabase.table("features_cache").insert(
-                    {
-                        "user_id": user.id,
-                        "image_hash": image_hash,
-                        "features": features,
-                    }
-                ).execute()
-            except Exception:
-                pass
-        except InferenceError:
-            # Features extraction is optional, use defaults
-            features = {
-                "scene_type": "other",
-                "main_subject": "unclear",
-                "subject_position": "center",
-                "background": "unknown",
-                "lighting": "unknown",
-                "color_palette": "neutral",
-                "depth_of_field": "medium",
-                "time_of_day": "unknown",
-            }
-
-    # Compute scores from attributes
-    scores = inference_service.compute_scores(attributes)
-
-    # Generate rich critique with full context (features + scores)
-    try:
-        critique = await inference_service.generate_critique(
-            image_data, features, attributes, scores["final_score"]
-        )
-        explanation = inference_service.format_explanation(critique)
-        improvements = inference_service.format_improvements(critique)
-    except InferenceError:
-        # Fall back to simple explanation if critique fails
-        explanation = "Unable to generate detailed critique."
-        improvements = "No specific improvements available."
-
-    # Get metadata (description, location) - try cache first
-    metadata_cache = (
-        supabase.table("metadata_cache")
-        .select("metadata")
-        .eq("user_id", user.id)
-        .eq("image_hash", image_hash)
-        .execute()
-    )
-
-    description = None
-    location_name = None
-    location_country = None
-
-    if metadata_cache.data:
-        meta = metadata_cache.data[0]["metadata"]
-        description = meta.get("description")
-        location_name = meta.get("location_name")
-        location_country = meta.get("location_country")
-    else:
-        # Run metadata inference (uses cheaper model, shares credit with main inference)
-        try:
-            metadata = await inference_service.analyze_image_metadata(image_data, image_hash)
-            description = metadata.get("description")
-            location_name = metadata.get("location_name")
-            location_country = metadata.get("location_country")
-
-            # Cache metadata
-            try:
-                supabase.table("metadata_cache").insert(
-                    {
-                        "user_id": user.id,
-                        "image_hash": image_hash,
-                        "metadata": metadata,
-                    }
-                ).execute()
-            except Exception:
-                pass
-        except InferenceError:
-            # Metadata extraction is optional, don't fail the whole request
-            pass
-
-    # Update photo with scores, metadata, explanation, improvements, and features
-    supabase.table("scored_photos").update(
-        {
-            "final_score": scores["final_score"],
-            "aesthetic_score": scores["aesthetic_score"],
-            "technical_score": scores["technical_score"],
-            "description": description,
-            "explanation": explanation,
-            "improvements": improvements,
-            "location_name": location_name,
-            "location_country": location_country,
-            "model_scores": {
-                "composition": attributes.get("composition"),
-                "subject_strength": attributes.get("subject_strength"),
-                "visual_appeal": attributes.get("visual_appeal"),
-                "sharpness": attributes.get("sharpness"),
-                "exposure_balance": attributes.get("exposure_balance"),
-                "noise_level": attributes.get("noise_level"),
-            },
-            "features_json": features,
-            "updated_at": "now()",
-        }
-    ).eq("id", photo_id).execute()
-
-    return ScoreResponse(
-        id=photo_id,
-        final_score=scores["final_score"],
-        aesthetic_score=scores["aesthetic_score"],
-        technical_score=scores["technical_score"],
-        description=description or "Photo analyzed successfully.",
-        credits_remaining=new_balance,
-    )
-
-
-def compute_scores_with_weights(attributes: dict, weights: ScoringWeights) -> dict:
-    """Compute scores from attributes using custom weights.
-
-    Args:
-        attributes: Dict with the 6 normalized attributes (0-1 scale)
-        weights: Custom scoring weights
-
-    Returns:
-        Dictionary with aesthetic_score, technical_score, final_score
-    """
-    # Get attribute values with defaults
-    composition = attributes.get("composition", 0.5)
-    subject_strength = attributes.get("subject_strength", 0.5)
-    visual_appeal = attributes.get("visual_appeal", 0.5)
-    sharpness = attributes.get("sharpness", 0.5)
-    exposure_balance = attributes.get("exposure_balance", 0.5)
-    noise_level = attributes.get("noise_level", 0.5)
-
-    # Aesthetic score (0-1)
-    aesthetic_score = (
-        composition * weights.composition
-        + subject_strength * weights.subject_strength
-        + visual_appeal * weights.visual_appeal
-    )
-
-    # Technical score (0-1)
-    technical_score = (
-        sharpness * weights.sharpness
-        + exposure_balance * weights.exposure_balance
-        + noise_level * weights.noise_level
-    )
-
-    # Final score (0-100)
-    final_score = (
-        aesthetic_score * weights.aesthetic_weight + technical_score * weights.technical_weight
-    ) * 100
-
-    # Apply threshold penalties
-    if sharpness < weights.sharpness_threshold:
-        penalty = (weights.sharpness_threshold - sharpness) / weights.sharpness_threshold * 0.5
-        final_score *= 1 - penalty
-
-    if exposure_balance < weights.exposure_threshold:
-        penalty = (weights.exposure_threshold - exposure_balance) / weights.exposure_threshold * 0.3
-        final_score *= 1 - penalty
-
-    return {
-        "aesthetic_score": round(aesthetic_score, 4),
-        "technical_score": round(technical_score, 4),
-        "final_score": round(final_score, 2),
-    }
+        # A long list of UUIDs can exceed the server's URL limit.
+        if wanted is not None and len(wanted) <= 100:
+            query = query.in_("id", list(wanted))
+        page = query.range(offset, offset + 499)
+        rows = (await asyncio.to_thread(page.execute)).data or []
+        for row in rows:
+            if wanted is None or row["id"] in wanted:
+                yield row
+        if len(rows) < 500:
+            break
+        offset += len(rows)
 
 
 @router.post("/rescore", response_model=RescoreResponse)
@@ -1277,86 +508,60 @@ async def rescore_photos(
     user: CurrentUser,
     supabase: SupabaseClient,
 ):
-    """Rescore photos using cached attributes with custom weights.
-
-    This endpoint does NOT run any AI inference. It recomputes scores
-    from previously cached attribute values using new weights.
-
-    Use cases:
-    - Experiment with different scoring weights without re-running inference
-    - Adjust emphasis on composition vs technical quality
-    - Apply stricter or looser threshold penalties
-
-    The operation is free (no credits deducted) since no inference is performed.
-    """
-    # Build query for photos with cached attributes
-    query = (
-        supabase.table("scored_photos")
-        .select("id, model_scores")
-        .eq("user_id", user.id)
-        .not_.is_("model_scores", "null")
-    )
-
-    # Filter by specific photo IDs if provided
-    if request.photo_ids:
-        query = query.in_("id", request.photo_ids)
-
-    result = query.execute()
-
-    if not result.data:
-        return RescoreResponse(
-            photos=[],
-            total_rescored=0,
-            skipped=0,
-            persisted=False,
-        )
-
-    rescored_photos: list[RescoredPhoto] = []
+    """Recompute scores from six saved attributes. Never call a model or charge."""
+    rescored: list[RescoredPhoto] = []
     skipped = 0
-
-    for photo in result.data:
-        model_scores = photo.get("model_scores") or {}
-
-        # Skip photos without attributes
-        if not model_scores:
+    async for photo in _library_rows(
+        supabase, user.id, "id, model_scores", "model_scores", request.photo_ids
+    ):
+        try:
+            attributes = Attributes.model_validate(_json_object(photo["model_scores"]))
+        except ValidationError:
+            # Historical aggregate scores cannot be turned into six measurements.
             skipped += 1
             continue
-
-        # Compute new scores with custom weights
-        new_scores = compute_scores_with_weights(model_scores, request.weights)
-
-        rescored_photos.append(
-            RescoredPhoto(
-                id=photo["id"],
-                final_score=new_scores["final_score"],
-                aesthetic_score=new_scores["aesthetic_score"],
-                technical_score=new_scores["technical_score"],
-                composition=model_scores.get("composition"),
-                subject_strength=model_scores.get("subject_strength"),
-                visual_appeal=model_scores.get("visual_appeal"),
-                sharpness=model_scores.get("sharpness"),
-                exposure_balance=model_scores.get("exposure_balance"),
-                noise_level=model_scores.get("noise_level"),
-            )
-        )
-
-        # Persist updated scores if requested
+        scores = compute_scores(attributes, request.weights)
         if request.persist:
-            supabase.table("scored_photos").update(
-                {
-                    "final_score": new_scores["final_score"],
-                    "aesthetic_score": new_scores["aesthetic_score"],
-                    "technical_score": new_scores["technical_score"],
-                    "updated_at": "now()",
-                }
-            ).eq("id", photo["id"]).execute()
-
+            update = (
+                supabase.table("scored_photos")
+                .update(scores)
+                .eq("id", photo["id"])
+                .eq("user_id", user.id)
+            )
+            if not (await asyncio.to_thread(update.execute)).data:
+                skipped += 1
+                continue
+        rescored.append(RescoredPhoto(id=photo["id"], **scores, **attributes.model_dump()))
     return RescoreResponse(
-        photos=rescored_photos,
-        total_rescored=len(rescored_photos),
+        photos=rescored,
+        total_rescored=len(rescored),
         skipped=skipped,
-        persisted=request.persist,
+        persisted=request.persist and bool(rescored),
     )
+
+
+async def _refresh_feedback(supabase: SupabaseClient, user_id: str, photo: dict) -> None:
+    image = await download_photo(supabase, photo["storage_path"])
+    service = OpenRouterService()
+    try:
+        review = await service.review(image)
+    except InferenceError as exc:
+        raise HTTPException(503 if exc.retryable else 500, exc.message) from exc
+    critique = review.critique.model_dump()
+    update = (
+        supabase.table("scored_photos")
+        .update(
+            {
+                "explanation": service.format_explanation(critique),
+                "improvements": service.format_improvements(critique),
+                "features_json": photo.get("features_json") or review.features,
+            }
+        )
+        .eq("id", photo["id"])
+        .eq("user_id", user_id)
+    )
+    if not (await asyncio.to_thread(update.execute)).data:
+        raise HTTPException(404, "Photo no longer exists")
 
 
 @router.post("/{photo_id}/regenerate")
@@ -1365,272 +570,18 @@ async def regenerate_explanation(
     user: CurrentUser,
     supabase: SupabaseClient,
 ):
-    """Regenerate explanation and improvements for a photo.
-
-    If the photo has already been scored (has model_scores), this regenerates
-    the critique only - a free operation.
-
-    If the photo has NOT been scored (no model_scores), this runs the full
-    scoring pipeline - costs 1 credit.
-    """
-    # Get photo with existing scores
-    result = (
-        supabase.table("scored_photos")
-        .select("*")
-        .eq("id", photo_id)
-        .eq("user_id", user.id)
-        .execute()
-    )
-
-    if not result.data:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Photo not found",
-        )
-
-    photo = result.data[0]
-    model_scores = photo.get("model_scores") or {}
-    features = photo.get("features_json") or {}
-    storage_path = photo.get("storage_path")
-
-    inference_service = OpenRouterService()
-    credit_service = CreditService(supabase)
-
-    # Download image
-    try:
-        download_result = supabase.storage.from_("photos").download(storage_path)
-        if isinstance(download_result, bytes):
-            image_data = download_result
-        elif hasattr(download_result, "read"):
-            image_data = download_result.read()
-        else:
-            image_data = bytes(download_result)
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to download image: {str(e)}",
-        ) from e
-
-    # If photo is unscored, run full scoring pipeline
-    if not model_scores:
-        # Compute image hash for caching
-        image_hash = hashlib.sha256(image_data).hexdigest()
-
-        # Check cache for inference results
-        cache_result = (
-            supabase.table("inference_cache")
-            .select("attributes")
-            .eq("user_id", user.id)
-            .eq("image_hash", image_hash)
-            .execute()
-        )
-
-        features_cache = (
-            supabase.table("features_cache")
-            .select("features")
-            .eq("user_id", user.id)
-            .eq("image_hash", image_hash)
-            .execute()
-        )
-
-        cached_attributes = bool(cache_result.data)
-
-        if cached_attributes:
-            # Use cached attributes (free)
-            attributes = cache_result.data[0]["attributes"]
-        else:
-            # Deduct credit for new inference
-            try:
-                await credit_service.deduct_credit(user.id, 1)
-            except InsufficientCreditsError as e:
-                raise HTTPException(
-                    status_code=status.HTTP_402_PAYMENT_REQUIRED,
-                    detail=str(e),
-                ) from e
-
-            # Run AI inference
-            try:
-                attributes = await inference_service.analyze_image(image_data, image_hash)
-            except InferenceError as e:
-                # Refund on failure
-                await credit_service.refund_credit(user.id, 1)
-                raise HTTPException(
-                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE
-                    if e.retryable
-                    else status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    detail=e.message,
-                ) from e
-
-            # Cache the inference result
-            try:
-                supabase.table("inference_cache").insert(
-                    {
-                        "user_id": user.id,
-                        "image_hash": image_hash,
-                        "attributes": attributes,
-                    }
-                ).execute()
-            except Exception:
-                pass  # Don't fail if caching fails
-
-        # Extract features
-        if features_cache.data:
-            features = features_cache.data[0]["features"]
-        else:
-            try:
-                features = await inference_service.extract_features(image_data)
-                try:
-                    supabase.table("features_cache").insert(
-                        {
-                            "user_id": user.id,
-                            "image_hash": image_hash,
-                            "features": features,
-                        }
-                    ).execute()
-                except Exception:
-                    pass
-            except InferenceError:
-                features = {
-                    "scene_type": "other",
-                    "main_subject": "unclear",
-                    "subject_position": "center",
-                    "background": "unknown",
-                    "lighting": "unknown",
-                    "color_palette": "neutral",
-                    "depth_of_field": "medium",
-                    "time_of_day": "unknown",
-                }
-
-        # Compute scores from attributes
-        scores = inference_service.compute_scores(attributes)
-        model_scores = {
-            "composition": attributes.get("composition"),
-            "subject_strength": attributes.get("subject_strength"),
-            "visual_appeal": attributes.get("visual_appeal"),
-            "sharpness": attributes.get("sharpness"),
-            "exposure_balance": attributes.get("exposure_balance"),
-            "noise_level": attributes.get("noise_level"),
-        }
-        final_score = scores["final_score"]
-        aesthetic_score = scores["aesthetic_score"]
-        technical_score = scores["technical_score"]
-
-        # Get metadata
-        metadata_cache = (
-            supabase.table("metadata_cache")
-            .select("metadata")
-            .eq("user_id", user.id)
-            .eq("image_hash", image_hash)
-            .execute()
-        )
-
-        description = None
-        location_name = None
-        location_country = None
-
-        if metadata_cache.data:
-            meta = metadata_cache.data[0]["metadata"]
-            description = meta.get("description")
-            location_name = meta.get("location_name")
-            location_country = meta.get("location_country")
-        else:
-            try:
-                metadata = await inference_service.analyze_image_metadata(image_data, image_hash)
-                description = metadata.get("description")
-                location_name = metadata.get("location_name")
-                location_country = metadata.get("location_country")
-
-                try:
-                    supabase.table("metadata_cache").insert(
-                        {
-                            "user_id": user.id,
-                            "image_hash": image_hash,
-                            "metadata": metadata,
-                        }
-                    ).execute()
-                except Exception:
-                    pass
-            except InferenceError:
-                pass
-
-        # Generate critique
-        try:
-            critique = await inference_service.generate_critique(
-                image_data, features, model_scores, final_score
-            )
-            explanation = inference_service.format_explanation(critique)
-            improvements = inference_service.format_improvements(critique)
-        except InferenceError:
-            explanation = "Unable to generate detailed critique."
-            improvements = "No specific improvements available."
-
-        # Update photo with full scoring data
-        supabase.table("scored_photos").update(
-            {
-                "final_score": final_score,
-                "aesthetic_score": aesthetic_score,
-                "technical_score": technical_score,
-                "description": description,
-                "explanation": explanation,
-                "improvements": improvements,
-                "location_name": location_name,
-                "location_country": location_country,
-                "model_scores": model_scores,
-                "features_json": features,
-                "updated_at": "now()",
-            }
-        ).eq("id", photo_id).execute()
-
+    """Refresh feedback on request, or score an unreviewed image first."""
+    photo = await _owned_photo(supabase, photo_id, user.id)
+    if photo.get("final_score") is None:
+        scored = await score_photo(photo_id, user, supabase)
         return {
             "message": "Photo scored successfully",
             "id": photo_id,
             "scored": True,
-            "final_score": final_score,
+            "final_score": scored.final_score,
         }
 
-    # Photo already has scores - just regenerate critique (free)
-    final_score = photo.get("final_score") or 0
-
-    try:
-        # If no features cached, extract them now
-        if not features:
-            try:
-                features = await inference_service.extract_features(image_data)
-            except InferenceError:
-                features = {
-                    "scene_type": "other",
-                    "main_subject": "unclear",
-                    "subject_position": "center",
-                    "background": "unknown",
-                    "lighting": "unknown",
-                    "color_palette": "neutral",
-                    "depth_of_field": "medium",
-                    "time_of_day": "unknown",
-                }
-
-        # Generate rich critique
-        critique = await inference_service.generate_critique(
-            image_data, features, model_scores, final_score
-        )
-        explanation = inference_service.format_explanation(critique)
-        improvements = inference_service.format_improvements(critique)
-
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to regenerate critique: {str(e)}",
-        ) from e
-
-    # Update the photo
-    supabase.table("scored_photos").update(
-        {
-            "explanation": explanation,
-            "improvements": improvements,
-            "features_json": features,
-            "updated_at": "now()",
-        }
-    ).eq("id", photo_id).execute()
-
+    await _refresh_feedback(supabase, user.id, photo)
     return {
         "message": "Critique regenerated successfully",
         "id": photo_id,
@@ -1643,147 +594,19 @@ async def regenerate_all_explanations(
     user: CurrentUser,
     supabase: SupabaseClient,
 ):
-    """Regenerate explanation and improvements for all scored photos.
-
-    This operation downloads each image and generates new rich critiques
-    using the existing scores and features. This is a free operation
-    (no credit deduction) but requires API calls for each critique.
-
-    Note: This can be slow for many photos due to API rate limits.
-    """
-    # Get all scored photos for user
-    result = (
-        supabase.table("scored_photos")
-        .select("id, final_score, model_scores, features_json, storage_path")
-        .eq("user_id", user.id)
-        .not_.is_("final_score", "null")
-        .execute()
-    )
-
-    if not result.data:
-        return {"message": "No scored photos found", "updated": 0}
-
-    inference_service = OpenRouterService()
-    updated = 0
-    failed = 0
-
-    for photo in result.data:
-        model_scores = photo.get("model_scores") or {}
-        if not model_scores:
-            continue
-
-        features = photo.get("features_json") or {}
-        storage_path = photo.get("storage_path")
-        final_score = photo.get("final_score") or 0
-
+    """Explicitly request fresh feedback for each scored photo, keeping the scores."""
+    updated = failed = 0
+    async for photo in _library_rows(
+        supabase, user.id, "id, storage_path, features_json", "final_score"
+    ):
         try:
-            # Download image for rich critique generation
-            download_result = supabase.storage.from_("photos").download(storage_path)
-            if isinstance(download_result, bytes):
-                image_data = download_result
-            elif hasattr(download_result, "read"):
-                image_data = download_result.read()
-            else:
-                image_data = bytes(download_result)
-
-            # If no features cached, extract them now
-            if not features:
-                try:
-                    features = await inference_service.extract_features(image_data)
-                except InferenceError:
-                    features = {
-                        "scene_type": "other",
-                        "main_subject": "unclear",
-                        "subject_position": "center",
-                        "background": "unknown",
-                        "lighting": "unknown",
-                        "color_palette": "neutral",
-                        "depth_of_field": "medium",
-                        "time_of_day": "unknown",
-                    }
-
-            # Generate rich critique
-            critique = await inference_service.generate_critique(
-                image_data, features, model_scores, final_score
-            )
-            explanation = inference_service.format_explanation(critique)
-            improvements = inference_service.format_improvements(critique)
-
-            supabase.table("scored_photos").update(
-                {
-                    "explanation": explanation,
-                    "improvements": improvements,
-                    "features_json": features,
-                    "updated_at": "now()",
-                }
-            ).eq("id", photo["id"]).execute()
+            await _refresh_feedback(supabase, user.id, photo)
             updated += 1
-
-        except Exception:
+        except HTTPException as exc:
+            if exc.status_code in (500, 503):
+                raise
             failed += 1
-            continue
-
-    message = f"Regenerated {updated} photos"
-    if failed > 0:
-        message += f" ({failed} failed)"
-
-    return {"message": message, "updated": updated, "failed": failed}
-
-
-@router.get("/serve/{path:path}")
-async def serve_photo_by_path(
-    path: str,
-    user: CurrentUser,
-    supabase: SupabaseClient,
-):
-    """Serve a photo by its storage path.
-
-    This endpoint is used by the frontend to serve images directly.
-    The path should be the storage_path from the photo record.
-
-    Returns a redirect to a signed Supabase Storage URL.
-    """
-    # Verify the photo belongs to the user by checking the database
-    result = (
-        supabase.table("scored_photos")
-        .select("id")
-        .eq("storage_path", path)
-        .eq("user_id", user.id)
-        .execute()
-    )
-
-    if not result.data:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Photo not found or access denied",
-        )
-
-    # Generate signed URL (valid for 1 hour)
-    try:
-        signed_url_response = supabase.storage.from_("photos").create_signed_url(
-            path, expires_in=3600
-        )
-
-        if not signed_url_response or "signedURL" not in signed_url_response:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Failed to generate signed URL",
-            )
-
-        return RedirectResponse(
-            url=signed_url_response["signedURL"],
-            status_code=status.HTTP_302_FOUND,
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Storage error: {str(e)}",
-        ) from e
-
-
-# ==============================================================================
-# Internal Endpoints (for Edge Function / background workers)
-# ==============================================================================
+    return {"message": f"Regenerated {updated} photos", "updated": updated, "failed": failed}
 
 
 class ProcessQueueRequest(BaseModel):
@@ -1791,6 +614,7 @@ class ProcessQueueRequest(BaseModel):
 
     photo_id: str
     user_id: str
+    queue_id: str | None = None
 
 
 class ProcessQueueResponse(BaseModel):
@@ -1802,255 +626,57 @@ class ProcessQueueResponse(BaseModel):
     error: str | None = None
 
 
-@router.post("/internal/process-queue", response_model=ProcessQueueResponse)
+@router.post(
+    "/internal/process-queue",
+    response_model=ProcessQueueResponse,
+    dependencies=[Depends(require_internal_key)],
+)
 async def internal_process_queue(
     request: ProcessQueueRequest,
     supabase: SupabaseClient,
-    x_internal_key: str | None = Query(None, alias="x-internal-key"),
 ):
-    """Internal endpoint for Edge Function to process a queued photo.
+    """Process a photo previously submitted through the queue endpoint."""
+    return await process_queued_photo(supabase, request.user_id, request.photo_id, request.queue_id)
 
-    This endpoint is authenticated via the internal API key (x-internal-key header
-    or query param), not via user JWT. It processes a single photo from the queue.
 
-    Credit deduction is already done when the job was queued.
-    Credit refund is done by this endpoint if scoring fails.
-    """
-    # Validate internal API key
-    settings = get_settings()
-    expected_key = settings.get_internal_api_key
-
-    # Check header or query param
-    if x_internal_key != expected_key:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid internal API key",
-        )
-
-    photo_id = request.photo_id
-    user_id = request.user_id
-
-    # Get the photo record
-    result = (
-        supabase.table("scored_photos")
-        .select("*")
-        .eq("id", photo_id)
+async def process_queued_photo(
+    supabase: SupabaseClient, user_id: str, photo_id: str, queue_id: str | None
+) -> ProcessQueueResponse:
+    """Claim a pending job exactly once, including when a webhook is retried."""
+    claim = (
+        supabase.table("scoring_queue")
+        .update({"status": "processing", "started_at": "now()"})
         .eq("user_id", user_id)
-        .execute()
+        .eq("photo_id", photo_id)
+        .eq("status", "pending")
     )
+    if queue_id is not None:
+        claim = claim.eq("id", queue_id)
+    jobs = (await asyncio.to_thread(claim.execute)).data
+    if not jobs:
+        return ProcessQueueResponse(success=False, photo_id=photo_id, error="No pending job")
 
-    if not result.data:
-        return ProcessQueueResponse(
-            success=False,
-            photo_id=photo_id,
-            error="Photo not found",
-        )
-
-    photo = result.data[0]
-    storage_path = photo["storage_path"]
-
-    # Update queue status to processing
-    supabase.table("scoring_queue").update(
-        {
-            "status": "processing",
-            "started_at": "now()",
-        }
-    ).eq("photo_id", photo_id).execute()
-
-    # Download image from Supabase Storage
+    cached = False
+    error = None
+    score = None
     try:
-        download_result = supabase.storage.from_("photos").download(storage_path)
-        if isinstance(download_result, bytes):
-            image_data = download_result
-        elif hasattr(download_result, "read"):
-            image_data = download_result.read()
+        photo = await _owned_photo(supabase, photo_id, user_id)
+        if photo.get("final_score") is not None:
+            score, cached = photo["final_score"], True
         else:
-            image_data = bytes(download_result)
-    except Exception as e:
-        error_msg = f"Failed to download image: {str(e)}"
-        await _fail_queue_job(supabase, photo_id, user_id, error_msg)
-        return ProcessQueueResponse(success=False, photo_id=photo_id, error=error_msg)
-
-    # Compute image hash for caching
-    image_hash = hashlib.sha256(image_data).hexdigest()
-
-    # Check caches for inference results
-    cache_result = (
-        supabase.table("inference_cache")
-        .select("attributes")
-        .eq("user_id", user_id)
-        .eq("image_hash", image_hash)
-        .execute()
+            image = await download_photo(supabase, photo["storage_path"])
+            result = await score_library_photo(supabase, user_id, photo_id, image, prepaid=True)
+            score, cached = result.final_score, result.cached
+    except HTTPException as exc:
+        error = str(exc.detail)
+    except Exception:
+        logging.getLogger(__name__).exception("Queued photo review failed")
+        error = "Could not save this review. Please try again."
+    finish = supabase.rpc(
+        "finish_queued_photo",
+        {"p_job_id": jobs[0]["id"], "p_error": error, "p_cached": cached},
     )
-
-    features_cache = (
-        supabase.table("features_cache")
-        .select("features")
-        .eq("user_id", user_id)
-        .eq("image_hash", image_hash)
-        .execute()
+    await asyncio.to_thread(finish.execute)
+    return ProcessQueueResponse(
+        success=error is None, photo_id=photo_id, final_score=score, error=error
     )
-
-    inference_service = OpenRouterService()
-    cached_attributes = bool(cache_result.data)
-    cached_features = bool(features_cache.data)
-
-    # Run inference (credit already deducted at queue time)
-    try:
-        if cached_attributes:
-            attributes = cache_result.data[0]["attributes"]
-        else:
-            attributes = await inference_service.analyze_image(image_data, image_hash)
-            # Cache the inference result
-            try:
-                supabase.table("inference_cache").insert(
-                    {
-                        "user_id": user_id,
-                        "image_hash": image_hash,
-                        "attributes": attributes,
-                    }
-                ).execute()
-            except Exception:
-                pass
-
-        # Extract features
-        if cached_features:
-            features = features_cache.data[0]["features"]
-        else:
-            try:
-                features = await inference_service.extract_features(image_data)
-                try:
-                    supabase.table("features_cache").insert(
-                        {
-                            "user_id": user_id,
-                            "image_hash": image_hash,
-                            "features": features,
-                        }
-                    ).execute()
-                except Exception:
-                    pass
-            except InferenceError:
-                features = {
-                    "scene_type": "other",
-                    "main_subject": "unclear",
-                    "subject_position": "center",
-                    "background": "unknown",
-                    "lighting": "unknown",
-                    "color_palette": "neutral",
-                    "depth_of_field": "medium",
-                    "time_of_day": "unknown",
-                }
-
-        # Compute scores
-        scores = inference_service.compute_scores(attributes)
-
-        # Generate critique
-        try:
-            critique = await inference_service.generate_critique(
-                image_data, features, attributes, scores["final_score"]
-            )
-            explanation = inference_service.format_explanation(critique)
-            improvements = inference_service.format_improvements(critique)
-        except InferenceError:
-            explanation = "Unable to generate detailed critique."
-            improvements = "No specific improvements available."
-
-        # Get metadata
-        metadata_cache = (
-            supabase.table("metadata_cache")
-            .select("metadata")
-            .eq("user_id", user_id)
-            .eq("image_hash", image_hash)
-            .execute()
-        )
-
-        description = None
-        location_name = None
-        location_country = None
-
-        if metadata_cache.data:
-            meta = metadata_cache.data[0]["metadata"]
-            description = meta.get("description")
-            location_name = meta.get("location_name")
-            location_country = meta.get("location_country")
-        else:
-            try:
-                metadata = await inference_service.analyze_image_metadata(image_data, image_hash)
-                description = metadata.get("description")
-                location_name = metadata.get("location_name")
-                location_country = metadata.get("location_country")
-                try:
-                    supabase.table("metadata_cache").insert(
-                        {
-                            "user_id": user_id,
-                            "image_hash": image_hash,
-                            "metadata": metadata,
-                        }
-                    ).execute()
-                except Exception:
-                    pass
-            except InferenceError:
-                pass
-
-        # Update photo with scores
-        supabase.table("scored_photos").update(
-            {
-                "final_score": scores["final_score"],
-                "aesthetic_score": scores["aesthetic_score"],
-                "technical_score": scores["technical_score"],
-                "description": description,
-                "explanation": explanation,
-                "improvements": improvements,
-                "location_name": location_name,
-                "location_country": location_country,
-                "model_scores": {
-                    "composition": attributes.get("composition"),
-                    "subject_strength": attributes.get("subject_strength"),
-                    "visual_appeal": attributes.get("visual_appeal"),
-                    "sharpness": attributes.get("sharpness"),
-                    "exposure_balance": attributes.get("exposure_balance"),
-                    "noise_level": attributes.get("noise_level"),
-                },
-                "features_json": features,
-                "updated_at": "now()",
-            }
-        ).eq("id", photo_id).execute()
-
-        # Mark queue job as completed
-        supabase.table("scoring_queue").update(
-            {
-                "status": "completed",
-                "completed_at": "now()",
-            }
-        ).eq("photo_id", photo_id).execute()
-
-        return ProcessQueueResponse(
-            success=True,
-            photo_id=photo_id,
-            final_score=scores["final_score"],
-        )
-
-    except InferenceError as e:
-        error_msg = f"Inference failed: {e.message}"
-        await _fail_queue_job(supabase, photo_id, user_id, error_msg)
-        return ProcessQueueResponse(success=False, photo_id=photo_id, error=error_msg)
-    except Exception as e:
-        error_msg = f"Scoring failed: {str(e)}"
-        await _fail_queue_job(supabase, photo_id, user_id, error_msg)
-        return ProcessQueueResponse(success=False, photo_id=photo_id, error=error_msg)
-
-
-async def _fail_queue_job(supabase, photo_id: str, user_id: str, error_msg: str):
-    """Mark a queue job as failed and refund the credit."""
-    # Update queue status
-    supabase.table("scoring_queue").update(
-        {
-            "status": "failed",
-            "error_message": error_msg,
-            "completed_at": "now()",
-        }
-    ).eq("photo_id", photo_id).execute()
-
-    # Refund credit
-    credit_service = CreditService(supabase)
-    await credit_service.refund_credit(user_id, 1)

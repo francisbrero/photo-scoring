@@ -1,6 +1,7 @@
 """Tests for the triage download endpoint."""
 
 import io
+import time
 import zipfile
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -49,6 +50,7 @@ def auth_token():
         "email": "test@example.com",
         "role": "authenticated",
         "aud": "authenticated",
+        "exp": int(time.time()) + 3600,
     }
     return jwt.encode(payload, "test-jwt-secret", algorithm="HS256")
 

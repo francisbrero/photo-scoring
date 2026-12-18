@@ -1,471 +1,170 @@
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
-import { uploadFilesToStorage, deleteUploadedFiles, type UploadProgress } from '../lib/storage';
+import { uploadFilesToStorage, deleteUploadedFiles } from '../lib/storage';
 import type {
   TriageConfig,
   TriageJob,
   TriageStatus,
   TriageResults,
-  ProceedResponse,
   ActiveJobSummary,
-  ActiveJobsResponse,
 } from '../types/triage';
 
-const POLL_INTERVAL = 2000; // Poll every 2 seconds
-
-interface UseTriageReturn {
-  // State
-  isStarting: boolean;
-  isUploading: boolean;
-  uploadProgress: UploadProgress | null;
-  isProcessing: boolean;
-  isLoadingActiveJobs: boolean;
-  activeJobs: ActiveJobSummary[];
-  job: TriageJob | null;
-  status: TriageStatus | null;
-  results: TriageResults | null;
-  isDownloading: boolean;
-  downloadError: string | null;
-  error: string | null;
-
-  // Actions
-  startTriage: (files: File[], config: TriageConfig) => Promise<string | null>;
-  resumeJob: (jobId: string) => Promise<void>;
-  refreshActiveJobs: () => Promise<void>;
-  pollStatus: (jobId: string) => Promise<TriageStatus | null>;
-  getResults: (jobId: string) => Promise<TriageResults | null>;
-  proceedToScoring: (jobId: string, photoIds?: string[]) => Promise<ProceedResponse | null>;
-  downloadSelected: (jobId: string) => Promise<void>;
-  cancelTriage: (jobId: string) => Promise<void>;
-  reset: () => void;
+export async function triageRequest(token: string, path: string, options: RequestInit = {}) {
+  const response = await apiFetch('/api/triage/' + path, {
+    ...options,
+    headers: {
+      Authorization: 'Bearer ' + token,
+      ...(options.body && { 'Content-Type': 'application/json' }),
+    },
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    const message =
+      typeof body?.detail === 'string' ? body.detail : 'Triage failed. Please try again.';
+    throw new TriageError(message, response.status);
+  }
+  return response;
 }
 
-export function useTriage(): UseTriageReturn {
+class TriageError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function useTriage() {
   const { session, user, refreshCredits } = useAuth();
-  const [isStarting, setIsStarting] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [isLoadingActiveJobs, setIsLoadingActiveJobs] = useState(false);
-  const [activeJobs, setActiveJobs] = useState<ActiveJobSummary[]>([]);
-  const [job, setJob] = useState<TriageJob | null>(null);
+  const token = session?.access_token;
+  const [recent, setRecent] = useState<ActiveJobSummary[]>([]);
+  const [jobId, setJobId] = useState('');
+  const [uploaded, setUploaded] = useState<number | null>(null);
   const [status, setStatus] = useState<TriageStatus | null>(null);
   const [results, setResults] = useState<TriageResults | null>(null);
-  const [isDownloading, setIsDownloading] = useState(false);
-  const [downloadError, setDownloadError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const hasCheckedActiveJobs = useRef(false);
+  const [error, setError] = useState('');
+  const upload = useRef<AbortController | null>(null);
 
-  // Fetch active jobs from server
-  const refreshActiveJobs = useCallback(async () => {
-    if (!session?.access_token) return;
+  useEffect(() => () => upload.current?.abort(), []);
 
-    setIsLoadingActiveJobs(true);
-    try {
-      const response = await apiFetch('/api/triage/active', {
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-        },
+  useEffect(() => {
+    if (!token || jobId || results) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    triageRequest(token, 'active?include_completed=true', { signal })
+      .then((response) => response.json())
+      .then(({ jobs }) => {
+        if (!signal.aborted) setRecent(jobs);
+      })
+      .catch(() => {
+        if (!signal.aborted) setError('Could not load recent jobs.');
       });
+    return () => controller.abort();
+  }, [token, jobId, results]);
 
-      if (response.ok) {
-        const data: ActiveJobsResponse = await response.json();
-        setActiveJobs(data.jobs);
-      }
-    } catch {
-      // Silently fail - user can still start new jobs
-    } finally {
-      setIsLoadingActiveJobs(false);
-    }
-  }, [session?.access_token]);
-
-  // Check for active jobs on mount
+  // Poll after the previous response. Cancel stale work on reset or navigation.
   useEffect(() => {
-    if (!session?.access_token || hasCheckedActiveJobs.current) return;
-    hasCheckedActiveJobs.current = true;
-
-    refreshActiveJobs();
-  }, [session?.access_token, refreshActiveJobs]);
-
-  // Clean up polling on unmount
-  useEffect(() => {
-    return () => {
-      if (pollIntervalRef.current) {
-        clearInterval(pollIntervalRef.current);
-      }
-    };
-  }, []);
-
-  const startTriage = useCallback(
-    async (files: File[], config: TriageConfig): Promise<string | null> => {
-      if (!session?.access_token || !user?.id) {
-        setError('Not authenticated');
-        return null;
-      }
-
-      setIsStarting(true);
-      setError(null);
-
-      // Generate a job ID upfront for organizing uploads
-      const jobId = crypto.randomUUID();
-      let uploadedPaths: string[] = [];
-
+    if (!token || !jobId || results) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer: ReturnType<typeof setTimeout>;
+    let failures = 0;
+    async function poll() {
+      if (!token) return;
       try {
-        // Step 1: Upload files directly to Supabase Storage
-        setIsUploading(true);
-        const uploadStartTime = Date.now();
-        setUploadProgress({
-          uploaded: 0,
-          total: files.length,
-          currentFile: '',
-          startTime: uploadStartTime,
-          estimatedSecondsRemaining: null,
-        });
-
-        const uploadedFiles = await uploadFilesToStorage(
-          files,
-          user.id,
-          jobId,
-          (progress) => setUploadProgress(progress)
-        );
-
-        uploadedPaths = uploadedFiles.map((f) => f.storagePath);
-        setIsUploading(false);
-        setUploadProgress(null);
-
-        // Step 2: Call API with storage paths (small JSON payload)
-        const response = await apiFetch('/api/triage/start-from-storage', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${session.access_token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            job_id: jobId,
-            files: uploadedFiles.map((f) => ({
-              original_name: f.originalName,
-              storage_path: f.storagePath,
-              size: f.size,
-            })),
-            target: config.target,
-            criteria: config.criteria,
-            passes: config.passes,
-          }),
-        });
-
-        if (!response.ok) {
-          const errorData = await response.json();
-          throw new Error(errorData.detail || 'Failed to start triage');
-        }
-
-        const jobData: TriageJob = await response.json();
-        setJob(jobData);
-        setIsProcessing(true);
-        await refreshCredits();
-
-        // Start polling for status
-        startPolling(jobData.job_id);
-
-        return jobData.job_id;
-      } catch (err) {
-        // Clean up uploaded files on error
-        if (uploadedPaths.length > 0) {
-          await deleteUploadedFiles(uploadedPaths);
-        }
-        setError(err instanceof Error ? err.message : 'Unknown error');
-        return null;
-      } finally {
-        setIsStarting(false);
-        setIsUploading(false);
-        setUploadProgress(null);
-      }
-    },
-    [session?.access_token, user?.id, refreshCredits]
-  );
-
-  const startPolling = useCallback(
-    (jobId: string) => {
-      if (pollIntervalRef.current) {
-        clearInterval(pollIntervalRef.current);
-      }
-
-      const poll = async () => {
-        const statusData = await pollStatus(jobId);
-        if (statusData) {
-          if (statusData.status === 'completed') {
-            // Stop polling and fetch results
-            if (pollIntervalRef.current) {
-              clearInterval(pollIntervalRef.current);
-              pollIntervalRef.current = null;
-            }
-            setIsProcessing(false);
-            // Remove from active jobs list
-            setActiveJobs((prev) => prev.filter((j) => j.job_id !== jobId));
-            await getResults(jobId);
-          } else if (statusData.status === 'failed' || statusData.status === 'cancelled') {
-            // Stop polling on failure
-            if (pollIntervalRef.current) {
-              clearInterval(pollIntervalRef.current);
-              pollIntervalRef.current = null;
-            }
-            setIsProcessing(false);
-            // Remove from active jobs list
-            setActiveJobs((prev) => prev.filter((j) => j.job_id !== jobId));
-            setError(statusData.error_message || 'Triage failed');
-          }
-        }
-      };
-
-      // Initial poll
-      poll();
-
-      // Start interval
-      pollIntervalRef.current = setInterval(poll, POLL_INTERVAL);
-    },
-    [session?.access_token]
-  );
-
-  const resumeJob = useCallback(
-    async (jobId: string): Promise<void> => {
-      if (!session?.access_token) return;
-
-      setError(null);
-
-      try {
-        // Check job status
-        const response = await apiFetch(`/api/triage/${jobId}/status`, {
-          headers: {
-            Authorization: `Bearer ${session.access_token}`,
-          },
-        });
-
-        if (!response.ok) {
-          // Job not found or error - refresh active jobs
-          await refreshActiveJobs();
+        const response = await triageRequest(token, jobId + '/status', { signal });
+        const data: TriageStatus = await response.json();
+        if (signal.aborted) return;
+        setStatus(data);
+        if (data.status === 'completed') {
+          const response = await triageRequest(token, jobId + '/results', { signal });
+          const selection: TriageResults = await response.json();
+          if (!signal.aborted) setResults(selection);
           return;
         }
-
-        const statusData: TriageStatus = await response.json();
-        setStatus(statusData);
-
-        if (statusData.status === 'completed') {
-          // Job completed - fetch results
-          await getResults(jobId);
-          // Remove from active jobs list
-          setActiveJobs((prev) => prev.filter((j) => j.job_id !== jobId));
-        } else if (statusData.status === 'failed' || statusData.status === 'cancelled') {
-          // Job failed - show error and refresh list
-          setError(statusData.error_message || 'Triage failed');
-          setActiveJobs((prev) => prev.filter((j) => j.job_id !== jobId));
-        } else {
-          // Job still processing - restore job reference and resume polling
-          setJob({
-            job_id: jobId,
-            status: statusData.status,
-            photo_count: statusData.total_input,
-            credits_deducted: 0,
-            estimated_grids: 0,
-          });
-          setIsProcessing(true);
-          startPolling(jobId);
+        if (data.status === 'failed' || data.status === 'cancelled') {
+          setError(data.error_message || 'Triage did not finish.');
+          setJobId('');
+          void refreshCredits();
+          return;
         }
-      } catch {
-        await refreshActiveJobs();
-      }
-    },
-    [session?.access_token, refreshActiveJobs]
-  );
-
-  const pollStatus = useCallback(
-    async (jobId: string): Promise<TriageStatus | null> => {
-      if (!session?.access_token) return null;
-
-      try {
-        const response = await apiFetch(`/api/triage/${jobId}/status`, {
-          headers: {
-            Authorization: `Bearer ${session.access_token}`,
-          },
-        });
-
-        if (!response.ok) return null;
-
-        const statusData: TriageStatus = await response.json();
-        setStatus(statusData);
-        return statusData;
-      } catch {
-        return null;
-      }
-    },
-    [session?.access_token]
-  );
-
-  const getResults = useCallback(
-    async (jobId: string): Promise<TriageResults | null> => {
-      if (!session?.access_token) return null;
-
-      try {
-        const response = await apiFetch(`/api/triage/${jobId}/results`, {
-          headers: {
-            Authorization: `Bearer ${session.access_token}`,
-          },
-        });
-
-        if (!response.ok) {
-          const errorData = await response.json();
-          throw new Error(errorData.detail || 'Failed to get results');
+        failures = 0;
+      } catch (cause) {
+        if (signal.aborted) return;
+        if (++failures >= 3 || (cause instanceof TriageError && cause.status < 500)) {
+          setError(cause instanceof Error ? cause.message : 'Could not load the shortlist.');
+          setJobId('');
+          return;
         }
-
-        const resultsData: TriageResults = await response.json();
-        setResults(resultsData);
-        return resultsData;
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unknown error');
-        return null;
       }
-    },
-    [session?.access_token]
-  );
-
-  const proceedToScoring = useCallback(
-    async (jobId: string, photoIds?: string[]): Promise<ProceedResponse | null> => {
-      if (!session?.access_token) return null;
-
-      try {
-        const response = await apiFetch(`/api/triage/${jobId}/proceed`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${session.access_token}`,
-            'Content-Type': 'application/json',
-          },
-          body: photoIds ? JSON.stringify({ photo_ids: photoIds }) : undefined,
-        });
-
-        if (!response.ok) {
-          const errorData = await response.json();
-          throw new Error(errorData.detail || 'Failed to proceed to scoring');
-        }
-
-        const proceedData: ProceedResponse = await response.json();
-        await refreshCredits();
-        return proceedData;
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unknown error');
-        return null;
-      }
-    },
-    [session?.access_token, refreshCredits]
-  );
-
-  const downloadSelected = useCallback(
-    async (jobId: string) => {
-      if (!session?.access_token) return;
-
-      setIsDownloading(true);
-      setDownloadError(null);
-
-      try {
-        const response = await apiFetch(`/api/triage/${jobId}/download`, {
-          headers: {
-            Authorization: `Bearer ${session.access_token}`,
-          },
-        });
-
-        if (!response.ok) {
-          const errorData = await response.json();
-          throw new Error(errorData.detail || 'Failed to download');
-        }
-
-        const blob = await response.blob();
-
-        // Extract filename from Content-Disposition header
-        const disposition = response.headers.get('Content-Disposition');
-        const filenameMatch = disposition?.match(/filename=(.+)/);
-        const filename = filenameMatch?.[1] || `triage_${jobId.slice(0, 8)}_selected.zip`;
-
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        a.click();
-        URL.revokeObjectURL(url);
-      } catch (err) {
-        setDownloadError(err instanceof Error ? err.message : 'Download failed');
-      } finally {
-        setIsDownloading(false);
-      }
-    },
-    [session?.access_token]
-  );
-
-  const cancelTriage = useCallback(
-    async (jobId: string) => {
-      if (!session?.access_token) return;
-
-      // Stop polling
-      if (pollIntervalRef.current) {
-        clearInterval(pollIntervalRef.current);
-        pollIntervalRef.current = null;
-      }
-
-      try {
-        await apiFetch(`/api/triage/${jobId}`, {
-          method: 'DELETE',
-          headers: {
-            Authorization: `Bearer ${session.access_token}`,
-          },
-        });
-
-        setIsProcessing(false);
-        setJob(null);
-        setStatus(null);
-        // Remove from active jobs list
-        setActiveJobs((prev) => prev.filter((j) => j.job_id !== jobId));
-      } catch {
-        // Ignore errors on cancel
-      }
-    },
-    [session?.access_token]
-  );
-
-  const reset = useCallback(() => {
-    if (pollIntervalRef.current) {
-      clearInterval(pollIntervalRef.current);
-      pollIntervalRef.current = null;
+      timer = setTimeout(poll, 2000);
     }
-    setIsStarting(false);
-    setIsUploading(false);
-    setUploadProgress(null);
-    setIsProcessing(false);
-    setJob(null);
-    setStatus(null);
-    setResults(null);
-    setDownloadError(null);
-    setError(null);
-  }, []);
+    void poll();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [jobId, token, results, refreshCredits]);
 
-  return {
-    isStarting,
-    isUploading,
-    uploadProgress,
-    isProcessing,
-    isDownloading,
-    downloadError,
-    isLoadingActiveJobs,
-    activeJobs,
-    job,
-    status,
-    results,
-    error,
-    startTriage,
-    resumeJob,
-    refreshActiveJobs,
-    pollStatus,
-    getResults,
-    proceedToScoring,
-    downloadSelected,
-    cancelTriage,
-    reset,
-  };
+  function open(id: string) {
+    setResults(null);
+    setError('');
+    setStatus(null);
+    setJobId(id);
+  }
+
+  async function start(files: File[], config: TriageConfig) {
+    if (!token || !user || upload.current) return;
+    const job_id = crypto.randomUUID();
+    const controller = new AbortController();
+    upload.current = controller;
+    setError('');
+    setUploaded(0);
+    try {
+      const manifest = await uploadFilesToStorage(
+        files,
+        user.id,
+        job_id,
+        setUploaded,
+        controller.signal,
+      );
+      try {
+        const response = await triageRequest(token, 'start-from-storage', {
+          method: 'POST',
+          body: JSON.stringify({ job_id, files: manifest, ...config }),
+        });
+        const job: TriageJob = await response.json();
+        open(job.job_id);
+      } catch (cause) {
+        // A dropped response or duplicate ID may refer to a running, paid job.
+        // Leave those originals intact and look up its status before retrying.
+        if (cause instanceof TriageError && [400, 401, 402, 403, 422].includes(cause.status)) {
+          await deleteUploadedFiles(manifest);
+          throw cause;
+        }
+        open(job_id);
+      }
+      await refreshCredits();
+    } catch (cause) {
+      if (!controller.signal.aborted) {
+        setError(cause instanceof Error ? cause.message : 'Could not start triage.');
+      }
+    } finally {
+      upload.current = null;
+      setUploaded(null);
+    }
+  }
+
+  async function cancel() {
+    if (!token || !jobId) return;
+    try {
+      await triageRequest(token, jobId, { method: 'DELETE' });
+      open('');
+      await refreshCredits();
+    } catch {
+      setError('Could not cancel this job. You can try again.');
+    }
+  }
+  return { recent, jobId, uploaded, status, results, error, start, cancel, open };
 }

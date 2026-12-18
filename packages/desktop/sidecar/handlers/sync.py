@@ -1,18 +1,17 @@
 """Cloud sync handlers."""
 
-import json
 import logging
-from datetime import datetime, timezone
-from pathlib import Path
-from typing import Optional
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from photo_score.models import CLOUD_REVISION, DEFAULT_VISION_MODEL
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageMetadata, NormalizedAttributes
 
 from . import cloud_client
+from .preferences import load_settings, update_settings
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -20,19 +19,15 @@ logger = logging.getLogger(__name__)
 PUSH_BATCH_SIZE = 500
 
 # Sync-eligible model identity — must match the cloud API (packages/api)
-SYNC_MODEL_NAME = "anthropic/claude-3.5-sonnet"
-SYNC_MODEL_VERSION = "cloud-v1"
-
-# Settings file for persisting sync cursor
-SETTINGS_DIR = Path.home() / ".photo_score"
-SETTINGS_FILE = SETTINGS_DIR / "settings.json"
+SYNC_MODEL_NAME = DEFAULT_VISION_MODEL
+SYNC_MODEL_VERSION = CLOUD_REVISION
 
 
 class SyncRequest(BaseModel):
     """Request to sync with cloud."""
 
     auth_token: str
-    cloud_url: Optional[str] = None
+    cloud_url: str | None = None
 
 
 class SyncResponse(BaseModel):
@@ -47,7 +42,7 @@ class SyncStatusResponse(BaseModel):
     """Current sync status."""
 
     is_syncing: bool
-    last_sync: Optional[str]
+    last_sync: str | None
     pending_count: int
 
 
@@ -57,25 +52,6 @@ _sync_state = {
     "last_sync": None,
     "pending_count": 0,
 }
-
-
-def _load_settings() -> dict:
-    """Load settings from file."""
-    SETTINGS_DIR.mkdir(parents=True, exist_ok=True)
-    if SETTINGS_FILE.exists():
-        try:
-            with open(SETTINGS_FILE, "r") as f:
-                return json.load(f)
-        except Exception:
-            return {}
-    return {}
-
-
-def _save_settings(settings: dict) -> None:
-    """Save settings to file."""
-    SETTINGS_DIR.mkdir(parents=True, exist_ok=True)
-    with open(SETTINGS_FILE, "w") as f:
-        json.dump(settings, f, indent=2)
 
 
 @router.get("/status", response_model=SyncStatusResponse)
@@ -95,8 +71,6 @@ async def get_sync_status():
 @router.post("/start", response_model=SyncResponse)
 async def start_sync(request: SyncRequest):
     """Start syncing cached attributes to cloud."""
-    global _sync_state
-
     if _sync_state["is_syncing"]:
         raise HTTPException(status_code=409, detail="Sync already in progress")
 
@@ -107,7 +81,7 @@ async def start_sync(request: SyncRequest):
 
     try:
         cache = Cache()
-        settings = _load_settings()
+        settings = load_settings()
 
         # Load pull cursor from settings
         cursor_since = settings.get("sync_cursor_since")
@@ -225,8 +199,8 @@ async def start_sync(request: SyncRequest):
                         )
 
                 except Exception as e:
-                    logger.error(f"Push batch failed: {e}")
-                    errors.append(f"Push error: {str(e)}")
+                    logger.exception("Push batch failed")
+                    errors.append(f"Push error: {e!s}")
 
         # --- PULL PHASE ---
         while True:
@@ -235,8 +209,8 @@ async def start_sync(request: SyncRequest):
                     since=cursor_since, after_id=cursor_after_id
                 )
             except Exception as e:
-                logger.error(f"Pull failed: {e}")
-                errors.append(f"Pull error: {str(e)}")
+                logger.exception("Pull failed")
+                errors.append(f"Pull error: {e!s}")
                 break
 
             records = result.get("attributes", [])
@@ -259,9 +233,12 @@ async def start_sync(request: SyncRequest):
                 local = cache.get_attributes(
                     rid, model_name=r_model_name, model_version=r_model_version
                 )
-                if local is not None and local.scored_at is not None:
-                    if cloud_scored_at is None or cloud_scored_at <= local.scored_at:
-                        continue
+                if (
+                    local is not None
+                    and local.scored_at is not None
+                    and (cloud_scored_at is None or cloud_scored_at <= local.scored_at)
+                ):
+                    continue
 
                 attrs = NormalizedAttributes(
                     image_id=rid,
@@ -297,11 +274,11 @@ async def start_sync(request: SyncRequest):
                 break
 
         # Persist cursor to settings
-        settings["sync_cursor_since"] = cursor_since
-        settings["sync_cursor_after_id"] = cursor_after_id
-        _save_settings(settings)
+        update_settings(
+            sync_cursor_since=cursor_since, sync_cursor_after_id=cursor_after_id
+        )
 
-        _sync_state["last_sync"] = datetime.now(timezone.utc).isoformat()
+        _sync_state["last_sync"] = datetime.now(UTC).isoformat()
         _sync_state["pending_count"] = len(
             cache.list_unsynced_attributes(
                 model_name=SYNC_MODEL_NAME, model_version=SYNC_MODEL_VERSION
@@ -327,8 +304,6 @@ async def start_sync(request: SyncRequest):
 @router.post("/stop")
 async def stop_sync():
     """Stop ongoing sync."""
-    global _sync_state
-
     if not _sync_state["is_syncing"]:
         return {"status": "not_syncing"}
 

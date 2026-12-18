@@ -20,7 +20,7 @@ def create_selection_folder(
     Args:
         selected_paths: List of paths to selected photos.
         output_dir: Directory to create symlinks in.
-        overwrite: If True, remove existing output directory.
+        overwrite: If True, refresh symlinks and preserve all regular files.
 
     Returns:
         Number of symlinks created.
@@ -34,9 +34,8 @@ def create_selection_folder(
             for item in output_dir.iterdir():
                 if item.is_symlink():
                     item.unlink()
-                elif item.is_file():
-                    item.unlink()
-            logger.info(f"Cleared existing output directory: {output_dir}")
+
+            logger.info(f"Cleared existing symlinks in {output_dir}")
         else:
             raise FileExistsError(
                 f"Output directory already exists: {output_dir}. "
@@ -47,22 +46,15 @@ def create_selection_folder(
         logger.info(f"Created output directory: {output_dir}")
 
     created = 0
-    used_names: dict[str, int] = {}
+    used_names = {item.name.casefold() for item in output_dir.iterdir()}
 
     for source_path in selected_paths:
-        # Get unique filename (handle collisions)
-        base_name = source_path.name
-        name_key = base_name.lower()
-
-        if name_key in used_names:
-            # Add suffix for collision
-            used_names[name_key] += 1
-            stem = source_path.stem
-            suffix = source_path.suffix
-            link_name = f"{stem}_{used_names[name_key]}{suffix}"
-        else:
-            used_names[name_key] = 0
-            link_name = base_name
+        link_name = source_path.name
+        suffix = 0
+        while link_name.casefold() in used_names:
+            suffix += 1
+            link_name = f"{source_path.stem}_{suffix}{source_path.suffix}"
+        used_names.add(link_name.casefold())
 
         link_path = output_dir / link_name
 

@@ -1,19 +1,25 @@
 """Photo discovery and thumbnail handlers."""
 
-import base64
-import io
+from io import BytesIO
 from pathlib import Path
-from typing import Optional
+from threading import BoundedSemaphore
 
-from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel
+from fastapi import APIRouter, HTTPException, Query, Response
 from PIL import Image
-from PIL.ImageOps import exif_transpose
+from pydantic import BaseModel
 
-from photo_score.ingestion.discover import discover_images, compute_image_id
+from photo_score.inference.image_utils import (
+    encode_image_base64,
+    load_and_preprocess_image,
+)
+from photo_score.ingestion.discover import compute_image_id, discover_images
 from photo_score.ingestion.metadata import extract_exif
 
+from .copying import copy_originals
+
 router = APIRouter()
+# Limit full-resolution image decoding even on very large contact sheets.
+_preview_slots = BoundedSemaphore(3)
 
 
 class ImageRecord(BaseModel):
@@ -32,6 +38,25 @@ class DiscoverResponse(BaseModel):
     total: int
 
 
+class CopyRequest(BaseModel):
+    directory: Path
+    destination: Path
+    selected: dict[str, str]  # relative path to the content hash at review time
+
+
+@router.post("/copy")
+def copy_favorites(request: CopyRequest):
+    """Only copy reviewed originals inside the selected folder."""
+    root = request.directory.resolve()
+    files = {}
+    for relative, image_id in request.selected.items():
+        src = root / relative
+        if Path(relative).is_absolute() or not src.resolve().is_relative_to(root):
+            raise HTTPException(400, "Choose photos inside the open folder")
+        files[src] = image_id
+    return copy_originals(files, request.destination)
+
+
 class ThumbnailResponse(BaseModel):
     """Response for thumbnail generation."""
 
@@ -46,13 +71,13 @@ class MetadataResponse(BaseModel):
     """Response for image metadata."""
 
     image_id: str
-    exif: Optional[dict]
+    exif: dict | None
     file_size: int
-    dimensions: Optional[tuple[int, int]]
+    dimensions: tuple[int, int] | None
 
 
 @router.get("/discover", response_model=DiscoverResponse)
-async def discover(
+def discover(
     directory: str = Query(..., description="Directory path to scan for images"),
 ):
     """Discover images in a directory."""
@@ -78,119 +103,60 @@ async def discover(
             for r in records
         ]
         return DiscoverResponse(images=images, total=len(images))
-    except Exception as e:
+    except OSError as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.get("/thumbnail", response_model=ThumbnailResponse)
-async def get_thumbnail(
-    path: str = Query(..., description="Path to the image file"),
-    size: int = Query(300, description="Maximum dimension for thumbnail"),
-):
-    """Generate a thumbnail for an image."""
-    file_path = Path(path)
-
-    if not file_path.exists():
+def _preview(path: str, size: int, quality: int) -> ThumbnailResponse:
+    """Share orientation, resizing and JPEG handling with the scoring pipeline."""
+    image_path = Path(path)
+    if not image_path.is_file():
         raise HTTPException(status_code=404, detail=f"Image not found: {path}")
-
     try:
-        # Handle HEIC files
-        if file_path.suffix.lower() in (".heic", ".heif"):
-            import pillow_heif
-
-            pillow_heif.register_heif_opener()
-
-        with Image.open(file_path) as img:
-            # Apply EXIF orientation to fix rotation
-            img = exif_transpose(img)
-
-            # Convert to RGB if necessary
-            if img.mode in ("RGBA", "P"):
-                img = img.convert("RGB")
-
-            # Create thumbnail
-            img.thumbnail((size, size), Image.Resampling.LANCZOS)
-
-            # Save to bytes
-            buffer = io.BytesIO()
-            img.save(buffer, format="JPEG", quality=85)
-            buffer.seek(0)
-
-            image_id = compute_image_id(file_path)
-
+        with load_and_preprocess_image(image_path, size) as image:
+            data, _ = encode_image_base64(image, quality)
             return ThumbnailResponse(
-                image_id=image_id,
-                data=base64.b64encode(buffer.getvalue()).decode("utf-8"),
-                width=img.width,
-                height=img.height,
+                image_id=compute_image_id(image_path),
+                data=data,
+                width=image.width,
+                height=image.height,
                 format="jpeg",
             )
-    except Exception as e:
-        raise HTTPException(
-            status_code=500, detail=f"Failed to generate thumbnail: {e}"
-        )
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise HTTPException(status_code=422, detail="Unable to decode photo") from exc
 
 
-class FullImageResponse(BaseModel):
-    """Response for full resolution image."""
-
-    image_id: str
-    data: str  # base64 encoded
-    width: int
-    height: int
-    format: str
+@router.get("/thumbnail", response_model=ThumbnailResponse)
+def get_thumbnail(path: str, size: int = Query(300, ge=1, le=2048)):
+    return _preview(path, size, 85)
 
 
-@router.get("/full", response_model=FullImageResponse)
-async def get_full_image(
-    path: str = Query(..., description="Path to the image file"),
-    max_size: int = Query(2000, description="Maximum dimension (width or height)"),
-):
-    """Get a full resolution image (scaled to max_size)."""
-    file_path = Path(path)
-
-    if not file_path.exists():
-        raise HTTPException(status_code=404, detail=f"Image not found: {path}")
-
+@router.get("/preview")
+def preview_image(path: str, size: int = Query(480, ge=1, le=2400)):
+    """Serve a lazy-loading JPEG without embedding the original's metadata."""
+    image_path = Path(path)
+    if not image_path.is_file():
+        raise HTTPException(404, "Image not found")
     try:
-        # Handle HEIC files
-        if file_path.suffix.lower() in (".heic", ".heif"):
-            import pillow_heif
-
-            pillow_heif.register_heif_opener()
-
-        with Image.open(file_path) as img:
-            # Apply EXIF orientation to fix rotation
-            img = exif_transpose(img)
-
-            # Convert to RGB if necessary
-            if img.mode in ("RGBA", "P"):
-                img = img.convert("RGB")
-
-            # Scale down if larger than max_size
-            if img.width > max_size or img.height > max_size:
-                img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
-
-            # Save to bytes
-            buffer = io.BytesIO()
-            img.save(buffer, format="JPEG", quality=92)
-            buffer.seek(0)
-
-            image_id = compute_image_id(file_path)
-
-            return FullImageResponse(
-                image_id=image_id,
-                data=base64.b64encode(buffer.getvalue()).decode("utf-8"),
-                width=img.width,
-                height=img.height,
-                format="jpeg",
+        with _preview_slots, load_and_preprocess_image(image_path, size) as image:
+            data = BytesIO()
+            image.save(data, format="JPEG", quality=90 if size > 600 else 82)
+            return Response(
+                data.getvalue(),
+                media_type="image/jpeg",
+                headers={"Cache-Control": "no-store"},
             )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to load full image: {e}")
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise HTTPException(422, "Unable to decode photo") from exc
+
+
+@router.get("/full", response_model=ThumbnailResponse)
+def get_full_image(path: str, max_size: int = Query(2000, ge=1, le=8192)):
+    return _preview(path, max_size, 92)
 
 
 @router.get("/metadata", response_model=MetadataResponse)
-async def get_metadata(
+def get_metadata(
     path: str = Query(..., description="Path to the image file"),
 ):
     """Get metadata for an image."""
@@ -205,17 +171,11 @@ async def get_metadata(
         file_size = file_path.stat().st_size
 
         # Get dimensions
-        dimensions = None
         try:
-            if file_path.suffix.lower() in (".heic", ".heif"):
-                import pillow_heif
-
-                pillow_heif.register_heif_opener()
-
             with Image.open(file_path) as img:
-                dimensions = (img.width, img.height)
-        except Exception:
-            pass
+                dimensions = img.size
+        except (OSError, ValueError, Image.DecompressionBombError):
+            dimensions = None
 
         return MetadataResponse(
             image_id=image_id,
@@ -223,5 +183,5 @@ async def get_metadata(
             file_size=file_size,
             dimensions=dimensions,
         )
-    except Exception as e:
+    except OSError as e:
         raise HTTPException(status_code=500, detail=f"Failed to get metadata: {e}")

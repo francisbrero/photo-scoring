@@ -8,6 +8,18 @@ from photo_score.config.schema import ScoringConfig
 from photo_score.storage.models import ScoringResult
 
 
+def spreadsheet_safe(row: dict) -> dict:
+    """Keep filenames and model text literal when opened in a spreadsheet."""
+    for key, value in row.items():
+        if (
+            key not in {"latitude", "longitude"}
+            and isinstance(value, str)
+            and value.lstrip().startswith(("=", "+", "-", "@"))
+        ):
+            row[key] = "'" + value
+    return row
+
+
 def write_csv(
     results: list[ScoringResult],
     output_path: Path,
@@ -32,7 +44,11 @@ def write_csv(
         "technical_score",
         "aesthetic_score",
         "attributes",
+        "model_name",
+        "model_version",
         "explanation",
+        "critique",
+        "tip",
         "date_taken",
         "description",
         "location_name",
@@ -72,7 +88,11 @@ def write_csv(
                 "technical_score": result.technical_score,
                 "aesthetic_score": result.aesthetic_score,
                 "attributes": json.dumps(attrs_dict),
+                "model_name": result.attributes.model_name,
+                "model_version": result.attributes.model_version,
                 "explanation": result.explanation,
+                "critique": result.critique,
+                "tip": result.tip,
                 "date_taken": "",
                 "description": "",
                 "location_name": "",
@@ -100,4 +120,4 @@ def write_csv(
             if include_config_version:
                 row["config_version"] = config.version
 
-            writer.writerow(row)
+            writer.writerow(spreadsheet_safe(row))

@@ -1,5 +1,7 @@
 """Credit service for managing user credit balances and transactions."""
 
+import asyncio
+
 from supabase import Client
 
 
@@ -19,150 +21,42 @@ class CreditService:
         self.supabase = supabase
 
     async def get_balance(self, user_id: str) -> int:
-        """Get user's current credit balance.
+        """A read must not create a zero balance that suppresses the first-use trial."""
+        query = self.supabase.table("credits").select("balance").eq("user_id", user_id)
+        rows = (await asyncio.to_thread(query.execute)).data
+        return rows[0]["balance"] if rows else 0
 
-        Returns 0 if user has no credits record (initializes one).
-        """
-        result = self.supabase.table("credits").select("balance").eq("user_id", user_id).execute()
-
-        if result.data:
-            return result.data[0].get("balance", 0)
-
-        # Initialize credits record if not exists
-        self.supabase.table("credits").insert({"user_id": user_id, "balance": 0}).execute()
-        return 0
+    async def _change(
+        self, user_id: str, kind: str, amount: int, payment_id: str | None = None
+    ) -> int:
+        """Let Postgres lock the balance and write its ledger entry in one transaction."""
+        if amount <= 0:
+            raise ValueError("Credit amount must be positive")
+        query = self.supabase.rpc(
+            "apply_credit_change",
+            {
+                "p_user_id": user_id,
+                "p_kind": kind,
+                "p_amount": amount,
+                "p_payment_id": payment_id,
+            },
+        )
+        result = (await asyncio.to_thread(query.execute)).data
+        if not result["applied"] and kind == "inference":
+            raise InsufficientCreditsError(amount, result["balance"])
+        return result["balance"]
 
     async def deduct_credit(self, user_id: str, amount: int = 1) -> int:
-        """Deduct credits for inference usage.
+        return await self._change(user_id, "inference", amount)
 
-        Args:
-            user_id: The user's ID
-            amount: Number of credits to deduct (default 1)
-
-        Returns:
-            New balance after deduction
-
-        Raises:
-            InsufficientCreditsError: If user doesn't have enough credits
-        """
-        current_balance = await self.get_balance(user_id)
-
-        if current_balance < amount:
-            raise InsufficientCreditsError(required=amount, available=current_balance)
-
-        new_balance = current_balance - amount
-
-        # Update balance
-        self.supabase.table("credits").update({"balance": new_balance}).eq(
-            "user_id", user_id
-        ).execute()
-
-        # Log transaction
-        self.supabase.table("transactions").insert(
-            {
-                "user_id": user_id,
-                "amount": -amount,
-                "type": "inference",
-            }
-        ).execute()
-
-        return new_balance
-
-    async def add_credits(
-        self, user_id: str, amount: int, stripe_payment_id: str | None = None
-    ) -> int:
-        """Add credits from a purchase.
-
-        Args:
-            user_id: The user's ID
-            amount: Number of credits to add
-            stripe_payment_id: Stripe payment/checkout session ID
-
-        Returns:
-            New balance after addition
-        """
-        current_balance = await self.get_balance(user_id)
-        new_balance = current_balance + amount
-
-        # Update balance
-        self.supabase.table("credits").update({"balance": new_balance}).eq(
-            "user_id", user_id
-        ).execute()
-
-        # Log transaction
-        self.supabase.table("transactions").insert(
-            {
-                "user_id": user_id,
-                "amount": amount,
-                "type": "purchase",
-                "stripe_payment_id": stripe_payment_id,
-            }
-        ).execute()
-
-        return new_balance
+    async def add_credits(self, user_id: str, amount: int, stripe_payment_id: str) -> int:
+        return await self._change(user_id, "purchase", amount, stripe_payment_id)
 
     async def refund_credit(self, user_id: str, amount: int = 1) -> int:
-        """Refund credits (e.g., for failed inference).
-
-        Args:
-            user_id: The user's ID
-            amount: Number of credits to refund (default 1)
-
-        Returns:
-            New balance after refund
-        """
-        current_balance = await self.get_balance(user_id)
-        new_balance = current_balance + amount
-
-        # Update balance
-        self.supabase.table("credits").update({"balance": new_balance}).eq(
-            "user_id", user_id
-        ).execute()
-
-        # Log transaction
-        self.supabase.table("transactions").insert(
-            {
-                "user_id": user_id,
-                "amount": amount,
-                "type": "refund",
-            }
-        ).execute()
-
-        return new_balance
+        return await self._change(user_id, "refund", amount)
 
     async def grant_trial_credits(self, user_id: str, amount: int = 5) -> int:
-        """Grant trial credits to a new user.
-
-        Only grants credits if user has never received trial credits before.
-
-        Args:
-            user_id: The user's ID
-            amount: Number of trial credits to grant (default 5)
-
-        Returns:
-            New balance (which equals amount for new users)
-            Returns current balance if trial already claimed
-        """
-        # Check if user already has a credits record (meaning they've used the system)
-        result = self.supabase.table("credits").select("balance").eq("user_id", user_id).execute()
-
-        if result.data:
-            # User already has credits record, return current balance
-            return result.data[0].get("balance", 0)
-
-        # Create new credits record with trial amount
-        self.supabase.table("credits").insert({"user_id": user_id, "balance": amount}).execute()
-
-        # Log trial credit transaction
-        self.supabase.table("transactions").insert(
-            {
-                "user_id": user_id,
-                "amount": amount,
-                "type": "trial",
-            }
-        ).execute()
-
-        return amount
+        return await self._change(user_id, "trial", amount)
 
     async def get_transactions(self, user_id: str, limit: int = 50, offset: int = 0) -> list[dict]:
         """Get user's transaction history.
@@ -175,13 +69,11 @@ class CreditService:
         Returns:
             List of transaction records, newest first
         """
-        result = (
+        query = (
             self.supabase.table("transactions")
             .select("*")
             .eq("user_id", user_id)
             .order("created_at", desc=True)
             .range(offset, offset + limit - 1)
-            .execute()
         )
-
-        return result.data or []
+        return (await asyncio.to_thread(query.execute)).data or []

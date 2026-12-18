@@ -1,11 +1,12 @@
 """Image discovery and file hashing."""
 
 import hashlib
+import logging
 from pathlib import Path
 
 from photo_score.storage.models import ImageRecord
 
-DEFAULT_EXTENSIONS = {".jpg", ".jpeg", ".png", ".heic", ".heif"}
+DEFAULT_EXTENSIONS = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".avif"}
 
 
 def compute_image_id(file_path: Path) -> str:
@@ -26,7 +27,7 @@ def discover_images(
     Args:
         root_path: Root directory to scan.
         extensions: Set of allowed extensions (with leading dot).
-                   Defaults to jpg, jpeg, png, heic, heif.
+                   Defaults to common JPEG, PNG, HEIF, WebP and AVIF formats.
 
     Returns:
         List of ImageRecord, sorted by relative path for determinism.
@@ -48,7 +49,11 @@ def discover_images(
             continue
 
         relative = file_path.relative_to(root_path)
-        image_id = compute_image_id(file_path)
+        try:
+            image_id = compute_image_id(file_path)
+        except OSError as exc:
+            logging.getLogger(__name__).warning("Skipping %s: %s", relative, exc)
+            continue
 
         images.append(
             ImageRecord(

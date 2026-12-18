@@ -1,22 +1,24 @@
 """CLI for photo scoring."""
 
 import logging
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated, Optional
 
 import typer
+import yaml
 
-from photo_score.config.loader import get_default_config, load_config
+from photo_score.config import ScoringConfig, get_default_config, load_config
+from photo_score.config.schema import ModelConfig
+from photo_score.inference.client import ProviderUnavailableError
 from photo_score.inference.errors import InferenceError
 from photo_score.inference.factory import create_inference_client
+from photo_score.inference.quick import QuickClient
 from photo_score.ingestion.discover import DEFAULT_EXTENSIONS, discover_images
-from photo_score.ingestion.metadata import extract_exif
 from photo_score.output.csv_writer import write_csv
-from photo_score.scoring.explanations import ExplanationGenerator
-from photo_score.scoring.reducer import ScoringReducer
+from photo_score.scoring.composite import CompositeResult
+from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.storage.cache import Cache
-from photo_score.storage.models import ScoringResult, ImageMetadata
+from photo_score.storage.models import ScoringResult
 
 app = typer.Typer(
     name="photo-score",
@@ -33,6 +35,49 @@ def setup_logging(verbose: bool) -> None:
         format="%(asctime)s - %(levelname)s - %(message)s",
         datefmt="%H:%M:%S",
     )
+
+
+def _scoring_config(path: Path | None, backend: str | None = None) -> ScoringConfig:
+    """Keep weights-only configs offline, including on a later rescore."""
+    try:
+        config = load_config(path) if path else get_default_config()
+    except (ValueError, yaml.YAMLError, OSError) as exc:
+        typer.echo(f"Invalid scoring config {path}: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+    specified = config.model.model_fields_set
+    backend = backend or (
+        config.model.backend if specified & {"backend", "name"} else "quick"
+    )
+    if backend == "quick":
+        config.model = ModelConfig(
+            name=QuickClient.model_name,
+            version=QuickClient.model_version,
+            backend="quick",
+        )
+    elif backend == "local" and (
+        not config.model.name.startswith("local/")
+        or config.model.name == QuickClient.model_name
+    ):
+        from photo_score.inference.local.qwen_client import QwenLocalClient
+
+        config.model = ModelConfig(
+            name=QwenLocalClient.model_name,
+            version=QwenLocalClient.model_version,
+            backend="local",
+        )
+    else:
+        config.model.backend = backend
+    return config
+
+
+def _check_output(path: Path, overwrite: bool) -> None:
+    if path.is_dir() or (path.exists() and path.suffix.lower() in DEFAULT_EXTENSIONS):
+        typer.echo(f"Choose a CSV output path. Refusing to replace {path}.", err=True)
+        raise typer.Exit(1)
+    if path.exists() and not overwrite:
+        typer.echo(f"Error: Output file {path} exists. Use --overwrite to replace.")
+        raise typer.Exit(1)
 
 
 @app.command()
@@ -75,7 +120,7 @@ def run(
         typer.Option(
             "--backend",
             "-b",
-            help="Inference backend: 'cloud', 'local', or 'auto'.",
+            help="Inference backend: quick (offline), cloud, local (Qwen), or auto.",
         ),
     ] = None,
     overwrite: Annotated[
@@ -102,27 +147,18 @@ def run(
         ),
     ] = None,
 ) -> None:
-    """Score images in a directory and output results to CSV."""
+    """Rank photos offline by default. Choose a backend or named model for AI."""
     setup_logging(verbose)
     logger = logging.getLogger(__name__)
 
-    # Check output file
-    if output_file.exists() and not overwrite:
-        typer.echo(
-            f"Error: Output file {output_file} exists. Use --overwrite to replace."
-        )
-        raise typer.Exit(code=1)
-
-    # Load configuration
-    if config_file:
-        logger.info(f"Loading config from {config_file}")
-        config = load_config(config_file)
-    else:
-        logger.info("Using default configuration")
-        config = get_default_config()
-
-    # Determine backend: CLI flag overrides config
-    effective_backend = backend or config.model.backend
+    _check_output(output_file, overwrite)
+    config = _scoring_config(config_file, backend)
+    effective_backend = config.model.backend
+    if effective_backend in ("cloud", "auto") and config.model.name.startswith(
+        "local/"
+    ):
+        typer.echo("Use a cloud model configuration with this backend.", err=True)
+        raise typer.Exit(1)
 
     # Parse extensions
     ext_set = None
@@ -143,131 +179,49 @@ def run(
 
     typer.echo(f"Found {len(images)} images.")
 
-    # Initialize components
-    cache = Cache()
-    reducer = ScoringReducer(config)
-    explainer = ExplanationGenerator(config)
-
-    # Process images
     results: list[ScoringResult] = []
-    cache_hits = 0
-    cache_misses = 0
-
+    exit_code = 0
     try:
-        client = create_inference_client(
+        with create_inference_client(
             backend=effective_backend,
             model_name=config.model.name,
             model_version=config.model.version,
-        )
-
-        typer.echo(
-            f"Using {effective_backend} backend: {client.model_name} ({client.model_version})"
-        )
-
-        with client:
+        ) as client:
+            pipeline = ScoringPipeline(config, Cache(), client)
+            typer.echo(
+                f"Using {effective_backend} backend: {pipeline.name} ({pipeline.version})"
+            )
             with typer.progressbar(images, label="Processing images") as progress:
                 for image in progress:
-                    # Check cache using client's model identity
-                    cached_attrs = cache.get_attributes(
-                        image.image_id,
-                        model_name=client.model_name,
-                        model_version=client.model_version,
-                    )
-
-                    if cached_attrs is not None:
-                        cache_hits += 1
-                        attrs = cached_attrs
-                        logger.debug(f"Cache hit: {image.filename}")
-                    else:
-                        cache_misses += 1
-                        logger.debug(f"Cache miss: {image.filename}")
-
-                        try:
-                            # Run inference for scoring
-                            attrs = client.analyze_image(
-                                image.image_id,
-                                image.file_path,
-                                config.model.version,
-                            )
-                            # Stamp scored_at and cache result
-                            attrs.scored_at = datetime.now(timezone.utc)
-                            cache.store_attributes(attrs)
-                        except InferenceError as e:
-                            logger.warning(f"Failed to analyze {image.filename}: {e}")
-                            continue
-
-                    # Get or extract metadata (keyed by client model identity)
-                    cached_metadata = cache.get_metadata(
-                        image.image_id, model_name=client.model_name
-                    )
-                    if cached_metadata is not None:
-                        metadata = cached_metadata
-                    else:
-                        # Extract EXIF metadata
-                        exif = extract_exif(image.file_path)
-
-                        # Get vision-based metadata (description, location)
-                        try:
-                            vision_meta = client.analyze_metadata(image.file_path)
-                            description = vision_meta.description
-                            location_name = vision_meta.location_name
-                            location_country = vision_meta.location_country
-                        except InferenceError as e:
-                            logger.warning(
-                                f"Failed to get metadata for {image.filename}: {e}"
-                            )
-                            description = None
-                            location_name = None
-                            location_country = None
-
-                        # Build combined metadata
-                        metadata = ImageMetadata(
-                            date_taken=exif.get("timestamp") if exif else None,
-                            latitude=exif.get("latitude") if exif else None,
-                            longitude=exif.get("longitude") if exif else None,
-                            description=description,
-                            location_name=location_name,
-                            location_country=location_country,
-                        )
-
-                        # Cache metadata with client model identity
-                        cache.store_metadata(
-                            image.image_id, metadata, model_name=client.model_name
-                        )
-
-                    # Compute scores
-                    result = reducer.compute_scores(
-                        image.image_id,
-                        image.relative_path,
-                        attrs,
-                    )
-
-                    # Generate explanation
-                    result.explanation = explainer.generate(
-                        attrs,
-                        result.contributions,
-                        result.final_score,
-                    )
-
-                    # Attach metadata
-                    result.metadata = metadata
-
-                    results.append(result)
-
-    except InferenceError as e:
+                    try:
+                        result = pipeline.process(image)
+                    except ProviderUnavailableError as exc:
+                        typer.echo(f"Batch stopped. {exc}", err=True)
+                        exit_code = 1
+                        break
+                    except (InferenceError, OSError, ValueError) as exc:
+                        logger.warning("Failed to analyze %s: %s", image.filename, exc)
+                        continue
+                    if result:
+                        results.append(result)
+    except (InferenceError, ValueError) as e:
         typer.echo(f"Error: {e}", err=True)
         raise typer.Exit(code=1)
     except KeyboardInterrupt:
         typer.echo("\nInterrupted. Saving partial results...")
+        exit_code = 130
 
     # Write output
     if results:
         write_csv(results, output_file, config)
         typer.echo(f"\nResults written to {output_file}")
         typer.echo(f"Processed: {len(results)} images")
-        typer.echo(f"Cache hits: {cache_hits}, Cache misses: {cache_misses}")
+        typer.echo(f"Cache hits: {pipeline.hits}, Cache misses: {pipeline.misses}")
+        if exit_code:
+            raise typer.Exit(exit_code)
     else:
-        typer.echo("No results to write.")
+        typer.echo("No images were scored.", err=True)
+        raise typer.Exit(exit_code or 1)
 
 
 @app.command()
@@ -326,18 +280,8 @@ def rescore(
     This command does not run inference - it only uses cached attribute data.
     """
     setup_logging(verbose)
-    logger = logging.getLogger(__name__)
-
-    # Check output file
-    if output_file.exists() and not overwrite:
-        typer.echo(
-            f"Error: Output file {output_file} exists. Use --overwrite to replace."
-        )
-        raise typer.Exit(code=1)
-
-    # Load configuration
-    logger.info(f"Loading config from {config_file}")
-    config = load_config(config_file)
+    _check_output(output_file, overwrite)
+    config = _scoring_config(config_file)
 
     # Discover images
     typer.echo(f"Scanning {input_dir} for images...")
@@ -349,49 +293,9 @@ def rescore(
 
     typer.echo(f"Found {len(images)} images.")
 
-    # Initialize components
-    cache = Cache()
-    reducer = ScoringReducer(config)
-    explainer = ExplanationGenerator(config)
-
-    # Process images from cache filtered by config model identity
-    model_name = config.model.name
-    model_version = config.model.version
-    results: list[ScoringResult] = []
-    missing = 0
-
-    for image in images:
-        cached_attrs = cache.get_attributes(
-            image.image_id, model_name=model_name, model_version=model_version
-        )
-
-        if cached_attrs is None:
-            missing += 1
-            logger.debug(f"No cached attributes for {image.filename}")
-            continue
-
-        # Compute scores
-        result = reducer.compute_scores(
-            image.image_id,
-            image.relative_path,
-            cached_attrs,
-        )
-
-        # Generate explanation
-        result.explanation = explainer.generate(
-            cached_attrs,
-            result.contributions,
-            result.final_score,
-        )
-
-        # Get cached metadata from the same model that produced the attributes
-        cached_metadata = cache.get_metadata(
-            image.image_id, model_name=cached_attrs.model_name
-        )
-        if cached_metadata is not None:
-            result.metadata = cached_metadata
-
-        results.append(result)
+    pipeline = ScoringPipeline(config, Cache())
+    results = [result for image in images if (result := pipeline.process(image))]
+    missing = pipeline.misses
 
     # Write output
     if results:
@@ -401,7 +305,10 @@ def rescore(
         if missing:
             typer.echo(f"Skipped (no cache): {missing} images")
     else:
-        typer.echo("No cached data found. Run 'photo-score run' first.")
+        typer.echo(
+            "No cached data for this model and revision. Check --config.", err=True
+        )
+        raise typer.Exit(1)
 
 
 @app.command()
@@ -432,6 +339,7 @@ def calibrate(
         typer.Option(
             "--max-images",
             "-n",
+            min=1,
             help="Maximum number of images to test.",
         ),
     ] = 10,
@@ -443,18 +351,16 @@ def calibrate(
             help="Enable verbose output.",
         ),
     ] = False,
-) -> None:
+) -> list[CompositeResult]:
     """Calibrate composite scoring using multiple vision models.
 
-    Uses Pixtral for feature extraction and combines scores from
-    Qwen, GPT-4o-mini, and Gemini for a weighted composite score.
+    Compare Qwen and Gemini, then generate a critique.
     """
-    import csv
-    import json
-
+    from photo_score.output.calibration import save_calibration_results
     from photo_score.scoring.composite import CompositeScorer
 
     setup_logging(verbose)
+    _check_output(output_file, overwrite=True)
 
     # Discover images
     typer.echo(f"Scanning {input_dir} for images...")
@@ -468,18 +374,27 @@ def calibrate(
 
     typer.echo(f"Found {len(images)} images for calibration.")
     typer.echo(
-        "Each image requires 8 API calls (feature extraction + 3 aesthetic + 3 technical + metadata)"
+        "Each image requires 7 API calls (features, two judges per category, metadata and critique)"
     )
-    typer.echo(f"Total API calls: {len(images) * 8}\n")
+    typer.echo(f"Total API calls: {len(images) * 7}\n")
 
-    scorer = CompositeScorer()
+    try:
+        scorer = CompositeScorer()
+    except InferenceError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1)
     results = []
 
     try:
         for i, image in enumerate(images):
             typer.echo(f"\n[{i + 1}/{len(images)}] Processing {image.filename}...")
 
-            result = scorer.score_image(image.file_path, include_features=True)
+            try:
+                result = scorer.score_image(image.file_path, include_features=True)
+            except InferenceError as exc:
+                typer.echo(f"Skipped {image.filename}: {exc}", err=True)
+                continue
+            result.image_path = image.relative_path
             results.append(result)
 
             # Print summary
@@ -504,94 +419,12 @@ def calibrate(
     finally:
         scorer.close()
 
-    # Save results
-    if results:
-        with open(output_file, "w", newline="", encoding="utf-8") as f:
-            fieldnames = [
-                "image_path",
-                "final_score",
-                "aesthetic_score",
-                "technical_score",
-                "composition",
-                "subject_strength",
-                "visual_appeal",
-                "sharpness",
-                "exposure",
-                "noise_level",
-                "scene_type",
-                "lighting",
-                "subject_position",
-                "description",
-                "location_name",
-                "location_country",
-                "qwen_aesthetic",
-                "gpt4o_aesthetic",
-                "gemini_aesthetic",
-                "features_json",
-            ]
-            writer = csv.DictWriter(f, fieldnames=fieldnames)
-            writer.writeheader()
-
-            for r in results:
-                qwen = next(
-                    (s for s in r.aesthetic_scores if "qwen" in s.model_id), None
-                )
-                gpt = next((s for s in r.aesthetic_scores if "gpt" in s.model_id), None)
-                gem = next(
-                    (s for s in r.aesthetic_scores if "gemini" in s.model_id), None
-                )
-
-                writer.writerow(
-                    {
-                        "image_path": r.image_path,
-                        "final_score": round(r.final_score, 2),
-                        "aesthetic_score": round(r.aesthetic_score, 3),
-                        "technical_score": round(r.technical_score, 3),
-                        "composition": round(r.composition, 3),
-                        "subject_strength": round(r.subject_strength, 3),
-                        "visual_appeal": round(r.visual_appeal, 3),
-                        "sharpness": round(r.sharpness, 3),
-                        "exposure": round(r.exposure, 3),
-                        "noise_level": round(r.noise_level, 3),
-                        "scene_type": r.features.scene_type,
-                        "lighting": r.features.lighting,
-                        "subject_position": r.features.subject_position,
-                        "description": r.description,
-                        "location_name": r.location_name,
-                        "location_country": r.location_country,
-                        "qwen_aesthetic": f"{qwen.composition:.2f}/{qwen.subject_strength:.2f}/{qwen.visual_appeal:.2f}"
-                        if qwen and qwen.success
-                        else "",
-                        "gpt4o_aesthetic": f"{gpt.composition:.2f}/{gpt.subject_strength:.2f}/{gpt.visual_appeal:.2f}"
-                        if gpt and gpt.success
-                        else "",
-                        "gemini_aesthetic": f"{gem.composition:.2f}/{gem.subject_strength:.2f}/{gem.visual_appeal:.2f}"
-                        if gem and gem.success
-                        else "",
-                        "features_json": json.dumps(r.features.raw),
-                    }
-                )
-
-        typer.echo(f"\nResults saved to {output_file}")
-
-        # Summary statistics
-        scores = [r.final_score for r in results]
-        typer.echo("\nScore Distribution:")
-        typer.echo(
-            f"  Min: {min(scores):.1f} | Max: {max(scores):.1f} | Avg: {sum(scores) / len(scores):.1f}"
-        )
-
-        bins = [
-            (0, 30, "Flawed"),
-            (30, 50, "Tourist"),
-            (50, 70, "Competent"),
-            (70, 85, "Strong"),
-            (85, 100, "Excellent"),
-        ]
-        for low, high, label in bins:
-            count = sum(1 for s in scores if low <= s < high)
-            if count:
-                typer.echo(f"  {label} ({low}-{high}): {count} images")
+    if not results:
+        typer.echo("No calibration scores available.", err=True)
+        raise typer.Exit(1)
+    save_calibration_results(results, output_file)
+    typer.echo(f"Saved {len(results)} reviews to {output_file}")
+    return results
 
 
 @app.command()
@@ -654,7 +487,7 @@ def benchmark(
 
     Compare different models' scoring behavior, latency, and cost.
     """
-    from photo_score.benchmark.models import VISION_MODELS, DEFAULT_BENCHMARK_MODELS
+    from photo_score.benchmark.models import DEFAULT_BENCHMARK_MODELS, VISION_MODELS
     from photo_score.benchmark.runner import BenchmarkRunner
 
     setup_logging(verbose)
@@ -686,7 +519,18 @@ def benchmark(
     typer.echo(f"Tasks: {task_list or ['aesthetic', 'technical', 'metadata']}")
     typer.echo(f"Image directory: {input_dir}")
 
-    runner = BenchmarkRunner()
+    if not set(model_keys) <= VISION_MODELS.keys() or not set(task_list or []) <= {
+        "aesthetic",
+        "technical",
+        "metadata",
+    }:
+        typer.echo("Check benchmark model and task names.", err=True)
+        raise typer.Exit(1)
+    try:
+        runner = BenchmarkRunner()
+    except InferenceError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1)
     result = runner.run_benchmark(
         image_dir=input_dir,
         model_keys=model_keys,
@@ -734,15 +578,22 @@ def triage(
         typer.Option(
             "--criteria",
             "-c",
-            help="Selection criteria: 'standout', 'quality', or custom text.",
+            help="Pick standout, quality, portfolio, or custom text for cloud grids.",
         ),
     ] = "standout",
+    backend: Annotated[
+        str,
+        typer.Option(
+            "--backend",
+            help="Use quick pixel estimates, local Qwen, or paid cloud grids.",
+        ),
+    ] = "quick",
     passes: Annotated[
         int,
         typer.Option(
             "--passes",
             "-p",
-            help="Number of triage passes (1=coarse only, 2=coarse+fine).",
+            help="Cloud passes (1=coarse only, 2=coarse+fine).",
         ),
     ] = 2,
     overwrite: Annotated[
@@ -761,32 +612,39 @@ def triage(
         ),
     ] = False,
 ) -> None:
-    """Quickly identify top photos from large collections using grid-based visual triage.
+    """Shortlist distinct photos using local scores or opt-in cloud contact sheets.
 
-    This command generates composite grid images and uses vision models to identify
-    the best photos, dramatically reducing cost compared to full scoring.
+    Local estimates and Qwen reuse saved reviews. Cloud grids send thumbnails
+    for comparison and incur provider charges.
 
     Examples:
         # Select top 10% of photos with stand-out potential
         photo-score triage -i ./vacation -o ./best --top 10%
 
-        # Select top 50 photos
-        photo-score triage -i ./vacation -o ./best --top 50
+        # Select the best 50 photos using offline Qwen reviews
+        photo-score triage -i ./vacation -o ./best --top 50 --backend local -c portfolio
 
         # Use custom criteria
-        photo-score triage -i ./vacation -o ./best --top 10% -c "landscapes with dramatic skies"
-
-        # Single pass (faster, less accurate)
-        photo-score triage -i ./vacation -o ./best --top 10% --passes 1
+        photo-score triage -i ./vacation -o ./best --top 10% --backend cloud -c "dramatic skies"
     """
-    from photo_score.ingestion.discover import discover_images, DEFAULT_EXTENSIONS
-    from photo_score.triage.selector import TriageSelector
+    from photo_score.triage.local import (
+        CRITERIA,
+        photo_scores,
+        shortlist,
+        unique_photos,
+    )
     from photo_score.triage.output import create_selection_folder
+    from photo_score.triage.selector import TriageResult, TriageSelector
 
     setup_logging(verbose)
     logger = logging.getLogger(__name__)
 
-    # Validate passes
+    if backend not in ("quick", "local", "cloud"):
+        raise typer.BadParameter("--backend must be quick, local, or cloud.")
+    if backend != "cloud" and criteria not in CRITERIA:
+        raise typer.BadParameter(
+            "Choose standout, quality or portfolio for local triage."
+        )
     if passes not in (1, 2):
         typer.echo("Error: --passes must be 1 or 2.")
         raise typer.Exit(code=1)
@@ -800,7 +658,7 @@ def triage(
 
     # Discover images
     typer.echo(f"Scanning {input_dir} for images...")
-    images = discover_images(input_dir, DEFAULT_EXTENSIONS)
+    images = unique_photos(discover_images(input_dir, DEFAULT_EXTENSIONS))
 
     if not images:
         typer.echo("No images found.")
@@ -814,7 +672,7 @@ def triage(
             target_pct = float(top[:-1])
             if not 0 < target_pct <= 100:
                 raise ValueError("Percentage must be between 0 and 100")
-            target_count = int(len(images) * target_pct / 100)
+            target_count = max(1, int(len(images) * target_pct / 100))
         else:
             target_count = int(top)
             if target_count <= 0:
@@ -824,41 +682,47 @@ def triage(
         typer.echo(f"Error: Invalid --top value '{top}': {e}")
         raise typer.Exit(code=1)
 
-    typer.echo(f"Target: {target_count} photos ({target_pct:.1f}%)")
+    target_count = min(target_count, len(images))
+    typer.echo(f"Target: {target_count} photos ({min(target_pct, 100):.1f}%)")
     typer.echo(f"Criteria: {criteria}")
-    typer.echo(f"Passes: {passes}")
-
-    # Estimate cost
-    photos_per_coarse_grid = 400  # 20x20
-    photos_per_fine_grid = 16  # 4x4
-    coarse_grids = (len(images) + photos_per_coarse_grid - 1) // photos_per_coarse_grid
-    # Estimate ~25% survival rate for fine pass
-    estimated_pass1_survivors = int(len(images) * 0.25)
-    fine_grids = (
-        (estimated_pass1_survivors + photos_per_fine_grid - 1) // photos_per_fine_grid
-        if passes == 2
-        else 0
-    )
-    total_calls = (coarse_grids + fine_grids) * 2  # 2 models
-    estimated_cost = total_calls * 0.005  # ~$0.005 per call average
-
-    typer.echo(
-        f"Estimated: {coarse_grids} coarse grids + {fine_grids} fine grids = "
-        f"{total_calls} API calls (~${estimated_cost:.2f})"
-    )
-    typer.echo("")
-
-    # Run triage
-    image_paths = [img.file_path for img in images]
-
+    typer.echo(f"Backend: {backend}")
     try:
-        with TriageSelector() as selector:
-            typer.echo("Running triage...")
-            result = selector.run_triage(
-                image_paths=image_paths,
-                target=top,
-                criteria=criteria,
-                passes=passes,
+        if backend == "cloud":
+            coarse = (len(images) + 399) // 400
+            fine = (
+                (min(len(images), int(target_count * 2.5)) + 15) // 16
+                if passes == 2
+                else 0
+            )
+            typer.echo(
+                f"Estimated {(coarse + fine) * 2} API calls. Provider charges apply."
+            )
+            with TriageSelector() as selector:
+                result = selector.run_triage(
+                    image_paths=[image.file_path for image in images],
+                    target=top,
+                    criteria=criteria,
+                    passes=passes,
+                )
+        else:
+            with create_inference_client(backend=backend) as client:
+                pipeline = ScoringPipeline(get_default_config(), Cache(), client)
+                scored = photo_scores(
+                    images,
+                    pipeline,
+                    progress=lambda i, n: typer.echo(f"Reviewing {i + 1}/{n}"),
+                )
+            chosen = shortlist(scored, criteria, target_count)
+            if not chosen:
+                raise InferenceError("No photos could be reviewed.")
+            typer.echo(f"Cached reviews: {pipeline.hits}")
+            result = TriageResult(
+                total_input=len(images),
+                pass1_survivors=len(scored),
+                final_selected=len(chosen),
+                selected_paths=[input_dir / item.image_path for item in chosen],
+                grids_processed=0,
+                api_calls=0,
             )
     except Exception as e:
         logger.exception("Triage failed")
@@ -873,7 +737,10 @@ def triage(
         typer.echo("")
         typer.echo("Triage complete!")
         typer.echo(f"  Input photos: {result.total_input}")
-        typer.echo(f"  Pass 1 survivors: {result.pass1_survivors}")
+        if backend == "cloud":
+            typer.echo(f"  Pass 1 survivors: {result.pass1_survivors}")
+        else:
+            typer.echo(f"  Reviewed: {result.pass1_survivors}")
         typer.echo(f"  Final selected: {result.final_selected}")
         typer.echo(f"  Grids processed: {result.grids_processed}")
         typer.echo(f"  API calls: {result.api_calls}")
@@ -886,12 +753,7 @@ def triage(
 @app.command()
 def hardware() -> None:
     """Detect hardware capabilities for local inference."""
-    try:
-        from photo_score.inference.local.hardware import detect_capabilities
-    except ImportError:
-        typer.echo("Local inference extras not installed.")
-        typer.echo("Install with: uv pip install 'photo-score[local]'")
-        raise typer.Exit(code=1)
+    from photo_score.inference.local.hardware import detect_capabilities
 
     caps = detect_capabilities()
     typer.echo("Hardware Detection:")
@@ -900,7 +762,7 @@ def hardware() -> None:
     if caps.cuda_vram_gb is not None:
         typer.echo(f"  CUDA VRAM:      {caps.cuda_vram_gb:.1f} GB")
     typer.echo(f"  Selected device: {caps.device}")
-    typer.echo(f"  Can run local:   {caps.can_run_local}")
+    typer.echo(f"  Local AI packages available: {caps.can_run_local}")
 
 
 @app.command("models")
@@ -911,12 +773,7 @@ def models_cmd(
     ],
 ) -> None:
     """Manage local inference models."""
-    try:
-        from photo_score.inference.local.model_manager import ModelManager
-    except ImportError:
-        typer.echo("Local inference extras not installed.")
-        typer.echo("Install with: uv pip install 'photo-score[local]'")
-        raise typer.Exit(code=1)
+    from photo_score.inference.local.model_manager import ModelManager
 
     manager = ModelManager()
 
@@ -932,8 +789,15 @@ def models_cmd(
         if manager.is_model_available():
             typer.echo("Model already downloaded.")
             return
-        typer.echo("Downloading model (this may take a few minutes)...")
-        path = manager.download_model()
+        typer.echo(f"Downloading {manager.model_id} (about 4 GB)...")
+        try:
+            path = manager.download_model()
+        except ImportError as exc:
+            typer.echo("Run uv run --extra local photo-score models download", err=True)
+            raise typer.Exit(1) from exc
+        except Exception as exc:
+            typer.echo(f"Model download failed: {exc}", err=True)
+            raise typer.Exit(1) from exc
         typer.echo(f"Model downloaded to: {path}")
     elif action == "delete":
         if not manager.is_model_available():

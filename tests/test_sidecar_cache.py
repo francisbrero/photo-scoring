@@ -11,16 +11,17 @@ from pathlib import Path
 
 import pytest
 
+from photo_score.models import CLI_REVISION, CLOUD_REVISION, DEFAULT_VISION_MODEL
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageMetadata, NormalizedAttributes
 
 # Must match packages/desktop/sidecar/handlers/inference.py
-CLOUD_MODEL_NAME = "anthropic/claude-3.5-sonnet"
-CLOUD_MODEL_VERSION = "cloud-v1"
+CLOUD_MODEL_NAME = DEFAULT_VISION_MODEL
+CLOUD_MODEL_VERSION = CLOUD_REVISION
 
 # Must match packages/desktop/sidecar/handlers/sync.py
-SYNC_MODEL_NAME = "anthropic/claude-3.5-sonnet"
-SYNC_MODEL_VERSION = "cloud-v1"
+SYNC_MODEL_NAME = DEFAULT_VISION_MODEL
+SYNC_MODEL_VERSION = CLOUD_REVISION
 
 
 @pytest.fixture
@@ -70,8 +71,8 @@ def _cli_cloud_attrs(image_id: str, composition: float = 0.7, scored_at=None):
         sharpness=0.8,
         exposure_balance=0.8,
         noise_level=0.7,
-        model_name="anthropic/claude-3.5-sonnet",
-        model_version="20241022",
+        model_name=DEFAULT_VISION_MODEL,
+        model_version=CLI_REVISION,
         scored_at=scored_at,
     )
 
@@ -122,7 +123,7 @@ class TestDesktopInferenceFiltering:
             "img1", CLOUD_MODEL_NAME, CLOUD_MODEL_VERSION
         )
         cli_cloud = temp_cache.get_attributes(
-            "img1", "anthropic/claude-3.5-sonnet", "20241022"
+            "img1", DEFAULT_VISION_MODEL, CLI_REVISION
         )
         local = temp_cache.get_attributes("img1", "local/qwen2-vl-2b-instruct", "1.0")
 
@@ -258,9 +259,15 @@ class TestMigrationPreservesDesktopVisibility:
             # Migration runs on Cache init
             cache = Cache(db_path)
 
-            # NULL-model rows should now be visible with desktop filter
+            # Preserve the original identity without attributing old scores to the new model
+            assert (
+                cache.get_attributes(
+                    "null_model", CLOUD_MODEL_NAME, CLOUD_MODEL_VERSION
+                )
+                is None
+            )
             null_row = cache.get_attributes(
-                "null_model", CLOUD_MODEL_NAME, CLOUD_MODEL_VERSION
+                "null_model", "anthropic/claude-3.5-sonnet", "cloud-v1"
             )
             assert null_row is not None, (
                 "NULL model_name row should be migrated to cloud identity"
@@ -269,7 +276,7 @@ class TestMigrationPreservesDesktopVisibility:
 
             # 'unknown' rows should also be migrated to cloud identity
             unknown_row = cache.get_attributes(
-                "unknown_model", CLOUD_MODEL_NAME, CLOUD_MODEL_VERSION
+                "unknown_model", "anthropic/claude-3.5-sonnet", "cloud-v1"
             )
             assert unknown_row is not None, (
                 "'unknown' model row should be migrated to cloud identity"
@@ -286,19 +293,21 @@ class TestMigrationPreservesDesktopVisibility:
 
             # Such rows are NOT visible under the desktop cloud-v1 filter
             desktop_cloud = cache.get_attributes(
-                "cloud_model", CLOUD_MODEL_NAME, CLOUD_MODEL_VERSION
+                "cloud_model", "anthropic/claude-3.5-sonnet", "cloud-v1"
             )
             assert desktop_cloud is None, (
                 "Explicit model_version must not be relabeled to cloud-v1"
             )
 
             # Legacy metadata should also be visible
-            meta = cache.get_metadata("null_model", model_name=CLOUD_MODEL_NAME)
+            meta = cache.get_metadata(
+                "null_model", model_name="anthropic/claude-3.5-sonnet"
+            )
             assert meta is not None
             assert meta.description == "Legacy photo"
 
-    def test_migrated_rows_appear_in_sync_push(self):
-        """Migrated rows should appear in sync push (unsynced with correct identity)."""
+    def test_migrated_rows_stay_out_of_current_sync_push(self):
+        """Legacy results keep their own sync identity."""
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = Path(tmpdir) / "legacy_sync.db"
 
@@ -327,7 +336,10 @@ class TestMigrationPreservesDesktopVisibility:
             cache = Cache(db_path)
 
             unsynced = cache.list_unsynced_attributes(
-                model_name=SYNC_MODEL_NAME, model_version=SYNC_MODEL_VERSION
+                model_name="anthropic/claude-3.5-sonnet", model_version="cloud-v1"
             )
             ids = [a.image_id for a in unsynced]
             assert "sync_me" in ids
+            assert not cache.list_unsynced_attributes(
+                model_name=SYNC_MODEL_NAME, model_version=SYNC_MODEL_VERSION
+            )

@@ -1,0 +1,5 @@
+# CPU-only estimates. Uses the same default weights and thresholds as default.yaml.
+model:
+  name: local/pillow
+  version: quick-v3
+  backend: quick

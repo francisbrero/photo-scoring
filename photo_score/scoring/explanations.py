@@ -10,7 +10,16 @@ ATTR_NAMES = {
     "visual_appeal": "visual appeal",
     "sharpness": "sharpness",
     "exposure_balance": "exposure",
-    "noise_level": "low noise",
+    "noise_level": "noise control",
+}
+
+LOCAL_CHECKS = {
+    "composition": "Try a tighter crop and see where the strongest edges draw your eye.",
+    "subject_strength": "Check for details in the background that compete with the subject.",
+    "visual_appeal": "Check whether a small contrast adjustment separates the midtones.",
+    "sharpness": "View the subject at full size to distinguish intentional blur from missed focus.",
+    "exposure_balance": "Check the histogram for lost detail in the shadows or highlights.",
+    "noise_level": "Inspect smooth areas at full size before applying noise reduction.",
 }
 
 
@@ -49,6 +58,24 @@ class ExplanationGenerator:
         # Sort by value to find strengths and weaknesses
         sorted_attrs = sorted(attr_values.items(), key=lambda x: x[1], reverse=True)
 
+        if attributes.model_name == "local/pillow":
+            if attributes.noise_level < 0.35 and attributes.sharpness < 0.2:
+                return (
+                    "Grain accounts for much of the apparent detail in this preview. "
+                    + LOCAL_CHECKS["noise_level"]
+                )
+            if attributes.sharpness < 0.08 and attributes.exposure_balance < 0.08:
+                return (
+                    "The preview has very little edge detail and a low exposure rating. "
+                    "Check the original for lost detail or a decoding problem."
+                )
+            strongest, rating = sorted_attrs[0]
+            weakest = sorted_attrs[-1][0]
+            return (
+                f"The highest local estimate is {ATTR_NAMES[strongest]} ({rating:.0%}). "
+                f"{ATTR_NAMES[weakest].capitalize()} ranks lowest. {LOCAL_CHECKS[weakest]}"
+            )
+
         # Find strong attributes (>= 0.7) and weak ones (< 0.5)
         strong = [(a, v) for a, v in sorted_attrs if v >= 0.7]
         weak = [(a, v) for a, v in sorted_attrs if v < 0.5]
@@ -59,9 +86,9 @@ class ExplanationGenerator:
         if final_score >= 70:
             tier = "Near-publishable"
         elif final_score >= 55:
-            tier = "Competent but unremarkable"
+            tier = "Worth comparing"
         elif final_score >= 40:
-            tier = "Tourist-level"
+            tier = "Needs review"
         else:
             tier = "Flawed"
 
@@ -83,7 +110,7 @@ class ExplanationGenerator:
             if weakest[1] < 0.35:
                 parts.append(f"Weak {weak_name} hurts the image.")
             else:
-                parts.append(f"{weak_name.capitalize()} is mediocre.")
+                parts.append(f"Check {weak_name} in the original.")
 
         # Aesthetic vs technical gap insight
         aes_avg = (
@@ -96,28 +123,8 @@ class ExplanationGenerator:
         ) / 3
 
         if tech_avg - aes_avg > 0.15:
-            parts.append("Technically fine but aesthetically weak.")
+            parts.append("Technical quality scores higher than the visual impact.")
         elif aes_avg - tech_avg > 0.15:
-            parts.append("Good eye, execution could improve.")
+            parts.append("The visual impact scores higher than the technical quality.")
 
         return " ".join(parts)
-
-    def _get_highest_weight_attr(self) -> str | None:
-        """Find attribute with highest effective weight."""
-        aes_weights = self.config.weights.aesthetic
-        tech_weights = self.config.weights.technical
-        cat_weights = self.config.category_weights
-
-        effective = {
-            "composition": aes_weights.composition * cat_weights.aesthetic,
-            "subject_strength": aes_weights.subject_strength * cat_weights.aesthetic,
-            "visual_appeal": aes_weights.visual_appeal * cat_weights.aesthetic,
-            "sharpness": tech_weights.sharpness * cat_weights.technical,
-            "exposure_balance": tech_weights.exposure_balance * cat_weights.technical,
-            "noise_level": tech_weights.noise_level * cat_weights.technical,
-        }
-
-        if not effective:
-            return None
-
-        return max(effective, key=effective.get)

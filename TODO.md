@@ -40,7 +40,7 @@ Goal: make the product reliable and useful for private/self-hosted use without p
 - [x] #87 Extend CI to cover API, webapp, and desktop packages and fail on broken checks (`M`)
 - [x] #93 Define explicit product modes for desktop-private and web-cloud processing (`M`)
 - [x] #7 Define picture storage strategy (`M`)
-- [ ] #35 Attribute sync endpoints for desktop-cloud sync (`L`)
+- [x] #35 Attribute sync endpoints for desktop-cloud sync (`L`)
 - [ ] #38 Local inference fallback for offline/powerful machines (`XL`)
 - [ ] #23 Add pyiqa as local scoring backend (`L`)
 

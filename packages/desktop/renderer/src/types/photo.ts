@@ -32,6 +32,6 @@ export interface ScoreResult {
 
 export interface PhotoWithScore extends ImageRecord {
   score?: ScoreResult;
-  thumbnail?: string;
+  thumbnail: string;
   isScoring?: boolean;
 }

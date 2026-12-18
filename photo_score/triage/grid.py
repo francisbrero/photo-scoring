@@ -9,20 +9,11 @@ import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFont
+
+from photo_score.inference.image_utils import prepare_preview
 
 logger = logging.getLogger(__name__)
-
-# Try to import HEIC support
-try:
-    import pillow_heif
-
-    pillow_heif.register_heif_opener()
-    HEIC_SUPPORTED = True
-except ImportError:
-    HEIC_SUPPORTED = False
-    logger.debug("pillow_heif not installed, HEIC support disabled")
-
 
 # Grid coordinate labels (A-T for rows, 1-20 for columns)
 ROW_LABELS = "ABCDEFGHIJKLMNOPQRST"
@@ -231,12 +222,7 @@ class GridGenerator:
             Square thumbnail image.
         """
         with Image.open(image_path) as img:
-            # Apply EXIF orientation
-            img = ImageOps.exif_transpose(img)
-
-            # Convert to RGB if needed
-            if img.mode not in ("RGB", "L"):
-                img = img.convert("RGB")
+            img = prepare_preview(img)
 
             # Create square crop from center
             width, height = img.size

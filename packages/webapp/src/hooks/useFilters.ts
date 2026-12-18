@@ -1,98 +1,69 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useMemo, useState } from 'react';
 import type { Photo, SortOption } from '../types/photo';
+import { fields, scoreAttributes, type Attributes } from '../../../shared/review';
 
-interface UseFiltersResult {
-  sortBy: SortOption;
-  setSortBy: (sort: SortOption) => void;
-  sortedPhotos: Photo[];
-  stats: {
-    count: number;
-    avg: number;
-    min: number;
-    max: number;
-  };
+const byName = new Intl.Collator(undefined, { numeric: true });
+
+function complete(photo: Photo): photo is Photo & Attributes {
+  return (
+    photo.final_score !== null &&
+    fields.every((key) => {
+      const value = photo[key];
+      return typeof value === 'number' && value >= 0 && value <= 1;
+    })
+  );
 }
 
-export function useFilters(photos: Photo[]): UseFiltersResult {
+export function useFilters(saved: Photo[]) {
+  // Start with the actual stored ratings, including historical or custom weights.
+  const [mix, setMix] = useState<number | null>(null);
+  const adjustable = useMemo(() => saved.filter(complete).length, [saved]);
+  const photos = useMemo(
+    () =>
+      mix === null
+        ? saved
+        : saved.map((photo) => {
+            if (!complete(photo)) return photo;
+            const { total, aesthetic, technical } = scoreAttributes(photo, mix);
+            return {
+              ...photo,
+              final_score: Number(total.toFixed(2)),
+              aesthetic_score: Number(aesthetic.toFixed(4)),
+              technical_score: Number(technical.toFixed(4)),
+            };
+          }),
+    [saved, mix],
+  );
   const [sortBy, setSortBy] = useState<SortOption>('score_desc');
-
   const sortedPhotos = useMemo(() => {
-    if (!photos || !Array.isArray(photos)) {
-      return [];
-    }
-    const sorted = [...photos];
-
-    switch (sortBy) {
-      case 'score_desc':
-        // Put unscored (null) photos at the end
-        sorted.sort((a, b) => {
-          if (a.final_score === null && b.final_score === null) return 0;
-          if (a.final_score === null) return 1;
-          if (b.final_score === null) return -1;
-          return b.final_score - a.final_score;
-        });
-        break;
-      case 'score_asc':
-        // Put unscored (null) photos at the end
-        sorted.sort((a, b) => {
-          if (a.final_score === null && b.final_score === null) return 0;
-          if (a.final_score === null) return 1;
-          if (b.final_score === null) return -1;
-          return a.final_score - b.final_score;
-        });
-        break;
-      case 'name':
-        sorted.sort((a, b) => a.image_path.localeCompare(b.image_path));
-        break;
-      case 'aesthetic':
-        sorted.sort((a, b) => {
-          if (a.aesthetic_score === null && b.aesthetic_score === null) return 0;
-          if (a.aesthetic_score === null) return 1;
-          if (b.aesthetic_score === null) return -1;
-          return b.aesthetic_score - a.aesthetic_score;
-        });
-        break;
-      case 'technical':
-        sorted.sort((a, b) => {
-          if (a.technical_score === null && b.technical_score === null) return 0;
-          if (a.technical_score === null) return 1;
-          if (b.technical_score === null) return -1;
-          return b.technical_score - a.technical_score;
-        });
-        break;
-    }
-
-    return sorted;
+    const field =
+      sortBy === 'technical'
+        ? 'technical_score'
+        : sortBy === 'aesthetic'
+          ? 'aesthetic_score'
+          : 'final_score';
+    return [...photos].sort((a, b) => {
+      if (sortBy === 'name')
+        return byName.compare(
+          a.original_filename || a.image_path,
+          b.original_filename || b.image_path,
+        );
+      const left = a[field],
+        right = b[field];
+      // Missing scores go last in either direction.
+      if (left == null || right == null) return Number(left == null) - Number(right == null);
+      return sortBy === 'score_asc' ? left - right : right - left;
+    });
   }, [photos, sortBy]);
-
   const stats = useMemo(() => {
-    if (!photos || !Array.isArray(photos) || photos.length === 0) {
-      return { count: 0, avg: 0, min: 0, max: 0 };
+    let scored = 0,
+      sum = 0;
+    for (const { final_score } of photos) {
+      if (final_score == null) continue;
+      scored++;
+      sum += final_score;
     }
-
-    // Only include scored photos in stats
-    const scoredPhotos = photos.filter((p) => p.final_score !== null);
-    if (scoredPhotos.length === 0) {
-      return { count: photos.length, avg: 0, min: 0, max: 0 };
-    }
-
-    const scores = scoredPhotos.map((p) => p.final_score!);
-    return {
-      count: photos.length,
-      avg: scores.reduce((a, b) => a + b, 0) / scores.length,
-      min: Math.min(...scores),
-      max: Math.max(...scores),
-    };
+    return { count: photos.length, scored, avg: scored ? sum / scored : 0 };
   }, [photos]);
-
-  const handleSetSortBy = useCallback((sort: SortOption) => {
-    setSortBy(sort);
-  }, []);
-
-  return {
-    sortBy,
-    setSortBy: handleSetSortBy,
-    sortedPhotos,
-    stats,
-  };
+  return { sortBy, setSortBy, sortedPhotos, stats, mix, setMix, adjustable };
 }

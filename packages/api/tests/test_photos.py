@@ -1,5 +1,7 @@
 """Tests for the photos endpoints."""
 
+import json
+import time
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -44,6 +46,7 @@ def auth_token():
         "email": "test@example.com",
         "role": "authenticated",
         "aud": "authenticated",
+        "exp": int(time.time()) + 3600,
     }
     return jwt.encode(payload, "test-jwt-secret", algorithm="HS256")
 
@@ -188,16 +191,37 @@ def test_list_photos_with_data(client, auth_headers):
         mock_supabase.table.return_value.select.return_value.eq.return_value = mock_query
         mock_query.order.return_value = mock_query
         mock_query.range.return_value = mock_query
-        mock_query.execute.return_value = MagicMock(data=[sample_photo], count=1)
+        other = dict(
+            sample_photo,
+            id="photo-2",
+            storage_path="photos/test-user-123/b.jpg",
+            scene_type=None,
+            lighting=None,
+            features_json=json.dumps({"scene_type": "portrait", "lighting": ["legacy"]}),
+        )
+        mock_query.execute.return_value = MagicMock(data=[sample_photo, other], count=2)
+        sign = mock_supabase.storage.from_.return_value.create_signed_urls
+        sign.return_value = [
+            {"path": other["storage_path"], "error": "Missing", "signedURL": None},
+            {"path": sample_photo["storage_path"], "signedURL": "https://test.invalid/photo"},
+        ]
 
         response = client.get("/api/photos", headers=auth_headers)
         assert response.status_code == 200
 
         data = response.json()
-        assert data["total"] == 1
-        assert len(data["photos"]) == 1
+        assert data["total"] == 2
+        assert len(data["photos"]) == 2
+        sign.assert_called_once_with(
+            [sample_photo["storage_path"], other["storage_path"]], expires_in=3600
+        )
+        assert data["photos"][1]["image_url"] is None
+        assert data["photos"][1]["scene_type"] == "portrait"
+        assert data["photos"][1]["lighting"] is None
 
         photo = data["photos"][0]
+        assert json.loads(photo["features_json"]) == sample_photo["features_json"]
+        assert photo["image_url"] == "https://test.invalid/photo"
         assert photo["id"] == "photo-123"
         assert photo["image_path"] == "photos/test-user-123/image.jpg"
         assert photo["final_score"] == 78.5

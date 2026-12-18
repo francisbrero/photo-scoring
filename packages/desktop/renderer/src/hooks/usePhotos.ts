@@ -1,6 +1,14 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import type { PhotoWithScore } from '../types/photo';
-import { discoverPhotos, getThumbnail, scorePhoto, getCachedScores } from '../services/sidecar';
+import {
+  type Backend,
+  UnreadablePhotoError,
+  discoverPhotos,
+  getBaseUrl,
+  previewUrl,
+  scorePhoto,
+  getCachedScores,
+} from '../services/sidecar';
 
 const LAST_DIRECTORY_KEY = 'photo-scoring-last-directory';
 const FOLDER_LIBRARY_KEY = 'photo-scoring-folder-library';
@@ -28,7 +36,7 @@ function saveFolderLibrary(folders: FolderInfo[]): void {
 function addToFolderLibrary(directory: string): FolderInfo[] {
   const folders = loadFolderLibrary();
   const now = new Date().toISOString();
-  const name = directory.split('/').pop() || directory;
+  const name = directory.split(/[\\/]/).pop() || directory;
 
   const existingIndex = folders.findIndex((f) => f.path === directory);
   if (existingIndex >= 0) {
@@ -52,6 +60,13 @@ function addToFolderLibrary(directory: string): FolderInfo[] {
 }
 
 export function usePhotos() {
+  const [backend, setBackend] = useState<Backend>(() =>
+    localStorage.getItem('photo-scoring-mode') === 'local' ? 'local' : 'quick',
+  );
+  const generation = useRef(0);
+  const batch = useRef<AbortController | null>(null);
+  const [scoringAll, setScoringAll] = useState(false);
+  const scoring = useRef(new Set<string>());
   const [photos, setPhotos] = useState<PhotoWithScore[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,118 +74,109 @@ export function usePhotos() {
   const [initialized, setInitialized] = useState(false);
   const [folderLibrary, setFolderLibrary] = useState<FolderInfo[]>(loadFolderLibrary);
 
-  const loadPhotos = useCallback(async (directory: string) => {
-    setIsLoading(true);
-    setError(null);
-
-    // Clear existing photos immediately when switching folders
-    setPhotos([]);
-    setCurrentDirectory(directory);
-
-    // Save to localStorage for next app launch
-    localStorage.setItem(LAST_DIRECTORY_KEY, directory);
-
-    // Add to folder library
-    const updatedLibrary = addToFolderLibrary(directory);
-    setFolderLibrary(updatedLibrary);
-
-    try {
-      const images = await discoverPhotos(directory);
-
-      // Initialize photos
-      const initialPhotos = images.map((img) => ({ ...img, thumbnail: undefined, score: undefined }));
-      setPhotos(initialPhotos);
-
-      // Load cached scores for all images (non-blocking)
-      const imagePaths = images.map((img) => img.file_path);
-      getCachedScores(imagePaths)
-        .then((cachedScores) => {
-          setPhotos((prev) => {
-            // Only update if we're still showing photos from the same directory
-            // by checking if any of the current photos match the cached score keys
-            const currentPaths = new Set(prev.map((p) => p.file_path));
-            const hasMatchingPaths = Object.keys(cachedScores).some((path) => currentPaths.has(path));
-
-            if (!hasMatchingPaths && prev.length > 0) {
-              // Directory changed, don't apply these scores
-              return prev;
-            }
-
-            return prev.map((photo) => {
-              const cachedScore = cachedScores[photo.file_path];
-              if (cachedScore) {
-                return { ...photo, score: cachedScore };
-              }
-              return photo;
-            });
-          });
-        })
-        .catch((err) => {
-          console.error('Failed to load cached scores:', err);
-        });
-
-      // Load thumbnails in batches
-      const batchSize = 10;
-      for (let i = 0; i < images.length; i += batchSize) {
-        const batch = images.slice(i, i + batchSize);
-        const thumbnails = await Promise.all(
-          batch.map(async (img) => {
-            try {
-              return await getThumbnail(img.file_path);
-            } catch {
-              return undefined;
-            }
-          })
-        );
-
-        setPhotos((prev) => {
-          // Only update thumbnails for photos that are still in our current set
-          return prev.map((photo) => {
-            // Find the matching image in the batch by file_path
-            const batchIndex = batch.findIndex((b) => b.file_path === photo.file_path);
-            if (batchIndex >= 0 && thumbnails[batchIndex]) {
-              return { ...photo, thumbnail: thumbnails[batchIndex] };
-            }
-            return photo;
-          });
-        });
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load photos');
-    } finally {
-      setIsLoading(false);
-    }
+  const stopScoring = useCallback(() => {
+    batch.current?.abort();
   }, []);
 
-  const scoreSinglePhoto = useCallback(async (imageId: string) => {
-    const photo = photos.find((p) => p.image_id === imageId);
-    if (!photo) return;
+  const loadPhotos = useCallback(
+    async (directory: string, mode = backend) => {
+      stopScoring();
+      const run = ++generation.current;
+      setIsLoading(true);
+      setError(null);
 
-    setPhotos((prev) =>
-      prev.map((p) => (p.image_id === imageId ? { ...p, isScoring: true } : p))
-    );
+      // Clear existing photos immediately when switching folders
+      setPhotos([]);
+      setCurrentDirectory(directory);
 
-    try {
-      const result = await scorePhoto(photo.file_path);
+      try {
+        const [images, base] = await Promise.all([discoverPhotos(directory), getBaseUrl()]);
+        if (run !== generation.current) return;
+        localStorage.setItem(LAST_DIRECTORY_KEY, directory);
+        setFolderLibrary(addToFolderLibrary(directory));
+        // Let the browser request only visible thumbnails. Reuse discovery hashes
+        // for cache lookup so opening a folder needs one pass over the originals.
+        const entries = images.map((image) => ({ ...image, thumbnail: previewUrl(base, image) }));
+        setPhotos(entries);
+        if (images.length) {
+          const scores = await getCachedScores(images, mode);
+          if (run !== generation.current) return;
+          setPhotos(
+            entries.map((entry) => ({ ...entry, score: scores[entry.file_path] ?? undefined })),
+          );
+        }
+      } catch (err) {
+        if (run === generation.current)
+          setError(err instanceof Error ? err.message : 'Failed to load photos');
+      } finally {
+        if (run === generation.current) setIsLoading(false);
+      }
+    },
+    [backend, stopScoring],
+  );
+
+  function changeBackend(next: Backend, folder = currentDirectory) {
+    setBackend(next);
+    // On restart remember a local preference. Cloud use always needs an explicit choice.
+    localStorage.setItem('photo-scoring-mode', next === 'local' ? 'local' : 'quick');
+    if (folder) loadPhotos(folder, next);
+  }
+
+  const scoreSinglePhoto = useCallback(
+    async (imageId: string) => {
+      const photo = photos.find((p) => p.image_id === imageId);
+      if (!photo || isLoading || scoring.current.has(imageId)) return false;
+      const run = generation.current;
+      scoring.current.add(imageId);
+      if (!batch.current) setError(null);
+
       setPhotos((prev) =>
-        prev.map((p) =>
-          p.image_id === imageId ? { ...p, score: result, isScoring: false } : p
-        )
+        prev.map((p) => (p.image_id === imageId ? { ...p, isScoring: true } : p)),
       );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to score photo');
-      setPhotos((prev) =>
-        prev.map((p) => (p.image_id === imageId ? { ...p, isScoring: false } : p))
-      );
-    }
-  }, [photos]);
 
-  const scoreAllPhotos = useCallback(async () => {
-    const unscored = photos.filter((p) => !p.score);
-    for (const photo of unscored) {
-      await scoreSinglePhoto(photo.image_id);
-    }
-  }, [photos, scoreSinglePhoto]);
+      try {
+        const result = await scorePhoto(photo.file_path, backend);
+        if (run !== generation.current) return;
+        setPhotos((prev) =>
+          prev.map((p) => (p.image_id === imageId ? { ...p, score: result, isScoring: false } : p)),
+        );
+        return true;
+      } catch (err) {
+        if (run !== generation.current) return false;
+        const message = err instanceof Error ? err.message : 'Failed to score photo';
+        setError(`${photo.filename} · ${message}`);
+        setPhotos((prev) =>
+          prev.map((p) => (p.image_id === imageId ? { ...p, isScoring: false } : p)),
+        );
+        return err instanceof UnreadablePhotoError ? 'skipped' : false;
+      } finally {
+        scoring.current.delete(imageId);
+      }
+    },
+    [photos, backend, isLoading],
+  );
+
+  const scoreAllPhotos = useCallback(
+    async (unscored: ReadonlySet<string>) => {
+      if (batch.current || isLoading) return;
+      const controller = new AbortController();
+      batch.current = controller;
+      setScoringAll(true);
+      setError(null);
+      try {
+        for (const id of unscored) {
+          if (controller.signal.aborted) break;
+          const result = await scoreSinglePhoto(id);
+          // Skip individual broken images. Stop if the engine or provider fails.
+          if (!result && backend !== 'quick') break;
+        }
+      } finally {
+        batch.current = null;
+        setScoringAll(false);
+      }
+    },
+    [backend, isLoading, scoreSinglePhoto],
+  );
 
   // Get the last opened directory (for auto-loading on startup)
   const getLastDirectory = useCallback(() => {
@@ -178,20 +184,28 @@ export function usePhotos() {
   }, []);
 
   // Remove a folder from the library
-  const removeFromLibrary = useCallback((path: string) => {
-    const folders = loadFolderLibrary().filter((f) => f.path !== path);
-    saveFolderLibrary(folders);
-    setFolderLibrary(folders);
+  const removeFromLibrary = useCallback(
+    (path: string) => {
+      const folders = loadFolderLibrary().filter((f) => f.path !== path);
+      saveFolderLibrary(folders);
+      setFolderLibrary(folders);
 
-    // If we're removing the current directory, clear it
-    if (path === currentDirectory) {
-      setPhotos([]);
-      setCurrentDirectory(null);
-      localStorage.removeItem(LAST_DIRECTORY_KEY);
-    }
-  }, [currentDirectory]);
+      // If we're removing the current directory, clear it
+      if (path === currentDirectory) {
+        stopScoring();
+        generation.current++;
+        setIsLoading(false);
+        setPhotos([]);
+        setCurrentDirectory(null);
+        localStorage.removeItem(LAST_DIRECTORY_KEY);
+      }
+    },
+    [currentDirectory, stopScoring],
+  );
 
   return {
+    backend,
+    changeBackend,
     photos,
     isLoading,
     error,
@@ -199,7 +213,8 @@ export function usePhotos() {
     loadPhotos,
     scorePhoto: scoreSinglePhoto,
     scoreAllPhotos,
-    setPhotos,
+    scoringAll,
+    stopScoring,
     getLastDirectory,
     initialized,
     setInitialized,

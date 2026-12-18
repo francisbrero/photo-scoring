@@ -1,37 +1,14 @@
-# Build stage
-FROM python:3.11-slim as builder
-
+FROM python:3.11-slim AS builder
 WORKDIR /app
+COPY --from=ghcr.io/astral-sh/uv:0.6.3 /uv /bin/uv
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --no-install-project
 
-# Install uv for fast dependency management
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
-
-# Copy project files
-COPY pyproject.toml .
-
-# Create virtual environment and install dependencies
-RUN uv venv /app/.venv && \
-    . /app/.venv/bin/activate && \
-    uv pip install .
-
-# Runtime stage
 FROM python:3.11-slim
-
 WORKDIR /app
-
-# Copy virtual environment from builder
 COPY --from=builder /app/.venv /app/.venv
-
-# Copy application code
 COPY api/ /app/api/
-
-# Set environment variables
-ENV PATH="/app/.venv/bin:$PATH"
-ENV PYTHONUNBUFFERED=1
-ENV PORT=8000
-
-# Expose port (Render uses PORT env var)
-EXPOSE $PORT
-
-# Run the application (Render sets PORT env var)
-CMD uvicorn api.main:app --host 0.0.0.0 --port $PORT
+ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PORT=8000
+USER 65534:65534
+EXPOSE 8000
+CMD ["sh", "-c", "exec uvicorn api.main:app --host 0.0.0.0 --port \"$PORT\""]

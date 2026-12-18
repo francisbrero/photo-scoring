@@ -1,315 +1,183 @@
-"""Authentication handler for Photo Scoring cloud API."""
+"""Account operations for the optional hosted photo service."""
 
-import json
 import os
-from pathlib import Path
+from typing import Literal
 
+import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from .preferences import load_settings, update_settings
+
 router = APIRouter()
-
-# Settings file location - use user's home directory
-SETTINGS_DIR = Path.home() / ".photo_score"
-SETTINGS_FILE = SETTINGS_DIR / "settings.json"
-
-# Cloud API URL - can be overridden via environment variable
 CLOUD_API_URL = os.environ.get(
     "PHOTO_SCORE_API_URL", "https://photo-score-api.onrender.com"
-)
-
-
-def _ensure_settings_dir():
-    """Ensure the settings directory exists."""
-    SETTINGS_DIR.mkdir(parents=True, exist_ok=True)
-
-
-def _load_settings() -> dict:
-    """Load settings from file."""
-    _ensure_settings_dir()
-    if SETTINGS_FILE.exists():
-        try:
-            with open(SETTINGS_FILE, "r") as f:
-                return json.load(f)
-        except Exception:
-            return {}
-    return {}
-
-
-def _save_settings(settings: dict):
-    """Save settings to file."""
-    _ensure_settings_dir()
-    with open(SETTINGS_FILE, "w") as f:
-        json.dump(settings, f, indent=2)
-
-
-def get_auth_token() -> str | None:
-    """Get the stored auth token."""
-    settings = _load_settings()
-    return settings.get("auth_token")
-
-
-def get_user_info() -> dict | None:
-    """Get stored user info."""
-    settings = _load_settings()
-    return settings.get("user_info")
+).rstrip("/")
 
 
 class LoginRequest(BaseModel):
-    """Login request body."""
-
-    email: str
-    password: str
-
-
-class SignupRequest(BaseModel):
-    """Signup request body."""
-
     email: str
     password: str
 
 
 class AuthStatus(BaseModel):
-    """Authentication status response."""
-
     authenticated: bool
     user_email: str | None = None
     credits: int | None = None
 
 
 class AuthResponse(BaseModel):
-    """Authentication response after login/signup."""
-
     authenticated: bool
     user_email: str
     credits: int
     message: str
 
 
+def get_auth_token() -> str | None:
+    return load_settings().get("auth_token")
+
+
+async def _profile(client: httpx.AsyncClient, token: str) -> dict:
+    response = await client.get(
+        f"{CLOUD_API_URL}/api/auth/me",
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=10,
+    )
+    response.raise_for_status()
+    data = response.json()
+    return {
+        "email": data["email"],
+        "credits": data["credit_balance"],
+        "user_id": data["id"],
+    }
+
+
 @router.get("/status", response_model=AuthStatus)
 async def get_auth_status():
-    """Check if user is authenticated."""
-    import httpx
-
     token = get_auth_token()
     if not token:
         return AuthStatus(authenticated=False)
-
-    # Verify token with cloud API
     try:
         async with httpx.AsyncClient() as client:
-            response = await client.get(
-                f"{CLOUD_API_URL}/api/auth/me",
-                headers={"Authorization": f"Bearer {token}"},
-                timeout=10.0,
-            )
+            info = await _profile(client, token)
+    except httpx.HTTPError as error:
+        if isinstance(error, httpx.HTTPStatusError) and error.response.status_code in (
+            401,
+            403,
+        ):
+            if token == get_auth_token():
+                update_settings(auth_token=None, user_info=None)
+            return AuthStatus(authenticated=False)
+        # A temporary outage should leave saved credentials intact.
+        info = load_settings().get("user_info")
+        if not info:
+            return AuthStatus(authenticated=False)
+    return AuthStatus(
+        authenticated=True, user_email=info.get("email"), credits=info.get("credits")
+    )
 
-            if response.status_code == 200:
-                data = response.json()
-                return AuthStatus(
-                    authenticated=True,
-                    user_email=data.get("email"),
-                    credits=data.get("credits", 0),
-                )
-            else:
-                # Token invalid, clear it
-                settings = _load_settings()
-                settings.pop("auth_token", None)
-                settings.pop("user_info", None)
-                _save_settings(settings)
-                return AuthStatus(authenticated=False)
-    except Exception:
-        # Network error - check cached user info
-        user_info = get_user_info()
-        if user_info:
-            return AuthStatus(
-                authenticated=True,
-                user_email=user_info.get("email"),
-                credits=user_info.get("credits"),
+
+async def _authenticate(
+    request: LoginRequest, action: Literal["login", "signup"]
+) -> AuthResponse:
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                f"{CLOUD_API_URL}/api/auth/{action}",
+                json=request.model_dump(),
+                timeout=30,
             )
-        return AuthStatus(authenticated=False)
+            response.raise_for_status()
+            data = response.json()
+            if (
+                action == "signup"
+                and data.get("detail")
+                and not data.get("access_token")
+            ):
+                return AuthResponse(
+                    authenticated=False,
+                    user_email=request.email,
+                    credits=0,
+                    message="Check your email to confirm the account, then log in.",
+                )
+            token = data["access_token"]
+            profile = await _profile(client, token)
+    except httpx.HTTPStatusError as exc:
+        status = exc.response.status_code
+        detail = "Unable to access the account"
+        if status in (400, 401, 422):
+            try:
+                reason = exc.response.json().get("detail")
+                if isinstance(reason, str):
+                    detail = reason
+            except ValueError:
+                pass
+        raise HTTPException(status, detail) from exc
+    except (httpx.RequestError, KeyError, ValueError) as exc:
+        raise HTTPException(503, "Account service unavailable") from exc
+    update_settings(auth_token=token, user_info=profile)
+    return AuthResponse(
+        authenticated=True,
+        user_email=profile["email"],
+        credits=profile["credits"],
+        message="Logged in." if action == "login" else "Account created.",
+    )
 
 
 @router.post("/login", response_model=AuthResponse)
 async def login(request: LoginRequest):
-    """Login with email and password."""
-    import httpx
-
-    try:
-        async with httpx.AsyncClient() as client:
-            response = await client.post(
-                f"{CLOUD_API_URL}/api/auth/login",
-                json={"email": request.email, "password": request.password},
-                timeout=30.0,
-            )
-
-            if response.status_code == 200:
-                data = response.json()
-                token = data.get("access_token")
-
-                # Get user info
-                me_response = await client.get(
-                    f"{CLOUD_API_URL}/api/auth/me",
-                    headers={"Authorization": f"Bearer {token}"},
-                    timeout=10.0,
-                )
-
-                if me_response.status_code == 200:
-                    user_data = me_response.json()
-
-                    # Store auth token and user info
-                    settings = _load_settings()
-                    settings["auth_token"] = token
-                    settings["user_info"] = {
-                        "email": user_data.get("email"),
-                        "credits": user_data.get("credits", 0),
-                        "user_id": user_data.get("id"),
-                    }
-                    _save_settings(settings)
-
-                    return AuthResponse(
-                        authenticated=True,
-                        user_email=user_data.get("email"),
-                        credits=user_data.get("credits", 0),
-                        message="Login successful",
-                    )
-
-            elif response.status_code == 401:
-                raise HTTPException(
-                    status_code=401,
-                    detail="Invalid email or password",
-                )
-            else:
-                try:
-                    error_detail = response.json().get("detail", "Login failed")
-                except Exception:
-                    error_detail = response.text or "Login failed"
-                raise HTTPException(
-                    status_code=response.status_code, detail=error_detail
-                )
-
-    except httpx.RequestError as e:
-        raise HTTPException(
-            status_code=503,
-            detail=f"Cannot connect to Photo Scorer service: {str(e)}",
-        )
+    return await _authenticate(request, "login")
 
 
 @router.post("/signup", response_model=AuthResponse)
-async def signup(request: SignupRequest):
-    """Create a new account."""
-    import httpx
-
-    try:
-        async with httpx.AsyncClient() as client:
-            response = await client.post(
-                f"{CLOUD_API_URL}/api/auth/signup",
-                json={"email": request.email, "password": request.password},
-                timeout=30.0,
-            )
-
-            if response.status_code == 200:
-                data = response.json()
-                token = data.get("access_token")
-
-                # Get user info
-                me_response = await client.get(
-                    f"{CLOUD_API_URL}/api/auth/me",
-                    headers={"Authorization": f"Bearer {token}"},
-                    timeout=10.0,
-                )
-
-                if me_response.status_code == 200:
-                    user_data = me_response.json()
-
-                    # Store auth token and user info
-                    settings = _load_settings()
-                    settings["auth_token"] = token
-                    settings["user_info"] = {
-                        "email": user_data.get("email"),
-                        "credits": user_data.get("credits", 0),
-                        "user_id": user_data.get("id"),
-                    }
-                    _save_settings(settings)
-
-                    return AuthResponse(
-                        authenticated=True,
-                        user_email=user_data.get("email"),
-                        credits=user_data.get("credits", 0),
-                        message="Account created! You have 5 free trial credits.",
-                    )
-
-            elif response.status_code == 400:
-                try:
-                    error_detail = response.json().get("detail", "Signup failed")
-                except Exception:
-                    error_detail = response.text or "Signup failed"
-                raise HTTPException(status_code=400, detail=error_detail)
-            else:
-                try:
-                    error_detail = response.json().get("detail", "Signup failed")
-                except Exception:
-                    error_detail = response.text or "Signup failed"
-                raise HTTPException(
-                    status_code=response.status_code, detail=error_detail
-                )
-
-    except httpx.RequestError as e:
-        raise HTTPException(
-            status_code=503,
-            detail=f"Cannot connect to Photo Scorer service: {str(e)}",
-        )
+async def signup(request: LoginRequest):
+    return await _authenticate(request, "signup")
 
 
 @router.post("/logout")
 async def logout():
-    """Log out and clear stored credentials."""
-    settings = _load_settings()
-    settings.pop("auth_token", None)
-    settings.pop("user_info", None)
-    _save_settings(settings)
+    token = get_auth_token()
+    update_settings(
+        auth_token=None,
+        user_info=None,
+        sync_cursor_since=None,
+        sync_cursor_after_id=None,
+    )
+    if token:
+        try:
+            async with httpx.AsyncClient() as client:
+                response = await client.post(
+                    f"{CLOUD_API_URL}/api/auth/logout",
+                    headers={"Authorization": f"Bearer {token}"},
+                    timeout=5,
+                )
+                response.raise_for_status()
+        except httpx.HTTPError:
+            return {
+                "status": "local",
+                "message": "Logged out on this device. Could not confirm server logout.",
+            }
     return {"status": "ok", "message": "Logged out successfully"}
 
 
 @router.get("/credits")
 async def get_credits():
-    """Get current credit balance."""
-    import httpx
-
+    """Retained for older renderer versions."""
     token = get_auth_token()
     if not token:
-        raise HTTPException(status_code=401, detail="Not authenticated")
-
+        raise HTTPException(401, "Not authenticated")
     try:
         async with httpx.AsyncClient() as client:
-            response = await client.get(
-                f"{CLOUD_API_URL}/api/billing/balance",
-                headers={"Authorization": f"Bearer {token}"},
-                timeout=10.0,
-            )
-
-            if response.status_code == 200:
-                data = response.json()
-                # Update cached credits
-                settings = _load_settings()
-                if "user_info" in settings:
-                    settings["user_info"]["credits"] = data.get("balance", 0)
-                    _save_settings(settings)
-                return {"credits": data.get("balance", 0)}
-            elif response.status_code == 401:
-                raise HTTPException(
-                    status_code=401, detail="Session expired. Please log in again."
-                )
-            else:
-                raise HTTPException(
-                    status_code=response.status_code, detail="Failed to get credits"
-                )
-
-    except httpx.RequestError as e:
-        # Return cached credits if available
-        user_info = get_user_info()
-        if user_info and "credits" in user_info:
-            return {"credits": user_info["credits"], "cached": True}
+            info = await _profile(client, token)
+    except httpx.HTTPStatusError as exc:
         raise HTTPException(
-            status_code=503, detail=f"Cannot connect to service: {str(e)}"
-        )
+            exc.response.status_code, "Could not verify account balance"
+        ) from exc
+    except httpx.RequestError as exc:
+        info = load_settings().get("user_info")
+        if not info:
+            raise HTTPException(503, "Account service unavailable") from exc
+        return {"credits": info["credits"], "cached": True}
+    if token == get_auth_token():
+        update_settings(user_info=info)
+    return {"credits": info["credits"]}
