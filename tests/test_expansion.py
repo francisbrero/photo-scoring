@@ -115,3 +115,26 @@ def test_reserve_scores_every_method_before_opening_picks(monkeypatch, tmp_path)
     assert results["a"]["total"]["hits"] == 10
     assert results["b"]["total"]["hits"] == 0
     assert results[reserve.CONTROL]["total"]["hits"] == 0
+
+
+def test_locked_reserve_is_disjoint_by_contributor_region_and_source():
+    development = albums.manifest()
+    reserve_trips = albums.manifest(reserve=True)
+    frozen = expansion.choices(reserve=True)
+    assert len(reserve_trips) == 16 and reserve_trips.keys() == frozen.keys()
+    all_extra = [*development.values(), *reserve_trips.values()]
+    assert len({t["region"] for t in all_extra}) == len(all_extra)
+    assert len({i for t in all_extra for i in t["rows"]}) == len(all_extra) * 100
+    combined = [
+        *editor_albums.development().values(),
+        *editor_albums.audit_trips().values(),
+        *all_extra,
+    ]
+    assert len({t["credit"] for t in combined}) == len(combined)
+    assert len({t["collection"] for t in combined}) == len(combined)
+    for name, trip in reserve_trips.items():
+        assert not int(trip["region"][:8], 16) % 5
+        assert trip["license"] in editor_albums.LICENSES.values()
+        assert len(trip["rows"]) == 100
+        assert set(frozen[name]) == {"primary"}
+        editor.reference(IDS, frozen[name]["primary"])
