@@ -301,6 +301,49 @@ def test_pooled_recovery_can_hide_a_trip_that_failed():
             summarize(incomplete)
 
 
+def test_travel_controls_are_optional_and_use_the_same_40_trips(monkeypatch):
+    from evals.selection import travel_regression as replay
+
+    photos = {
+        str(i): [SimpleNamespace(image_id=f"{i}-{key}") for key in IDS]
+        for i in range(40)
+    }
+    keys = list(photos)
+    early, first, last = (
+        dict.fromkeys(group) for group in (keys[:8], keys[8:24], keys[24:])
+    )
+    edit = [*range(1, 11)]
+    monkeypatch.setattr(editor, "inputs", lambda test: {})
+    monkeypatch.setattr(editor_albums, "folders", lambda audit: early)
+    monkeypatch.setattr(albums, "folders", lambda root, trips: trips)
+    monkeypatch.setattr(albums, "manifest", lambda reserve: first)
+    monkeypatch.setattr(contender_audit, "manifest", lambda: last)
+    monkeypatch.setattr(
+        editor, "load_trips", lambda group: {k: photos[k] for k in group}
+    )
+    monkeypatch.setattr(contender_audit, "orders", lambda *_: {})
+    monkeypatch.setattr(editor, "choices", lambda test: dict.fromkeys(early, edit))
+    monkeypatch.setattr(editor, "audit_choices", lambda: {})
+    monkeypatch.setattr(
+        expansion, "choices", lambda reserve: dict.fromkeys(first, {"primary": edit})
+    )
+    monkeypatch.setattr(
+        contender_audit, "answers", lambda: dict.fromkeys(last, {"primary": edit})
+    )
+
+    def rank(root, items, mode, criterion):
+        return {k: [p.image_id for p in group] for k, group in items}
+
+    monkeypatch.setattr(replay, "rank_060", rank)
+    monkeypatch.setattr(replay, "rank_collections", rank)
+    plain = replay.run()
+    extra = replay.run(controls=True)
+    assert len(plain) == 1
+    assert len(extra) == 5 + len(replay.CRITERIA)
+    assert all(result == plain["SigLIP · 0.6.0"] for result in extra.values())
+    assert extra["Technical quality"]["all"]["hits_in_30"] == 400
+
+
 def test_same_app_order_against_all_three_edits():
     from evals.selection import repeatability
 

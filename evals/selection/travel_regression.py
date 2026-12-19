@@ -1,9 +1,13 @@
 """Replay all 40 public travel tests. Historical replays are descriptive only."""
 
+import argparse
 import json
 
+from photo_score.triage.comparison import ranking_name
+from photo_score.triage.local import CRITERIA
+
 from . import contender_audit, editor, editor_albums, expansion, expansion_albums
-from .ranking import rank_060
+from .ranking import rank_060, rank_collections
 
 
 def summarize(rows: dict[str, dict]) -> dict:
@@ -26,7 +30,7 @@ def summarize(rows: dict[str, dict]) -> dict:
     }
 
 
-def run() -> dict:
+def run(*, controls: bool = False) -> dict:
     early = editor.inputs(test=True) | editor.load_trips(
         editor_albums.folders(audit=True)
     )
@@ -44,6 +48,20 @@ def run() -> dict:
         orders["SigLIP · 0.6.0"] = rank_060(
             folder, photos.items(), "apple-siglip", "keepers"
         )
+        if controls:
+            for mode in (
+                "apple-highlights",
+                "curator",
+                "apple-curator",
+                "apple-editor",
+            ):
+                orders[ranking_name(mode, "keepers")] = rank_collections(
+                    folder, photos.items(), mode, "keepers"
+                )
+            for criterion in CRITERIA:
+                orders[ranking_name("quick", criterion)] = rank_collections(
+                    folder, photos.items(), "quick", criterion
+                )
         for name, rows in orders.items():
             rankings.setdefault(name, {}).update(rows)
 
@@ -67,4 +85,10 @@ def run() -> dict:
 
 
 if __name__ == "__main__":
-    print(json.dumps(run(), indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--controls",
+        action="store_true",
+        help="Also rank with heuristics, Travel highlights and Curator. Requires Curator.",
+    )
+    print(json.dumps(run(controls=parser.parse_args().controls), indent=2))

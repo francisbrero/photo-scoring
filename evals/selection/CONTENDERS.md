@@ -168,3 +168,23 @@ Replaying the four methods on the same 4,000 photographs helps detect regression
 | SigLIP · 0.6.2 | 85/200 | 183/400 | 322/400 | 15/40 | 44 | 67 |
 
 At 30%, version 0.6.2 found 176 of 200 strongest choices and 146 of the next 200. It reached nine on five of the first eight trips, three of trips 1–16 and seven of trips 17–32. To replay from the same local setup, first install [the original eight](EDITOR.md#explore-or-reproduce-the-test) and [trips 1–16](EDITOR-EXPANSION.md#reproduce-the-16-trip-comparison). Then run `uv run --offline --frozen --extra siglip python -m evals.selection.travel_regression`.
+
+### Other offline options
+
+These are additional replays against the same 400 independent choices. No model was refitted. Each row uses the same ungrouped shortlist budget per trip. Quick uses local pixel measurements. Travel editor here uses Curator and Apple Vision. The optional SigLIP second pass above recovered 43 more choices than this Curator editor in the same 1,200 slots.
+
+| Ranking | Strongest five in five | Matches in ten | Matches in 30 | Trips with 9+ | Reviews for 90% pooled | Reviews for 90% on each |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Quick · Standout | 15/200 | 52/400 | 120/400 | 0/40 | 88 | 95 |
+| Technical quality | 8/200 | 41/400 | 116/400 | 0/40 | 90 | 97 |
+| Quick · Portfolio | 13/200 | 43/400 | 118/400 | 0/40 | 89 | 97 |
+| Travel highlights | 23/200 | 69/400 | 162/400 | 0/40 | 88 | 96 |
+| Curator | 37/200 | 91/400 | 207/400 | 0/40 | 80 | 94 |
+| Apple Vision + Curator | 32/200 | 80/400 | 176/400 | 0/40 | 81 | 97 |
+| Travel editor · Curator | 74/200 | 153/400 | 279/400 | 3/40 | 55 | 80 |
+
+With the optional Curator and SigLIP models installed, reproduce all eleven rows and the per-trip counts with
+
+```sh
+uv run --offline --frozen --extra siglip --extra curator python -m evals.selection.travel_regression --controls
+```
