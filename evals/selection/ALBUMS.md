@@ -29,3 +29,17 @@ Each digest covers all five complete orders for one public collection. No person
 | Paris night | 185 | 55 | `ab2fe5d7ea831209e39a0c6af754dd03110328448f8c366af0710d11177dabc4` |
 
 The Paris night order was fixed before opening the photographer's chosen sheet. Collection identity uses the hash of sorted content IDs joined by a newline without a trailing newline. Serialize a JSON object with fields `collection`, `rankings` and `os_version` in that order. The rankings map uses the method order above with the app's display names. Use Python `json.dumps(value, indent=2, ensure_ascii=False)`, one trailing newline and UTF-8.
+
+### Calibration decision
+
+On Tokyo, each of 20 people chose ten photos. The 200 choices can include the same photograph many times. The numbers below count matches with each person's choices in the same 30 frames. No setting reached nine matches for any of the 20 people.
+
+| Setting | Matches out of 200 | Recall | Mean frames to reach nine |
+| --- | ---: | ---: | ---: |
+| Apple Vision | 82 | 41% | 72.40 |
+| Travel highlights | 82 | 41% | 72.40 |
+| Quick Portfolio | 57 | 28.5% | 83.50 |
+| Quick Standout | 52 | 26% | 81.55 |
+| Technical quality | 87 | 43.5% | 83.95 |
+
+The rule selects **Technical quality** (Quick, quality criterion, no grouping) for both tests. Keep Apple Vision as the control. This decision applies only to the public experiment. Personal calibration is separate. The local decision file has SHA-256 `b97078e7d12c81d2769145e21f0568babe56ab350a9f3a86ed8f3bafdc9cfcd0`.
