@@ -29,18 +29,19 @@ def development() -> dict[str, dict]:
 
 def links(archive: ZipFile, trip: dict) -> list[str]:
     """Recover the exact positions in the pinned archive, even if links expire."""
-    raw = archive.read(trip["source"] + ".csv").decode("utf8", "replace")
-    rows = csv.DictReader(StringIO(raw), delimiter="\t", quoting=csv.QUOTE_NONE)
     paths = {}
-    for row in rows:
-        if row["video_b"] != "False" or row["license_s"] not in LICENSES:
-            continue
-        match = re.fullmatch(
-            r"http://farm\d+\.staticflickr\.com/(\d+/\d+_[0-9a-f]{10}\.jpg)",
-            row["url_s"],
-        )
-        if match:
-            paths[match[1]] = row
+    for source in trip["sources"]:
+        raw = archive.read(source + ".csv").decode("utf8", "replace")
+        rows = csv.DictReader(StringIO(raw), delimiter="\t", quoting=csv.QUOTE_NONE)
+        for row in rows:
+            if row["video_b"] != "False" or row["license_s"] not in LICENSES:
+                continue
+            match = re.fullmatch(
+                r"http://farm\d+\.staticflickr\.com/(\d+/\d+_[0-9a-f]{10}\.jpg)",
+                row["url_s"],
+            )
+            if match:
+                paths[match[1]] = row
     ordered = sorted(paths, key=lambda p: hashlib.sha256(p.encode()).digest())
     skip = set(trip.get("skip", []))
     chosen = [p for i, p in enumerate(ordered) if i not in skip][:100]
@@ -51,7 +52,7 @@ def links(archive: ZipFile, trip: dict) -> list[str]:
         or LICENSES[paths[p]["license_s"]] != trip["license"]
         for p in chosen
     ):
-        raise ValueError(f"Unexpected travel sources for {trip['source']}.")
+        raise ValueError(f"Unexpected travel sources for {trip['sources']}.")
     return ["https://live.staticflickr.com/" + p for p in chosen]
 
 

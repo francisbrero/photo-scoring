@@ -70,15 +70,24 @@ With one trip left out at a time, this found **118/150** first-edit picks, inclu
 
 For this check use up to two new contributors per development city, ordered by a hash of the contributor identifier, pooling their days in that city. Require at least two days available, 100 distinct retrievable frames and a single eligible licence per contributor. Keep the same ten-frame brief and 30 reviews per trip.
 
+| Method | Hits by trip at 30 | Total | Trips reaching 9 | Overlap at 5 | Hits in 10 | Total frames to ninth pick |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Apple Vision | 5, 1, 3, 3, 6, 5, 1, 3 | 27/80 | 0/8 | 5/40 | 17/80 | 643 |
+| Curator | 3, 6, 5, 5, 7, 6, 6, 4 | 42/80 | 0/8 | 8/40 | 21/80 | 547 |
+| Second rule without variety | 8, 7, 6, 7, 8, 6, 7, 4 | 53/80 | 0/8 | 12/40 | 30/80 | 387 |
+| Second rule with variety | 9, 7, 7, 7, 8, 7, 7, 8 | 60/80 | 1/8 | 14/40 | 35/80 | 324 |
+
+The eight trips in order are two each from Amsterdam, Paris, Tokyo and Venice. After 30 reviews per trip, the second rule with variety had **75% recall and 25% precision**. The ninth choices were at positions 16, 52, 44, 35, 53, 50, 43 and 31. Only the first trip passed. All eight trips are now development data.
+
 ## Reproduce the development control
 
-The [source manifest](editor-development.json) credits each contributor and identifies the published city album and licence in the [Hacettepe archive](https://hucvl.github.io/visual-storygraphs/). For the fourteen extra albums, sort eligible Flickr paths by their SHA-256 digest. The zero-based exclusions record unavailable or duplicate frames at collection time. Refuse changes to the complete set of 100 distinct photos. The [choices](editor-choices.json) use **one-based** positions in ascending order of the content hash. The strongest five come first. The photo files and caches stay outside Git.
+The [source manifest](editor-development.json) credits each contributor and identifies their city albums and licence in the [Hacettepe archive](https://hucvl.github.io/visual-storygraphs/). For the 22 extra albums, sort eligible Flickr paths by their SHA-256 digest. The zero-based exclusions record unavailable or duplicate frames at collection time. Refuse changes to the complete set of 100 distinct photos. The [choices](editor-choices.json) use **one-based** positions in ascending order of the content hash. The strongest five come first. The photo files and caches stay outside Git.
 
-Start with the three [travel albums](ALBUMS.md) and an installed [Curator](../../README.md). Run from the repository root. The first command downloads only missing extra albums. Omit `--download` to verify all fifteen development trips offline.
+Start with the three [travel albums](ALBUMS.md) and an installed [Curator](../../README.md). Run from the repository root. The first command downloads only missing extra albums. Omit `--download` to verify all 23 development trips offline.
 
 ```sh
 uv run --frozen python -m evals.selection.editor_albums --download
 uv run --offline --frozen --extra curator python -m evals.selection.editor --backend curator
 ```
 
-This ranks every trip before opening the numbered choices. It uses an isolated cache in `build/recall-lab/editor`. The 15-trip Curator control found 85 of 150 exact picks, with zero trips reaching nine. The first and second development groups include 52 and 33 matches respectively. A ranking trained on these trips requires a separate set of test photos to assess generalization.
+This ranks every trip before opening the numbered choices. It uses an isolated cache in `build/recall-lab/editor`. The complete Curator control found **127 of 230** exact picks, with zero trips reaching nine. The three groups include 52, 33 and 42 matches respectively. A ranking trained on these trips requires a separate set of test photos to assess generalization.

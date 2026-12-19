@@ -67,8 +67,9 @@ def test_development_manifest_and_cell_numbers():
     assert len({t["credit"] for t in trips.values()}) == len(trips)
     assert len({digest for _, digest in inputs.values()}) == len(inputs)
     assert all(
-        t["source"].split("/")[0] not in {"Istanbul", "New York"}
+        source.split("/")[0] not in {"Istanbul", "New York"}
         for t in trips.values()
+        for source in t["sources"]
     )
     for numbers in picks.values():
         assert len(editor.reference(IDS, numbers)) == 10
@@ -79,15 +80,22 @@ def test_repeat_edit_does_not_replace_the_primary_reference():
     repeated = json.loads(
         Path(editor.__file__).with_name("editor-repeat.json").read_text()
     )
-    assert repeated.keys() == original.keys()
+    assert set(repeated) == {k for k in original if not k.startswith("mix-")}
     for numbers in repeated.values():
         editor.reference(IDS, numbers)
-    assert sum(len(set(row) & set(repeated[k])) for k, row in original.items()) == 100
+    assert (
+        sum(
+            len(set(row) & set(repeated[k]))
+            for k, row in original.items()
+            if k in repeated
+        )
+        == 100
+    )
 
 
 def test_sources_require_the_recorded_photographer_and_licence():
     trip = {
-        "source": "Town/7",
+        "sources": ["Town/7"],
         "credit": "https://www.flickr.com/photos/editor/",
         "license": "CC BY",
         "skip": [3],
