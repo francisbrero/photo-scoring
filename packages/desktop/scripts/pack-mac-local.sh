@@ -22,11 +22,30 @@ if [ ! -e "$shortcut" ] && [ ! -L "$shortcut" ]; then
   ln -s "../desktop/$app" "$shortcut"
 fi
 archive='Photo-Scorer-mac-arm64.zip'
+launcher='Open Photo Scorer.alias'
 report='Photo-Scorer-Selection-Eval.html'
 staging=$(mktemp -d 'release/archive.XXXXXXXX')
+# A .app bundle and a symlink to it are both directories. Make a regular
+# Finder alias for file links, without asking for permission to control Finder.
+/usr/bin/osascript -l JavaScript - "$PWD/$app" "$PWD/$staging/$launcher" <<'JXA'
+ObjC.import('Foundation');
+function run(argv) {
+    const app = $.NSURL.fileURLWithPath(argv[0]);
+    const alias = $.NSURL.fileURLWithPath(argv[1]);
+    const error = Ref();
+    const data = app.bookmarkDataWithOptionsIncludingResourceValuesForKeysRelativeToURLError(
+        $.NSURLBookmarkCreationSuitableForBookmarkFile, $(), $(), error
+    );
+    if (data.isNil() || !$.NSURL.writeBookmarkDataToURLOptionsError(data, alias, 0, error)) {
+        throw new Error(ObjC.unwrap(error[0].localizedDescription));
+    }
+}
+JXA
+test -f "$staging/$launcher"
 cp dist/renderer/selection-report.html "$staging/$report"
 ditto -c -k --sequesterRsrc --keepParent "$app" "$staging/$archive"
 mv "$staging/$archive" "../release/$archive"
+mv "$staging/$launcher" "../release/$launcher"
 mv "$staging/$report" "../release/$report"
 rmdir "$staging"
-printf 'Built %s, %s and %s\n' "$app" "../release/$archive" "../release/$report"
+printf 'Built %s, %s, %s and %s\n' "$app" "../release/$launcher" "../release/$archive" "../release/$report"

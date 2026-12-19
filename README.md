@@ -38,7 +38,7 @@ npm run build
 npm start
 ```
 
-For a self-contained macOS build see [local Apple Silicon packaging](packages/desktop/README.md#local-apple-silicon-package). A local build puts an app shortcut, ZIP and offline selection report in `packages/release`. The browser's **Settings → Get desktop app** link checks GitHub for published installers.
+For a self-contained macOS build see [local Apple Silicon packaging](packages/desktop/README.md#local-apple-silicon-package). Double-click `packages/release/Open Photo Scorer.alias` in Finder to launch a local build. The same folder contains a ZIP and the offline selection report. The browser's **Settings → Get desktop app** link checks GitHub for published installers.
 
 ## Work from the command line
 

@@ -154,4 +154,6 @@ npm run pack:mac:local
 PHOTO_SCORE_TEST_PACKAGED=1 npm run test:e2e
 ```
 
-The output is `release/mac-arm64/Photo Scorer.app`. At the repository level, `packages/release` contains a shortcut to that app, a standalone `Photo-Scorer-mac-arm64.zip` and `Photo-Scorer-Selection-Eval.html`. The archive excludes weights and PyTorch. Ad hoc signing is suitable for local testing. Distribution needs a separate signing and notarization process. Verify each target OS before shipping.
+The output is `release/mac-arm64/Photo Scorer.app`. In Finder, double-click `packages/release/Open Photo Scorer.alias` to launch it. Use this alias for local file links. A macOS app bundle is a directory, so a link to `Photo Scorer.app` can give a “path is not a file” error. From the repository root you can also run `open "packages/release/Photo Scorer.app"`.
+
+The alias points to this build on this Mac. To copy the app elsewhere, use `packages/release/Photo-Scorer-mac-arm64.zip`. The archive excludes weights and PyTorch. The same folder contains the offline report `Photo-Scorer-Selection-Eval.html`. Ad hoc signing is suitable for local testing. Distribution needs a separate signing and notarization process. Verify each target OS before shipping.
