@@ -68,6 +68,34 @@ test('a tied comparison can reveal different keepers one photo at a time', async
     });
     await expect(gain).toHaveText('+2');
     await expect(loss).toHaveText('−2');
+    // The top frame is a keeper. Changing the comparison must not rerank,
+    // open the other suggestions or alter the original six-photo test.
+    const cutoff = keeperTest.getByLabel('Review cutoff');
+    await expect(cutoff).toHaveValue('30%');
+    await cutoff.selectOption('5%');
+    await expect(keeperTest).toContainText('Recall at 1 photo');
+    await expect(keeperTest).not.toContainText('Combining all');
+    await expect(keeperTest.getByRole('row', { name: /^Quick · Standout/ })).toContainText('25%');
+    const lostOne = technical.getByRole('button', {
+      name: /Show 1 keeper found by Quick · Standout and missed by Technical quality at 5%/,
+    });
+    await expect(lostOne).toHaveText('−1');
+    expect(seen.size).toBe(0);
+    await button('Explore results').click();
+    const report = window.frameLocator('iframe[title="Selection results"]');
+    await expect(report.locator('#testBudgetLabel')).toHaveText('5%');
+    await expect(report.locator('#personalHits')).toContainText('1 of 4 found');
+    await expect(report.locator('#original')).toContainText('2 of 4 found in 6');
+    await window.getByRole('button', { name: 'Close report' }).click();
+    await lostOne.click();
+    await expect(preview).toContainText('At 5%, Quick · Standout found this keeper.');
+    await expect(preview).toContainText('at 5% · 1 photo per ranking');
+    await expect(preview.getByRole('status')).toContainText('6 of 20 shown');
+    await window.keyboard.press('Escape');
+    await cutoff.selectOption('30%');
+    await expect(keeperTest).toContainText('2 of 4 keepers found');
+    await expect(loss).toHaveText('−2');
+    seen.clear();
     await dialog.locator('img').evaluateAll(async (images: HTMLImageElement[]) => {
       await Promise.all(images.map((image) => image.decode()));
     });

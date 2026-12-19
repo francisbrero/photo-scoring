@@ -198,7 +198,7 @@
           <label>Collection <select id="personalScope"></select></label>
           <span class="hint" id="original" hidden></span>
           <label id="fileBudget">Review budget per collection
-            <select id="personalBudget"><option>10%</option><option>20%</option><option selected>30%</option></select>
+            <select id="personalBudget"><option id="personalFive">5%</option><option>10%</option><option>20%</option><option selected>30%</option></select>
           </label>
           <span class="hint" id="groupMode"></span>
         </div>
@@ -588,6 +588,7 @@
           : 'Choose a ranking to see how it did on each shoot. Only rankings present in every selected export appear here.');
         if(primary && personalRankers.includes(primary)){
           if(initial && curves){
+            if([5,10,20,30].includes(initial.comparisonRate))el('testBudget').value=initial.comparisonRate;
             const {hits,reviewed,shown,previews,changed}=initial, {total,picks,late}=files[0];
             if(![hits,reviewed,shown].every(Number.isSafeInteger) || hits<0 ||
               hits>picks || hits>reviewed || reviewed>shown || shown>total ||
@@ -637,6 +638,10 @@
       const selected=Number(el('personalScope').value);
       const rows=files.filter(r=>!selected||r.number===selected);
       const live=!el('personalCurve').hidden;
+      // Older exports have no 5% measurement. Never infer it from 10%.
+      const hasFive=rows.every(r=>r.scores.values().next().value.atFive!==undefined);
+      el('personalFive').disabled=!hasFive;
+      if(!hasFive && el('personalBudget').value==='5%')el('personalBudget').value='30%';
       const budget=live?+el('testBudget').value:parseInt(el('personalBudget').value,10);
       const options=compareCollections(rows,personalRankers,budget);
       const result=options.find(r=>r.method===activeMethod) || options[0];

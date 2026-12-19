@@ -9,6 +9,7 @@ interface Props {
     counts: string;
     curves: number[][];
     initial: {
+      comparisonRate: number;
       hits: number;
       reviewed: number;
       shown: number;

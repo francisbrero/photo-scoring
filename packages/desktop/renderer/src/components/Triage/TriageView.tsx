@@ -467,6 +467,7 @@ export function TriageView({
                 <Shortlist
                   draft={draft}
                   results={results}
+                  target={target}
                   selected={selected}
                   toggle={toggle}
                   keeperCopy={keeperCopy}

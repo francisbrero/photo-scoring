@@ -141,7 +141,7 @@ uv run --frozen --extra local photo-score triage -i ./photos -o ./ai-picks --top
 
 All offline methods use the same ranking functions as desktop **Triage**. The CLI defaults to `quick` for pixel estimates. `local` uses downloaded Qwen. With these two, choose `standout` for aesthetics (the CLI default), `quality` for technical measurements or `portfolio` for the combined rating. To match the grid, use `--aesthetic-weight` with the slider percentage. This selects Portfolio, assigns the remaining weight to technical quality and keeps the library's threshold penalties. Duplicate contents count once. The CLI creates symlinks in a dedicated output folder. See [triage evaluation](evals/triage/README.md) for the comparison with an AI editor.
 
-After running one or more modes, choose **Compare saved rankings** in a keeper test, or use the following commands. Each method gets its own budget at 10%, 20% and 30%. This uses complete saved scores, even after deleting a model. The desktop comparison follows the burst setting of the current run. To group frames in the CLI add `--group-similar`. Selecting a method on this test makes the results exploratory. Use a different shoot to measure how well it transfers.
+After running one or more modes, choose **Compare saved rankings** in a keeper test, or use the following commands. The table counts exact matches at 5%, 10%, 20% and 30% of each collection. On desktop, **Review cutoff** starts at your actual shortlist size. Switch cutoffs or choose a reference to see which keepers each ranking gains and loses. The CLI uses the 30% limit unless you pass `--top`. Use `--against` with a name from the table. This uses complete saved scores, even after deleting a model. The desktop comparison follows the burst setting of the current run. To group frames in the CLI add `--group-similar`. Selecting a method on this test makes the results exploratory. Use a different shoot to measure how well it transfers.
 
 On a first test, the desktop can run Quick estimates and Apple Vision alongside your chosen method. On the CLI, add `--include-builtins` to `compare` to fill any missing scores from these built-in methods. This works even before you've created a shortlist. Apple Vision runs only on supported Macs. No weights are downloaded and the answer key stays out of the scoring process.
 
@@ -149,6 +149,7 @@ To compare installed models in the same pass, check **Compare with Curator** or 
 
 ```sh
 uv run --frozen --offline photo-score compare -i ./photos --check-blind
+uv run --frozen --offline photo-score compare -i ./photos --check-blind --top 5% --against "Apple Vision"
 uv run --frozen --offline photo-score compare -i ./photos --check-blind --keeper-ranks
 uv run --frozen --offline photo-score compare -i ./photos --keepers ./my-original-picks --include-builtins
 uv run --frozen --offline --extra curator --extra local photo-score compare -i ./photos --check-blind --include-builtins --include-curator --include-qwen
@@ -157,9 +158,9 @@ uv run --frozen --offline photo-score compare -i ./photos --check-blind --group-
 
 To investigate a miss, open a keeper in the desktop preview and choose **Compare ranks**. The CLI equivalent, `--keeper-ranks`, lists the relative path of each keeper and the position it received from each method, starting at rank 1. This is a private, local view.
 
-With two or more complete rankings, the desktop and `photo-score compare` also show the number of distinct photos across all 30% lists, how many keepers they cover and how many every method missed. This larger set usually exceeds the budget. The desktop lets you inspect those shared misses one at a time without opening the whole set.
+At the 30% cutoff, the desktop and `photo-score compare` also show the number of distinct photos across all 30% lists, how many keepers they cover and how many every method missed. This larger set usually exceeds the budget. The desktop lets you inspect those shared misses one at a time without opening the whole set.
 
-Use **Export comparison** or `--csv` to save just the counts and method names. Each row includes two 0/1 flags. `group_similar` records the burst setting. `exploratory` flags a late or changed answer key on this device. These files contain no photos, paths, identifiers or individual decisions.
+Use **Export comparison** or `--csv` to save just the counts and method names. The CSV has four fixed budgets. Each percentage rounds down, even when a small single shortlist has a one-photo minimum. A custom cutoff and reference only affect the interactive and text views. Each row includes two 0/1 flags. `group_similar` records the burst setting. `exploratory` flags a late or changed answer key on this device. These files contain no photos, paths, identifiers or individual decisions.
 
 ### Test several shoots together
 

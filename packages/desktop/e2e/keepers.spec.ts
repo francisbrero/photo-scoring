@@ -305,11 +305,11 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     const csv = (await fs.readFile(summary, 'utf8')).trim().split(/\r?\n/);
     expect(csv).toHaveLength(4);
     expect(csv[0]).toBe(
-      '"total_input","keeper_count","group_similar","exploratory","budget_at_10","budget_at_20","budget_at_30","method","hits_at_10","hits_at_20","hits_at_30","min_review_for_90"',
+      '"total_input","keeper_count","group_similar","exploratory","budget_at_10","budget_at_20","budget_at_30","method","hits_at_10","hits_at_20","hits_at_30","min_review_for_90","budget_at_5","hits_at_5"',
     );
     for (const row of csv.slice(1)) {
       expect(row).toMatch(
-        /^"10","2","1","0","1","2","3","(Quick · (Portfolio|Standout)|Technical quality)","\d","\d","\d","\d+"$/,
+        /^"10","2","1","0","1","2","3","(Quick · (Portfolio|Standout)|Technical quality)","\d","\d","\d","\d+","0","0"$/,
       );
     }
     await window.screenshot({ path: info.outputPath('rankings.png'), scale: 'css' });

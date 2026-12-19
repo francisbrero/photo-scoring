@@ -6,6 +6,7 @@ import type { RankDifference } from './ReviewPreview';
 import { SelectionReport, type ShortlistPreviews } from './SelectionReport';
 
 interface Props {
+  target: string;
   primary: string;
   rows: ComparisonRow[];
   keeperRanks: TriageResults['saved_keeper_ranks'];
@@ -20,6 +21,7 @@ interface Props {
 }
 
 export function SavedRankings({
+  target,
   primary,
   rows,
   keeperRanks,
@@ -36,10 +38,29 @@ export function SavedRankings({
   const [baseline, setBaseline] = useState(primary);
   const reference = rows.find((row) => row.method === baseline) ?? rows[0];
   const keepers = Object.values(keeperRanks);
+  // The actual shortlist can be a custom count, include a one-photo minimum,
+  // or have fewer scored photos than requested. Keep the 30% limit fixed.
+  const cutoffs = [5, 10, 20, 30].map((rate) => ({
+    rate,
+    label: `${rate}%`,
+    size: Math.floor((total * rate) / 100),
+  }));
+  const initial = cutoffs.find((c) => c.label === target && c.size === report.reviewed) ?? {
+    rate: 0,
+    label: 'the initial cutoff',
+    size: report.reviewed,
+  };
+  if (!initial.rate) cutoffs.unshift(initial);
+  const [cutoffLabel, setCutoffLabel] = useState(initial.label);
+  const cutoff = cutoffs.find((c) => c.label === cutoffLabel) ?? initial;
+
+  function hits(method: string, size: number) {
+    return keepers.filter((ranks) => ranks[method] <= size).length;
+  }
 
   function inspectButton(count: number, foundBy: string, missedBy: string, sign: string) {
     if (!count) return <span className="text-gray-400">{sign}0</span>;
-    const label = `Show ${count} ${count === 1 ? 'keeper' : 'keepers'} found by ${foundBy} and missed by ${missedBy} at 30%`;
+    const label = `Show ${count} ${count === 1 ? 'keeper' : 'keepers'} found by ${foundBy} and missed by ${missedBy} at ${cutoff.label}`;
     return (
       <button
         type="button"
@@ -50,11 +71,10 @@ export function SavedRankings({
           const ids = Object.keys(keeperRanks)
             .filter(
               (id) =>
-                keeperRanks[id][foundBy] <= report.budget &&
-                keeperRanks[id][missedBy] > report.budget,
+                keeperRanks[id][foundBy] <= cutoff.size && keeperRanks[id][missedBy] > cutoff.size,
             )
             .sort((a, b) => keeperRanks[a][foundBy] - keeperRanks[b][foundBy]);
-          inspect(ids, { foundBy, missedBy });
+          inspect(ids, { foundBy, missedBy, cutoff });
         }}
       >
         {sign}
@@ -63,19 +83,20 @@ export function SavedRankings({
     );
   }
 
-  function difference(row: ComparisonRow) {
+  function difference(row: ComparisonRow, found: number) {
     if (row === reference) return 'Reference';
+    const referenceHits = hits(reference.method, cutoff.size);
     const shared = keepers.filter(
-      (ranks) => ranks[row.method] <= report.budget && ranks[reference.method] <= report.budget,
+      (ranks) => ranks[row.method] <= cutoff.size && ranks[reference.method] <= cutoff.size,
     ).length;
-    if (shared === row.hits_at_30 && shared === reference.hits_at_30) {
+    if (shared === found && shared === referenceHits) {
       return shared ? 'Same keepers' : 'Both missed all';
     }
     return (
       <>
-        {inspectButton(row.hits_at_30 - shared, row.method, reference.method, '+')}
+        {inspectButton(found - shared, row.method, reference.method, '+')}
         {' / '}
-        {inspectButton(reference.hits_at_30 - shared, reference.method, row.method, '−')}
+        {inspectButton(referenceHits - shared, reference.method, row.method, '−')}
       </>
     );
   }
@@ -106,6 +127,8 @@ export function SavedRankings({
         'hits_at_20',
         'hits_at_30',
         'min_review_for_90',
+        'budget_at_5',
+        'hits_at_5',
       ],
       ...rows.map((r) => [
         ...counts,
@@ -114,6 +137,8 @@ export function SavedRankings({
         r.hits_at_20,
         r.hits_at_30,
         r.min_review_for_90,
+        Math.floor(total / 20),
+        hits(r.method, Math.floor(total / 20)),
       ]),
     ];
   }
@@ -130,6 +155,7 @@ export function SavedRankings({
       counts: csvText(reportRows()),
       curves,
       initial: {
+        comparisonRate: cutoff.rate || 30,
         hits: report.hits,
         reviewed: report.reviewed,
         shown: reviewCount,
@@ -157,24 +183,39 @@ export function SavedRankings({
           </p>
         ) : (
           <div className="mt-2">
-            <p className="text-xs text-gray-300">
-              Keepers found in the first {Math.floor(total / 10)}, {Math.floor(total / 5)} and{' '}
-              {report.budget} photos. Each ranking uses its own review budget.
-            </p>
-            {rows.length > 1 && (
-              <label className="mt-2 flex flex-wrap items-center gap-2 text-xs text-gray-300">
-                Keepers gained and lost at 30% compared with
+            <div className="flex flex-wrap items-center gap-3 text-xs text-gray-300">
+              <label className="inline-flex items-center gap-2">
+                Review cutoff
                 <select
                   className="rounded-md border border-gray-600 bg-gray-800 px-2 py-1 text-white"
-                  value={reference.method}
-                  onChange={(event) => setBaseline(event.target.value)}
+                  value={cutoff.label}
+                  onChange={(event) => setCutoffLabel(event.target.value)}
                 >
-                  {rows.map(({ method }) => (
-                    <option key={method}>{method}</option>
+                  {cutoffs.map((item) => (
+                    <option key={item.label} value={item.label}>
+                      {item.rate ? item.label : 'Shortlist'} · {item.size}{' '}
+                      {item.size === 1 ? 'photo' : 'photos'}
+                      {item === initial && item.rate ? ' (shortlist)' : ''}
+                    </option>
                   ))}
                 </select>
               </label>
-            )}
+              {rows.length > 1 && (
+                <label className="inline-flex flex-wrap items-center gap-2">
+                  Compared with
+                  <select
+                    aria-label={`Keepers gained and lost at ${cutoff.label} compared with`}
+                    className="rounded-md border border-gray-600 bg-gray-800 px-2 py-1 text-white"
+                    value={reference.method}
+                    onChange={(event) => setBaseline(event.target.value)}
+                  >
+                    {rows.map(({ method }) => (
+                      <option key={method}>{method}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
             <div className="overflow-x-auto">
               <table
                 aria-label="Saved rankings"
@@ -185,17 +226,20 @@ export function SavedRankings({
                     <th scope="col" className="py-2 text-left font-medium">
                       Ranking
                     </th>
+                    {cutoffs.map((item) => (
+                      <th
+                        key={item.label}
+                        scope="col"
+                        className={
+                          item === cutoff ? 'font-semibold text-violet-200' : 'font-medium'
+                        }
+                        title={`Keepers found in ${item.size} of ${total} photos`}
+                      >
+                        {item.rate ? item.label : 'Shortlist'}
+                      </th>
+                    ))}
                     <th scope="col" className="font-medium">
-                      10%
-                    </th>
-                    <th scope="col" className="font-medium">
-                      20%
-                    </th>
-                    <th scope="col" className="font-medium text-violet-200">
-                      30%
-                    </th>
-                    <th scope="col" className="font-medium">
-                      Recall at 30%
+                      Recall at {cutoff.size} {cutoff.size === 1 ? 'photo' : 'photos'}
                     </th>
                     {rows.length > 1 && (
                       <th scope="col" className="font-medium">
@@ -209,18 +253,22 @@ export function SavedRankings({
                 </thead>
                 <tbody className="divide-y divide-gray-800">
                   {rows.map((row) => {
+                    const found = hits(row.method, cutoff.size);
                     const value =
-                      ((100 * row.hits_at_30) / report.keeper_count)
-                        .toFixed(2)
-                        .replace(/\.?0+$/, '') + '%';
+                      ((100 * found) / report.keeper_count).toFixed(2).replace(/\.?0+$/, '') + '%';
                     return (
                       <tr key={row.method}>
                         <th scope="row" className="py-2 text-left font-medium">
                           {row.method}
                         </th>
-                        <td>{row.hits_at_10}</td>
-                        <td>{row.hits_at_20}</td>
-                        <td className="font-semibold text-violet-200">{row.hits_at_30}</td>
+                        {cutoffs.map((item) => (
+                          <td
+                            key={item.label}
+                            className={item === cutoff ? 'font-semibold text-violet-200' : ''}
+                          >
+                            {item === cutoff ? found : hits(row.method, item.size)}
+                          </td>
+                        ))}
                         <td>
                           <div className="flex items-center justify-end gap-2">
                             <span className="h-1 w-16 overflow-hidden rounded-full bg-gray-700">
@@ -233,7 +281,7 @@ export function SavedRankings({
                           </div>
                         </td>
                         {rows.length > 1 && (
-                          <td className="whitespace-nowrap pl-2">{difference(row)}</td>
+                          <td className="whitespace-nowrap pl-2">{difference(row, found)}</td>
                         )}
                         <td>{row.min_review_for_90}</td>
                       </tr>
@@ -242,7 +290,7 @@ export function SavedRankings({
                 </tbody>
               </table>
             </div>
-            {combined && (
+            {combined && cutoff.rate === 30 && (
               <p className="mt-2 text-sm text-gray-300">
                 Combining all {rows.length} lists at 30% would show {combined.reviewed} of {total}{' '}
                 photos and find {combined.hits} of {report.keeper_count}{' '}
@@ -260,14 +308,14 @@ export function SavedRankings({
             )}
             <div className="flex items-center flex-wrap gap-3 mt-2 text-xs text-gray-400">
               <p className="grow basis-64">
-                Complete offline reviews only.{' '}
-                {groupSimilar ? 'One per burst first.' : 'Grouping is off.'} Select a gain or loss
-                to review those keepers. Each new photo counts toward your budget.
+                Keepers found per ranking.{' '}
+                {groupSimilar ? 'One per burst first.' : 'Grouping is off.'} Changing the cutoff
+                leaves your test unchanged. Opening a new keeper counts toward your budget.
               </p>
               <SelectionReport summary={summary} />
               <button
                 type="button"
-                title="Save aggregate counts without photos, filenames or IDs"
+                title="Save standard 5%, 10%, 20% and 30% counts without photos, filenames or IDs"
                 className="inline-flex items-center gap-1 shrink-0 text-violet-300 hover:underline"
                 onClick={() => downloadCsv(reportRows(), 'keeper-comparison.csv')}
               >

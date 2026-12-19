@@ -94,15 +94,17 @@ export function parseComparison(csv, methods, curves) {
     .replace(/^\uFEFF/, '')
     .trimEnd()
     .split(/\r?\n/);
-  check(lines.shift() === header && lines.length > 0 && lines.length <= methods.length);
+  const columns = lines.shift();
+  const includesFive = columns === header + ',"budget_at_5","hits_at_5"';
+  check((includesFive || columns === header) && lines.length > 0 && lines.length <= methods.length);
   if (curves !== undefined) check(Array.isArray(curves) && curves.length === lines.length);
   const scores = new Map();
   let settings;
   for (const [index, line] of lines.entries()) {
     // All fields are quoted. None of the supported names can contain commas or quotes.
     const fields = line.split(',');
-    check(fields.length === 12);
-    const [total, picks, grouped, late, ten, twenty, thirty, name, a, b, c, needed] = fields.map(
+    check(fields.length === (includesFive ? 14 : 12));
+    const [total, picks, grouped, late, ten, twenty, thirty, name, a, b, c, needed, five, atFive] = fields.map(
       (s, i) => {
         if (i === 7) {
           const method = methods.find((m) => s === '"' + m + '"');
@@ -122,7 +124,7 @@ export function parseComparison(csv, methods, curves) {
     check(ten === Math.floor(total / 10) && twenty === Math.floor(total / 5));
     check(thirty === Math.floor((total * 3) / 10));
 
-    // The first position reaching the target must agree with all three
+    // The first position reaching the target must agree with all saved
     // prefixes. Between two positions there can be at most one hit per slot.
     const target = Math.ceil((9 * picks) / 10);
     check(needed >= target && needed <= total);
@@ -136,6 +138,11 @@ export function parseComparison(csv, methods, curves) {
       [total, picks],
     ];
     const scoresForMethod = { hits: [a, b, c], needed };
+    if (includesFive) {
+      check(five === Math.floor(total / 20));
+      points.push([five, atFive]);
+      scoresForMethod.atFive = atFive;
+    }
     if (curves !== undefined) {
       // The open desktop test can supply extra counts in 5% increments.
       // Every point must agree with the CSV and the first crossing of 90%.
@@ -160,7 +167,8 @@ export function parseComparison(csv, methods, curves) {
 }
 
 export function hitsAt(scores, budget) {
-  const found = scores.curve ? scores.curve[budget / 5 - 1] : scores.hits[budget / 10 - 1];
+  const found = scores.curve ? scores.curve[budget / 5 - 1]
+    : budget === 5 ? scores.atFive : scores.hits[budget / 10 - 1];
   if (found === undefined) throw new Error('No recorded result at this review budget.');
   return found;
 }

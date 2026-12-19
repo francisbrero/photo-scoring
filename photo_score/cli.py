@@ -1088,6 +1088,20 @@ def compare(
     check_blind: Annotated[
         bool, typer.Option("--check-blind", help="Use the sealed desktop review.")
     ] = False,
+    top: Annotated[
+        str | None,
+        typer.Option(
+            "--top",
+            help="Compare at this triage size, e.g. 5% or 8 photos. Defaults to the strict 30% limit.",
+        ),
+    ] = None,
+    against: Annotated[
+        str | None,
+        typer.Option(
+            "--against",
+            help="Show keepers gained and lost versus a saved ranking, e.g. 'Apple Vision'.",
+        ),
+    ] = None,
     per_folder: Annotated[
         bool,
         typer.Option("--per-folder", help="Compare each containing folder separately."),
@@ -1157,6 +1171,10 @@ def compare(
         raise typer.BadParameter("Choose either --keepers or --check-blind.")
     if csv_output and keeper_ranks:
         raise typer.BadParameter("Use --keeper-ranks separately from --csv.")
+    if csv_output and (top is not None or against is not None):
+        raise typer.BadParameter(
+            "CSV includes fixed 5%, 10%, 20% and 30% budgets. Use --top and --against in the text view."
+        )
     try:
         if keepers:
             check_separate_folders(input_dir, keepers)
@@ -1164,7 +1182,9 @@ def compare(
         records = unique_photos(
             discover_images(input_dir, strict=True), separate_folders=split
         )
-        scopes = collections(records, "30%", per_folder=split)
+        scopes = collections(
+            records, top if top is not None else "30%", per_folder=split
+        )
         if folder is not None:
             scopes = [scope for scope in scopes if scope.name == str(Path(folder))]
             if not scopes or not folder.strip():
@@ -1199,6 +1219,12 @@ def compare(
                 if ids
                 else None
             )
+            if details and details.rows and against is not None:
+                methods = [row.method for row in details.rows]
+                if against not in methods:
+                    raise ValueError(
+                        f"Choose a complete saved ranking for --against from {', '.join(methods)}."
+                    )
             comparisons.append((scope, len(ids), details))
     except (OSError, ValueError, PhotoChangedError, InferenceError) as exc:
         raise typer.BadParameter(str(exc)) from exc
@@ -1232,6 +1258,10 @@ def compare(
                 exploratory=exploratory,
                 csv_output=csv_output,
                 keeper_ranks=keeper_ranks,
+                cutoff=scope.target
+                if top is not None
+                else len(scope.records) * 3 // 10,
+                against=against,
             )
 
 
@@ -1244,9 +1274,17 @@ def _print_comparison(
     exploratory: bool,
     csv_output: bool,
     keeper_ranks: bool,
+    cutoff: int,
+    against: str | None,
 ) -> None:
     total = len(records)
     rows, positions, combined = details
+    five, ten, twenty, thirty = total // 20, total // 10, total // 5, total * 3 // 10
+    label = "30%" if cutoff == thirty else f"rank {cutoff}"
+
+    def found_by(method: str, size: int) -> set[str]:
+        return {key for key, ranks in positions.items() if ranks[method] <= size}
+
     if csv_output:
         import csv
         import sys
@@ -1262,6 +1300,8 @@ def _print_comparison(
                 "budget_at_20",
                 "budget_at_30",
                 *rows[0].model_dump(),
+                "budget_at_5",
+                "hits_at_5",
             ]
         )
         for row in rows:
@@ -1271,10 +1311,12 @@ def _print_comparison(
                     n,
                     int(group_similar),
                     int(exploratory),
-                    total // 10,
-                    total // 5,
-                    total * 3 // 10,
+                    ten,
+                    twenty,
+                    thirty,
                     *row.model_dump().values(),
+                    five,
+                    len(found_by(row.method, five)),
                 ]
             )
         return
@@ -1283,34 +1325,52 @@ def _print_comparison(
         f"Grouping {'on' if group_similar else 'off'}."
     )
     typer.echo(
-        f"Keepers found in first {total // 10}, {total // 5} and {total * 3 // 10} photos."
+        f"Fixed budgets of {five}, {ten}, {twenty} and {thirty} photos. "
+        f"Comparing the first {cutoff} {'photo' if cutoff == 1 else 'photos'} per ranking."
     )
-    typer.echo(
-        f"{'Ranking':26} {'10%':>6} {'20%':>6} {'30%':>6} {'Recall at 30%':>15} {'To 90%':>8}"
+    reference = found_by(against, cutoff) if against else set()
+    if against:
+        typer.echo(f"Keepers gained / lost compared with {against}.")
+    width = max(26, max(len(row.method) for row in rows))
+    header = (
+        f"{'Ranking':{width}} {'5%':>5} {'10%':>5} {'20%':>5} {'30%':>5}"
+        f" {'Found':>9} {'Recall':>8} {'To 90%':>8}"
     )
+    typer.echo(header + ("   Gained / lost" if against else ""))
     for r in rows:
+        hits = found_by(r.method, cutoff)
+        fraction = f"{len(hits)}/{n}"
+        change = ""
+        if against:
+            change = (
+                "   Reference"
+                if r.method == against
+                else f"   +{len(hits - reference)} / -{len(reference - hits)}"
+            )
         typer.echo(
-            f"{r.method:26} {r.hits_at_10:6} {r.hits_at_20:6} {r.hits_at_30:6}"
-            f" {_test_percent(r.hits_at_30 / n):>15} {r.min_review_for_90:8}"
+            f"{r.method:{width}} {len(found_by(r.method, five)):5}"
+            f" {r.hits_at_10:5} {r.hits_at_20:5} {r.hits_at_30:5}"
+            f" {fraction:>9} {_test_percent(len(hits) / n):>8} {r.min_review_for_90:8}{change}"
         )
-    if combined:
+    if combined and cutoff == thirty:
         typer.echo(
             f"Combining all {len(rows)} lists at 30% would show "
-            f"{combined.reviewed}/{total} photos (budget {total * 3 // 10}) "
+            f"{combined.reviewed}/{total} photos (budget {thirty}) "
             f"and find {combined.hits}/{n} keepers. "
             f"{len(combined.missed_ids)} would still be missed."
         )
     if keeper_ranks:
         import json
 
-        budget = total * 3 // 10
-        typer.echo(f"Keeper ranks (first {budget} photos at 30%, best rank 1)")
+        typer.echo(
+            f"Keeper ranks (first {cutoff} {'photo' if cutoff == 1 else 'photos'} at {label}, best rank 1)"
+        )
         for record in records:
             ranks = positions.get(record.image_id)
             if ranks:
                 name = json.dumps(record.relative_path, ensure_ascii=False)
-                found = sum(rank <= budget for rank in ranks.values())
-                typer.echo(f"{name} · {found} of {len(ranks)} rankings at 30%")
+                found = sum(rank <= cutoff for rank in ranks.values())
+                typer.echo(f"{name} · {found} of {len(ranks)} rankings at {label}")
                 for method, rank in sorted(ranks.items(), key=lambda item: item[1]):
                     typer.echo(f"  {rank:6}  {method}")
 

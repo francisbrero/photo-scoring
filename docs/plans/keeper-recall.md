@@ -51,6 +51,7 @@ In a second check, two ten-photo folders each had three review slots. Opening th
 
 ## Assumptions and safeguards
 
+- **Equal-size comparisons.** Assume a shortlist comparison should start with the actual number of photos in the test. The four standard projections round down separately for each collection. A custom count, a one-photo minimum or an incomplete ranking can make the original shortlist a different size. Show that count separately. Switching the projection or reference leaves the original test fixed. Each extra photo opened still counts once. Older exports lack a 5% result, so never estimate it from their 10% counts.
 - **Library ranking.** After scoring an entire folder, assume a request for the top photos means the highest final scores with the active model and slider weights. Include each distinct original once, independent of filters. Show both grid and shortlist scores to one decimal place. Rank by the underlying values and use content order to break exact ties. Verify the complete snapshot before ranking. A missing review, a changed score or a new photo requires a refresh. Explicit grouping, separate folder limits and other ranking modes can change the order.
 - **Small trip edits.** Assume varied moments are useful for a short travel sequence. Offer Travel highlights as the regular starting point on supported Macs with Local estimates and no complete library. Keep the plain Apple Vision baseline for a new independent test. Reduce the influence of variety after the first 5% so that opening a longer shortlist can include strong alternate takes. A frame opened via a similar-frame link costs an extra review and cannot turn an initial miss into a hit. Editorial opinions on development material cannot establish personal recall.
 - On macOS, ignore a `._` metadata companion only when its header identifies [AppleDouble](https://datatracker.ietf.org/doc/html/rfc1740#appendix-B). Counting companions as photos would inflate the review budget. A real photo or broken original with the same prefix still counts.
@@ -72,6 +73,21 @@ In a second check, two ten-photo folders each had three review slots. Opening th
 - For the additional series, test all eligible unmarked individual photographs as one collection at floor(30% × N) and report the fraction of single-choice series won at rank one separately. Include all exact selected frames in the pooled denominator. A best-of-burst check does not demonstrate recall in an ordinary shoot. No method is tuned on those series.
 - On the seven remaining owner albums, Apple Vision found 88/143 and the blend found 92/143 within 438 reviews. Neither met the target on any album. The [photographer contact sheet pilot](../../evals/frames/README.md) with ten selected frames was harder. The blend recovered 2/10 in 25 slots with only four of nine scenes represented. Vision found 4/10. Single-image ratings can spend much of the budget on the same moment. This pilot is now a regression case.
 - [Feedback simulations](../../evals/selection/PERSONALIZATION.md) charged every keep/pass decision to the budget. Adding live feedback to the blend raised development hits from 142 to 144 of 205, with worse performance on some owners. Requiring full star ratings added no pooled hits. Do not silently learn from favorites or from the answer key.
+
+### Do scores relative to the rest of the shoot generalize?
+
+On December 19 we screened 308 configurations on the 16 development projects and seven development owner albums. We tried image measurements, saved offline scores and differences from visually similar neighbors. Each prediction excluded the photographer from training. We also kept two albums with shared scenes together. Each collection contributed equal weight, split equally between chosen and other frames. No personal photographs or selections went into the fits.
+
+Only one configuration gained at least eight submissions over the 75/25 Apple Vision and Curator blend, retained at least 142 owner choices and reduced the total reviews needed for 90% in both sets. It used within-collection percentiles, without the neighbor features. An Extra Trees classifier (160 trees, depth 9, minimum leaf 12, seed 483) supplied 75% of the final percentile score, with 25% from the original blend.
+
+| Collection group | Picks found by blend | Picks found by candidate | Reviews to 90%, blend | Reviews to 90%, candidate |
+|---|---:|---:|---:|---:|
+| 16 development projects | 66/153 | 74/153 | 2,246 | 2,069 |
+| 7 development albums | 142/205 | 143/205 | 851 | 777 |
+| 10 repeat projects | 36/88 | 37/88 | 1,207 | 1,182 |
+| 7 repeat albums | 92/143 | 88/143 | 927 | 973 |
+
+We froze the repeat rankings before counting matches. These collections had already been used to check other methods. At a separate 30% limit for each, three repeat projects improved and three got worse. The gain of one exact match fell short of the five required. The repeat albums lost four matches and needed 46 extra reviews. Keep this experiment out of the app.
 
 ## Four-shoot comparison
 

@@ -14,6 +14,20 @@ const line = (row) => row.map((field) => '"' + field + '"').join(',');
 const csv = (...rows) => [headers, ...rows].map(line).join('\r\n');
 const read = (...rows) => parseComparison(csv(...rows), methods);
 
+test('new comparisons measure the first 5% and old comparisons do not infer missing hits', () => {
+  const withFive = (budget, hits) => parseComparison([
+    line([...headers, 'budget_at_5', 'hits_at_5']),
+    line([20, 3, 0, 0, 2, 4, 6, methods[0], 1, 2, 3, 5, budget, hits]),
+  ].join('\n'), methods);
+  const old = read(first);
+  assert.equal(compareCollections([withFive(1, 1)], methods, 5)[0].found, 1);
+  assert.equal(compareCollections([withFive(1, 0)], methods, 5)[0].found, 0);
+  assert.equal(compareCollections([withFive(1, 1), old], methods, 10)[0].found, 2);
+  assert.throws(() => compareCollections([withFive(1, 1), old], methods, 5));
+  assert.throws(() => withFive(2, 1));
+  assert.throws(() => withFive(1, 2));
+});
+
 test('local edits work in personal reports without changing the published method list', () => {
   const allowed = personalMethods(methods);
   const names = ['Travel highlights', 'Library · Local estimate · 0% aesthetic', 'Library · Qwen · 100% aesthetic'];

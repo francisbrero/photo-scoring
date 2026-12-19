@@ -71,7 +71,10 @@ export function KeeperPosition({
   );
 }
 
-export type RankDifference = { foundBy: string; missedBy: string } | 'missed-by-all' | 'grouping';
+export type RankDifference =
+  | { foundBy: string; missedBy: string; cutoff: { label: string; size: number } }
+  | 'missed-by-all'
+  | 'grouping';
 
 export interface PreviewSelection {
   photos: TriagePhoto[];
@@ -116,6 +119,10 @@ export function ReviewPreview({
   const previousRank =
     report?.grouping?.gained[photo.image_id] ?? report?.grouping?.lost[photo.image_id];
   const ranks = Object.entries(keeperRanks[photo.image_id] ?? {}).sort((a, b) => a[1] - b[1]);
+  const cutoff =
+    typeof difference === 'object'
+      ? difference.cutoff
+      : { label: '30%', size: report?.budget ?? 0 };
 
   useEffect(() => {
     const node = dialog.current!;
@@ -220,7 +227,7 @@ export function ReviewPreview({
               </p>
             ) : (
               <p>
-                At 30%, <strong>{difference.foundBy}</strong> found this keeper.{' '}
+                At {cutoff.label}, <strong>{difference.foundBy}</strong> found this keeper.{' '}
                 <strong>{difference.missedBy}</strong> missed it.
               </p>
             )}
@@ -251,22 +258,22 @@ export function ReviewPreview({
         {comparing && report && ranks.length > 0 && (
           <section aria-label="Ranks for this keeper" className="bg-gray-900 px-5 py-3 text-sm">
             <p className="mb-2 text-gray-300" aria-live="polite">
-              Found by {ranks.filter(([, rank]) => rank <= report.budget).length} of {ranks.length}{' '}
-              at 30% · {report.budget} {report.budget === 1 ? 'photo' : 'photos'} per ranking
+              Found by {ranks.filter(([, rank]) => rank <= cutoff.size).length} of {ranks.length} at{' '}
+              {cutoff.label} · {cutoff.size} {cutoff.size === 1 ? 'photo' : 'photos'} per ranking
             </p>
             <ol className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-5 gap-y-1">
               {ranks.map(([method, rank]) => (
                 <li
                   key={method}
                   className={`flex items-center justify-between gap-2 rounded px-2 py-1 text-xs ${
-                    rank <= report.budget
+                    rank <= cutoff.size
                       ? 'bg-emerald-950 text-emerald-200'
                       : 'bg-gray-800 text-gray-300'
                   }`}
                 >
                   {method}
                   <span className="inline-flex items-center gap-1 shrink-0 tabular-nums">
-                    {rank <= report.budget && <Check size={14} aria-label="Included" />}
+                    {rank <= cutoff.size && <Check size={14} aria-label="Included" />}
                     Rank {rank}
                   </span>
                 </li>

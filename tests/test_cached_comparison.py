@@ -210,10 +210,11 @@ def test_csv_replay_is_aggregate_only_and_marks_a_late_reference(saved, tmp_path
     )
     assert result.exit_code == 0, result.output
     rows = list(csv.DictReader(result.stdout.splitlines()))
-    assert len(rows) == 8 and all(len(r) == 12 for r in rows)
+    assert len(rows) == 8 and all(len(r) == 14 for r in rows)
     for row in rows:
         assert row["group_similar"] == row["exploratory"] == row["keeper_count"] == "1"
         assert row["total_input"] == "10"
+        assert row["budget_at_5"] == row["hits_at_5"] == "0"
         assert [row[f"budget_at_{i}"] for i in [10, 20, 30]] == ["1", "2", "3"]
     assert "secret" not in result.stdout and str(folder) not in result.stdout
     assert not any(photo.image_id in result.stdout for photo in records)
@@ -368,6 +369,46 @@ def test_model_only_diagnostic_keeps_skipped_choices_in_the_denominator(saved):
         "keeper_count": 2,
         "budget": 3,
     }
+
+
+def test_comparison_at_the_actual_shortlist_size_uses_exact_keepers(saved):
+    _, folder, records, _ = saved
+    runner = CliRunner()
+    base = [
+        "compare",
+        "-i",
+        str(folder),
+        "--check-blind",
+        "--top",
+        "5%",
+        "--against",
+        "Apple Vision",
+    ]
+    run = runner.invoke(cli.app, base)
+    assert run.exit_code == 0, run.output
+    assert "Comparing the first 1 photo per ranking" in run.output
+    assert "Combining all" not in run.output
+    assert ".png" not in run.output and not any(
+        r.image_id in run.output for r in records
+    )
+    rows = run.output.splitlines()
+    assert next(row for row in rows if row.startswith("Curator")).endswith("+0 / -1")
+    assert next(row for row in rows if row.startswith("Apple Vision ")).endswith(
+        "Reference"
+    )
+    ranks = runner.invoke(cli.app, [*base, "--keeper-ranks"])
+    assert "at rank 1" in ranks.output
+    assert "at 30%" not in ranks.output
+    # A separate folder must never borrow a slot, even on a small test.
+    split = runner.invoke(cli.app, [*base, "--per-folder"])
+    assert split.exit_code == 0
+    assert "Comparing the first 0 photos per ranking" in split.output
+    assert "+0 / -1" not in split.output
+    custom = runner.invoke(cli.app, [*base[:-3], "3", "--against", "Curator"])
+    assert custom.exit_code == 0
+    assert "+2 / -0" in custom.output
+    for args in ([*base, "--csv"], [*base[:-1], "Missing"], [*base[:-3], "0%"]):
+        assert runner.invoke(cli.app, args).exit_code != 0
 
 
 def test_keeper_paths_and_ranks_are_opt_in_and_never_part_of_csv(saved):

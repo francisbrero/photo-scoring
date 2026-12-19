@@ -31,6 +31,7 @@ import { useReviewExtras } from './useReviewExtras';
 interface Props {
   draft?: ReviewDraft;
   results: TriageResults;
+  target: string;
   selected: ReadonlySet<string>;
   toggle: (id: string) => void;
   keeperCopy: ReactNode;
@@ -65,6 +66,7 @@ function folderResults(all: TriageResults, index: number, ids: Set<string> | nul
 export function Shortlist({
   draft,
   results: all,
+  target,
   selected,
   toggle,
   keeperCopy,
@@ -438,6 +440,7 @@ export function Shortlist({
           )}
           <SavedRankings
             key={folder}
+            target={target}
             primary={results.primary_ranking}
             previews={previews}
             inspect={inspectDifference}

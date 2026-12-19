@@ -70,7 +70,7 @@ These files contain counts, settings and method names. They contain no photo IDs
 
 **Explore results** plots the current test in 5% increments from the ranks of your keepers. The desktop sends a count for each point to the report. Your per-photo ranks stay in the review window. Moving the slider never opens another photo or runs a model.
 
-The CSV measures the initial order at 10%, 20% and 30%, with the budget rounded down separately on every collection. The report uses only those recorded budgets for imported files. It does not record your interactions with previews. Opening alternatives, missed frames or additional batches can exceed the review budget even when the initial ranking meets both thresholds. The desktop tracks those extra frames during the review.
+Exports from 0.5.3 and earlier have no 5% count. Select a newer collection to enable 5% when combining old and new exports. The CSV measures the initial order at 5%, 10%, 20% and 30%, with the budget rounded down separately on every collection. The report uses only those recorded budgets for imported files. It does not record your interactions with previews. Opening alternatives, missed frames or additional batches can exceed the review budget even when the initial ranking meets both thresholds. The desktop tracks those extra frames during the review.
 
 ## Read the public evidence
 
