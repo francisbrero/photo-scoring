@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from evals.selection import history
+from evals.selection import history, profile
 from evals.selection import personalization as study
 from photo_score.inference.local import curator
 from photo_score.storage.cache import Cache
@@ -14,6 +14,55 @@ from photo_score.storage.cache import Cache
 @pytest.fixture
 def np():
     return pytest.importorskip("numpy", reason="Run with --extra curator.")
+
+
+def test_profile_freezes_every_control_before_access_to_later_picks(
+    np, tmp_path, monkeypatch
+):
+    seen = []
+
+    def labels(root, study):
+        seen.append(study)
+        assert study == "prior"
+        return {"old": ["old7", "old9"]}
+
+    def project(root, name, photos, score):
+        keys = [name + str(i) for i in range(10)]
+        x = np.zeros((10, 6))
+        x[:, 2] = np.arange(10) / 10
+        scores = dict.fromkeys(keys, 1)
+        return profile.Project(keys, x, scores, scores)
+
+    past, later = project(None, "old", [], False), project(None, "new", [], False)
+    with pytest.raises(ValueError, match="distinct"):
+        profile.orders(past, ["old1"], past)
+    with pytest.raises(ValueError, match="distinct"):
+        profile.orders(past, ["old1", "old1"], later)
+    predictions = profile.orders(past, ["old7", "old9"], later)
+    assert predictions["Profile"] == later.ids[::-1]
+    assert predictions[history.BLEND] == later.ids
+    assert len(predictions["shuffled"]) == 999
+    assert all(sorted(row) == later.ids for row in predictions["shuffled"])
+    result = profile.assess(
+        {"a": predictions, "b": predictions}, {"a": ["new9"], "b": ["new9"]}
+    )
+    assert result["projects"]["a"]["Profile"]["hits"] == 1
+    assert set(result["pooled_shuffles"]["histogram"]) == {0, 2}
+
+    monkeypatch.setattr(profile, "HISTORY", {"new": ("prior", "old")})
+    monkeypatch.setattr(profile, "project", project)
+    monkeypatch.setattr(
+        profile,
+        "inputs",
+        lambda root, study: {"old" if study == "prior" else "new": []},
+    )
+    monkeypatch.setattr(profile, "answers", labels)
+    frozen = profile.run(tmp_path, freeze=True)
+    assert frozen == {"new": profile.commitment(predictions)}
+    assert seen == ["prior"]
+    with pytest.raises(ValueError, match="frozen"):
+        profile.run(tmp_path, freeze=False)
+    assert seen == ["prior", "prior"]
 
 
 def test_history_cannot_see_the_later_choices_before_commitment(
