@@ -38,3 +38,9 @@ On a new machine the optional installer takes the pinned [YFCC14M metadata.parqu
 ```sh
 uv run --frozen --with pyarrow==26.0.1 python -m evals.selection.expansion_albums --download-from /path/to/metadata.parquet
 ```
+
+## Plan for a second development batch
+
+In an exploratory six-fold comparison on the 94 development trips, adding a second edit and increasing the number of training trips both helped. With two edits per trip and a feature measuring how much each photo differs from its nearest alternatives, the model recovered 1,456 of 1,880 choices with 64 training trips and 1,475 with up to 78. With one edit and up to 78 training trips it recovered 1,438. The denominator here includes both edits and all validation folds.
+
+Continue the existing development sequence to **112** additional contributors. Use the same hash ordering, split and two blind edits. Restrict the next batch to the first contributor attempted in each region. Stop at this limit even if the data run out. Keep the two batches separate when reporting the shipped baseline. Use all development trips together for fitting, still excluding Amsterdam. The reserve stays closed until a single new method is fixed.
