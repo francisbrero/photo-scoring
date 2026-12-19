@@ -1,0 +1,40 @@
+{
+  "audit-ist-1": {
+    "sources": ["Istanbul/193", "Istanbul/194", "Istanbul/195"],
+    "credit": "https://www.flickr.com/photos/8509783@N03/",
+    "license": "CC BY-SA",
+    "collection": "b3d19e5c1d68b743349d419470e0e9a28e4ace713a9bb9de7a5ed9a208047eb1",
+    "skip": [6, 11, 14, 21, 30, 31, 38, 47, 49, 51, 56, 59, 62, 64, 72, 74, 76, 77, 81, 82, 83, 86, 87, 88, 91, 93, 94, 98, 102, 103, 104, 106, 111, 112, 114, 118, 120, 124, 125, 128, 135, 136, 137, 141, 142, 143, 144, 146, 147, 148, 149]
+  },
+  "audit-ist-2": {
+    "sources": ["Istanbul/91", "Istanbul/93"],
+    "credit": "https://www.flickr.com/photos/7559746@N05/",
+    "license": "CC BY",
+    "collection": "a092bf47e98c5cb7b20e3289b08eb8396ed403aefafa882a80fe9e4a567ff3d8"
+  },
+  "audit-ist-3": {
+    "sources": ["Istanbul/144"],
+    "credit": "https://www.flickr.com/photos/63796164@N00/",
+    "license": "CC BY",
+    "collection": "d1547e753f8a0c8adbdf3daed239d7814a1d47b701d9fc1c4e994825b1ebbe0b"
+  },
+  "audit-nyc-1": {
+    "sources": ["New York/537", "New York/538", "New York/539", "New York/540", "New York/541", "New York/542", "New York/543", "New York/544"],
+    "credit": "https://www.flickr.com/photos/71929898@N00/",
+    "license": "CC BY-SA",
+    "collection": "205988607807cee4865f9ea1e3c1ca4f8e22848f7edf72aa3573eb2af720fde4",
+    "skip": [52]
+  },
+  "audit-nyc-2": {
+    "sources": ["New York/545", "New York/546", "New York/547", "New York/548", "New York/549", "New York/550", "New York/552", "New York/553", "New York/556", "New York/557", "New York/558"],
+    "credit": "https://www.flickr.com/photos/9341577@N08/",
+    "license": "CC BY",
+    "collection": "2a2c7e3c1648e91a8afab1b8c35adb61c4a78a098362d2e6ecf6e4769bed99d8"
+  },
+  "audit-nyc-3": {
+    "sources": ["New York/665", "New York/667", "New York/668", "New York/671", "New York/672", "New York/673"],
+    "credit": "https://www.flickr.com/photos/29311691@N05/",
+    "license": "CC BY",
+    "collection": "842b02696f5d13e54affa64ff39a70f9bf950ba0e04818025a20aa01a04fd259"
+  }
+}
