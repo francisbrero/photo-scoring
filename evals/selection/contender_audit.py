@@ -5,11 +5,13 @@ import json
 from pathlib import Path
 
 from photo_score.storage.cache import Cache
+from photo_score.triage.selection import prioritize_groups, visual_groups
 
 from . import editor, expansion, expansion_albums
 from .editor_gallery import album, write_gallery
 from .expansion_albums import EXPANSION
 from .ranking import rank_collections
+from .snapshot import serialize, snapshot
 
 MODEL = expansion_albums.ROOT / "verification" / "contenders" / "model.npz"
 BASELINE = "SigLIP · 0.6.1"
@@ -54,8 +56,26 @@ def orders(root: Path, model: Path, trips: dict) -> dict:
     return {BASELINE: released, CANDIDATE: second, CONTROL: other}
 
 
+def curves(root: Path, trips: dict, ranked: dict, edits: dict) -> dict:
+    """Keep the released method first. Store coverage counts without images."""
+    cache = Cache(root / "eval.db")
+    summary = {}
+    for key, photos in trips.items():
+        ids = sorted(p.image_id for p in photos)
+        picks = editor.reference(ids, edits[key]["primary"])
+        plain = {m: rows[key] for m, rows in ranked.items()}
+        groups = visual_groups(photos, cache)
+        grouped = {m: prioritize_groups(order, groups)[0] for m, order in plain.items()}
+        summary[key] = snapshot(ids, picks, {"plain": plain, "grouped": grouped})
+    return summary
+
+
 def run(
-    root: Path = EXPANSION, model: Path = MODEL, gallery: Path | None = None
+    root: Path = EXPANSION,
+    model: Path = MODEL,
+    gallery: Path | None = None,
+    *,
+    report: bool = False,
 ) -> dict:
     trips = editor.load_trips(expansion_albums.folders(root, manifest()))
     ranked = orders(root, model, trips)
@@ -65,6 +85,8 @@ def run(
         label: expansion.evaluate(ids, rows, edits)["primary"]
         for label, rows in ranked.items()
     }
+    if report:
+        return curves(root, trips, ranked, edits)
     if gallery:
         previews = []
         for key, photos in trips.items():
@@ -83,6 +105,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--verify", action="store_true")
+    mode.add_argument(
+        "--curves", action="store_true", help="Export offline report counts."
+    )
     mode.add_argument("--export-picks", action="store_true")
     mode.add_argument("--download-from", type=Path)
     mode.add_argument("--gallery", type=Path)
@@ -94,5 +119,7 @@ if __name__ == "__main__":
         )
     elif args.verify or args.download_from:
         expansion_albums.prepare_albums(EXPANSION, manifest(), args.download_from)
+    elif args.curves:
+        print(serialize(run(model=args.model, report=True)))
     else:
         print(json.dumps(run(model=args.model, gallery=args.gallery), indent=2))

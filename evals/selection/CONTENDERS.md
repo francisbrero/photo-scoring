@@ -47,3 +47,51 @@ uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.se
 ```
 
 SHA-256 of the original cross-validation JSON is `9994ac539b3eafcee572dc07ba44b48b1c17103138ef059893cbac6ef1cede0a`. The 141-trip model archive is `ba891fd2395168d3eb891ea17ba3abf04cdb6129fe2fc5c2b833c2b5cb7ad31e`. Numeric libraries and hardware can affect the fitted coefficients. Both files stay in the local verification folder.
+
+## Fresh result · 19 December 2026
+
+**The second pass found 128 of 160 choices (80%). Seven of the 16 trips reached nine within 30 reviews.** The model passed the release checks but missed the 90% target. When both sides selected ten photos, the overlap was 74 of 160 (46.25%). Of the 32 misses at 30%, six were in the strongest five of a trip.
+
+[The method](https://github.com/francisbrero/photo-scoring/commit/45eabc5), [the 16 new albums](https://github.com/francisbrero/photo-scoring/commit/95cd4d1) and [my 160 choices](https://github.com/francisbrero/photo-scoring/commit/c4954af) were committed in that order. The original files and decoded 48-pixel thumbnails had no exact overlap with any earlier album in this study. No new photo had a cached prediction. Includes difficult collections such as documentation of apartments, a race, food photos and architectural details. No photos failed to score.
+
+| Ranking | Strongest five in five | Matches in ten | Matches in 30 | Recall | Precision | Trips with 9+ | Mean reviews to nine |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple Vision | 7/80 | 28/160 | 70/160 | 43.75% | 14.58% | 0/16 | 73.94 |
+| SigLIP · 0.6.1 | 35/80 | 73/160 | 126/160 | 78.75% | 26.25% | 6/16 | 40.50 |
+| SigLIP · Second pass | 36/80 | 74/160 | 128/160 | 80.00% | 26.67% | 7/16 | 36.06 |
+
+The change gained a match on three trips, tied on twelve and lost one on one trip. A paired bootstrap of 10,000 resamples of the 16 trips (NumPy default generator, seed 20261219) gives a 95% percentile interval for the recall change of **−1.25 to +3.75 percentage points**. This is compatible with no improvement. The ninth match arrived 4.44 photos earlier on average (interval 1.63 to 7.31 photos earlier). One would need 47 photos on every trip to reach 90% pooled recall, and 63 to reach it on every trip. Neither meets the agreed review budget.
+
+The 0.6.1 result happens to match the total of the earlier 16-trip comparison. Across the two separate sets it found 252 of 320 in 960 slots, with ten of 32 trips reaching nine. Only the new 16 are the prospective comparison for the second pass.
+
+The columns 5, 10 and 30 give exact matches at each budget. At five, only the five strongest choices count. The ninth column for each method gives the rank of the ninth keeper.
+
+| Trip | 0.6.1 · 5 | 10 | 30 | Ninth | Second pass · 5 | 10 | 30 | Ninth | Vision · 30 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 17 | 2 | 4 | 8 | 31 | 1 | 4 | 9 | 28 | 1 |
+| 18 | 3 | 4 | 7 | 65 | 3 | 3 | 7 | 59 | 3 |
+| 19 | 2 | 3 | 8 | 43 | 2 | 3 | 8 | 31 | 6 |
+| 20 | 2 | 4 | 7 | 59 | 2 | 3 | 7 | 44 | 6 |
+| 21 | 2 | 6 | 9 | 27 | 1 | 6 | 9 | 22 | 2 |
+| 22 | 3 | 6 | 9 | 16 | 3 | 6 | 9 | 15 | 5 |
+| 23 | 4 | 5 | 9 | 26 | 4 | 5 | 9 | 28 | 6 |
+| 24 | 1 | 6 | 9 | 30 | 1 | 6 | 10 | 20 | 4 |
+| 25 | 1 | 4 | 8 | 35 | 1 | 4 | 8 | 36 | 5 |
+| 26 | 3 | 4 | 7 | 70 | 3 | 4 | 7 | 59 | 5 |
+| 27 | 2 | 3 | 4 | 62 | 2 | 3 | 4 | 63 | 2 |
+| 28 | 4 | 4 | 7 | 48 | 4 | 5 | 7 | 53 | 5 |
+| 29 | 2 | 6 | 7 | 58 | 3 | 6 | 7 | 47 | 4 |
+| 30 | 3 | 5 | 7 | 38 | 3 | 7 | 8 | 31 | 7 |
+| 31 | 0 | 4 | 10 | 26 | 1 | 4 | 9 | 26 | 6 |
+| 32 | 1 | 5 | 10 | 14 | 2 | 5 | 10 | 15 | 3 |
+
+### Reproduce this comparison
+
+Use the [source manifest](contender-trips.json), [answer key](contender-edits.json) and [saved counts](contender-results.json). To restore missing inputs use `--download-from /path/to/metadata.parquet` with the [pinned metadata](EDITOR-EXPANSION.md#reproduce-this-comparison) in place of `--verify`. Installation requires network access. The comparisons and gallery run locally. Use a new destination for each gallery and export keeper folders only once.
+
+```sh
+uv run --offline --frozen python -m evals.selection.contender_audit --verify
+uv run --offline --frozen python -m evals.selection.contender_audit --export-picks
+uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.contender_audit --gallery build/recall-lab/editor/CONTENDERS.html
+uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.contender_audit --curves
+```

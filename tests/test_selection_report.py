@@ -262,21 +262,43 @@ def test_new_trips_replay_the_two_releases_on_the_same_budget():
     trips = json.loads((report.HERE / "reserve-results.json").read_text())
     assert "__RESERVE__" not in report.render({})
     assert list(trips) == [f"z{n:03}" for n in range(1, 17)]
+    _check_study(
+        trips,
+        {
+            CANDIDATE: (69, 126, 4, 642),
+            EARLIER: (66, 123, 4, 750),
+            CONTROL: (28, 67, 0, 1164),
+        },
+    )
+
+
+def test_second_pass_keeps_all_unseen_trips_and_equal_review_budgets():
+    from evals.selection.contender_audit import BASELINE, CANDIDATE, CONTROL, manifest
+
+    trips = json.loads((report.HERE / "contender-results.json").read_text())
+    assert list(trips) == list(manifest())
+    _check_study(
+        trips,
+        {
+            BASELINE: (73, 126, 6, 648),
+            CANDIDATE: (74, 128, 7, 577),
+            CONTROL: (28, 70, 0, 1183),
+        },
+    )
+
+
+def _check_study(trips, totals):
     for row in trips.values():
         assert (row["total"], row["picks"]) == (100, 10)
         for mode in ("plain", "grouped"):
-            assert list(row[mode]) == [CANDIDATE, EARLIER, CONTROL]
+            assert list(row[mode]) == list(totals)
             for curve in row[mode].values():
                 assert len(curve["hits"]) == 20
                 assert curve["hits"] == sorted(curve["hits"])
                 assert curve["hits"][-1] == 10
                 assert not curve.get("unscored", 0)
                 assert (curve["hits"][5] >= 9) == (curve["needed"] <= 30)
-    for name, expected in {
-        CANDIDATE: (69, 126, 4, 642),
-        EARLIER: (66, 123, 4, 750),
-        CONTROL: (28, 67, 0, 1164),
-    }.items():
+    for name, expected in totals.items():
         rows = [r["plain"][name] for r in trips.values()]
         assert (
             sum(r["hits"][1] for r in rows),
