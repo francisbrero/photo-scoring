@@ -4,7 +4,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 from PIL import Image, ImageDraw, ImageEnhance, ImageOps
+from pydantic import ValidationError
 
 from photo_score.ingestion.discover import discover_images
 from photo_score.triage import groups
@@ -99,6 +101,39 @@ def test_time_relaxes_a_small_shift_but_cannot_join_different_scenes():
         ["a"],
         ["c"],
     ]
+
+
+@pytest.mark.parametrize("number", [2, 4, 9])
+def test_reframing_requires_a_matching_layout_and_nearby_camera_times(number):
+    folder = Path(__file__).parents[1] / "packages/webapp/public/samples"
+    time = datetime(2026, 12, 16, 10)
+    with Image.open(folder / f"{number}.webp") as src:
+        image = src.convert("RGB")
+    crop = image.crop((image.width // 6, image.height // 6, *image.size))
+    first = fingerprint_image(image, time)
+    moved = fingerprint_image(crop, time + timedelta(seconds=15))
+    assert first and moved and first.tiles and moved.tiles
+    cached = Fingerprint.model_validate_json(moved.model_dump_json())
+    assert group_fingerprints({"one": first, "two": cached}) == [["one", "two"]]
+    assert group_fingerprints({"two": cached, "one": first}) == [["two", "one"]]
+
+    untimed = fingerprint_image(crop)
+    assert untimed and untimed.tiles is None
+    for different in (
+        untimed,
+        fingerprint_image(crop, time + timedelta(seconds=16)),
+        fingerprint_image(ImageOps.flip(image), time),
+        moved.model_copy(update={"aspect": first.aspect * 2}),
+    ):
+        assert group_fingerprints({"a": first, "b": different}) == [["a"], ["b"]]
+
+
+def test_corrupt_cached_color_counts_cannot_confirm_a_match():
+    measured = fingerprint_image(_scene(), datetime(2026, 12, 16))
+    assert measured and measured.tiles
+    for counts in ({1: 1}, {-1: 384}, {0: -1}):
+        with pytest.raises(ValidationError):
+            Fingerprint.model_validate({**measured.model_dump(), "tiles": counts})
 
 
 def test_low_information_or_different_aspect_stays_separate():

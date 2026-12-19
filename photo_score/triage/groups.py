@@ -2,20 +2,29 @@
 
 import itertools
 from calendar import timegm
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime
+from functools import cached_property
 from math import sqrt
 from pathlib import Path
 from struct import error as StructError
 
 from PIL import Image
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from photo_score.inference.image_utils import prepare_preview
 from photo_score.ingestion.metadata import capture_time
 from photo_score.storage.models import ImageRecord
 
-FINGERPRINT_VERSION = "visual-v1"
+FINGERPRINT_VERSION = "visual-v2"
+_SIDE = 48
+_PIXELS = _SIDE * _SIDE
+_COLORS = 8**3
+_TILES = 6
+_REFRAME_SECONDS = 15
+# Keep a bin centered on neutral chroma, with more resolution near grey.
+_CHROMA = tuple(max(0, min(7, 4 + (v - 128 + 12) // 24)) for v in range(256))
 
 
 class Fingerprint(BaseModel, frozen=True):
@@ -26,6 +35,52 @@ class Fingerprint(BaseModel, frozen=True):
     tones: int = Field(ge=0, lt=1 << 243)
     chroma: tuple[int, ...] = Field(min_length=18, max_length=18)
     second: int | None = None
+    tiles: dict[int, int] | None = None
+
+    @field_validator("tiles")
+    @classmethod
+    def _check_counts(cls, counts: dict[int, int] | None) -> dict[int, int] | None:
+        if counts is not None:
+            totals = [0] * _TILES
+            for key, count in counts.items():
+                if not 0 <= key < _TILES * _COLORS or count < 1:
+                    raise ValueError("Invalid color bin.")
+                totals[key // _COLORS] += count
+            if totals != [_PIXELS // _TILES] * _TILES:
+                raise ValueError("Incomplete color layout.")
+        return counts
+
+    @cached_property
+    def palette_size(self) -> int:
+        """Ignore small accents and noise occupying less than 2% of the frame."""
+        colors: Counter[int] = Counter()
+        for key, count in (self.tiles or {}).items():
+            colors[key % _COLORS] += count
+        return sum(count * 50 >= _PIXELS for count in colors.values())
+
+
+def _tile_counts(image: Image.Image) -> dict[int, int]:
+    """Sparse YCbCr histograms in two columns and three rows."""
+    data = image.resize((_SIDE, _SIDE), Image.Resampling.BOX).convert("YCbCr").tobytes()
+    counts: Counter[int] = Counter()
+    for i, (y, cb, cr) in enumerate(zip(data[::3], data[1::3], data[2::3])):
+        row, col = divmod(i, _SIDE)
+        tile = 2 * (row // (_SIDE // 3)) + col // (_SIDE // 2)
+        color = (y // 32) * 64 + _CHROMA[cb] * 8 + _CHROMA[cr]
+        counts[tile * _COLORS + color] += 1
+    return dict(counts)
+
+
+def _same_layout(a: Fingerprint, b: Fingerprint) -> bool:
+    """Allow some camera movement while retaining the distribution in each tile."""
+    if not a.tiles or not b.tiles:
+        return False
+    colors = min(a.palette_size, b.palette_size)
+    if colors < 7:
+        return False
+    # Bhattacharyya coefficient. Simple palettes need a closer match.
+    overlap = sum(sqrt(count * b.tiles.get(key, 0)) for key, count in a.tiles.items())
+    return overlap / _PIXELS >= (0.82 if colors >= 10 else 0.84)
 
 
 def _bits(flags: Iterable[bool]) -> int:
@@ -64,6 +119,7 @@ def fingerprint_image(
         tones=_bits(v > level for v in gray for level in thresholds),
         chroma=tuple(color[1::3] + color[2::3]),
         second=timegm(taken.utctimetuple()) if taken else None,
+        tiles=_tile_counts(image) if taken else None,
     )
 
 
@@ -88,21 +144,27 @@ def fingerprint(path: Path) -> Fingerprint | None:
 def _near(a: Fingerprint, b: Fingerprint | None) -> bool:
     if b is None:
         return False
-    # The bit counts reject most pairs before checking time or color.
+    # Without two nearby camera times, keep the strict edge and tone test.
     edges = (a.edges ^ b.edges).bit_count()
-    if edges > 34:
+    gap = (
+        abs(a.second - b.second)
+        if a.second is not None and b.second is not None
+        else None
+    )
+    nearby = gap is not None and gap <= _REFRAME_SECONDS
+    if edges > 34 and not nearby:
+        return False
+    if abs(a.aspect - b.aspect) > 0.06 * min(a.aspect, b.aspect):
         return False
     tones = (a.tones ^ b.tones).bit_count()
-    if tones > 30 or abs(a.aspect - b.aspect) > 0.06 * min(a.aspect, b.aspect):
+    aligned = (edges <= 26 and tones <= 24) or (
+        gap is not None and gap <= 3 and edges <= 34 and tones <= 30
+    )
+    if not aligned and not nearby:
         return False
-    # Brief bursts can contain a little more camera or subject movement.
-    if (edges > 26 or tones > 24) and (
-        a.second is None or b.second is None or abs(a.second - b.second) > 3
-    ):
+    if sum(abs(x - y) for x, y in zip(a.chroma, b.chroma)) > 10 * len(a.chroma):
         return False
-    if a.chroma == b.chroma:
-        return True
-    return sum(abs(x - y) for x, y in zip(a.chroma, b.chroma)) <= 10 * len(a.chroma)
+    return aligned or _same_layout(a, b)
 
 
 def group_fingerprints(
