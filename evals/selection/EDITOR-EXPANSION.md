@@ -149,3 +149,50 @@ The original edit is fixed. How well can a fresh instance of the same assistant 
 Use two independent assistant sessions without the earlier conversation, scores or choices. Show each the same two numbered sheets of 50 per trip. For session A use the original order. For session B use the same deterministic shuffle as the repeat development edit. Each applies the original travel brief to choose ten and writes all 16 lists before being asked to extend each by 20. The extra choices should be the next strongest shots to consider in assembling that travel essay. Keep the ten untouched.
 
 Report both comparisons with the original edit separately. Count exact overlap at five and ten and recovery in 30 for each trip. Also break down the app's primary result by whether each repeat editor independently picked the same photo in their ten. This is a measure of repeatability, with no change in denominator or removal of difficult photos. A repeat editor's performance does not set an upper bound on the model.
+
+### What the repeat editors found
+
+With the original order, a fresh AI editor recovered **149 of the original 160** in 30 choices, reaching nine on 14 of 16 trips. After shuffling, another editor recovered **135 of 160** and reached nine on seven trips. The difference shows how much the result can vary across repeat edits. There is only one run per ordering, so it cannot isolate the effect of presentation order from other variation.
+
+| Compared with the original ten | Strongest five in five | Matches in ten | Matches in 30 | Trips with 9+ | App matches among shared ten | App matches among remaining picks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Repeat A · Same order | 56/80 | 107/160 | 149/160 | 14/16 | 89/107 | 37/53 |
+| Repeat B · Shuffled | 47/80 | 97/160 | 135/160 | 7/16 | 81/97 | 45/63 |
+| App · 0.6.1 | 34/80 | 69/160 | 126/160 | 4/16 | — | — |
+
+The app found **67 of 80** original photographs chosen by all three editors. Even on this subset it missed 13. The full primary result remains **126/160**. A repeat editor and the app can also disagree in either direction. On their 30-photo shortlists, A recovered 29 references the app missed, and the app recovered six that A missed. For B those counts are 21 and 12.
+
+| Trip | Original picks in A's 30 | In B's 30 | In app's 30 | App matches among unanimous picks |
+| --- | ---: | ---: | ---: | ---: |
+| 01 | 10 | 9 | 7 | 4/7 |
+| 02 | 9 | 9 | 8 | 4/4 |
+| 03 | 10 | 10 | 8 | 6/7 |
+| 04 | 8 | 8 | 8 | 3/3 |
+| 05 | 10 | 8 | 7 | 5/5 |
+| 06 | 9 | 8 | 7 | 3/4 |
+| 07 | 9 | 8 | 10 | 6/6 |
+| 08 | 10 | 7 | 7 | 4/5 |
+| 09 | 10 | 8 | 9 | 4/5 |
+| 10 | 9 | 8 | 8 | 3/3 |
+| 11 | 10 | 10 | 7 | 4/7 |
+| 12 | 10 | 10 | 9 | 5/6 |
+| 13 | 9 | 9 | 9 | 6/7 |
+| 14 | 9 | 8 | 7 | 3/4 |
+| 15 | 10 | 9 | 8 | 3/3 |
+| 16 | 7 | 6 | 7 | 4/4 |
+
+### Inspect the misses
+
+The 34 missed photos include 15 at ranks 31–40 and 8 after rank 60. In Trip 08 the assistant editors chose the symmetrical station interior (photo 88). The app put a similar angled view at rank 28 and photo 88 at 39. In Trip 03 the ring of the eclipse (photo 02) reached only rank 85. The nearest suggestion shows the projection of the eclipse. Both count as misses.
+
+The [saved repeat edits](editor-reserve-repeats.json) use the original one-based photo numbers. Entries 1–10 were saved before asking for the next 20. The [diagnostic plan](https://github.com/francisbrero/photo-scoring/commit/4e39ebd) preceded both additional sessions. To reproduce the counts, run the following command after installing the 16 trips.
+
+```sh
+uv run --offline --frozen --extra siglip python -m evals.selection.repeatability
+```
+
+To browse the misses offline, run the following command using a new output filename. The private file contains previews and photographer credits. Each pair shows the missed frame and the closest photo within that trip's first 30 suggestions, using the mean of SigLIP and Apple Vision cosine similarity. Ties favor the earlier suggestion. The comparison gives no extra credit for similar frames.
+
+```sh
+uv run --offline --frozen --extra siglip python -m evals.selection.misses --out build/recall-lab/editor/MISSES.html
+```

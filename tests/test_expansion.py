@@ -170,3 +170,81 @@ def test_export_picks_uses_exact_files_and_protects_existing_folders(
     with pytest.raises(FileExistsError):
         albums.export_picks(tmp_path)
     assert (copies / "001.jpg").read_bytes() == b"edited"
+
+
+def test_repeat_edit_does_not_replace_the_original_ten():
+    from evals.selection import repeatability
+
+    original = list(range(1, 11))
+    edits = {"same": list(range(2, 32)), "shuffled": list(range(5, 35))}
+    result = repeatability.compare(original, edits, [*range(1, 9), 31, 99])
+    assert result["same"] == {
+        "best_five": 4,
+        "shared_ten": 9,
+        "hits": 9,
+        "passed": True,
+        "app_found_shared": 7,
+        "app_found_other": 1,
+        "app_only": 1,
+        "repeat_only": 2,
+    }
+    assert not result["shuffled"]["passed"]
+    assert result["unanimous"] == {"picks": 6, "app_found": 4}
+    with pytest.raises(ValueError, match="30 distinct"):
+        repeatability.compare(original, edits | {"same": [5] * 30}, original)
+    with pytest.raises(ValueError, match="Both presentation"):
+        repeatability.compare(original, {"same": edits["same"]}, original)
+
+
+def test_repeat_presentations_keep_all_trips_and_frozen_prefixes():
+    from evals.selection import repeatability
+
+    first = expansion.choices(reserve=True)
+    repeats = repeatability.repeat_edits()
+    assert first.keys() == repeats.keys()
+    # The repeat edits alone determine these counts, irrespective of app order.
+    output = [
+        repeatability.compare(first[k]["primary"], row, list(range(1, 11)))
+        for k, row in repeats.items()
+    ]
+    for label, totals in {
+        "same": (56, 107, 149, 14),
+        "shuffled": (47, 97, 135, 7),
+    }.items():
+        assert (
+            tuple(
+                sum(row[label][metric] for row in output)
+                for metric in ("best_five", "shared_ten", "hits", "passed")
+            )
+            == totals
+        )
+    assert sum(row["unanimous"]["picks"] for row in output) == 80
+
+
+def test_closest_suggestion_is_inside_review_budget_and_breaks_ties_by_rank():
+    from evals.selection.misses import closest
+
+    images = [[1, 0], [1, 0], [0, 1], [1, 0]]
+    scenes = [[1, 0], [0, 1], [1, 0], [1, 0]]
+    # Frame 3 would be a closer match, but it was outside the shortlist.
+    assert closest(0, [2, 1], images, scenes) == 2
+    assert closest(0, [1, 2], images, scenes) == 1
+    assert closest(0, [2, 1, 3], images, scenes) == 3
+    for invalid in ([], [1, 0]):
+        with pytest.raises(ValueError, match="missed photo"):
+            closest(0, invalid, images, scenes)
+
+
+def test_miss_review_is_private_escapes_payload_and_refuses_to_replace(tmp_path):
+    from evals.selection.misses import write_review
+
+    path = tmp_path / "miss.html"
+    write_review(path, [{"file": "</script><script>1</script>"}])
+    report = path.read_text(encoding="utf-8")
+    assert report.count("</script>") == 1
+    assert r"\u003c/script>" in report
+    with pytest.raises(FileExistsError):
+        write_review(path, [])
+    assert path.read_text(encoding="utf-8") == report
+    with pytest.raises(ValueError, match="HTML"):
+        write_review(tmp_path / "miss.jpg", [])

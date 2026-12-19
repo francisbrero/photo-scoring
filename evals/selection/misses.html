@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>Missed picks · Photo Scorer</title>
+  <style>
+    *{box-sizing:border-box}
+    :root{color-scheme:dark;--text:#f4f3f6;--sub:#c0bec9;--line:#39393f;--accent:#b8a2ff}
+    body{margin:0;color:var(--text);background:#151519;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif}
+    main{max-width:1280px;padding:24px clamp(16px,4vw,48px) 36px;margin:auto}
+    header,nav,footer,.row,figcaption{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+    header{border-bottom:1px solid var(--line);padding-bottom:18px}
+    header strong{font-size:18px;letter-spacing:-.03em}
+    p,header span,.muted,footer,small{color:var(--sub)}
+    p{margin:0;max-width:825px}
+    h1{font-size:clamp(31px,4.7vw,50px);font-weight:620;letter-spacing:-.045em;line-height:1.08;margin:26px 0 12px}
+    h2{font-size:19px;letter-spacing:-.02em;margin:0}
+    nav{margin:20px 0}
+    button,select{cursor:pointer;border:1px solid #47474f;background:#24242b;color:inherit;padding:8px 14px;border-radius:9px;font:inherit;max-width:100%}
+    button{min-width:50px}
+    button:hover,select:hover{border-color:var(--accent)}
+    button:disabled{opacity:.5;cursor:default}
+    :focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+    #position{font-variant-numeric:tabular-nums;min-width:66px;text-align:center}
+    .row{justify-content:flex-start}
+    .row:first-child{min-width:0}
+    #votes{background:#332c44;color:#d4c6ff;padding:4px 11px;font-size:14px;border-radius:7px}
+    article{border:1px solid var(--line);border-radius:16px;background:#1f1f24;padding:20px}
+    .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:16px}
+    figure{margin:0}
+    img{display:block;width:100%;height:clamp(240px,45vh,500px);background:#0d0e10;object-fit:contain;border-radius:7px}
+    figcaption{margin-top:11px;gap:4px;font-size:15px}
+    figure:first-child b{color:#ffbc9b}
+    small{font-size:14px}
+    footer{margin:16px 0;font-size:14px}
+    a{color:var(--accent);text-underline-offset:3px}
+    @media(max-width:700px){main{padding-top:16px}article{padding:12px}.pair{grid-template-columns:1fr}img{height:clamp(175px,32vh,360px)}header{gap:4px}header span{font-size:13px}.row{gap:8px}button,select{font-size:15px}}
+  </style>
+</head>
+<body>
+  <main>
+    <header><strong>Photo Scorer</strong><span>Travel editor · SigLIP 0.6.1 &nbsp; / &nbsp; 16 trips</span></header>
+    <h1>Which frames did we miss?</h1>
+    <p>Each pair shows a missed pick and the closest visual match among the first 30 suggestions from that trip. Even the nearest photo can show a different scene. Only the exact frame earns credit.</p>
+    <nav aria-label="Review missed photos">
+      <div class="row">
+        <select id="filter" aria-label="Which misses">
+          <option value="all">All missed picks</option>
+          <option value="three">All three editors picked it</option>
+          <option value="strong">Among the strongest five</option>
+          <option value="near">Just outside · Ranks 31–40</option>
+        </select>
+        <select id="sort" aria-label="Sort pairs">
+          <option value="trip">Trip order</option>
+          <option value="late">Lowest ranked first</option>
+          <option value="early">Closest to the cutoff</option>
+        </select>
+      </div>
+      <div class="row">
+        <button id="prev" aria-label="Previous pair">←</button>
+        <output id="position"></output>
+        <button id="next" aria-label="Next pair">→</button>
+      </div>
+    </nav>
+    <article>
+      <div class="row"><h2 id="title"></h2><span id="votes"></span></div>
+      <div class="pair">
+        <figure><img id="miss" alt=""><figcaption><b id="rank"></b><small id="first"></small></figcaption></figure>
+        <figure><img id="other" alt=""><figcaption><b id="nearest"></b><small id="second"></small></figcaption></figure>
+      </div>
+    </article>
+    <footer><span>Use ← and → to browse. Similarity uses both SigLIP and Apple Vision.</span><a id="credit" rel="noreferrer" target="_blank"></a></footer>
+  </main>
+  <script>
+    const data=__PAIRS__;
+    const el=id=>document.getElementById(id);
+    const text=(id,value)=>{el(id).textContent=value};
+    const filters={all:()=>true,three:r=>r.votes===3,strong:r=>r.reference<=5,near:r=>r.rank<=40};
+    let rows=[],pos=0;
+    function show(step=0){
+      el('prev').disabled=el('next').disabled=rows.length<2;
+      document.querySelector('article').hidden=!rows.length;
+      el('credit').hidden=!rows.length;
+      if(!rows.length){text('position','0 of 0');return}
+      pos=(pos+step+rows.length)%rows.length;
+      const r=rows[pos];
+      text('position',(pos+1)+' of '+rows.length);
+      text('title','Trip '+r.trip.slice(-2)+' · AI pick #'+r.reference);
+      text('votes',r.votes+' of 3 editors chose this frame');
+      text('rank','Missed · App #'+r.rank);
+      text('nearest','Closest suggestion · App #'+r.nearest+(r.also_picked?' · Also an AI pick':''));
+      text('first',r.photos[0].file);
+      text('second',r.photos[1].file);
+      for(const [i,id] of ['miss','other'].entries()){
+        el(id).alt=r.photos[i].file;
+        el(id).src='data:image/jpeg;base64,'+r.photos[i].preview;
+      }
+      text('credit','Photographer on Flickr · '+r.license);
+      if(r.credit.startsWith('https://www.flickr.com/photos/'))el('credit').href=r.credit;
+      else el('credit').removeAttribute('href');
+    }
+    function reset(){
+      pos=0;
+      rows=data.filter(filters[el('filter').value]);
+      const order=el('sort').value;
+      if(order!=='trip')rows.sort((a,b)=>order==='late'?b.rank-a.rank:a.rank-b.rank);
+      show();
+    }
+    el('filter').onchange=el('sort').onchange=reset;
+    el('prev').onclick=()=>show(-1);
+    el('next').onclick=()=>show(1);
+    document.addEventListener('keydown',e=>{
+      if(e.defaultPrevented||e.target.tagName==='SELECT'||e.metaKey||e.altKey||e.ctrlKey)return;
+      if(e.key==='ArrowRight')show(1);
+      if(e.key==='ArrowLeft')show(-1);
+    });
+    reset();
+  </script>
+</body>
+</html>
