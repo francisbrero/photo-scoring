@@ -19,7 +19,7 @@ class Study:
 
     prefix: str
     sheets: str
-    picks: str | None = None
+    picks: str
 
     def file(self, suffix: str) -> Path:
         return Path(__file__).with_name(f"{self.prefix}-{suffix}")
@@ -40,8 +40,6 @@ class Study:
         }
 
     def references(self, captions: dict[str, dict[str, str]]) -> dict[str, list[str]]:
-        if self.picks is None:
-            raise ValueError("This trial has no published answer key yet.")
         data = verified(self.file("picks.tsv"), self.picks).decode().splitlines()
         labels = {name: [] for name in captions}
         for row in csv.DictReader(data, delimiter="\t"):
@@ -76,6 +74,7 @@ LATER = Study(
 PROFILE = Study(
     "profile",
     "784d49f3e600de79f502f1295b80015749b53845c75d107fef6e2c610663c9ce",
+    "e2214369045c6c2a55704368a071b9473a9dd13bca93b6825a8466cc26aca3c0",
 )
 
 DENSE = Study(

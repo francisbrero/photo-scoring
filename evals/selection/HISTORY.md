@@ -1,5 +1,7 @@
 # Do earlier choices transfer to a later shoot?
 
+A [follow-up on four separate shoots](PROFILE.md) tested a model of exposure, people and appeal preferences. It tied the unpersonalized blend at 16 of 34 exact matches and hurt two of the three photographers.
+
 This [diagnostic](history.py) uses a photographer’s earlier decisions to learn how much to trust five existing ratings. The app does not train on blind reviews. Our [earlier study](PERSONALIZATION.md) tested feedback within one album, and a [landscape pilot](../shoots/LANDSCAPES.md) transferred preferences using visual similarity. These tests use distinct projects separated in time.
 
 ## Method

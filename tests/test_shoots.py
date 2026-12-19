@@ -14,7 +14,14 @@ from PIL import Image, ImageChops
 from evals.selection import views
 from evals.shoots import assignments, briefs, editor, landscapes, prepare, transfer
 from evals.shoots.__main__ import run
-from evals.shoots.projects import DENSE, LATER, NEIGHBORS, SHEET_STUDIES, commitment
+from evals.shoots.projects import (
+    DENSE,
+    LATER,
+    NEIGHBORS,
+    PROFILE,
+    SHEET_STUDIES,
+    commitment,
+)
 from photo_score.inference.local import apple, curator
 from photo_score.ingestion.discover import discover_images
 from photo_score.storage.cache import Cache
@@ -219,6 +226,7 @@ def test_editor_panels_and_choices_use_the_same_unmarked_content_order(tmp_path)
         (assignments.CONFIRMATION, {"cromie": 8, "baskerville": 8, "davis": 10}),
         (NEIGHBORS, {"case-a": 7, "case-b": 8, "case-c": 9, "case-e": 12}),
         (LATER, {"caldwell": 10, "davis": 6}),
+        (PROFILE, {"ballot": 10, "shadow": 6, "studio": 8, "town": 10}),
         (DENSE, {"trial-a": 7, "trial-b": 7, "trial-c": 12, "trial-d": 12}),
     ],
 )
@@ -227,7 +235,7 @@ def test_published_inputs_pin_the_entire_set_and_orders(study, counts):
     captions = {}
     assert set(projects).isdisjoint(briefs.BRIEFS)
     for name, group in projects.items():
-        if study in (NEIGHBORS, LATER, DENSE):
+        if study in (NEIGHBORS, LATER, DENSE, PROFILE):
             assert "brief" not in group
         else:
             assert 4 < len(group["brief"].split()) < 20
@@ -257,7 +265,7 @@ def test_published_inputs_pin_the_entire_set_and_orders(study, counts):
     assert {name: len(set(ids)) for name, ids in selections.items()} == counts
     assert sum(map(len, selections.values())) == sum(counts.values())
     committed = json.loads(study.file("orders.json").read_text())
-    if study in (NEIGHBORS, LATER, DENSE):
+    if study in (NEIGHBORS, LATER, DENSE, PROFILE):
         committed = {"all": committed}
     else:
         assert set(committed) == {"curator", "apple-curator"}
