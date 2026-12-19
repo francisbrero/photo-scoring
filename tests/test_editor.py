@@ -80,16 +80,40 @@ def test_repeat_edit_does_not_replace_the_primary_reference():
     repeated = json.loads(
         Path(editor.__file__).with_name("editor-repeat.json").read_text()
     )
-    assert set(repeated) == {k for k in original if not k.startswith("mix-")}
+    assert set(repeated) == set(original)
     for numbers in repeated.values():
         editor.reference(IDS, numbers)
+    assert sum(len(set(row) & set(repeated[k])) for k, row in original.items()) == 194
+
+
+def test_conditional_choice_fit_uses_only_the_remaining_frames():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("scipy")
+    from scipy.optimize import check_grad
+
+    from evals.selection.fit_editor import _loss, _steps
+
+    # The second edit starts from a full set. Repeated scenes have a cost
+    # only after the editor has actually made a choice.
+    clip = np.array([[1, 0], [1, 0], [0, 1]], dtype=float)
+    vision = np.eye(3)
+    steps = _steps(clip, vision, [[0, 2], [2, 1]])
+    picked, mask, costs, weights = steps
+    assert picked.argmax(axis=1).tolist() == [0, 2, 2, 1]
+    assert mask.sum(axis=1).tolist() == [0, 1, 0, 1]
+    assert not costs[[0, 2]].any()
+    assert costs[1, 1] == pytest.approx((1, 0))
+    assert np.all(weights == 0.5)
+    x = np.arange(12, dtype=float).reshape(1, 3, 4) / 10
+    groups = np.zeros(4, dtype=int)
+    args = (x, groups, *steps)
     assert (
-        sum(
-            len(set(row) & set(repeated[k]))
-            for k, row in original.items()
-            if k in repeated
+        check_grad(
+            lambda w: _loss(w, *args)[0],
+            lambda w: _loss(w, *args)[1],
+            np.linspace(-1, 1, 6),
         )
-        == 100
+        < 1e-5
     )
 
 

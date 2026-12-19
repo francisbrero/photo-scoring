@@ -81,16 +81,16 @@ The eight trips in order are two each from Amsterdam, Paris, Tokyo and Venice. A
 
 ## Reproduce the development control
 
-The [source manifest](editor-development.json) credits each contributor and identifies their city albums and licence in the [Hacettepe archive](https://hucvl.github.io/visual-storygraphs/). For the 22 extra albums, sort eligible Flickr paths by their SHA-256 digest. The zero-based exclusions record unavailable or duplicate frames at collection time. Refuse changes to the complete set of 100 distinct photos. The [choices](editor-choices.json) use **one-based** positions in ascending order of the content hash. The strongest five come first. The photo files and caches stay outside Git.
+The [source manifest](editor-development.json) credits each contributor and identifies their city albums and licence in the [Hacettepe archive](https://hucvl.github.io/visual-storygraphs/). For the 29 extra albums, sort eligible Flickr paths by their SHA-256 digest. The zero-based exclusions record unavailable or duplicate frames at collection time. Refuse changes to the complete set of 100 distinct photos. The [choices](editor-choices.json) use **one-based** positions in ascending order of the content hash. The strongest five come first. The photo files and caches stay outside Git.
 
-Start with the three [travel albums](ALBUMS.md) and an installed [Curator](../../README.md). Run from the repository root. The first command downloads only missing extra albums. Omit `--download` to verify all 23 development trips offline.
+Start with the three [travel albums](ALBUMS.md) and an installed [Curator](../../README.md). Run from the repository root. The first command downloads only missing extra albums. Omit `--download` to verify all 30 development trips offline.
 
 ```sh
 uv run --frozen python -m evals.selection.editor_albums --download
 uv run --offline --frozen --extra curator python -m evals.selection.editor --backend curator
 ```
 
-This ranks every trip before opening the numbered choices. It uses an isolated cache in `build/recall-lab/editor`. The complete Curator control found **127 of 230** exact picks, with zero trips reaching nine. The three groups include 52, 33 and 42 matches respectively. A ranking trained on these trips requires a separate set of test photos to assess generalization.
+This ranks every trip before opening the numbered choices. It uses an isolated cache in `build/recall-lab/editor`. On the first 23 trips the Curator control found **127 of 230** exact picks, with zero trips reaching nine. The three groups include 52, 33 and 42 matches respectively. A ranking trained on these trips requires a separate set of test photos to assess generalization.
 
 ## Travel editor in Photo Scorer
 
@@ -105,6 +105,22 @@ The initial fit uses all 22 additional development trips, with equal weight per 
 | Travel editor, one trip left out | 174/230 | 6/23 | 38/115 | 88/230 |
 
 Travel editor reached **75.7% recall** and **25.2% precision** on this check. On average, it took 40.2 reviews to reach the ninth pick. The next development check uses the fixed 22-trip fit on up to four additional contributors per development city, continuing in the same multi-day sampling order. Keep the two test cities separate.
+
+### Frozen 22-trip model on seven additional trips
+
+The model at commit `88a9294` saw none of the seven extra trips during training. In order, they were one from Paris, four from Tokyo and two from Venice. Each had ten independent choices before scoring.
+
+| Method | Hits by trip at 30 | Total | Trips reaching 9 | Overlap at 5 | Hits in 10 | Total frames to ninth pick |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Apple Vision | 5, 3, 6, 8, 5, 3, 2 | 32/70 | 0/7 | 3/35 | 10/70 | 538 |
+| Curator | 7, 5, 6, 6, 5, 4, 9 | 42/70 | 1/7 | 4/35 | 13/70 | 386 |
+| Travel editor | 9, 5, 6, 7, 7, 7, 10 | 51/70 | 2/7 | 7/35 | 28/70 | 264 |
+
+Travel editor had **72.9% recall** and **24.3% precision**. It took 18, 44, 56, 46, 32, 43 and 25 reviews respectively to find the ninth choice. All seven trips now belong to development.
+
+We also repeated the independent second edit for trips 16 through 30 using the same shuffle rule, continuing in manifest order. The two ten-photo edits shared **194 of 300 exact choices** across all 30 trips. They shared 89 of the strongest 150 in their first five. There were 112 of the original 150 strongest picks anywhere in the second ten. Use both sets of picks for fitting on development trips only.
+
+### Reproduce the current model
 
 To reproduce the fit, first cache the input features on macOS 15 or newer. Then use SciPy only for training. The shipped coefficients contain no reference lists, photos, filenames or collection IDs.
 
