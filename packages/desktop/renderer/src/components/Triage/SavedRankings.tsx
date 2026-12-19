@@ -4,6 +4,7 @@ import { csvText, downloadCsv } from '../../../../../shared/review';
 import type { ComparisonRow, KeeperReport, TriageResults } from '../../services/sidecar';
 import type { RankDifference } from './ReviewPreview';
 import { SelectionReport, type ShortlistPreviews } from './SelectionReport';
+import { percent } from './target';
 
 interface Props {
   target: string;
@@ -254,8 +255,7 @@ export function SavedRankings({
                 <tbody className="divide-y divide-gray-800">
                   {rows.map((row) => {
                     const found = hits(row.method, cutoff.size);
-                    const value =
-                      ((100 * found) / report.keeper_count).toFixed(2).replace(/\.?0+$/, '') + '%';
+                    const value = percent(found / report.keeper_count);
                     return (
                       <tr key={row.method}>
                         <th scope="row" className="py-2 text-left font-medium">

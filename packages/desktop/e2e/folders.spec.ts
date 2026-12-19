@@ -98,7 +98,7 @@ test('folder budgets, checked photos and extra reviews stay separate across a re
       .toContain('Folder 3  Unmeasured');
     const summary = await fs.readFile(snapshot, 'utf8');
     expect(summary).toContain('Folder 1  Over 30% budget');
-    expect(summary).toContain('Review  2/6 photos (33.3%). Limit 1.');
+    expect(summary).toContain('Review  2/6 photos (33.33%). Limit 1.');
     expect(summary).toContain('Folder 2  Target met');
     expect(summary).toContain('Exact keeper recall  1/1');
     expect(summary).not.toMatch(/Day [1-3]|shoot-|\.webp|[a-f0-9]{64}/);

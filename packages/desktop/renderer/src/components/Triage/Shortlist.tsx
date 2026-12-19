@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FolderReview } from './FolderReview';
 import { libraryModels, libraryOverlap } from '../../libraryScores';
-import { keeperVerdict, previewState } from './target';
+import { keeperVerdict, percent, previewState } from './target';
 import {
   Check,
   ChevronDown,
@@ -40,9 +40,6 @@ interface Props {
   keeperCopy: ReactNode;
   groupSimilar: boolean;
 }
-
-// Two decimals keep a miss like 359/399 below 90% throughout the 2,000-photo limit.
-const percent = (n: number) => (n * 100).toFixed(2).replace(/\.?0+$/, '') + '%';
 
 function folderResults(all: TriageResults, index: number, ids: Set<string> | null): TriageResults {
   const folder = all.folders?.[index];

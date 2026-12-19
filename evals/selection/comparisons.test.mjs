@@ -68,10 +68,20 @@ test('shuffle ranges keep each budget separate and include at least 95% of draws
   assert.equal(randomRange([{ total: Number.MAX_SAFE_INTEGER, picks: 10 }], slots), null);
 });
 
+test('percentages agree with the desktop and CLI, including decimal ties', () => {
+  assert.equal(pct(9 / 16), '56.25%');
+  assert.equal(pct(1 / 32), '3.13%');
+  assert.equal(pct(229 / 800), '28.63%');
+  assert.equal(pct(359 / 399), '89.97%');
+  assert.equal(pct(301 / 1003), '30.01%');
+  assert.equal(pct(9999 / 10000), '99.99%');
+});
+
 test('percentages cannot round a near miss into an apparent success', () => {
-  assert.equal(pct(359 / 399), '<90%');
-  assert.equal(pct(301 / 1003), '>30%');
-  assert.equal(pct(9999 / 10000), '<100%');
+  assert.equal(pct(1808 / 2009), '<90%');
+  assert.equal(pct(601 / 2003), '>30%');
+  assert.equal(pct(20000 / 20001), '<100%');
+  assert.equal(pct(1 / 20001), '>0%');
   assert.equal(pct(0.9), '90%');
   assert.equal(pct(0.3), '30%');
 });

@@ -205,7 +205,7 @@ def test_cli_counts_previous_desktop_extras_without_rewriting_the_hits(
     assert "90% recall within 30% review: over budget" in run.output
     assert "Folders meeting both targets: 0/3" in run.output
     assert "Folder 2  Over 30% budget" in report.read_text()
-    assert "Review  10/30 photos (33.3%). Limit 9." in report.read_text()
+    assert "Review  10/30 photos (33.33%). Limit 9." in report.read_text()
 
 
 def test_small_shoots_round_down_even_if_no_slots_remain(shoots, tmp_path):

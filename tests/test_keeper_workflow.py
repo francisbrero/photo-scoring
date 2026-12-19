@@ -20,10 +20,20 @@ from photo_score.triage.comparison import comparison_methods, score_comparison
 from photo_score.triage.reference import collection_id, reference_for
 
 
+def test_display_matches_desktop_and_offline_report():
+    assert cli._test_percent(9 / 16) == "56.25%"
+    assert cli._test_percent(1 / 32) == "3.13%"
+    assert cli._test_percent(229 / 800) == "28.63%"
+    assert cli._test_percent(359 / 399) == "89.97%"
+    assert cli._test_percent(301 / 1003) == "30.01%"
+    assert cli._test_percent(9999 / 10000) == "99.99%"
+
+
 def test_display_does_not_round_a_miss_into_a_passing_percentage():
-    assert cli._test_percent(359 / 399) == "<90%"
-    assert cli._test_percent(301 / 1003) == ">30%"
-    assert cli._test_percent(9999 / 10000) == "<100%"
+    assert cli._test_percent(1808 / 2009) == "<90%"
+    assert cli._test_percent(601 / 2003) == ">30%"
+    assert cli._test_percent(20000 / 20001) == "<100%"
+    assert cli._test_percent(1 / 20001) == ">0%"
     assert cli._test_percent(0.9) == "90.0%"
     assert cli._test_percent(0.3) == "30.0%"
 

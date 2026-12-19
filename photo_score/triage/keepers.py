@@ -1,5 +1,7 @@
 """Measure exact keeper recovery against a fixed, independent selection."""
 
+from decimal import ROUND_HALF_UP, Decimal
+
 from pydantic import BaseModel
 
 
@@ -7,14 +9,20 @@ def keeper_percent(fraction: float | None) -> str:
     """Keep rounding from implying that an exact review threshold was met."""
     if fraction is None:
         return "n/a"
-    text = f"{fraction:.1%}"
-    if fraction < 0.9 and text == "90.0%":
+    # Match the desktop's Intl.NumberFormat, including decimal half ties.
+    # Keep one trailing digit for whole percentages in the CLI and text export.
+    rounded = (Decimal(str(fraction)) * 100).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+    if fraction < 0.9 and rounded == 90:
         return "<90%"
-    if fraction > 0.3 and text == "30.0%":
+    if fraction > 0.3 and rounded == 30:
         return ">30%"
-    if fraction < 1 and text == "100.0%":
+    if fraction < 1 and rounded == 100:
         return "<100%"
-    return text
+    if fraction > 0 and rounded == 0:
+        return ">0%"
+    return str(rounded).removesuffix("0") + "%"
 
 
 class GroupingEffect(BaseModel):
