@@ -411,6 +411,62 @@ def test_comparison_at_the_actual_shortlist_size_uses_exact_keepers(saved):
         assert runner.invoke(cli.app, args).exit_code != 0
 
 
+@pytest.mark.parametrize(
+    "backend,weight,label",
+    [
+        ("quick", 0, "Library · Local estimate · 0% aesthetic"),
+        ("quick", 60, "Quick · Portfolio"),
+        ("local", 85, "Library · Qwen · 85% aesthetic"),
+    ],
+)
+def test_compare_replays_the_custom_library_ranking(
+    saved, tmp_path, backend, weight, label
+):
+    _, folder, records, keepers = saved
+    runner = CliRunner()
+    common = [
+        "-i",
+        str(folder),
+        "--check-blind",
+        "--backend",
+        backend,
+        "--aesthetic-weight",
+        str(weight),
+        "--group-similar",
+    ]
+    out = tmp_path / "shortlist"
+    triage = runner.invoke(cli.app, ["triage", *common, "--top", "30%", "-o", str(out)])
+    assert triage.exit_code == 0, triage.output
+    selected = {p.resolve() for p in out.iterdir()}
+    hits = sum(r.file_path in selected and r.image_id in keepers for r in records)
+    comparison = runner.invoke(cli.app, ["compare", *common, "--csv"])
+    assert comparison.exit_code == 0, comparison.output
+    rows = list(csv.DictReader(comparison.stdout.splitlines()))
+    assert len(rows) == len({row["method"] for row in rows})
+    assert rows[0]["method"] == label
+    assert int(rows[0]["hits_at_30"]) == hits
+    assert rows[0]["group_similar"] == "1"
+    text = runner.invoke(cli.app, ["compare", *common, "--top", "5%"])
+    assert text.exit_code == 0, text.output
+    assert f"compared with {label}." in text.output
+    assert next(
+        line for line in text.output.splitlines() if line.startswith(label)
+    ).endswith("Reference")
+
+
+def test_compare_custom_library_does_not_substitute_partial_or_other_reviews(saved):
+    db, folder, _, picks = saved
+    with sqlite3.connect(db.db_path) as connection:
+        connection.execute(
+            "DELETE FROM normalized_attributes WHERE image_id = ? AND model_name = ?",
+            (picks[0], QuickClient.model_name),
+        )
+    args = ["compare", "-i", str(folder), "--check-blind", "--aesthetic-weight", "85"]
+    result = CliRunner().invoke(cli.app, args)
+    assert result.exit_code != 0 and "Incomplete quick library" in result.output
+    assert CliRunner().invoke(cli.app, [*args, "--backend", "cloud"]).exit_code != 0
+
+
 def test_keeper_paths_and_ranks_are_opt_in_and_never_part_of_csv(saved):
     _, folder, records, picks = saved
     runner = CliRunner()

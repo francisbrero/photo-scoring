@@ -150,11 +150,14 @@ To compare installed models in the same pass, check **Compare with Curator** or 
 ```sh
 uv run --frozen --offline photo-score compare -i ./photos --check-blind
 uv run --frozen --offline photo-score compare -i ./photos --check-blind --top 5% --against "Apple Vision"
+uv run --frozen --offline photo-score compare -i ./photos --check-blind --top 5% --backend quick --aesthetic-weight 40
 uv run --frozen --offline photo-score compare -i ./photos --check-blind --keeper-ranks
 uv run --frozen --offline photo-score compare -i ./photos --keepers ./my-original-picks --include-builtins
 uv run --frozen --offline --extra curator --extra local photo-score compare -i ./photos --check-blind --include-builtins --include-curator --include-qwen
 uv run --frozen --offline photo-score compare -i ./photos --check-blind --group-similar --csv > comparison.csv
 ```
+
+To compare the exact **Library scores** order, use the same `--backend quick` or `--backend local` and `--aesthetic-weight` as in triage. The library becomes the reference unless you specify `--against`. This requires complete cached reviews for that model. You can include this ranking in the fixed-budget export with `--csv`.
 
 To investigate a miss, open a keeper in the desktop preview and choose **Compare ranks**. The CLI equivalent, `--keeper-ranks`, lists the relative path of each keeper and the position it received from each method, starting at rank 1. This is a private, local view.
 

@@ -865,10 +865,10 @@ def triage(
             else:
                 from photo_score.inference.local.qwen_client import QwenLocalClient
 
-                scored = (
-                    cached_reviews(images, cache, QwenLocalClient)
-                    if backend == "local"
-                    else None
+                scored = cached_reviews(
+                    images,
+                    cache,
+                    QwenLocalClient if backend == "local" else QuickClient,
                 )
                 if scored is None:
                     with create_inference_client(backend=backend) as client:
@@ -1102,6 +1102,22 @@ def compare(
             help="Show keepers gained and lost versus a saved ranking, e.g. 'Apple Vision'.",
         ),
     ] = None,
+    aesthetic_weight: Annotated[
+        int | None,
+        typer.Option(
+            "--aesthetic-weight",
+            min=0,
+            max=100,
+            help="Include the desktop library mix as a reference using complete cached reviews.",
+        ),
+    ] = None,
+    backend: Annotated[
+        str | None,
+        typer.Option(
+            "--backend",
+            help="Library scores to compare, quick or local Qwen. Defaults to quick with --aesthetic-weight.",
+        ),
+    ] = None,
     per_folder: Annotated[
         bool,
         typer.Option("--per-folder", help="Compare each containing folder separately."),
@@ -1159,6 +1175,7 @@ def compare(
     from photo_score.triage.comparison import (
         comparison_details,
         comparison_methods,
+        library_name,
         score_comparison,
     )
     from photo_score.triage.local import unique_photos
@@ -1175,6 +1192,15 @@ def compare(
         raise typer.BadParameter(
             "CSV includes fixed 5%, 10%, 20% and 30% budgets. Use --top and --against in the text view."
         )
+    if backend is not None or aesthetic_weight is not None:
+        if backend is None:
+            backend = "quick"
+        if backend not in ("quick", "local"):
+            raise typer.BadParameter("Choose quick or local for the library scores.")
+        if aesthetic_weight is None:
+            aesthetic_weight = 60
+        if not csv_output and against is None:
+            against = library_name(backend, aesthetic_weight)
     try:
         if keepers:
             check_separate_folders(input_dir, keepers)
@@ -1212,9 +1238,19 @@ def compare(
         comparisons = []
         for scope in scopes:
             ids = scope.keepers(keeper_ids)
+            library = None
+            if ids and backend and aesthetic_weight is not None:
+                library = _cached_library_order(
+                    scope.records, cache, backend, aesthetic_weight, group_similar
+                )
             details = (
                 comparison_details(
-                    scope.records, ids, cache, group_similar=group_similar
+                    scope.records,
+                    ids,
+                    cache,
+                    group_similar=group_similar,
+                    primary_order=library,
+                    library_snapshot=library is not None,
                 )
                 if ids
                 else None
@@ -1263,6 +1299,33 @@ def compare(
                 else len(scope.records) * 3 // 10,
                 against=against,
             )
+
+
+def _cached_library_order(
+    records: list[ImageRecord],
+    cache: Cache,
+    backend: str,
+    weight: int,
+    group_similar: bool,
+) -> tuple[str, list[str]]:
+    """Rebuild the library snapshot using the same offline path as triage."""
+    from photo_score.inference.local.qwen_client import QwenLocalClient
+    from photo_score.triage.comparison import cached_reviews, library_name
+    from photo_score.triage.local import ratings_from_reviews
+    from photo_score.triage.selection import rank_photos
+
+    client = QuickClient if backend == "quick" else QwenLocalClient
+    reviews = cached_reviews(records, cache, client)
+    if reviews is None:
+        option = "--include-builtins" if backend == "quick" else "--include-qwen"
+        raise ValueError(
+            f"Incomplete {backend} library scores. Run triage or add {option}."
+        )
+    scores = ratings_from_reviews(reviews, "portfolio", weight)
+    selection = rank_photos(records, scores, cache, group_similar=group_similar)
+    return library_name(backend, weight), [
+        photo.image_id for photo in selection.ordered
+    ]
 
 
 def _print_comparison(

@@ -89,6 +89,14 @@ Only one configuration gained at least eight submissions over the 75/25 Apple Vi
 
 We froze the repeat rankings before counting matches. These collections had already been used to check other methods. At a separate 30% limit for each, three repeat projects improved and three got worse. The gain of one exact match fell short of the five required. The repeat albums lost four matches and needed 46 extra reviews. Keep this experiment out of the app.
 
+### Can a closer view reveal a potential keeper?
+
+On the same 23 development collections, we scored the center and each corner at 80% and 60% of the original width and height with Apple Vision. The full-frame scores matched the saved values on all 4,300 photos. We used regions in memory and saved only public benchmark measurements.
+
+We tested each scale and both together, taking the center, mean, highest, mean of the top two, lowest, or higher of the best region and original. We gave the result 25%, 50% or 100% weight relative to the original, then ranked with and without Curator. No adjustments used a photographer’s personal choices as input.
+
+The strongest results on the first four projects recovered 24/42 picks, up from 20/42 with the usual blend. Across all 16 projects the best of 108 variations found only 68/153. This fell short of the 74 needed to continue. At that score, mixing in 25% of the weakest 80% view before combining with Curator found 141/205 owner choices, down from 142. We stopped before the repeat collections. These extra measurements add processing time without a consistent improvement.
+
 ## Four-shoot comparison
 
 The [four published shoots](../../evals/shoots/README.md) in `7dfbaa5` are new cases. Evaluate 760 images with 42 exact submissions, 226 reviews split across four fixed budgets. Uniform random orders would find 12.4 on average. Separately, report the [152 unfamiliar still-photo bursts](../../evals/bursts/README.md) with 494 images and 148 pooled slots. Neither source supplies the intended user's decisions.
