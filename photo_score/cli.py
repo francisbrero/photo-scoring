@@ -602,7 +602,7 @@ def triage(
         str,
         typer.Option(
             "--backend",
-            help="Use quick estimates, apple, apple-highlights, apple-curator, curator, local Qwen, or paid cloud grids.",
+            help="Use quick estimates, apple, apple-highlights, apple-editor (experimental, requires Curator), apple-curator, curator, local Qwen, or paid cloud grids.",
         ),
     ] = "quick",
     aesthetic_weight: Annotated[
@@ -688,6 +688,7 @@ def triage(
 
         # Pick varied scenes from a trip with Apple Vision on macOS 15+
         photo-score triage -i ./vacation -o ./highlights --top 5% --backend apple-highlights
+        photo-score triage -i ./vacation -o ./edit --top 30% --backend apple-editor
 
         # Check the offline Curator against previously chosen originals
         photo-score triage -i ./vacation -o ./best --top 30% --backend curator --keepers ./chosen
@@ -720,7 +721,7 @@ def triage(
 
     if backend not in ("quick", "local", *KEEPER_MODES, "cloud"):
         raise typer.BadParameter(
-            "Choose quick, local, apple, apple-highlights, apple-curator, curator or cloud."
+            "Choose quick, local, apple, apple-highlights, apple-editor, apple-curator, curator or cloud."
         )
     if aesthetic_weight is not None:
         if backend not in ("quick", "local") or criteria not in ("", "portfolio"):

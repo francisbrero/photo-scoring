@@ -61,7 +61,7 @@ from photo_score.triage.reference import (
     reference_for,
     validate_keepers,
 )
-from photo_score.triage.selection import KEEPER_MODES, keeper_ratings
+from photo_score.triage.selection import KEEPER_MODES, TRAVEL_MODES, keeper_ratings
 from photo_score.triage.selector import TriageSelector, interleave
 from photo_score.triage.summary import keeper_summary
 
@@ -114,6 +114,7 @@ class TriageConfig(BaseModel):
         "local",
         "apple",
         "apple-highlights",
+        "apple-editor",
         "apple-curator",
         "curator",
         "account",
@@ -714,7 +715,7 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
         shortlists, job.config.mode, job.config.criteria, job.config.group_similar
     )
     # A travel edit has an order, but no meaningful standalone score.
-    if job.config.mode != "apple-highlights":
+    if job.config.mode not in TRAVEL_MODES:
         job.ratings = ratings
     job.unscored = [r for r in job.records if r.image_id not in ratings]
     picks = [photo for row in shortlists for photo in row.picks]

@@ -1,0 +1,181 @@
+"""Fit Travel editor on public development trips. No held-out inputs are read."""
+
+import argparse
+import json
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+from scipy.optimize import minimize
+
+from photo_score.inference.local import curator
+from photo_score.storage.cache import Cache
+from photo_score.triage.editor import editor_priorities
+from photo_score.triage.selection import saved_prediction, saved_scene
+
+from .editor import choices, inputs, measure, reference
+from .editor_albums import ROOT, development
+
+
+def _features(block: np.ndarray) -> np.ndarray:
+    centered = block - block.mean(axis=0)
+    return centered / max(1e-6, np.sqrt(np.mean(np.sum(centered**2, axis=1))))
+
+
+def _steps(
+    clip: np.ndarray, vision: np.ndarray, edits: list[list[int]]
+) -> tuple[np.ndarray, ...]:
+    """Build the available options and similarity to prior choices at each step."""
+    n = len(clip)
+    selected = []
+    masks = []
+    costs = []
+    weights = []
+    for edit in edits:
+        taken = np.zeros(n, dtype=bool)
+        covered = np.zeros((n, 2))
+        for index, pick in enumerate(edit):
+            selected.append(np.arange(n) == pick)
+            masks.append(taken.copy())
+            costs.append(np.sqrt(covered))
+            weights.append((1 if index < 5 else 0.6) / len(edits))
+            taken[pick] = True
+            similarity = np.column_stack((clip @ clip[pick], vision @ vision[pick]))
+            covered += (np.maximum(0.0, similarity - 0.70) / 0.30) ** 2
+    return (
+        np.array(selected),
+        np.array(masks),
+        np.array(costs),
+        np.array(weights)[:, None],
+    )
+
+
+def _loss(
+    w: np.ndarray,
+    x: np.ndarray,
+    group: np.ndarray,
+    chosen: np.ndarray,
+    mask: np.ndarray,
+    costs: np.ndarray,
+    weights: np.ndarray,
+) -> tuple[float, np.ndarray]:
+    """Conditional log loss with an L2 penalty and its analytic gradient."""
+    logits = (x @ w[:-2])[group] - costs @ w[-2:]
+    logits[mask] = -np.inf
+    logits -= logits.max(axis=1, keepdims=True)
+    exp = np.exp(logits)
+    total = exp.sum(axis=1, keepdims=True)
+    loss = np.sum(weights[:, 0] * (np.log(total[:, 0]) - logits[chosen]))
+    residual = weights * (exp / total - chosen)
+    grad = np.zeros(x.shape[:2])
+    np.add.at(grad, group, residual)
+    image = grad.ravel() @ x.reshape(-1, x.shape[-1])
+    cost = -residual.ravel() @ costs.reshape(-1, 2)
+    return loss + 0.5 * (w @ w), np.r_[image, cost] + w
+
+
+def fit(samples: list[tuple[np.ndarray, ...]]) -> dict[str, tuple[float, ...] | float]:
+    features, *steps = zip(*samples, strict=True)
+    x = np.stack(features)
+    group = np.repeat(np.arange(len(samples)), [len(row) for row in steps[0]])
+    result = minimize(
+        _loss,
+        np.zeros(x.shape[-1] + 2),
+        args=(x, group, *(np.concatenate(rows) for rows in steps)),
+        method="L-BFGS-B",
+        jac=True,
+        options={"maxiter": 80},
+    )
+    if not result.success:
+        raise ValueError(result.message)
+    # The two nuisance costs model earlier editorial choices during fitting.
+    # At inference the variety policy is fixed, including for edits beyond ten.
+    rating, *rest = result.x[:-2].tolist()
+    split = len(rest) // 2
+    return {
+        "RATING": rating,
+        "CLIP": tuple(rest[:split]),
+        "VISION": tuple(rest[split:]),
+    }
+
+
+def training_data(root: Path) -> tuple[dict, dict]:
+    cache = Cache(root / "eval.db")
+    primary = choices()
+    repeat = json.loads(Path(__file__).with_name("editor-repeat.json").read_text())
+    albums = {}
+    samples = {}
+    sources = development()
+    for name, records in inputs().items():
+        ids = sorted(r.image_id for r in records)
+        assessments = {}
+        scenes = {}
+        for key in ids:
+            row = saved_prediction(key, cache, (curator.MODEL, curator.REVISION))
+            scene = saved_scene(key, cache)
+            if not isinstance(row, curator.Assessment) or scene is None:
+                raise ValueError(
+                    f"Run the apple-editor development benchmark first ({name})."
+                )
+            assessments[key] = row
+            scenes[key] = scene
+        albums[name] = assessments, scenes
+        if name not in sources:
+            continue  # Amsterdam from the original study is only a validation trip.
+        edits = [
+            [ids.index(k) for k in reference(ids, labels[name])]
+            for labels in (primary, repeat)
+            if name in labels
+        ]
+        if name not in primary:
+            raise ValueError(f"Missing primary edit for {name}.")
+        ratings = np.array([[100 * a.score] for a in assessments.values()])
+        clip = np.array([a.vector() for a in assessments.values()])
+        vision = np.array([a.vector() for a in scenes.values()])
+        x = np.column_stack([_features(block) for block in (ratings, clip, vision)])
+        samples[name] = (x, *_steps(clip, vision, edits))
+    if samples.keys() != sources.keys():
+        raise ValueError("Incomplete development split.")
+    return albums, samples
+
+
+def cross_validate(albums: dict, samples: dict) -> dict:
+    """Hold out both edits of each trip and replay the actual app policy."""
+    from photo_score.triage import _editor_weights
+
+    edits = choices()
+    results = {}
+    for trip, (assessments, scenes) in albums.items():
+        weights = fit([s for name, s in samples.items() if name != trip])
+        with patch.multiple(_editor_weights, **weights):
+            order = list(editor_priorities(assessments, scenes))
+        results[trip] = measure(list(scenes), order, edits[trip])
+    return results
+
+
+def source(weights: dict) -> str:
+    lines = [
+        '"""Generated by evals.selection.fit_editor. See evals/selection/EDITOR.md."""',
+        "",
+        "# fmt: off",
+        f"RATING = {weights['RATING']:.9g}",
+    ]
+    for name in ("CLIP", "VISION"):
+        lines.append(name + " = (")
+        values = [f"{v:.9g}" for v in weights[name]]
+        for i in range(0, len(values), 5):
+            lines.append("    " + ", ".join(values[i : i + 5]) + ",")
+        lines.append(")")
+    return "\n".join([*lines, "# fmt: on", ""])
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cache-dir", type=Path, default=ROOT)
+    parser.add_argument("--cross-validate", action="store_true")
+    args = parser.parse_args()
+    albums, samples = training_data(args.cache_dir)
+    if args.cross_validate:
+        print(json.dumps(cross_validate(albums, samples), indent=2))
+    else:
+        print(source(fit(list(samples.values()))), end="")

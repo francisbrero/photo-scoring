@@ -9,6 +9,7 @@ from photo_score.inference.errors import InvalidReview
 from photo_score.inference.local import apple, curator
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord
+from photo_score.triage.editor import editor_priorities
 from photo_score.triage.groups import (
     FINGERPRINT_VERSION,
     Fingerprint,
@@ -19,7 +20,9 @@ from photo_score.triage.highlights import highlight_priorities
 from photo_score.triage.local import folder_sets
 
 FINGERPRINT_MODEL = "local/visual-groups"
-KEEPER_MODES = ("apple", "apple-highlights", "apple-curator", "curator")
+TRAVEL_MODES = ("apple-highlights", "apple-editor")
+CURATOR_MODES = ("curator", "apple-curator", "apple-editor")
+KEEPER_MODES = ("apple", "apple-highlights", *CURATOR_MODES)
 
 
 def _ranks(scores: dict[str, float]) -> dict[str, float]:
@@ -46,37 +49,51 @@ def blend(vision: dict[str, float], aesthetic: dict[str, float]) -> dict[str, fl
     }
 
 
-def saved_rating(
+def saved_prediction(
     image_id: str,
     cache: Cache,
     key: tuple[str, str],
-) -> float | None:
-    """Read one existing keeper rating. This never loads or runs a model."""
+    *,
+    require_vector: bool = False,
+) -> apple.VisionRating | curator.Assessment | None:
+    """Read one prediction. A broken embedding can still have a usable rating."""
     try:
         previous = cache.get_inference(image_id, *key)
         if previous is None:
             return None
         schema = apple.VisionRating if key[0] == apple.MODEL else curator.Assessment
-        return 100 * schema.model_validate(previous.raw_response).score
+        result = schema.model_validate(previous.raw_response)
+        if require_vector and isinstance(result, curator.Assessment):
+            result.vector()
+        return result
     except (ValueError, TypeError):
         # A bad cached payload invalidates this prediction only. Never discard
         # the user's sealed choices or convert database I/O errors to misses.
         return None
 
 
-def _rating(
+def saved_rating(image_id: str, cache: Cache, key: tuple[str, str]) -> float | None:
+    previous = saved_prediction(image_id, cache, key)
+    return 100 * previous.score if previous is not None else None
+
+
+def _prediction(
     record: ImageRecord,
     cache: Cache,
     key: tuple[str, str],
     predictor: Callable[[Path], apple.VisionRating | curator.Assessment],
-) -> tuple[float, bool]:
-    previous = saved_rating(record.image_id, cache, key)
+    *,
+    require_vector: bool,
+) -> tuple[apple.VisionRating | curator.Assessment, bool]:
+    previous = saved_prediction(
+        record.image_id, cache, key, require_vector=require_vector
+    )
     if previous is not None:
         return previous, True
     result = predictor(record.file_path)
     record.require_current()
     cache.store_inference(record.image_id, *key, result.model_dump())
-    return 100 * result.score, False
+    return result, False
 
 
 def saved_scene(image_id: str, cache: Cache) -> apple.Scene | None:
@@ -120,9 +137,9 @@ def keeper_ratings(
     if mode not in KEEPER_MODES:
         raise ValueError("Choose an offline keeper ranking.")
     predictors = {}
-    if mode != "curator":
+    if mode not in ("curator", "apple-editor"):
         predictors["apple"] = ((apple.MODEL, apple.revision()), apple.assess)
-    if mode in ("curator", "apple-curator"):
+    if mode in CURATOR_MODES:
         predictors["curator"] = (
             (curator.MODEL, curator.REVISION),
             assess or curator.Curator().assess,
@@ -130,6 +147,7 @@ def keeper_ratings(
     native = {}
     ratings = {}
     scenes = {}
+    assessments = {}
     hits = 0
     for index, record in enumerate(records):
         if cancelled and cancelled():
@@ -139,39 +157,54 @@ def keeper_ratings(
         record.require_current()
         try:
             scores = {
-                name: _rating(record, cache, key, predictor)
+                name: _prediction(
+                    record, cache, key, predictor, require_vector=mode == "apple-editor"
+                )
                 for name, (key, predictor) in predictors.items()
             }
             scene_hit = True
-            if mode == "apple-highlights":
+            if mode in TRAVEL_MODES:
                 scenes[record.image_id], scene_hit = _scene(record, cache)
         except InvalidReview:
             continue
         if "apple" in scores:
-            native[record.image_id] = scores["apple"][0]
+            native[record.image_id] = 100 * scores["apple"][0].score
         if "curator" in scores:
-            ratings[record.image_id] = scores["curator"][0]
+            result = scores["curator"][0]
+            ratings[record.image_id] = 100 * result.score
+            if mode == "apple-editor":
+                assessments[record.image_id] = result
         hits += scene_hit and all(hit for _, hit in scores.values())
-    if mode in ("apple-curator", "apple-highlights"):
+    if mode in ("apple-curator", *TRAVEL_MODES):
         combined = {}
         folders = folder_sets(records).values() if per_folder else [records]
         for folder in folders:
             if cancelled and cancelled():
                 return {}, hits
-            scores = {
-                r.image_id: native[r.image_id] for r in folder if r.image_id in native
-            }
-            if mode == "apple-highlights":
+            keys = [
+                r.image_id
+                for r in folder
+                if r.image_id in (scenes if mode in TRAVEL_MODES else native)
+            ]
+            if mode == "apple-curator":
                 combined.update(
-                    highlight_priorities(
-                        scores,
-                        {k: scenes[k] for k in scores},
+                    blend({k: native[k] for k in keys}, {k: ratings[k] for k in keys})
+                )
+            else:
+                ranker = (
+                    editor_priorities
+                    if mode == "apple-editor"
+                    else highlight_priorities
+                )
+                values = assessments if mode == "apple-editor" else native
+                combined.update(
+                    ranker(
+                        {k: values[k] for k in keys},
+                        {k: scenes[k] for k in keys},
                         cancelled=cancelled,
                         alternatives=alternatives,
                     )
                 )
-            else:
-                combined.update(blend(scores, {k: ratings[k] for k in scores}))
         return combined, hits
     return (native if mode == "apple" else ratings), hits
 

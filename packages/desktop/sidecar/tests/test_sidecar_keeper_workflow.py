@@ -236,6 +236,45 @@ def test_travel_edit_preserves_order_on_expansion_and_in_saved_comparisons(
     }
 
 
+def test_travel_editor_uses_curator_and_vision_features_without_raw_scores(
+    client, album, monkeypatch
+):
+    (album / "bad.jpg").unlink()
+    ref = _reference(client, album)
+    keys = sorted(r["image_id"] for r in ref["photos"])
+    db = cache.Cache()
+    db.save_keepers(ref["collection_id"], [keys[0]])
+    for i, key in enumerate(keys):
+        vector = [0.0] * 768
+        vector[i] = 1.0
+        encoded = b64encode(apple.FEATURE_PRINT.pack(*vector)).decode()
+        db.store_inference(
+            key,
+            apple.SCENE_MODEL,
+            apple.revision(),
+            {"embedding": encoded, "people": 0.0, "second": None},
+        )
+        db.store_inference(
+            key, curator.MODEL, curator.REVISION, {"embedding": encoded, "score": 0.7}
+        )
+    monkeypatch.setattr(apple, "assess", lambda _: pytest.fail("Unused Apple rating"))
+    monkeypatch.setattr(triage.curator, "assess", lambda _: pytest.fail("Cache miss"))
+    opts = {"mode": "apple-editor", "check_blind": True, "group_similar": False}
+    small = _run(client, album, **opts, target="1")
+    large = _run(client, album, **opts, target="3")
+    assert small["primary_ranking"] == "Travel editor"
+    assert small["selected_photos"] == large["selected_photos"][:1]
+    all_photos = small["selected_photos"] + small["remaining_photos"]
+    assert sorted(p["image_id"] for p in all_photos) == keys
+    assert all(p["rating"] is None for p in all_photos)
+    assert small["saved_keeper_ranks"][keys[0]] == {
+        "Curator": 1,
+        "Travel editor": next(
+            i for i, p in enumerate(all_photos, 1) if p["image_id"] == keys[0]
+        ),
+    }
+
+
 def test_folder_layout_is_only_a_preview_and_rejects_stale_membership(client, album):
     _nested_album(album)
     source = {"directory": str(album)}

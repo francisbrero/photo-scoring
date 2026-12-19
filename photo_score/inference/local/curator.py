@@ -3,9 +3,11 @@
 import base64
 import hashlib
 import itertools
+import math
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
+from struct import Struct
 from zipfile import ZipFile
 
 import httpx
@@ -22,6 +24,7 @@ from photo_score.inference.local.model_manager import DEFAULT_MODEL_DIR
 
 MODEL = "local/clip-vit-l14-ava"
 REVISION = "curator-v1"
+EMBEDDING = Struct("<768f")
 
 
 @dataclass(frozen=True)
@@ -132,6 +135,14 @@ class Assessment(BaseModel):
     embedding: str = Field(
         min_length=4096, max_length=4096, pattern=r"^[a-zA-Z0-9+/]+$"
     )
+
+    def vector(self) -> tuple[float, ...]:
+        """Decode a cached unit vector only for rankings that need the pixels' features."""
+        values = EMBEDDING.unpack(base64.b64decode(self.embedding, validate=True))
+        norm = math.hypot(*values)
+        if not math.isfinite(norm) or not math.isclose(norm, 1, abs_tol=1e-4):
+            raise ValueError("Invalid Curator feature vector.")
+        return values
 
 
 class Curator:

@@ -19,14 +19,16 @@ from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.scoring.reducer import ScoringReducer
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord, ScoringResult
+from photo_score.triage.editor import editor_priorities
 from photo_score.triage.highlights import highlight_priorities
 from photo_score.triage.keepers import evaluate_keepers
 from photo_score.triage.local import photo_scores, rating
 from photo_score.triage.selection import (
+    CURATOR_MODES,
     blend,
     keeper_ratings,
     prioritize_groups,
-    saved_rating,
+    saved_prediction,
     saved_scene,
     visual_groups,
 )
@@ -34,6 +36,7 @@ from photo_score.triage.selection import (
 RANKERS = {
     "apple": "Apple Vision",
     "apple-highlights": "Travel highlights",
+    "apple-editor": "Travel editor",
     "curator": "Curator",
     "apple-curator": "Apple Vision + Curator",
 }
@@ -94,7 +97,7 @@ def comparison_methods(
         and apple.available()
     ):
         methods.append("Apple Vision")
-    if include_curator and primary not in ("curator", "apple-curator"):
+    if include_curator and primary not in CURATOR_MODES:
         methods.append("Curator")
     if include_qwen and primary != "local":
         methods.append("Qwen")
@@ -209,13 +212,16 @@ def saved_scores(
         RANKERS["curator"]: (curator.MODEL, curator.REVISION),
     }
     complete = {}
+    assessments = {}
     for name, key in methods.items():
         scores = {}
         for record in records:
-            value = saved_rating(record.image_id, cache, key)
+            value = saved_prediction(record.image_id, cache, key)
             if value is None:
                 break
-            scores[record.image_id] = value
+            scores[record.image_id] = 100 * value.score
+            if isinstance(value, curator.Assessment):
+                assessments[record.image_id] = value
         else:
             complete[name] = scores
             yield name, scores
@@ -225,15 +231,24 @@ def saved_scores(
             blend(complete[RANKERS["apple"]], complete[RANKERS["curator"]]),
         )
 
-    if vision := complete.get(RANKERS["apple"]):
+    if complete:
         scenes = {}
-        for key in vision:
+        for key in next(iter(complete.values())):
             scene = saved_scene(key, cache)
             if scene is None:
                 break
             scenes[key] = scene
         else:
-            yield RANKERS["apple-highlights"], highlight_priorities(vision, scenes)
+            if vision := complete.get(RANKERS["apple"]):
+                yield RANKERS["apple-highlights"], highlight_priorities(vision, scenes)
+            if assessments and assessments.keys() == scenes.keys():
+                try:
+                    priorities = editor_priorities(assessments, scenes)
+                except ValueError:
+                    # An invalid cached vector still permits the scalar Curator row.
+                    pass
+                else:
+                    yield RANKERS["apple-editor"], priorities
 
     technical = None
     for mode, client in (("quick", QuickClient), ("local", QwenLocalClient)):

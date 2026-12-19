@@ -124,22 +124,22 @@ export function TriageView({
     useTriageJob(resumed, setError);
 
   const hasScores = mode === 'quick' || mode === 'local';
-  const keeperMode =
-    mode === 'curator' || mode === 'apple' || mode === 'apple-highlights' || mode === 'apple-curator';
+  const travelMode = mode === 'apple-highlights' || mode === 'apple-editor';
+  const usesCurator = mode === 'curator' || mode === 'apple-curator' || mode === 'apple-editor';
+  const keeperMode = usesCurator || mode === 'apple' || travelMode;
   const onDevice = hasScores || keeperMode || mode === 'library';
   const source = mode === 'library' ? currentScores?.backend : mode;
   const extraMethods = [
     source !== 'quick' && 'Quick estimates',
-    appleVision && !mode.startsWith('apple') && 'Apple Vision',
+    appleVision && (!mode.startsWith('apple') || mode === 'apple-editor') && 'Apple Vision',
   ]
     .filter(Boolean)
     .join(' and ');
   const testing = testOpen || comparison !== null;
   const needsReference = testing && !comparison;
-  const offerCurator = curator.available && mode !== 'curator' && mode !== 'apple-curator';
+  const offerCurator = curator.available && !usesCurator;
   const offerQwen = setup.available && source !== 'local';
-  const model =
-    mode === 'curator' || mode === 'apple-curator' ? curator : mode === 'local' ? setup : null;
+  const model = usesCurator ? curator : mode === 'local' ? setup : null;
   const target = chosenTarget ?? (onDevice ? '30%' : '10%');
   const split = perFolder && onDevice;
   const layout = useFolderLayout(
@@ -165,6 +165,7 @@ export function TriageView({
   const rankers = {
     apple: 'Apple Vision',
     'apple-highlights': 'Travel highlights',
+    'apple-editor': 'Travel editor',
     'apple-curator': 'Apple Vision + Curator',
     curator: 'Local AI · Curator',
   };
@@ -184,6 +185,8 @@ export function TriageView({
       'Uses the visual appeal model built into macOS. No download, account or upload. Your library scores stay unchanged.',
     'apple-highlights':
       'Apple Vision compares scenes on this Mac. Capture times help spread picks across days. No download, account or upload.',
+    'apple-editor':
+      'An experimental ranking trained on blind AI picks from public travel albums. Curator and Apple Vision compare photos on this Mac. Your photos stay offline.',
     'apple-curator':
       'Ranks photos offline using 75% Apple Vision and 25% Curator. Scores show relative position in this folder.',
     curator:
@@ -459,7 +462,7 @@ export function TriageView({
                   {mode === 'quick' && 'Quick · '}
                   {mode === 'local' && 'Qwen · '}
                   {criteriaLabel} · {results.final_selected} of {results.total_input} shortlisted
-                  {mode === 'apple-highlights' && ' · Different scenes first'}
+                  {travelMode && ' · Different scenes first'}
                   {onDevice && groupSimilar && ' · One per burst first'}
                 </p>
                 <Shortlist
@@ -681,6 +684,9 @@ export function TriageView({
                     {currentScores && <option value="library">Library scores · {libraryName}</option>}
                     <optgroup label="Offline shortlist">
                       {appleVision && (
+                        <option value="apple-editor">{rankers['apple-editor']} · Experimental</option>
+                      )}
+                      {appleVision && (
                         <option value="apple-highlights">{rankers['apple-highlights']} · Apple Vision</option>
                       )}
                       {appleVision && <option value="apple">{rankers.apple} · Built in</option>}
@@ -699,7 +705,7 @@ export function TriageView({
                     </optgroup>
                   </select>
                 </label>
-                {mode === 'apple-highlights' && (
+                {travelMode && (
                   <p className="-mt-2 text-sm leading-5 text-gray-300">
                     The first 5% favors different scenes and moments. As you review more,
                     strong photos from the same scene can return.

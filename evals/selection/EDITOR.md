@@ -91,3 +91,27 @@ uv run --offline --frozen --extra curator python -m evals.selection.editor --bac
 ```
 
 This ranks every trip before opening the numbered choices. It uses an isolated cache in `build/recall-lab/editor`. The complete Curator control found **127 of 230** exact picks, with zero trips reaching nine. The three groups include 52, 33 and 42 matches respectively. A ranking trained on these trips requires a separate set of test photos to assess generalization.
+
+## Travel editor in Photo Scorer
+
+The experimental `apple-editor` mode implements the second rule for the desktop app and CLI. It uses Curator's visual features and aesthetic rating plus Apple Vision's scene features. It runs offline after installing Curator on a supported Mac. Display the order without a numeric score. The budget selects a prefix of that order, so expanding the review preserves earlier picks. The app can link close variants to an earlier suggestion. Capture times can help these links, but have no effect on the ranking.
+
+The initial fit uses all 22 additional development trips, with equal weight per trip. When a second blind edit is available, split the weight equally. The development check fits a new model for every trip, excluding both edits of the trip being ranked. Amsterdam stays out of every fit. This checks the actual app policy. We tried other models and settings on these same trips so this is a development estimate.
+
+| Method | Exact hits in 30 | Trips reaching 9 | Overlap at 5 | Hits in 10 |
+| --- | ---: | ---: | ---: | ---: |
+| Apple Vision | 85/230 | 0/23 | 12/115 | 40/230 |
+| Curator | 127/230 | 0/23 | 22/115 | 63/230 |
+| Travel editor, one trip left out | 174/230 | 6/23 | 38/115 | 88/230 |
+
+Travel editor reached **75.7% recall** and **25.2% precision** on this check. On average, it took 40.2 reviews to reach the ninth pick. The next development check uses the fixed 22-trip fit on up to four additional contributors per development city, continuing in the same multi-day sampling order. Keep the two test cities separate.
+
+To reproduce the fit, first cache the input features on macOS 15 or newer. Then use SciPy only for training. The shipped coefficients contain no reference lists, photos, filenames or collection IDs.
+
+```sh
+uv run --offline --frozen --extra curator python -m evals.selection.editor --backend apple-editor
+uv run --frozen --extra curator --with scipy==1.17.1 python -m evals.selection.fit_editor --cross-validate
+uv run --frozen --extra curator --with scipy==1.17.1 python -m evals.selection.fit_editor > build/recall-lab/editor/weights.py
+```
+
+Scoring development photos with weights already trained on their labels only populates the cache. Use `--cross-validate` to estimate performance. The shipped file lives in `photo_score/triage/_editor_weights.py`. Vision feature prints and floating point results can vary by OS and CPU. The initial fit used macOS 26.7.3 on Apple silicon.

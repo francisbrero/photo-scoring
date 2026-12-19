@@ -99,6 +99,18 @@ if (process.env.PHOTO_SCORE_TEST_CURATOR === '1') {
       await next.dialog.getByRole('button', { name: 'Start Triage' }).click();
       await expect(next.dialog.getByText('3 of 3 selected')).toBeVisible({ timeout: 10000 });
       expect(await next.dialog.locator(selections).allTextContents()).toEqual(first);
+      if (process.platform === 'darwin') {
+        await next.dialog.getByRole('button', { name: 'New Triage' }).click();
+        if (await next.dialog.locator('option[value="apple"]').count()) {
+          await next.dialog.getByLabel('Triage mode').selectOption('apple-editor');
+          await expect(next.dialog.getByText(/trained on blind AI picks/)).toBeVisible();
+          await expect(next.panel.getByText('Ready · CPU · No uploads')).toBeVisible();
+          await next.dialog.getByRole('button', { name: 'Start Triage' }).click();
+          await expect(next.dialog.getByText('3 of 3 selected')).toBeVisible({ timeout: 30000 });
+          await expect(next.dialog.getByText(/Travel editor · 3 of 10 shortlisted/)).toBeVisible();
+          await next.window.screenshot({ path: info.outputPath('editor.png'), scale: 'css' });
+        }
+      }
       await next.window.keyboard.press('Escape');
       await next.window.getByTitle('Settings').click();
       const settings = next.window.getByRole('dialog', { name: 'Settings' });

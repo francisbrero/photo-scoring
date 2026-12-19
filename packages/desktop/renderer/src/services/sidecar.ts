@@ -316,6 +316,7 @@ export interface TriageConfig {
     | 'local'
     | 'apple'
     | 'apple-highlights'
+    | 'apple-editor'
     | 'apple-curator'
     | 'curator'
     | 'account'

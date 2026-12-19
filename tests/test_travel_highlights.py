@@ -16,6 +16,7 @@ from photo_score.inference.local import apple, curator
 from photo_score.ingestion.discover import discover_images
 from photo_score.storage import cache
 from photo_score.triage.comparison import comparison_methods, saved_scores
+from photo_score.triage.editor import editor_priorities
 from photo_score.triage.highlights import highlight_priorities
 from photo_score.triage.selection import keeper_ratings, rank_photos
 
@@ -217,6 +218,118 @@ def test_unsupported_system_never_substitutes_a_different_model(tmp_path):
         pytest.raises(ModelNotAvailableError),
     ):
         apple.scene(tmp_path / "photo.png")
+
+
+def assessment(axis, rating=0.5):
+    return curator.Assessment(
+        score=rating, embedding=b64encode(scene(axis).embedding).decode()
+    )
+
+
+def test_editor_keeps_a_complete_stable_order_with_and_without_clocks(monkeypatch):
+    # Isolate the diversity policy from the fitted preferences for particular axes.
+    for block in ("CLIP", "VISION"):
+        monkeypatch.setattr(f"photo_score.triage._editor_weights.{block}", (0.0,) * 768)
+    keys = [f"p{i:02}" for i in range(100)]
+    raw = {k: assessment(max(0, i - 1), 0.9 - i / 200) for i, k in enumerate(keys)}
+    scenes = {k: scene(max(0, i - 1)) for i, k in enumerate(keys)}
+    links = {}
+    order = list(editor_priorities(raw, scenes, alternatives=links))
+    assert sorted(order) == keys
+    assert "p00" in order[:5] and "p01" not in order[:5]
+    assert links == {"p01": "p00"}
+    dated = {
+        k: scenes[k].model_copy(update={"second": i * 86400})
+        for i, k in enumerate(reversed(keys))
+    }
+    assert order == list(editor_priorities(raw, dated))
+    assert editor_priorities(raw, scenes, cancelled=lambda: True) == {}
+    assert editor_priorities({}, {}) == {}
+    assert editor_priorities({"x": assessment(2)}, {"x": scene(3)}) == {"x": 1.0}
+    assert list(
+        editor_priorities(
+            dict.fromkeys("cba", assessment(2)), dict.fromkeys("abc", scene(3))
+        )
+    ) == list("abc")
+    with pytest.raises(ValueError):
+        editor_priorities(raw, {})
+
+
+def test_editor_reuses_cached_features_and_repairs_only_a_broken_vector(
+    photos, monkeypatch
+):
+    db = cache.Cache()
+    records = discover_images(photos)
+    monkeypatch.setattr(
+        apple, "assess", lambda _: pytest.fail("Unused aesthetics model ran")
+    )
+
+    def assess(path):
+        return assessment(int(path.stem), 0.8 - int(path.stem) / 100)
+
+    with patch.object(
+        apple, "scene", side_effect=lambda p: scene(int(p.stem))
+    ) as model:
+        _, hits = keeper_ratings(records, db, assess)
+        assert not hits and not model.called
+        assert list(dict(saved_scores(records, db))) == ["Curator"]
+        priorities, hits = keeper_ratings(records, db, mode="apple-editor")
+        assert not hits and len(priorities) == model.call_count == len(records)
+        assert dict(saved_scores(records, db))["Travel editor"] == priorities
+        assert keeper_ratings(records[::-1], db, mode="apple-editor") == (priorities, 6)
+        db.store_inference(
+            records[0].image_id,
+            curator.MODEL,
+            curator.REVISION,
+            {"score": 0.8, "embedding": "A" * 4096},
+        )
+        assert list(dict(saved_scores(records, db))) == ["Curator"]
+        with patch.object(curator.Curator, "assess", side_effect=assess) as repaired:
+            assert keeper_ratings(records, db, mode="apple-editor") == (priorities, 5)
+            repaired.assert_called_once_with(records[0].file_path)
+        assert model.call_count == 6
+    monkeypatch.setattr(apple, "available", lambda: True)
+    assert comparison_methods(
+        "apple-editor", include_builtins=True, include_curator=True
+    ) == ["Quick estimates", "Apple Vision"]
+
+
+def test_editor_cli_preserves_separate_folder_rankings(photos, monkeypatch, tmp_path):
+    db = cache.Cache()
+    records = discover_images(photos)
+    monkeypatch.setattr(apple, "scene", lambda p: scene(int(p.stem)))
+    scores, _ = keeper_ratings(
+        records,
+        db,
+        lambda p: assessment(int(p.stem)),
+        mode="apple-editor",
+        per_folder=True,
+    )
+    chosen = set()
+    for folder in photos.iterdir():
+        group = discover_images(folder)
+        local, hits = keeper_ratings(group, db, mode="apple-editor")
+        assert hits == 3 and local == {k: scores[k] for k in local}
+        chosen.add(rank_photos(group, local, db).ordered[0].file_path.name)
+    dest = tmp_path / "out"
+    result = CliRunner().invoke(
+        app,
+        [
+            "triage",
+            "-i",
+            str(photos),
+            "-o",
+            str(dest),
+            "--backend",
+            "apple-editor",
+            "--per-folder",
+            "--top",
+            "1",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert "API calls: 0" in result.output
+    assert {p.resolve().name for p in dest.iterdir()} == chosen
 
 
 def test_audit_counts_slots_once_and_never_credits_an_adjacent_frame():

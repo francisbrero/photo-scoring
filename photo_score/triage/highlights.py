@@ -1,64 +1,15 @@
 """An offline, collection-relative order for a short travel edit."""
 
-import ctypes
-import sys
 from array import array
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from math import log1p, log2
-from operator import mul
 
 from photo_score.inference.local.apple import Scene
+from photo_score.triage.similarity import cosine_rows
 
 # A close pair costs up to 50 points on the 0–100 aesthetics scale.
 # Discount gradually so similar landscapes can still earn separate slots.
 SIMILARITY_FLOOR = 0.80
-
-
-def _cosines(scenes: list[Scene]) -> Callable[[int], Sequence[float]]:
-    """Compare one photo to the collection with linear working memory."""
-    if sys.platform != "darwin":
-        vectors = [scene.vector() for scene in scenes]
-        return lambda i: [sum(map(mul, vectors[i], other)) for other in vectors]
-
-    # The desktop sidecar ships without NumPy. Accelerate supplies the same
-    # matrix-vector product on every Mac that supports Vision.
-    from ctypes import c_float, c_int, c_void_p
-
-    product = ctypes.CDLL(
-        "/System/Library/Frameworks/Accelerate.framework/Accelerate"
-    ).cblas_sgemv
-    product.restype = None
-    product.argtypes = (
-        c_int,
-        c_int,
-        c_int,
-        c_int,
-        c_float,
-        c_void_p,
-        c_int,
-        c_void_p,
-        c_int,
-        c_float,
-        c_void_p,
-        c_int,
-    )
-    matrix = array("f", (x for scene in scenes for x in scene.vector()))
-    n = len(scenes)
-    width = len(matrix) // n
-
-    def row(i: int) -> Sequence[float]:
-        if not 0 <= i < n:
-            raise IndexError(i)
-        out = array("f", [0.0]) * n
-        start = matrix.buffer_info()[0]
-        vector = start + i * width * matrix.itemsize
-        # CblasRowMajor, CblasNoTrans. Each validated print has the same width.
-        product(
-            101, 111, n, width, 1, start, width, vector, 1, 0, out.buffer_info()[0], 1
-        )
-        return out
-
-    return row
 
 
 def _similarity(cosine: float) -> float:
@@ -85,7 +36,7 @@ def highlight_priorities(
     keys = sorted(ratings)
     if not keys:
         return {}
-    cosines = _cosines([scenes[k] for k in keys])
+    cosines = cosine_rows([array("f", scenes[k].vector()) for k in keys])
     times = [scenes[k].second for k in keys]
     days = [t // 86400 if t is not None else None for t in times]
 
