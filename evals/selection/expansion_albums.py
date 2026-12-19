@@ -82,14 +82,17 @@ def links(metadata: Path, trips: dict[str, dict]) -> dict[str, list[str]]:
 
 def export_picks(root: Path) -> None:
     """Make exact keeper copies for Check my picks without running any model."""
-    from .editor import load_trips, reference
     from .expansion import choices
 
-    albums = load_trips(folders(root, manifest(reserve=True)))
-    edits = choices(reserve=True)
+    copy_picks(root, manifest(reserve=True), choices(reserve=True), root / "keepers")
+
+
+def copy_picks(root: Path, trips: dict, edits: dict, dest: Path) -> None:
+    from .editor import load_trips, reference
+
+    albums = load_trips(folders(root, trips))
     if albums.keys() != edits.keys():
         raise ValueError("Incomplete test set.")
-    dest = root / "keepers"
     dest.mkdir(mode=0o700)
     for name, photos in albums.items():
         sources = {p.image_id: p for p in photos}
@@ -105,7 +108,10 @@ def export_picks(root: Path) -> None:
 
 def prepare(root: Path, *, reserve: bool, download_from: Path | None) -> None:
     """Verify every existing trip before any optional downloads."""
-    trips = manifest(reserve=reserve)
+    prepare_albums(root, manifest(reserve=reserve), download_from)
+
+
+def prepare_albums(root: Path, trips: dict, download_from: Path | None) -> None:
     targets = folders(root, trips)
     missing = {}
     for key, (folder, digest) in targets.items():

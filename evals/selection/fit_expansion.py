@@ -35,12 +35,9 @@ def contrast(vectors: np.ndarray, quality: np.ndarray) -> np.ndarray:
     return vectors - softmax(logits, axis=1) @ vectors
 
 
-def sample(assessments: dict, scenes: dict, edits: dict) -> tuple[np.ndarray, ...]:
+def features(assessments: dict, scenes: dict) -> tuple[np.ndarray, ...]:
+    """Keep the per-trip projections independent of all reference edits."""
     ids = list(assessments)
-    labels = [
-        [ids.index(k) for k in reference(ids, edits[name])]
-        for name in ("primary", "repeat")
-    ]
     quality = _features(np.array([[100 * a.score] for a in assessments.values()]))
     vision = np.array([scenes[k].vector() for k in ids])
     pooled, middle, late = np.array(
@@ -58,10 +55,20 @@ def sample(assessments: dict, scenes: dict, edits: dict) -> tuple[np.ndarray, ..
     x = np.column_stack(
         [a * scale for a, (_, scale) in zip(blocks, SCALES.values(), strict=True)]
     )
+    return x / np.sqrt(2.0), pooled, middle, late, vision
+
+
+def sample(assessments: dict, scenes: dict, edits: dict) -> tuple[np.ndarray, ...]:
+    ids = list(assessments)
+    labels = [
+        [ids.index(k) for k in reference(ids, edits[name])]
+        for name in ("primary", "repeat")
+    ]
+    x, pooled, _, _, vision = features(assessments, scenes)
     selected, masks, costs, weights = _steps(pooled, vision, labels)
     # Give the second five 80% of the weight of the first five in each edit.
     weights.reshape(2, 10)[:, 5:] = 0.8 / 2
-    return x / np.sqrt(2.0), selected, masks, costs, weights
+    return x, selected, masks, costs, weights
 
 
 def training_data() -> tuple[dict, dict, dict]:

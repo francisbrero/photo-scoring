@@ -18,6 +18,8 @@ On the same 16 trips, [two fresh AI edits](../../evals/selection/EDITOR-EXPANSIO
 2. Favor an approach that reuses the cached features. Check that improvements survive a compact implementation and preserve the opening five. Look for an increase of at least two percentage points in combined development recall, more edits reaching nine, and no loss at five or ten slots before spending a new test set on a candidate.
 3. If a candidate clears that bar, freeze the method, decision rule and new inputs before a fresh comparison. Lock the choices before scoring. Check the exact desktop and CLI orders. Keep the 0.6.1 result visible regardless of the outcome. Reaching the goal still requires nine matches per trip within 30 reviews.
 
+The [second pass](../../evals/selection/CONTENDERS.md) cleared the development check with 68 additional matches across 284 edits. The next comparison uses new contributors and reserve regions.
+
 ## Original photographer benchmark
 
 Recover at least **90% of a photographer’s keepers while showing at most 30% of the collection**. The first release is for an offline desktop and CLI workflow. The photographer decides what counts as a keeper. Scores, file names, camera metadata and suggestions from the app cannot define the answer key.

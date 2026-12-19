@@ -1,0 +1,86 @@
+"""Small synthetic checks for the follow-up study. No photos or model downloads."""
+
+from types import SimpleNamespace
+
+import pytest
+
+np = pytest.importorskip("numpy")
+pytest.importorskip("scipy")
+
+from evals.selection import contenders, fit_contenders  # noqa: E402
+
+
+@pytest.fixture
+def example():
+    rng = np.random.default_rng(42)
+    pooled, early, late = contenders.unit(rng.normal(size=(300, 1152))).reshape(
+        3, 100, -1
+    )
+    vision = contenders.unit(rng.normal(size=(100, 768)))
+    images = {}
+    scenes = {}
+    for i in range(100):
+        key = f"{i:03}"
+        images[key] = SimpleNamespace(
+            score=rng.random(), vectors=lambda j=i: (pooled[j], early[j], late[j])
+        )
+        scenes[key] = SimpleNamespace(people=0, vector=lambda j=i: vision[j])
+    edits = {"primary": list(range(1, 11)), "repeat": list(range(6, 16))}
+    broad = list(range(100, 70, -1))
+    steps = fit_contenders._choices(images, scenes, edits, broad)
+    album = contenders.Album.from_cache(dict(reversed(images.items())), scenes)
+    return fit_contenders.Example(album, edits, steps, 2)
+
+
+def test_later_choices_condition_on_the_first_ten_without_labeling_them_again(example):
+    chosen, mask, _, weight = example.steps
+    assert np.argmax(chosen, axis=1).tolist() == [
+        *range(10),
+        *range(5, 15),
+        *range(89, 69, -1),
+    ]
+    assert mask[20].sum() == 10 and mask[20, 90:].all()
+    assert mask[-1].sum() == 29
+    assert weight.ravel().tolist() == ([0.5] * 5 + [0.4] * 5) * 2 + [0.5] * 20
+    assert example.sample(extended=False)[1].shape == (20, 100)
+    assert example.sample(extended=True)[1].shape == (40, 100)
+    assert example.targets().tolist() == [0.5] * 5 + [1.0] * 5 + [0.5] * 5 + [0.0] * 85
+
+
+def test_hold_out_every_edit_of_a_trip_and_never_fit_amsterdam(example):
+    data = {"ams": example, "x": example}
+    assert fit_contenders.training(data, {2}) == []
+    assert fit_contenders.training(data, {0, 1}) == [example]
+
+
+def test_kernel_preserves_normalized_similarity_and_quadratic_terms():
+    rng = np.random.default_rng(34)
+    x = rng.normal(size=(8, 5))
+    u = contenders.unit(x)
+    factor = fit_contenders._factor(x, u)
+    expected = x @ x.T + 5.0 * (u @ u.T) ** 2 + 0.0001 * np.eye(len(x))
+    np.testing.assert_allclose(factor @ factor.T, expected, atol=1e-8)
+
+
+def test_context_and_saved_model_need_only_visual_information(example, tmp_path):
+    a = example.album
+    assert a.ids == sorted(a.ids)
+    u = a.directions()
+    np.testing.assert_allclose(np.linalg.norm(u, axis=1), 1)
+    rng = np.random.default_rng(35)
+    old, wide, linear = rng.normal(size=(3, a.design.shape[1]))
+    x = a.context(wide, old)
+    assert x.shape == (100, 212) and np.isfinite(x).all()
+    calibration = fit_contenders.calibrate(x, example.targets())
+    model = contenders.Model(
+        old, wide, linear, u[:4].astype("f2"), np.ones(4), calibration
+    )
+    expected = model.order(a)
+    assert sorted(expected) == a.ids
+    dest = tmp_path / "model.npz"
+    model.save(dest)
+    with pytest.raises(FileExistsError):
+        model.save(dest)
+    assert contenders.Model.load(dest).order(a) == expected
+    with pytest.raises(ValueError, match="100 complete"):
+        contenders.Album.from_cache({}, {})

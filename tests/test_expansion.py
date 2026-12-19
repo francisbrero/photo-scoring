@@ -281,6 +281,56 @@ def test_longer_development_edits_exclude_tests_and_amsterdam():
     }
 
 
+def test_second_pass_needs_more_exact_hits_at_the_same_cost_and_no_short_edit_loss():
+    from evals.selection import contender_audit as audit
+
+    before = dict(
+        hits=7, reviewed=30, unscored=0, passed=1, five_best_in_five=2, hits_in_ten=4
+    )
+
+    def accepts(**changes):
+        return audit.decision(
+            {
+                audit.BASELINE: {"total": before},
+                audit.CANDIDATE: {"total": before | {"hits": 8} | changes},
+            }
+        )
+
+    assert accepts()
+    assert not accepts(hits=7)
+    assert not accepts(unscored=1)
+    assert not accepts(reviewed=31)
+    for metric in ("passed", "five_best_in_five", "hits_in_ten"):
+        assert not accepts(**{metric: before[metric] - 1})
+
+
+def test_new_benchmark_locks_rankings_before_accessing_reference(tmp_path, monkeypatch):
+    from evals.selection import contender_audit as audit
+
+    trips = {"z017": [SimpleNamespace(image_id=key) for key in IDS]}
+    events = []
+    monkeypatch.setattr(audit, "manifest", lambda: {})
+    monkeypatch.setattr(editor, "load_trips", lambda _: trips)
+
+    def rank(*_):
+        events.append("all ranked")
+        return {
+            audit.BASELINE: {"z017": IDS[::-1]},
+            audit.CANDIDATE: {"z017": IDS},
+            audit.CONTROL: {"z017": IDS[::-1]},
+        }
+
+    def reveal():
+        assert events == ["all ranked"]
+        return {"z017": {"primary": list(range(1, 11))}}
+
+    monkeypatch.setattr(audit, "orders", rank)
+    monkeypatch.setattr(audit, "answers", reveal)
+    result = audit.run(tmp_path)
+    assert result["passed_release_checks"]
+    assert result["scores"][audit.CANDIDATE]["total"]["hits"] == 10
+
+
 def test_miss_review_is_private_escapes_payload_and_refuses_to_replace(tmp_path):
     from evals.selection.misses import write_review
 
