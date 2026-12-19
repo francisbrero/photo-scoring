@@ -10,3 +10,31 @@ The first [eight-trip comparison](EDITOR-AUDIT.md) reached 80% recall on the ass
 - Order contributors by the hash of `travel-v2/` followed by the Flickr identifier. Try different regions before taking a second contributor from a region. Take the first 100 distinct available JPEGs in path hash order from at most 220 paths per candidate. Skip unavailable images, placeholders, duplicates and unusable files. Accept only complete trips. Do not select by subject, appeal, scores or agreement. Keep attribution in a local source manifest.
 - Start with up to 64 additional development contributors. Use the same [travel essay brief](EDITOR.md#protocol-fixed-before-reviewing-photos), ten choices from 100 photos and the five strongest first. Use an independent assistant with just the pictures. All development work stays separate from the eight earlier tests. Compare fits by leaving one entire trip out, including every edit of that trip. Keep Amsterdam out of fitting.
 - Keep the reserve unopened during development. A new candidate should improve exact recovery on development trips without trading away the shorter edit. Fix the new method and test inputs before editing new test pictures, then freeze all those edits before ranking. Compare to the shipped model at 30%, with grouping off. Show the top-five check, ten-slot overlap, individual hits and reviews needed to reach nine. Do not use any of the original labels for the new trips.
+
+## Additional development trips · 19 December 2026
+
+We installed 64 complete albums from distinct contributors. Each album had two independent blind edits. The first editor saw the images in file hash order. The second saw the images in the order of the SHA-256 digest of `repeat-1/{trip}/{index}` using zero-based indices. Both used the same brief. We converted both edits to one-based positions in file hash order and saved both lists locally before ranking the album. The edits agree on **379 of 640** choices (59.2%). Both edits count separately.
+
+| Photo Scorer 0.6.0 · Travel editor · SigLIP | Best five in five | Matches in ten | Matches in 30 | Recall | Trips with 9+ | Mean reviews to nine |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| First edit | 119/320 | 250/640 | 461/640 | 72.0% | 12/64 | 47.0 |
+| Second edit | 114/320 | 245/640 | 474/640 | 74.1% | 15/64 | 43.2 |
+
+These are development data. They include events, collections with many views of one subject and days with uneven variety. One month in the same area is only an approximation to a trip. Public Flickr albums may already have been edited. All 6,400 images scored. The exact matches in the initial 30 on each trip determine the result. The number of reviews required to reach nine is a separate diagnostic.
+
+### Reproduce this comparison
+
+The [source manifest](editor-extra.json) contains the photographer credit, license, region digest, zero-based Parquet row positions and a hash for each complete collection. [The edits](editor-extra-edits.json) contain only cell numbers. Photos and per-frame identifiers stay local. Keep a verified copy if any of the URLs expire. Never substitute a different photo in a locked album.
+
+If the albums are already installed, verify and replay them from the repository root. See [the CLI guide](../../README.md#travel-editor) for the offline model requirements. The separate evaluation cache and albums live under `build/recall-lab/editor/expansion`.
+
+```sh
+uv run --offline --frozen python -m evals.selection.expansion_albums
+uv run --offline --frozen --extra siglip python -m evals.selection.expansion
+```
+
+On a new machine the optional installer takes the pinned [YFCC14M metadata.parquet](https://huggingface.co/datasets/ARKseal/YFCC14M_subset_webdataset/resolve/9485c1cbaa12d0b1244d653dec04996947a974d1/metadata.parquet) as a local file. The full index is 7.42 GB. No image archive is required. The installer uses only the indexed rows, checks credit, license, region and Flickr URL, downloads missing albums and publishes a complete album only after verifying the file contents.
+
+```sh
+uv run --frozen --with pyarrow==26.0.1 python -m evals.selection.expansion_albums --download-from /path/to/metadata.parquet
+```
