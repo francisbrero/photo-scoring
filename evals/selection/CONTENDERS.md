@@ -115,3 +115,5 @@ To replay the original SciPy calculation, add `--with scipy==1.17.1` before `pyt
 ### Repeatability check
 
 Use the [previous protocol](EDITOR-EXPANSION.md#follow-up-question--repeatability) with two new assistant sessions. Each will choose ten on all 16 trips, then extend each locked list by twenty. Order A repeats the original presentation. Order B uses `repeat-1/{trip}/{index}`, sorted by SHA-256 with zero-based indices. Hide the references, rankings, filenames and other edits. Compare both new edits with the original ten and the fixed app rankings. Keep the original result intact. These follow-up edits are diagnostics and cannot change the measured outcome.
+
+The two ten-photo edits were sealed before asking either assistant for additional picks. Their combined SHA-256 after mapping to the original positions was `533dac2a2ee511f674750c9432f6953f145ce0a7fd450b64dc6084367af93890`. The format is the same as [the previous repeats](editor-reserve-repeats.json), truncated to the first ten positions in each list.
