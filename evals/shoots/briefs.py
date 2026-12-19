@@ -39,8 +39,8 @@ TEXT = curator.Artifact(
 )
 
 
-def directions(path: Path, prompts: dict[str, str]) -> dict:
-    """The text encoder sees neither photos nor any information about a ranking."""
+def text_encoder(path: Path):
+    """Load the pinned CPU encoder used by the local text comparisons."""
     import numpy as np
     import onnxruntime as rt
     from tokenizers import Tokenizer
@@ -59,7 +59,19 @@ def directions(path: Path, prompts: dict[str, str]) -> dict:
         if len(ids) > 77:
             raise ValueError("Use a short description.")
         result = session.run(None, {"input_ids": np.array([ids], dtype=np.int64)})
-        vector = result[0][0]
+        return result[0][0]
+
+    return encode
+
+
+def directions(path: Path, prompts: dict[str, str]) -> dict:
+    """The text encoder sees neither photos nor any information about a ranking."""
+    import numpy as np
+
+    raw = text_encoder(path)
+
+    def encode(text: str):
+        vector = raw(text)
         return (vector / np.linalg.norm(vector)).astype(float)
 
     neutral = encode("a photo")
