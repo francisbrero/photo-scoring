@@ -2,6 +2,7 @@
 
 from array import array
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from math import exp, expm1, fsum, sqrt
 from operator import mul
 
@@ -115,15 +116,48 @@ def _competition(index: int, row: Sequence[float], chances: list[float]) -> floa
     )
 
 
+@dataclass(frozen=True)
+class SiglipWeights:
+    """Coefficients for ordinary projections and optional comparisons with similar photos."""
+
+    rating: float
+    pooled: Sequence[float]
+    block_9: Sequence[float]
+    block_18: Sequence[float]
+    vision: Sequence[float]
+    nearby: tuple[Sequence[float], Sequence[float]] | None = None
+
+
+def _contrast(
+    index: int, row: Sequence[float], ratings: list[float], values: list[float]
+) -> float:
+    """Difference from a weighted average of other views, excluding this frame."""
+    if len(row) == 1:
+        return 0.0
+    # Subtract the largest log weight before exponentiating. Only a single
+    # similarity row is needed, even for large collections.
+    logs = [
+        s / 0.035 + ratings[i] if index != i else -float("inf")
+        for i, s in enumerate(row)
+    ]
+    peak = max(logs)
+    weights = [exp(v - peak) for v in logs]
+    return values[index] - fsum(map(mul, weights, values)) / fsum(weights)
+
+
 def siglip_priorities(
     assessments: Mapping[str, siglip.Assessment],
     scenes: Mapping[str, Scene],
     *,
     cancelled: Callable[[], bool] | None = None,
     alternatives: dict[str, str] | None = None,
+    weights: SiglipWeights | None = None,
 ) -> dict[str, float]:
     """Estimate competition between similar views before picking the first frame."""
-    from photo_score.triage import _siglip_weights as weights
+    if weights is None:
+        from photo_score.triage import _siglip_weights as w
+
+        weights = SiglipWeights(w.RATING, w.POOLED, w.BLOCK_9, w.BLOCK_18, w.VISION)
 
     if assessments.keys() != scenes.keys():
         raise ValueError("Each editor candidate needs a SigLIP assessment and a scene.")
@@ -136,10 +170,10 @@ def siglip_priorities(
         for block, values in zip(features, assessments[k].vectors(), strict=True):
             block.append(array("f", values))
     ratings = _standardize([100 * assessments[k].score for k in keys])
-    logits = [weights.RATING * v for v in ratings]
+    logits = [weights.rating * v for v in ratings]
     for block, coeff in zip(
         (*features, vision),
-        (weights.POOLED, weights.BLOCK_9, weights.BLOCK_18, weights.VISION),
+        (weights.pooled, weights.block_9, weights.block_18, weights.vision),
         strict=True,
     ):
         if cancelled and cancelled():
@@ -149,6 +183,18 @@ def siglip_priorities(
 
     visual_row = cosine_rows(features[0])
     vision_row = cosine_rows(vision)
+    if weights.nearby:
+        # Project before averaging to avoid constructing a vector for every pair.
+        for block, rows, coeff in zip(
+            (features[0], vision), (visual_row, vision_row), weights.nearby, strict=True
+        ):
+            if len(block[0]) != len(coeff):
+                raise ValueError("Unexpected editor feature size.")
+            values = [fsum(map(mul, v, coeff)) for v in block]
+            for i in range(len(keys)):
+                if cancelled and cancelled():
+                    return {}
+                logits[i] += _contrast(i, rows(i), ratings, values)
     chances = _inclusion(logits)
     scores = _standardize(logits)
     for i in range(len(keys)):
@@ -167,6 +213,7 @@ def siglip_priorities(
         0.5,
         cancelled,
         alternatives,
+        power=1.5 if weights.nearby else 2.0,
     )
 
 
@@ -179,6 +226,8 @@ def _rank(
     coverage: float,
     cancelled: Callable[[], bool] | None,
     alternatives: dict[str, str] | None,
+    *,
+    power: float = 2.0,
 ) -> dict[str, float]:
     n = len(keys)
     # Store only two running penalties per candidate, even for large albums.
@@ -194,7 +243,8 @@ def _rank(
 
         def priority(i: int) -> float:
             duplicate = min(1.0, max(0.0, (nearest[i] - 0.86) / 0.10))
-            return scores[i] - coverage * sqrt(covered[i]) - strength * duplicate
+            cost = sqrt(covered[i]) if power == 2 else covered[i] ** (1 / power)
+            return scores[i] - coverage * cost - strength * duplicate
 
         pick = max(remaining, key=priority)
         key = keys[pick]
@@ -205,7 +255,7 @@ def _rank(
         for i in remaining:
             similarity = (c[i] + v[i]) / 2
             if similarity > 0.70:
-                covered[i] += ((similarity - 0.70) / 0.30) ** 2
+                covered[i] += ((similarity - 0.70) / 0.30) ** power
             nearest[i] = max(nearest[i], v[i])
             if alternatives is not None and v[i] >= 0.87:
                 t1, t2 = scenes[key].second, scenes[keys[i]].second

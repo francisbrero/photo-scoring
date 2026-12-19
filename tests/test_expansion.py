@@ -1,11 +1,13 @@
 """Reproduce the expanded travel comparison with no network or private photos."""
 
 import hashlib
+from types import SimpleNamespace
 
 import pytest
 
 from evals.selection import editor, editor_albums, expansion
 from evals.selection import expansion_albums as albums
+from evals.selection import reserve
 
 IDS = [str(i).zfill(3) for i in range(1, 101)]
 
@@ -13,7 +15,7 @@ IDS = [str(i).zfill(3) for i in range(1, 101)]
 def test_new_development_set_has_two_independent_edits_and_no_overlap():
     trips = albums.manifest()
     edits = expansion.choices()
-    assert len(trips) == 64 and trips.keys() == edits.keys()
+    assert len(trips) == 112 and trips.keys() == edits.keys()
     earlier = [
         *editor_albums.development().values(),
         *editor_albums.audit_trips().values(),
@@ -22,6 +24,7 @@ def test_new_development_set_has_two_independent_edits_and_no_overlap():
     assert len({t["credit"] for t in all_trips}) == len(all_trips)
     assert len({t["collection"] for t in all_trips}) == len(all_trips)
     assert len({i for t in trips.values() for i in t["rows"]}) == len(trips) * 100
+    assert len({t["region"] for t in trips.values()}) == len(trips)
     agreement = 0
     for name, trip in trips.items():
         assert int(trip["region"][:8], 16) % 5
@@ -30,7 +33,7 @@ def test_new_development_set_has_two_independent_edits_and_no_overlap():
         assert set(edits[name]) == {"primary", "repeat"}
         a, b = [editor.reference(IDS, cells) for cells in edits[name].values()]
         agreement += len(set(a) & set(b))
-    assert agreement == 379
+    assert agreement == 379 + 298
 
 
 def test_restore_checks_metadata_for_every_source_before_downloading(
@@ -86,3 +89,29 @@ def test_edits_stay_separate_and_unscored_keepers_cannot_disappear():
         expansion.evaluate(
             ids, orders, {"one": edit, "two": {"primary": edit["primary"]}}
         )
+
+
+def test_reserve_scores_every_method_before_opening_picks(monkeypatch, tmp_path):
+    complete = []
+    records = [SimpleNamespace(image_id=key) for key in IDS]
+    monkeypatch.setattr(albums, "manifest", lambda reserve: {} if reserve else None)
+    monkeypatch.setattr(reserve, "load_trips", lambda _: {"z001": records})
+    monkeypatch.setattr(reserve, "parameters", lambda: {"a": None, "b": None})
+
+    def rank(root, items, mode, criterion):
+        assert root == tmp_path and criterion == "keepers"
+        assert dict(items) == {"z001": records}
+        complete.append(mode)
+        return {"z001": IDS if len(complete) == 1 else IDS[::-1]}
+
+    def answers(*, reserve):
+        assert reserve
+        assert complete == ["apple-siglip", "apple-siglip", "apple"]
+        return {"z001": {"primary": list(range(1, 11))}}
+
+    monkeypatch.setattr(reserve, "rank_collections", rank)
+    monkeypatch.setattr(expansion, "choices", answers)
+    results = reserve.run(tmp_path)
+    assert results["a"]["total"]["hits"] == 10
+    assert results["b"]["total"]["hits"] == 0
+    assert results[reserve.CONTROL]["total"]["hits"] == 0

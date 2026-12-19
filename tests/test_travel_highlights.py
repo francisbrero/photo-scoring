@@ -355,6 +355,48 @@ def siglip_features(axis, score=0.5):
     return siglip.Assessment(score=score, embedding=embedding)
 
 
+def test_contrast_ignores_self_and_favors_better_nearby_alternatives():
+    from math import log
+
+    from photo_score.triage.editor import _contrast
+
+    assert _contrast(0, [1.0], [1.0], [4.0]) == 0
+    # Equal cosine, triple the weight of the better-rated alternative.
+    row = [1.0, 0.9, 0.9]
+    assert _contrast(0, row, [10000, 0, log(3)], [4, 1, 3]) == pytest.approx(1.5)
+    assert _contrast(0, row, [-10000, 0, log(3)], [4, 1, 3]) == pytest.approx(1.5)
+    assert _contrast(0, [1.0, 0.0, 0.9], [0, 0, 0], [4, 1, 3]) == pytest.approx(1.0)
+
+
+def test_expanded_editor_uses_the_same_inputs_and_can_cancel_mid_comparison():
+    from dataclasses import replace
+
+    from photo_score.triage.editor import SiglipWeights
+
+    zero = (0.0,) * 1152
+    vision = (0.0,) * 768
+    local = (0.0, 1.0, 0.0) + zero[3:]
+    weights = SiglipWeights(0, zero, zero, zero, vision, (local, vision))
+    data = {str(i): siglip_features(i) for i in range(3)}
+    scenes = {str(i): scene(i) for i in range(3)}
+    priorities = siglip_priorities(data, scenes, weights=weights)
+    assert list(priorities) == ["1", "0", "2"]
+    assert (
+        siglip_priorities(dict(reversed(data.items())), scenes, weights=weights)
+        == priorities
+    )
+    assert siglip_priorities({"1": data["1"]}, {"1": scenes["1"]}, weights=weights) == {
+        "1": 1.0
+    }
+    checks = iter([False] * 6 + [True])
+    assert not siglip_priorities(
+        data, scenes, weights=weights, cancelled=lambda: next(checks)
+    )
+    wrong = replace(weights, nearby=(vision, vision))
+    with pytest.raises(ValueError, match="feature size"):
+        siglip_priorities(data, scenes, weights=wrong)
+
+
 def test_siglip_competition_and_stable_order(monkeypatch):
     logits = list(range(20))
     prior = _inclusion(logits)
