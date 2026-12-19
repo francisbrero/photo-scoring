@@ -1,10 +1,11 @@
-"""Learned travel edit from cached Curator and Apple Vision representations."""
+"""Learned travel edit from cached features and Apple Vision scene prints."""
 
 from array import array
 from collections.abc import Callable, Mapping, Sequence
-from math import fsum, sqrt
+from math import exp, expm1, fsum, sqrt
 from operator import mul
 
+from photo_score.inference.local import siglip
 from photo_score.inference.local.apple import Scene
 from photo_score.inference.local.curator import Assessment
 from photo_score.triage.similarity import cosine_rows
@@ -68,8 +69,118 @@ def editor_priorities(
             )
         ]
     )
-    clip_row = cosine_rows(clip)
+    return _rank(
+        keys,
+        scenes,
+        scores,
+        cosine_rows(clip),
+        cosine_rows(vision),
+        1.0,
+        cancelled,
+        alternatives,
+    )
+
+
+Row = Callable[[int], Sequence[float]]
+
+
+def _inclusion(logits: list[float]) -> list[float]:
+    """Estimate how likely each frame is to appear in a short travel essay.
+
+    Solve for the time at which 10% of independent exponential clocks would
+    have fired in expectation. This reference length is fixed during training.
+    """
+    center = fsum(logits) / len(logits)
+    rates = [exp(max(-30.0, min(30.0, v - center))) for v in logits]
+    low, high = 0.0, 1.0
+    target = 0.10 * len(logits)
+    while fsum(-expm1(-high * r) for r in rates) < target:
+        high *= 2
+    for _ in range(32):
+        t = (low + high) / 2
+        if fsum(-expm1(-t * r) for r in rates) < target:
+            low = t
+        else:
+            high = t
+    return [-expm1(-high * r) for r in rates]
+
+
+def _competition(index: int, row: Sequence[float], chances: list[float]) -> float:
+    return sqrt(
+        fsum(
+            chances[j] * ((s - 0.70) / 0.30) ** 2
+            for j, s in enumerate(row)
+            if index != j and s > 0.70
+        )
+    )
+
+
+def siglip_priorities(
+    assessments: Mapping[str, siglip.Assessment],
+    scenes: Mapping[str, Scene],
+    *,
+    cancelled: Callable[[], bool] | None = None,
+    alternatives: dict[str, str] | None = None,
+) -> dict[str, float]:
+    """Estimate competition between similar views before picking the first frame."""
+    from photo_score.triage import _siglip_weights as weights
+
+    if assessments.keys() != scenes.keys():
+        raise ValueError("Each editor candidate needs a SigLIP assessment and a scene.")
+    keys = sorted(scenes)
+    if not keys or (cancelled and cancelled()):
+        return {}
+    vision = [array("f", scenes[k].vector()) for k in keys]
+    features = ([], [], [])
+    for k in keys:
+        for block, values in zip(features, assessments[k].vectors(), strict=True):
+            block.append(array("f", values))
+    ratings = _standardize([100 * assessments[k].score for k in keys])
+    logits = [weights.RATING * v for v in ratings]
+    for block, coeff in zip(
+        (*features, vision),
+        (weights.POOLED, weights.BLOCK_9, weights.BLOCK_18, weights.VISION),
+        strict=True,
+    ):
+        if cancelled and cancelled():
+            return {}
+        projection = _projection(block, coeff)
+        logits = [a + b for a, b in zip(logits, projection, strict=True)]
+
+    visual_row = cosine_rows(features[0])
     vision_row = cosine_rows(vision)
+    chances = _inclusion(logits)
+    scores = _standardize(logits)
+    for i in range(len(keys)):
+        if cancelled and cancelled():
+            return {}
+        scores[i] -= 0.25 * (
+            _competition(i, visual_row(i), chances)
+            + _competition(i, vision_row(i), chances)
+        )
+    return _rank(
+        keys,
+        scenes,
+        _standardize(scores),
+        visual_row,
+        vision_row,
+        0.5,
+        cancelled,
+        alternatives,
+    )
+
+
+def _rank(
+    keys: list[str],
+    scenes: Mapping[str, Scene],
+    scores: list[float],
+    visual_row: Row,
+    vision_row: Row,
+    coverage: float,
+    cancelled: Callable[[], bool] | None,
+    alternatives: dict[str, str] | None,
+) -> dict[str, float]:
+    n = len(keys)
     # Store only two running penalties per candidate, even for large albums.
     covered = [0.0] * n
     nearest = [0.0] * n
@@ -83,13 +194,13 @@ def editor_priorities(
 
         def priority(i: int) -> float:
             duplicate = min(1.0, max(0.0, (nearest[i] - 0.86) / 0.10))
-            return scores[i] - sqrt(covered[i]) - strength * duplicate
+            return scores[i] - coverage * sqrt(covered[i]) - strength * duplicate
 
         pick = max(remaining, key=priority)
         key = keys[pick]
         priorities[key] = float(len(remaining))
         del remaining[pick]
-        c = clip_row(pick)
+        c = visual_row(pick)
         v = vision_row(pick)
         for i in remaining:
             similarity = (c[i] + v[i]) / 2

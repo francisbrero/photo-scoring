@@ -20,6 +20,7 @@ from photo_score.inference.local.model_manager import (  # noqa: E402
     ModelManager,
 )
 from photo_score.inference.local.qwen_client import QwenLocalClient  # noqa: E402
+from photo_score.inference.local.siglip import Siglip, SiglipManager  # noqa: E402
 
 
 def send(**message: object) -> None:
@@ -65,15 +66,15 @@ def serve(manager: ModelManager) -> None:
                 )
 
 
-def run_curator(installing: bool) -> None:
-    manager = CuratorManager()
+def run_editor(installing: bool, model: str) -> None:
+    manager = SiglipManager() if model == "siglip" else CuratorManager()
     if installing:
         manager.download_model()
         send(stage="checking")
-    client = Curator(manager)
+    client = Siglip(manager) if model == "siglip" else Curator(manager)
     client.load()
     if installing:
-        send(device="cpu")
+        send(device="mps" if model == "siglip" else "cpu")
         return
     for line in sys.stdin:
         try:
@@ -88,7 +89,11 @@ if __name__ == "__main__":
         install(ModelManager())
     elif sys.argv[1:] == ["--serve"]:
         serve(ModelManager())
-    elif sys.argv[1:] in (["--install", "curator"], ["--serve", "curator"]):
-        run_curator(sys.argv[1] == "--install")
+    elif (
+        len(sys.argv) == 3
+        and sys.argv[1] in ("--install", "--serve")
+        and sys.argv[2] in ("curator", "siglip")
+    ):
+        run_editor(sys.argv[1] == "--install", sys.argv[2])
     else:
         sys.exit("Use --install or --serve")

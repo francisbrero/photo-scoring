@@ -10,7 +10,7 @@ from statistics import mean
 import httpx
 
 from evals.triage.metrics import ranks
-from photo_score.inference.local import apple, curator
+from photo_score.inference.local import apple, artifacts, curator
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord
 from photo_score.triage.keepers import evaluate_keepers
@@ -184,7 +184,7 @@ if __name__ == "__main__":
             follow_redirects=True, trust_env=False, timeout=180
         ) as client:
             for item in (TOKENIZER, TEXT):
-                curator._download(client, item, args.weights)
+                artifacts._download(client, item, args.weights)
     else:
         if not args.shoots or not args.landscapes:
             parser.error("Provide the prepared --shoots and --landscapes directories.")

@@ -6,10 +6,10 @@ from itertools import groupby
 from pathlib import Path
 
 from photo_score.inference.errors import InvalidReview
-from photo_score.inference.local import apple, curator
+from photo_score.inference.local import apple, curator, siglip
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord
-from photo_score.triage.editor import editor_priorities
+from photo_score.triage.editor import editor_priorities, siglip_priorities
 from photo_score.triage.groups import (
     FINGERPRINT_VERSION,
     Fingerprint,
@@ -20,9 +20,12 @@ from photo_score.triage.highlights import highlight_priorities
 from photo_score.triage.local import folder_sets
 
 FINGERPRINT_MODEL = "local/visual-groups"
-TRAVEL_MODES = ("apple-highlights", "apple-editor")
+EDITOR_MODES = ("apple-editor", "apple-siglip")
+TRAVEL_MODES = ("apple-highlights", *EDITOR_MODES)
 CURATOR_MODES = ("curator", "apple-curator", "apple-editor")
-KEEPER_MODES = ("apple", "apple-highlights", *CURATOR_MODES)
+KEEPER_MODES = ("apple", "apple-highlights", "apple-siglip", *CURATOR_MODES)
+
+Prediction = apple.VisionRating | curator.Assessment | siglip.Assessment
 
 
 def _ranks(scores: dict[str, float]) -> dict[str, float]:
@@ -55,16 +58,24 @@ def saved_prediction(
     key: tuple[str, str],
     *,
     require_vector: bool = False,
-) -> apple.VisionRating | curator.Assessment | None:
+) -> Prediction | None:
     """Read one prediction. A broken embedding can still have a usable rating."""
     try:
         previous = cache.get_inference(image_id, *key)
         if previous is None:
             return None
-        schema = apple.VisionRating if key[0] == apple.MODEL else curator.Assessment
+        schema = {
+            apple.MODEL: apple.VisionRating,
+            curator.MODEL: curator.Assessment,
+            siglip.MODEL: siglip.Assessment,
+        }.get(key[0])
+        if schema is None:
+            return None
         result = schema.model_validate(previous.raw_response)
         if require_vector and isinstance(result, curator.Assessment):
             result.vector()
+        if isinstance(result, siglip.Assessment):
+            result.vectors()
         return result
     except (ValueError, TypeError):
         # A bad cached payload invalidates this prediction only. Never discard
@@ -81,10 +92,10 @@ def _prediction(
     record: ImageRecord,
     cache: Cache,
     key: tuple[str, str],
-    predictor: Callable[[Path], apple.VisionRating | curator.Assessment],
+    predictor: Callable[[Path], Prediction],
     *,
     require_vector: bool,
-) -> tuple[apple.VisionRating | curator.Assessment, bool]:
+) -> tuple[Prediction, bool]:
     previous = saved_prediction(
         record.image_id, cache, key, require_vector=require_vector
     )
@@ -128,6 +139,7 @@ def keeper_ratings(
     assess: Callable[[Path], curator.Assessment] | None = None,
     *,
     mode: str = "curator",
+    assess_siglip: Callable[[Path], siglip.Assessment] | None = None,
     per_folder: bool = False,
     alternatives: dict[str, str] | None = None,
     progress: Callable[[int, int], None] | None = None,
@@ -137,12 +149,17 @@ def keeper_ratings(
     if mode not in KEEPER_MODES:
         raise ValueError("Choose an offline keeper ranking.")
     predictors = {}
-    if mode not in ("curator", "apple-editor"):
+    if mode in ("apple", "apple-curator", "apple-highlights"):
         predictors["apple"] = ((apple.MODEL, apple.revision()), apple.assess)
     if mode in CURATOR_MODES:
         predictors["curator"] = (
             (curator.MODEL, curator.REVISION),
             assess or curator.Curator().assess,
+        )
+    if mode == "apple-siglip":
+        predictors["siglip"] = (
+            (siglip.MODEL, siglip.REVISION),
+            assess_siglip or siglip.Siglip().assess,
         )
     native = {}
     ratings = {}
@@ -174,6 +191,8 @@ def keeper_ratings(
             ratings[record.image_id] = 100 * result.score
             if mode == "apple-editor":
                 assessments[record.image_id] = result
+        if "siglip" in scores:
+            assessments[record.image_id] = scores["siglip"][0]
         hits += scene_hit and all(hit for _, hit in scores.values())
     if mode in ("apple-curator", *TRAVEL_MODES):
         combined = {}
@@ -191,12 +210,12 @@ def keeper_ratings(
                     blend({k: native[k] for k in keys}, {k: ratings[k] for k in keys})
                 )
             else:
-                ranker = (
-                    editor_priorities
-                    if mode == "apple-editor"
-                    else highlight_priorities
-                )
-                values = assessments if mode == "apple-editor" else native
+                ranker = {
+                    "apple-highlights": highlight_priorities,
+                    "apple-editor": editor_priorities,
+                    "apple-siglip": siglip_priorities,
+                }[mode]
+                values = assessments if mode in EDITOR_MODES else native
                 combined.update(
                     ranker(
                         {k: values[k] for k in keys},

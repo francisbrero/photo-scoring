@@ -45,6 +45,8 @@ function App() {
   const [hasKey, setHasKey] = useState<boolean | null>(null);
   const setup = useLocalAI(ready === true);
   const curator = useLocalAI(ready === true, 'curator');
+  const siglip = useLocalAI(ready === true, 'siglip');
+  const refreshSiglip = siglip.update;
   const refreshLocalAI = setup.update;
   const refreshCurator = curator.update;
   const {
@@ -168,10 +170,11 @@ function App() {
         setReady(true);
         void refreshLocalAI();
         void refreshCurator();
+        void refreshSiglip();
         if (reviewing && currentDirectory) deferredDirectory.current = currentDirectory;
         else if (currentDirectory) void loadPhotos(currentDirectory);
       }),
-    [currentDirectory, reviewing, loadPhotos, refreshLocalAI, refreshCurator],
+    [currentDirectory, reviewing, loadPhotos, refreshLocalAI, refreshCurator, refreshSiglip],
   );
 
   const scoring = scoringAll || photos.some((p) => p.isScoring);
@@ -286,9 +289,10 @@ function App() {
                         onClick={() => setPanel('settings')}
                       >
                         {setup.status?.state === 'installing' ||
-                        curator.status?.state === 'installing'
+                        curator.status?.state === 'installing' ||
+                        siglip.status?.state === 'installing'
                           ? 'View AI download'
-                          : setup.available || curator.available
+                          : setup.available || curator.available || siglip.available
                             ? 'Manage Local AI'
                             : 'Set up Local AI'}
                       </button>
@@ -415,7 +419,7 @@ function App() {
         </div>
       )}
       {panel === 'settings' && (
-        <Settings onClose={close} setup={setup} curator={curator} busy={scoring} />
+        <Settings onClose={close} setup={setup} curator={curator} siglip={siglip} busy={scoring} />
       )}
       {reviewing && (
         <TriageView
@@ -424,6 +428,7 @@ function App() {
           appleVision={appleVision}
           setup={setup}
           curator={curator}
+          siglip={siglip}
           initialMode={backend === 'local' && (panel !== 'test' || setup.available) ? 'local' : 'quick'}
           initialDirectory={currentDirectory}
           initialCount={new Set(photos.map((photo) => photo.image_id)).size}

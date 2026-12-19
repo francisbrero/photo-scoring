@@ -68,7 +68,7 @@ from photo_score.triage.summary import keeper_summary
 from .auth import get_auth_token
 from .copying import CopyRequest, copy_originals
 from .inference import Backend, cached_attributes
-from .local_ai import curator, local_ai
+from .local_ai import curator, local_ai, siglip
 from .photos import display_image
 
 router = APIRouter()
@@ -115,6 +115,7 @@ class TriageConfig(BaseModel):
         "apple",
         "apple-highlights",
         "apple-editor",
+        "apple-siglip",
         "apple-curator",
         "curator",
         "account",
@@ -647,6 +648,7 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
             job.records,
             cache,
             curator.assess,
+            assess_siglip=siglip.assess,
             mode=job.config.mode,
             per_folder=job.config.per_folder,
             alternatives=alternatives,

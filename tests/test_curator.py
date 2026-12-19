@@ -12,7 +12,7 @@ from typer.testing import CliRunner
 
 from photo_score.cli import app
 from photo_score.inference.errors import InvalidReview, ModelNotAvailableError
-from photo_score.inference.local import curator
+from photo_score.inference.local import artifacts, curator
 from photo_score.ingestion.discover import discover_images
 from photo_score.storage import cache
 from photo_score.storage.models import PhotoChangedError
@@ -50,7 +50,7 @@ def test_resume_verifies_before_publishing_and_reuses_weights(manager, supports_
         return httpx.Response(200, content=b"model")
 
     with httpx.Client(transport=httpx.MockTransport(handle)) as client:
-        curator._download(client, weights, manager.path)
+        artifacts._download(client, weights, manager.path)
         assert not part.exists() and dest.read_bytes() == b"model"
         assert manager.is_model_available() and manager.downloaded() == 5
     with patch.object(httpx.Client, "stream", side_effect=AssertionError):
@@ -68,7 +68,7 @@ def test_bad_download_never_becomes_a_working_model(body, manager):
         ) as client,
         pytest.raises(OSError),
     ):
-        curator._download(client, weights, manager.path)
+        artifacts._download(client, weights, manager.path)
     assert not manager.is_model_available()
     with pytest.raises(ModelNotAvailableError, match="Install"):
         curator.Curator(manager).load()
@@ -91,7 +91,7 @@ def test_wrong_range_preserves_partial_file(manager):
         httpx.Client(transport=httpx.MockTransport(wrong)) as client,
         pytest.raises(OSError, match="range"),
     ):
-        curator._download(client, item, manager.path)
+        artifacts._download(client, item, manager.path)
     assert partial.read_bytes() == b"mo"
 
 

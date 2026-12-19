@@ -409,3 +409,48 @@ def test_local_triage_and_individual_reviews_share_cli_cache(
         ).status_code
         == 400
     )
+
+
+@pytest.mark.parametrize(
+    ("arch", "version", "supported"),
+    [
+        ("arm64", "14.8", False),
+        ("x86_64", "15.0", False),
+        ("arm64", "15.0", True),
+        ("arm64", "26.0", True),
+    ],
+)
+def test_siglip_setup_has_its_own_requirement(
+    tmp_path, monkeypatch, arch, version, supported
+):
+    _mac(monkeypatch, arch, version)
+    monkeypatch.setattr(local_ai.siglip_model, "platform", local_ai.platform)
+    engine = local_ai.LocalSiglip(tmp_path)
+    monkeypatch.setattr(local_ai, "siglip", engine)
+    client = TestClient(app)
+    snapshot = client.get("/api/siglip").json()
+    assert snapshot["state"] == "missing"
+    assert snapshot["total"] == local_ai.siglip_model.CHECKPOINT.size
+    assert (snapshot["unsupported_reason"] is None) is supported
+    assert engine._python_command("--serve")[-2:] == ["--serve", "siglip"]
+    if not supported:
+        with patch.object(engine, "_install") as install:
+            status = client.post("/api/siglip/install").json()
+        assert "macOS 15" in status["unsupported_reason"]
+        install.assert_not_called()
+
+
+def test_mlx_extra_keeps_offline_qwen_and_curator_installations(engine, tmp_path):
+    _files(engine)
+    second = local_ai.LocalCurator(tmp_path)
+    second.manager.path.mkdir(parents=True)
+    for item in second.manager.artifacts:
+        (second.manager.path / item.filename).touch()
+    third = local_ai.LocalSiglip(tmp_path)
+    third.manager.path.mkdir(parents=True)
+    (third.manager.path / local_ai.siglip_model.CHECKPOINT.filename).touch()
+    assert engine._identity()["packages"] == local_ai.LOCK_04
+    assert second._identity()["packages"] == local_ai.LOCK_05
+    assert third._identity()["packages"] == local_ai.LOCK_06
+    assert len({model.home for model in (engine, second, third)}) == 3
+    assert len({model.manager.path for model in (engine, second, third)}) == 3

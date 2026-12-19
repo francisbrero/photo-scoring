@@ -12,11 +12,11 @@ from typer.testing import CliRunner
 from evals.shoots.highlights import count_edit
 from photo_score.cli import app
 from photo_score.inference.errors import InvalidReview, ModelNotAvailableError
-from photo_score.inference.local import apple, curator
+from photo_score.inference.local import apple, curator, siglip
 from photo_score.ingestion.discover import discover_images
 from photo_score.storage import cache
 from photo_score.triage.comparison import comparison_methods, saved_scores
-from photo_score.triage.editor import editor_priorities
+from photo_score.triage.editor import _inclusion, editor_priorities, siglip_priorities
 from photo_score.triage.highlights import highlight_priorities
 from photo_score.triage.selection import keeper_ratings, rank_photos
 
@@ -346,3 +346,109 @@ def test_audit_counts_slots_once_and_never_credits_an_adjacent_frame():
     assert count_edit(keys, set(), vectors, groups)[30]["met"] == 0
     with pytest.raises(ValueError):
         count_edit(keys[:-1], {"2"}, vectors, groups)
+
+
+def siglip_features(axis, score=0.5):
+    values = [0.0] * 1152
+    values[axis] = 1.0
+    embedding = b64encode(siglip.CHANNEL.pack(*values) * 3).decode()
+    return siglip.Assessment(score=score, embedding=embedding)
+
+
+def test_siglip_competition_and_stable_order(monkeypatch):
+    logits = list(range(20))
+    prior = _inclusion(logits)
+    assert prior == sorted(prior)
+    assert sum(prior) == pytest.approx(2)
+    assert _inclusion([2, 2]) == pytest.approx([0.1, 0.1])
+    for block in ("POOLED", "BLOCK_9", "BLOCK_18", "VISION"):
+        width = 768 if block == "VISION" else 1152
+        monkeypatch.setattr(
+            f"photo_score.triage._siglip_weights.{block}", (0.0,) * width
+        )
+    keys = [f"p{i:02}" for i in range(100)]
+    scenes = {k: scene(max(0, i - 1)) for i, k in enumerate(keys)}
+    raw = {k: siglip_features(max(0, i - 1), 0.9 - i / 200) for i, k in enumerate(keys)}
+    alternatives = {}
+    priorities = siglip_priorities(raw, scenes, alternatives=alternatives)
+    assert sorted(priorities) == keys
+    # The first two candidates are nearly tied and depict the same thing.
+    # An unopposed view can lead the edit even before any frame is picked.
+    assert list(priorities)[0] == "p02"
+    assert list(priorities).index("p00") < list(priorities).index("p01")
+    assert alternatives == {"p01": "p00"}
+    assert siglip_priorities(dict(reversed(raw.items())), scenes) == priorities
+    assert siglip_priorities(raw, scenes, cancelled=lambda: True) == {}
+    assert siglip_priorities({}, {}) == {}
+    assert siglip_priorities({"x": siglip_features(0)}, {"x": scene(3)}) == {"x": 1.0}
+    with pytest.raises(ValueError):
+        siglip_priorities(raw, {})
+
+
+def test_siglip_replay_and_cli_need_no_optional_runtime(photos, monkeypatch, tmp_path):
+    db = cache.Cache()
+    records = discover_images(photos)
+    monkeypatch.setattr(apple, "scene", lambda p: scene(int(p.stem)))
+    monkeypatch.setattr(apple, "assess", lambda _: pytest.fail("Unused Apple rating"))
+    monkeypatch.setattr(
+        curator.Curator,
+        "assess",
+        lambda *_: pytest.fail("Unexpected Curator inference"),
+    )
+    monkeypatch.setattr(
+        siglip.Siglip, "assess", lambda *_: pytest.fail("Unexpected SigLIP inference")
+    )
+    mode = "apple-siglip"
+
+    def assess(img):
+        return siglip_features(int(img.stem))
+
+    priorities, hits = keeper_ratings(records, db, mode=mode, assess_siglip=assess)
+    assert len(priorities) == 6 and hits == 0
+    assert dict(saved_scores(records, db)) == {"Travel editor · SigLIP": priorities}
+    assert keeper_ratings(records[::-1], db, mode=mode) == (priorities, 6)
+    db.store_inference(
+        records[0].image_id,
+        siglip.MODEL,
+        siglip.REVISION,
+        {"score": 0.65, "embedding": "A" * 18432},
+    )
+    assert not list(saved_scores(records, db))
+    assert keeper_ratings(records, db, mode=mode, assess_siglip=assess) == (
+        priorities,
+        5,
+    )
+    chosen = rank_photos(records, priorities, db).ordered[:2]
+    dest = tmp_path / "edit"
+    result = CliRunner().invoke(
+        app,
+        ["triage", "-i", str(photos), "-o", str(dest), "--backend", mode, "--top", "2"],
+    )
+    assert result.exit_code == 0, result.output
+    assert "API calls: 0" in result.output
+    assert {p.resolve().name for p in dest.iterdir()} == {
+        p.file_path.name for p in chosen
+    }
+
+
+def test_siglip_validates_each_block_and_the_model_before_loading(
+    tmp_path, monkeypatch
+):
+    good = siglip_features(1)
+    raw = siglip.CHANNEL.pack(*([0.0] * 1152))
+    broken = good.model_copy(
+        update={"embedding": good.embedding[:12288] + b64encode(raw).decode()}
+    )
+    with pytest.raises(ValueError, match="feature vector"):
+        broken.vectors()
+    monkeypatch.setattr(siglip, "supported", lambda: True)
+    manager = siglip.SiglipManager(tmp_path)
+    net = siglip.Siglip(manager)
+    with pytest.raises(ModelNotAvailableError, match="--siglip"):
+        net.load()
+    monkeypatch.setattr(manager, "is_model_available", lambda: True)
+    with pytest.raises(ModelNotAvailableError, match="changed"):
+        net.load()
+    result = CliRunner().invoke(app, ["models", "delete", "--curator", "--siglip"])
+    assert result.exit_code != 0
+    assert "Choose either" in result.output

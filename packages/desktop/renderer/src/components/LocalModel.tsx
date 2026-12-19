@@ -15,6 +15,17 @@ const models = {
     remove:
       'Remove the app’s AI libraries and the Qwen download shared with the CLI? Your photos and saved reviews will stay.',
   },
+  siglip: {
+    name: 'SigLIP',
+    heading: 'SigLIP',
+    settings: 'Local AI · SigLIP',
+    intro: 'Travel editor uses SigLIP and Apple Vision on this Mac.',
+    download: 'about 1.72 GB plus supporting libraries',
+    details:
+      'Choose Travel editor · SigLIP in Triage to shortlist travel photos on Apple silicon. Requires macOS 15 or later. Your library scores stay unchanged.',
+    remove:
+      'Remove SigLIP and its libraries? The CLI shares this model. Your photos, saved reviews and other models will stay.',
+  },
   curator: {
     name: 'Curator',
     heading: 'Curator',
@@ -44,7 +55,7 @@ export function LocalModel({ setup, settings = false, busy = false }: Props) {
   const { status, pending, error, update } = setup;
   const curator = setup.model === 'curator';
   const model = models[setup.model];
-  const prefix = curator ? 'Curator ' : '';
+  const prefix = setup.model === 'qwen' ? '' : `${model.name} `;
   const [confirm, setConfirm] = useState(false);
   // A worker can fail to start after the last installation check.
   useEffect(() => {
@@ -87,7 +98,7 @@ export function LocalModel({ setup, settings = false, busy = false }: Props) {
           </div>
           {downloading && status?.stage ? (
             <p className="mt-1 text-gray-300" role="status">
-              {curator && status.stage === 'model' ? 'Downloading Curator…' : stages[status.stage]}
+              {prefix && status.stage === 'model' ? `Downloading ${model.name}…` : stages[status.stage]}
             </p>
           ) : !status ? (
             !error && <p className="text-gray-400 mt-1">Checking installation…</p>
@@ -150,7 +161,7 @@ export function LocalModel({ setup, settings = false, busy = false }: Props) {
       {status && downloading && status.stage === 'model' && (
         <div className="mt-3 flex items-center gap-3">
           <progress
-            aria-label={curator ? 'Curator download' : 'Model download'}
+            aria-label={prefix ? `${model.name} download` : 'Model download'}
             className="h-1.5 flex-1 accent-violet-300 rounded"
             value={status.downloaded}
             max={status.total}

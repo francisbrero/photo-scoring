@@ -12,14 +12,14 @@ from pydantic import BaseModel
 from photo_score.config import get_default_config
 from photo_score.inference.base import ReviewClient
 from photo_score.inference.factory import create_inference_client
-from photo_score.inference.local import apple, curator
+from photo_score.inference.local import apple, curator, siglip
 from photo_score.inference.local.qwen_client import QwenLocalClient
 from photo_score.inference.quick import QuickClient
 from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.scoring.reducer import ScoringReducer
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord, ScoringResult
-from photo_score.triage.editor import editor_priorities
+from photo_score.triage.editor import editor_priorities, siglip_priorities
 from photo_score.triage.highlights import highlight_priorities
 from photo_score.triage.keepers import evaluate_keepers
 from photo_score.triage.local import photo_scores, rating
@@ -37,6 +37,7 @@ RANKERS = {
     "apple": "Apple Vision",
     "apple-highlights": "Travel highlights",
     "apple-editor": "Travel editor",
+    "apple-siglip": "Travel editor · SigLIP",
     "curator": "Curator",
     "apple-curator": "Apple Vision + Curator",
 }
@@ -231,13 +232,13 @@ def saved_scores(
             blend(complete[RANKERS["apple"]], complete[RANKERS["curator"]]),
         )
 
-    if complete:
+    if records:
         scenes = {}
-        for key in next(iter(complete.values())):
-            scene = saved_scene(key, cache)
+        for record in records:
+            scene = saved_scene(record.image_id, cache)
             if scene is None:
                 break
-            scenes[key] = scene
+            scenes[record.image_id] = scene
         else:
             if vision := complete.get(RANKERS["apple"]):
                 yield RANKERS["apple-highlights"], highlight_priorities(vision, scenes)
@@ -249,6 +250,14 @@ def saved_scores(
                     pass
                 else:
                     yield RANKERS["apple-editor"], priorities
+            siglip_rows = {}
+            for key in scenes:
+                row = saved_prediction(key, cache, (siglip.MODEL, siglip.REVISION))
+                if not isinstance(row, siglip.Assessment):
+                    break
+                siglip_rows[key] = row
+            else:
+                yield RANKERS["apple-siglip"], siglip_priorities(siglip_rows, scenes)
 
     technical = None
     for mode, client in (("quick", QuickClient), ("local", QwenLocalClient)):

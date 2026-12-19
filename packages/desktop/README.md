@@ -44,7 +44,7 @@ export UV_PYTHON=cpython-3.11-macos-aarch64-none
 
 ## Download Local AI
 
-On Apple silicon, both optional downloads require macOS 14 or newer. On an Intel Mac, Curator requires macOS 13 or newer. Qwen needs native Apple silicon on Mac. Local estimates and complete saved reviews remain available without a new download.
+On Apple silicon, Qwen and Curator require macOS 14 or newer. The optional SigLIP travel editor uses the Apple GPU and requires macOS 15 or newer. On an Intel Mac, Curator requires macOS 13 or newer. Qwen needs native Apple silicon on Mac. Local estimates and complete saved reviews remain available without a new download.
 
 1. Choose **Local AI · Qwen** above a folder or in **Triage**. You can also start in **Settings → Local AI**.
 2. Click **Download Local AI**. The app installs its own Python runtime and libraries, then downloads and checks the 4.26 GB model. Allow about 6 GB of free space on Apple Silicon. You can close the dialog, cancel or resume setup. If you already downloaded the CLI model, use **Set up Local AI** to install just the runtime and verify the existing weights.
@@ -62,6 +62,8 @@ For each aesthetic attribute, Local AI averages the Qwen judgment and the pixel 
 Choose **Create shortlist** on the welcome screen or **Triage** in the toolbar, then browse to a folder. Identical files count once. Offline triage starts with a 30% shortlist. Enter a different percentage or a count to change the review budget.
 
 - **Library scores** is the initial choice when every photo in the open folder has a score. It uses the library’s active model and slider weights, including saved cloud reviews, without making requests or spending credits. Check the version next to the app name if your copy behaves differently. Partly scored folders use an independent ranking. Scores use one decimal place in the grid, detail view and shortlist. To reproduce **Highest** exactly, leave grouping and separate folder limits off. Triage uses all distinct photos in the folder, even when the grid has a filter. Equal scores use the same content-based tie break. If the folder or scores change, refresh the library before trying again.
+- **Travel editor · SigLIP** learns from [blind AI travel edits](../../evals/selection/EDITOR.md). It uses the whole frame and compares scenes across the album. Click **Download SigLIP** for a one-time download of about 1.72 GB plus MLX. Start at **Top 30%** with burst grouping off. This experimental method needs no labels from you.
+- **Travel editor · Curator** uses the smaller Curator download with Apple Vision. Both editors give an order without changing your library scores. **Review more** continues the same ranking.
 - **Travel highlights · Apple Vision** is the initial regular Triage choice on macOS 15+ when using Local estimates without a complete scored library. Try **Top 5%**. It compares photographs on this Mac, favors people and places from different moments, and moves similar views down the list. Camera capture times help spread the picks across days. No model download or account is required. Each cutoff uses the same full order. After the first 5%, the influence of scene and time variety fades so strong alternate takes can return. Open **similar frames** below a pick to compare other takes, then check or uncheck the ones you want. Those extra views count toward a keeper test. [See the measured tradeoff](../../evals/selection/HIGHLIGHTS.md).
 - **Apple Vision** sorts by the visual appeal rating built into macOS 15 and later. It works offline and leaves your library scores unchanged. OS and processor architecture can affect both Apple Vision modes.
 - **Local AI · Curator** ranks whole photographs for visual appeal with CLIP ViT-L/14 and an aesthetic predictor. Choose **Download Curator** here or in **Settings**. The app installs its CPU runtime and verifies about 310 MB of weights. **Set up Curator** reuses CLI weights. You can cancel, resume or remove this model separately from Qwen. Once installed it runs offline, caches its predictions and leaves library scores unchanged.
@@ -97,7 +99,7 @@ Choose a row in **Review by folder** to inspect that shortlist. Open every folde
 
 ### Check a shortlist against your picks
 
-The [goal](../../docs/plans/keeper-recall.md) is to see at least 90% of the photos you would keep in the first 30% you review. Run this optional check before looking at the app’s suggestions. Click **Check my picks** next to **Triage** in the top right, on the welcome screen or in your library. The test starts with the open folder. Use **Browse** to select a different collection. The two ways to provide your picks appear directly below the folder.
+The [automated benchmark](../../docs/plans/keeper-recall.md) compares the app with an independent AI editor. You can also measure agreement with your own choices. Run this optional check before looking at the app’s suggestions. Click **Check my picks** next to **Triage** in the top right, on the welcome screen or in your library. The test starts with the open folder. Use **Browse** to select a different collection. The two ways to provide your picks appear directly below the folder.
 
 If you're already in **Triage**, choose an offline mode and expand **Check my picks**. At the top of an offline **Triage Complete** window that has no comparison yet, click **Check my picks** and then **Set up comparison**. This keeps the folder, mode and review size. Save any changed checkmarks with **Favorite picks** first. After seeing suggestions, new choices are exploratory. Use **Blind review** to reuse any picks you already sealed. The dedicated shortcut uses Apple Vision or Local estimates if the selected Qwen model is unavailable. It leaves the library's scoring preference unchanged. Ranking waits for your choices unless you close the test or click **Skip test**.
 
@@ -133,7 +135,7 @@ The [owner-rated album benchmark](../../evals/selection/README.md) tests other p
 
 ## Storage
 
-The sidecar stores cached scores, Curator features, sealed choices and settings in `~/.photo_score`. The keeper test also stores a digest for each extra photo in that test, without paths or viewing times. Saved desktop credentials are local files in that directory. Keep it private. The Electron profile stores recent folders, weights, blind review drafts and favorites by content hash. Identical images share favorites across folders. The browser workspace is separate.
+The sidecar stores cached scores, visual features, sealed choices and settings in `~/.photo_score`. The keeper test also stores a digest for each extra photo in that test, without paths or viewing times. Saved desktop credentials are local files in that directory. Keep it private. The Electron profile stores recent folders, weights, blind review drafts and favorites by content hash. Identical images share favorites across folders. The browser workspace is separate.
 
 Electron launches the sidecar on a dynamic loopback port and restricts API calls to its own window with a per-launch token. The health endpoint is public on loopback. A manually started server without a session token has no equivalent protection.
 

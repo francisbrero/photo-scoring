@@ -8,9 +8,9 @@ from unittest.mock import patch
 import numpy as np
 from scipy.optimize import minimize
 
-from photo_score.inference.local import curator
+from photo_score.inference.local import curator, siglip
 from photo_score.storage.cache import Cache
-from photo_score.triage.editor import editor_priorities
+from photo_score.triage.editor import editor_priorities, siglip_priorities
 from photo_score.triage.selection import saved_prediction, saved_scene
 
 from .editor import choices, inputs, measure, reference
@@ -74,7 +74,9 @@ def _loss(
     return loss + 0.5 * (w @ w), np.r_[image, cost] + w
 
 
-def fit(samples: list[tuple[np.ndarray, ...]]) -> dict[str, tuple[float, ...] | float]:
+def fit(
+    samples: list[tuple[np.ndarray, ...]], *, use_siglip: bool = False
+) -> dict[str, tuple[float, ...] | float]:
     features, *steps = zip(*samples, strict=True)
     x = np.stack(features)
     group = np.repeat(np.arange(len(samples)), [len(row) for row in steps[0]])
@@ -91,6 +93,15 @@ def fit(samples: list[tuple[np.ndarray, ...]]) -> dict[str, tuple[float, ...] | 
     # The two nuisance costs model earlier editorial choices during fitting.
     # At inference the variety policy is fixed, including for edits beyond ten.
     rating, *rest = result.x[:-2].tolist()
+    if use_siglip:
+        # Fold the training scales into the exported coefficients.
+        return {
+            "RATING": rating * 0.25,
+            "POOLED": tuple(rest[:1152]),
+            "BLOCK_9": tuple(rest[1152:2304]),
+            "BLOCK_18": tuple(rest[2304:3456]),
+            "VISION": tuple(v * 0.50 for v in rest[3456:]),
+        }
     split = len(rest) // 2
     return {
         "RATING": rating,
@@ -99,23 +110,25 @@ def fit(samples: list[tuple[np.ndarray, ...]]) -> dict[str, tuple[float, ...] | 
     }
 
 
-def training_data(root: Path) -> tuple[dict, dict]:
+def training_data(root: Path, *, use_siglip: bool = False) -> tuple[dict, dict]:
     cache = Cache(root / "eval.db")
     primary = choices()
     repeat = json.loads(Path(__file__).with_name("editor-repeat.json").read_text())
     albums = {}
     samples = {}
     sources = development()
+    model = siglip if use_siglip else curator
+    backend = "apple-siglip" if use_siglip else "apple-editor"
     for name, records in inputs().items():
         ids = sorted(r.image_id for r in records)
         assessments = {}
         scenes = {}
         for key in ids:
-            row = saved_prediction(key, cache, (curator.MODEL, curator.REVISION))
+            row = saved_prediction(key, cache, (model.MODEL, model.REVISION))
             scene = saved_scene(key, cache)
-            if not isinstance(row, curator.Assessment) or scene is None:
+            if not isinstance(row, model.Assessment) or scene is None:
                 raise ValueError(
-                    f"Run the apple-editor development benchmark first ({name})."
+                    f"Run the {backend} development benchmark first ({name})."
                 )
             assessments[key] = row
             scenes[key] = scene
@@ -130,25 +143,50 @@ def training_data(root: Path) -> tuple[dict, dict]:
         if name not in primary:
             raise ValueError(f"Missing primary edit for {name}.")
         ratings = np.array([[100 * a.score] for a in assessments.values()])
-        clip = np.array([a.vector() for a in assessments.values()])
         vision = np.array([a.vector() for a in scenes.values()])
-        x = np.column_stack([_features(block) for block in (ratings, clip, vision)])
-        samples[name] = (x, *_steps(clip, vision, edits))
+        if use_siglip:
+            pooled, middle, late = np.array(
+                [a.vectors() for a in assessments.values()]
+            ).transpose(1, 0, 2)
+            x = np.column_stack(
+                [
+                    0.25 * _features(ratings),
+                    _features(pooled),
+                    _features(middle),
+                    _features(late),
+                    0.5 * _features(vision),
+                ]
+            )
+        else:
+            pooled = np.array([a.vector() for a in assessments.values()])
+            x = np.column_stack(
+                [_features(block) for block in (ratings, pooled, vision)]
+            )
+        samples[name] = (x, *_steps(pooled, vision, edits))
     if samples.keys() != sources.keys():
         raise ValueError("Incomplete development split.")
     return albums, samples
 
 
-def cross_validate(albums: dict, samples: dict) -> dict:
+def cross_validate(albums: dict, samples: dict, *, use_siglip: bool = False) -> dict:
     """Hold out both edits of each trip and replay the actual app policy."""
-    from photo_score.triage import _editor_weights
+    if use_siglip:
+        from photo_score.triage import _siglip_weights as module
+
+        rank = siglip_priorities
+    else:
+        from photo_score.triage import _editor_weights as module
+
+        rank = editor_priorities
 
     edits = choices()
     results = {}
     for trip, (assessments, scenes) in albums.items():
-        weights = fit([s for name, s in samples.items() if name != trip])
-        with patch.multiple(_editor_weights, **weights):
-            order = list(editor_priorities(assessments, scenes))
+        weights = fit(
+            [s for name, s in samples.items() if name != trip], use_siglip=use_siglip
+        )
+        with patch.multiple(module, **weights):
+            order = list(rank(assessments, scenes))
         results[trip] = measure(list(scenes), order, edits[trip])
     return results
 
@@ -160,7 +198,9 @@ def source(weights: dict) -> str:
         "# fmt: off",
         f"RATING = {weights['RATING']:.9g}",
     ]
-    for name in ("CLIP", "VISION"):
+    for name in weights:
+        if name == "RATING":
+            continue
         lines.append(name + " = (")
         values = [f"{v:.9g}" for v in weights[name]]
         for i in range(0, len(values), 5):
@@ -173,9 +213,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache-dir", type=Path, default=ROOT)
     parser.add_argument("--cross-validate", action="store_true")
+    parser.add_argument(
+        "--siglip", action="store_true", help="Fit the Apple silicon SigLIP editor."
+    )
     args = parser.parse_args()
-    albums, samples = training_data(args.cache_dir)
+    albums, samples = training_data(args.cache_dir, use_siglip=args.siglip)
     if args.cross_validate:
-        print(json.dumps(cross_validate(albums, samples), indent=2))
+        print(
+            json.dumps(
+                cross_validate(albums, samples, use_siglip=args.siglip), indent=2
+            )
+        )
     else:
-        print(source(fit(list(samples.values()))), end="")
+        print(source(fit(list(samples.values()), use_siglip=args.siglip)), end="")

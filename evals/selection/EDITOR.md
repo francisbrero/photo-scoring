@@ -120,7 +120,28 @@ Travel editor had **72.9% recall** and **24.3% precision**. It took 18, 44, 56, 
 
 We also repeated the independent second edit for trips 16 through 30 using the same shuffle rule, continuing in manifest order. The two ten-photo edits shared **194 of 300 exact choices** across all 30 trips. They shared 89 of the strongest 150 in their first five. There were 112 of the original 150 strongest picks anywhere in the second ten. Use both sets of picks for fitting on development trips only.
 
-### Reproduce the current model
+### Comparing the two travel editors on 30 development trips
+
+Both models learned from two independent edits of 29 additional trips. The original Amsterdam trip is validation only. For each of the 30 rows in cross-validation, withhold both edits of the trip being ranked and rerun the production ranking. The table counts only the original reference edit. We compared several model choices and settings on this split. These estimates guide development and may be optimistic.
+
+| Method | Hits in 30 | Trips reaching 9 | Overlap at 5 | Hits in 10 |
+| --- | ---: | ---: | ---: | ---: |
+| Apple Vision | 117/300 | 0/30 | 15/150 | 50/300 |
+| Curator | 169/300 | 1/30 | 26/150 | 76/300 |
+| Travel editor · Curator | 224/300 | 9/30 | 53/150 | 118/300 |
+| Travel editor · SigLIP | 242/300 | 11/30 | 64/150 | 140/300 |
+
+The SigLIP version recovered **80.7%** of the reference choices at **26.9% precision**. It took an average of 37.3 reviews to find nine. Its improvement over the smaller editor was 18 exact hits in 300. The two versions use the same choice model. Both have a guard against near duplicates that is strongest for the first 5% of the collection. Neither reads camera times for ranking.
+
+The larger model uses [AestheticSigLIP](https://huggingface.co/somepago/AestheticSigLIP/tree/25cb379f31159d4bae26c4314ec9482fea03dddd) with [MLX](https://pypi.org/project/mlx/0.33.0/) on Apple silicon. The worker verifies the pinned checkpoint and reads only float buffers. A photo yields three unit vectors from the pooled output and intermediate blocks plus one scalar estimate. The ranking adds an Apple Vision scene print. Center each block and divide by its root mean squared distance from the trip mean. Scale the scalar block by 0.25 and the Apple block by 0.5 during fitting. The exported weights include these scales.
+
+Before the first choice, estimate each frame’s probability of appearing in an edit of ten percent of the collection. Nearby candidates with a high probability of selection compete with one another. Discount this competition before greedily selecting frames, with half the usual penalty for scenes already represented. All requested sizes use the same order. No part of this rule uses the test answers.
+
+### Primary method frozen before reviewing either test
+
+Use Photo Scorer 0.6.0 on macOS 26.7.3 arm64. Choose **Travel editor · SigLIP** (`apple-siglip`), one album at a time, top 30%, without burst grouping. The SHA256 of `photo_score/triage/_siglip_weights.py` is `80e84717d34a3b05970f2bf7ab143a431c56c1087e034aef0d00c402be686a39`. The original Istanbul and New York file lists and checksums are fixed in `albums.BLIND`. Keep Apple Vision as the control. Show Curator and the smaller travel editor for context. Only the primary result determines success. Lock both sets of ten reference choices in Git before ranking either collection.
+
+### Reproduce the current models
 
 To reproduce the fit, first cache the input features on macOS 15 or newer. Then use SciPy only for training. The shipped coefficients contain no reference lists, photos, filenames or collection IDs.
 
@@ -130,4 +151,12 @@ uv run --frozen --extra curator --with scipy==1.17.1 python -m evals.selection.f
 uv run --frozen --extra curator --with scipy==1.17.1 python -m evals.selection.fit_editor > build/recall-lab/editor/weights.py
 ```
 
-Scoring development photos with weights already trained on their labels only populates the cache. Use `--cross-validate` to estimate performance. The shipped file lives in `photo_score/triage/_editor_weights.py`. Vision feature prints and floating point results can vary by OS and CPU. The initial fit used macOS 26.7.3 on Apple silicon.
+For the larger model, install the SigLIP extra and weights as described in the [CLI guide](../../README.md#travel-editor). Use native Python 3.11 on Apple silicon.
+
+```sh
+uv run --offline --frozen --extra siglip python -m evals.selection.editor --backend apple-siglip
+uv run --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.fit_editor --siglip --cross-validate
+uv run --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.fit_editor --siglip > build/recall-lab/editor/siglip-weights.py
+```
+
+Scoring development photos with weights already trained on their labels only populates the cache. Use `--cross-validate` to estimate performance. The two exports live in `photo_score/triage/_editor_weights.py` and `photo_score/triage/_siglip_weights.py`. Vision feature prints and floating point results can vary by OS and CPU. The initial fit used macOS 26.7.3 on Apple silicon.

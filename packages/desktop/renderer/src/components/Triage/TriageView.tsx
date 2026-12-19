@@ -32,6 +32,7 @@ interface TriageViewProps {
   appleVision: boolean;
   setup: ModelSetup;
   curator: ModelSetup;
+  siglip: ModelSetup;
   initialDirectory: string | null;
   initialCount: number;
   initialMode: LocalMode;
@@ -56,6 +57,7 @@ export function TriageView({
   appleVision,
   setup,
   curator,
+  siglip,
   initialDirectory,
   initialCount,
   initialMode,
@@ -124,14 +126,15 @@ export function TriageView({
     useTriageJob(resumed, setError);
 
   const hasScores = mode === 'quick' || mode === 'local';
-  const travelMode = mode === 'apple-highlights' || mode === 'apple-editor';
+  const editorMode = mode === 'apple-editor' || mode === 'apple-siglip';
+  const travelMode = mode === 'apple-highlights' || editorMode;
   const usesCurator = mode === 'curator' || mode === 'apple-curator' || mode === 'apple-editor';
   const keeperMode = usesCurator || mode === 'apple' || travelMode;
   const onDevice = hasScores || keeperMode || mode === 'library';
   const source = mode === 'library' ? currentScores?.backend : mode;
   const extraMethods = [
     source !== 'quick' && 'Quick estimates',
-    appleVision && (!mode.startsWith('apple') || mode === 'apple-editor') && 'Apple Vision',
+    appleVision && (!mode.startsWith('apple') || editorMode) && 'Apple Vision',
   ]
     .filter(Boolean)
     .join(' and ');
@@ -139,7 +142,7 @@ export function TriageView({
   const needsReference = testing && !comparison;
   const offerCurator = curator.available && !usesCurator;
   const offerQwen = setup.available && source !== 'local';
-  const model = usesCurator ? curator : mode === 'local' ? setup : null;
+  const model = mode === 'apple-siglip' ? siglip : usesCurator ? curator : mode === 'local' ? setup : null;
   const target = chosenTarget ?? (onDevice ? '30%' : '10%');
   const split = perFolder && onDevice;
   const layout = useFolderLayout(
@@ -166,6 +169,7 @@ export function TriageView({
     apple: 'Apple Vision',
     'apple-highlights': 'Travel highlights',
     'apple-editor': 'Travel editor',
+    'apple-siglip': 'Travel editor · SigLIP',
     'apple-curator': 'Apple Vision + Curator',
     curator: 'Local AI · Curator',
   };
@@ -185,6 +189,8 @@ export function TriageView({
       'Uses the visual appeal model built into macOS. No download, account or upload. Your library scores stay unchanged.',
     'apple-highlights':
       'Apple Vision compares scenes on this Mac. Capture times help spread picks across days. No download, account or upload.',
+    'apple-siglip':
+      'An experimental edit trained on blind AI picks from travel albums. SigLIP and Apple Vision compare the whole set offline. Library scores stay unchanged.',
     'apple-editor':
       'An experimental ranking trained on blind AI picks from public travel albums. Curator and Apple Vision compare photos on this Mac. Your photos stay offline.',
     'apple-curator':
@@ -683,8 +689,11 @@ export function TriageView({
                   >
                     {currentScores && <option value="library">Library scores · {libraryName}</option>}
                     <optgroup label="Offline shortlist">
+                      {appleVision && !siglip.status?.unsupported_reason && (
+                        <option value="apple-siglip">{rankers['apple-siglip']}</option>
+                      )}
                       {appleVision && (
-                        <option value="apple-editor">{rankers['apple-editor']} · Experimental</option>
+                        <option value="apple-editor">{rankers['apple-editor']} · Curator</option>
                       )}
                       {appleVision && (
                         <option value="apple-highlights">{rankers['apple-highlights']} · Apple Vision</option>

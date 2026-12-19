@@ -21,13 +21,9 @@ from photo_score.inference.errors import (
     LocalInferenceError,
     ModelNotAvailableError,
 )
-from photo_score.inference.local.curator import (
-    ARTIFACTS,
-    REVISION,
-    TOTAL_BYTES,
-    Assessment,
-    CuratorManager,
-)
+from photo_score.inference.local import siglip as siglip_model
+from photo_score.inference.local.artifacts import CheckpointManager
+from photo_score.inference.local.curator import TOTAL_BYTES, Assessment, CuratorManager
 from photo_score.inference.local.model_manager import (
     LOCAL_MODEL_REVISION,
     WEIGHTS_SIZE,
@@ -51,6 +47,10 @@ LOCK_04 = "784e4b855f823c286efa624e8ddf772da620c943c71b19a0d2e80b4658eff94a"
 LOCK_05 = "a2d3db3b596d37589b805303c3f3ff1573d47b7c5473de7dc346761ed9d1ee75"
 
 
+# 0.6 adds an independent MLX extra. No other runtime dependencies changed.
+LOCK_06 = "e4cdc51956d1dd4b2e12b0c3d5560230d6693cd8592766ea0696e62f082b577f"
+
+
 def _installer() -> Path:
     if FROZEN:
         return Path(sys._MEIPASS) / "bin" / UV_NAME
@@ -60,6 +60,8 @@ def _installer() -> Path:
 
 def _unsupported_reason(extra: str) -> str | None:
     """Check the frozen CPython 3.11 wheels before starting a new setup."""
+    if extra == "siglip" and not siglip_model.supported():
+        return "SigLIP requires native Apple silicon and macOS 15 or later."
     if platform.system() != "Darwin":
         return None
     intel = platform.machine() == "x86_64"
@@ -103,12 +105,18 @@ class Status(BaseModel):
 class _Worker:
     """The model directory is shared with the CLI. Only the runtime is private."""
 
-    def __init__(self, base: Path, *, curator: bool = False):
-        self.extra = "curator" if curator else "local"
-        self.label = "Curator" if curator else "Local AI"
-        self.total = TOTAL_BYTES if curator else WEIGHTS_SIZE
-        self.home = base / ("curator" if curator else "local-ai")
-        manager = CuratorManager if curator else ModelManager
+    def __init__(self, base: Path, *, extra: str = "local"):
+        self.extra = extra
+        self.label, self.total, manager = {
+            "local": ("Local AI", WEIGHTS_SIZE, ModelManager),
+            "curator": ("Curator", TOTAL_BYTES, CuratorManager),
+            "siglip": (
+                "SigLIP",
+                siglip_model.CHECKPOINT.size,
+                siglip_model.SiglipManager,
+            ),
+        }[extra]
+        self.home = base / ("local-ai" if extra == "local" else extra)
         self.manager = manager(base / "models")
         self.python = (
             self.home
@@ -129,13 +137,15 @@ class _Worker:
 
     def _identity(self) -> dict:
         packages = hashlib.sha256((PROJECT / "uv.lock").read_bytes()).hexdigest()
-        if self.extra == "curator":
+        if self.extra != "siglip" and packages == LOCK_06:
+            packages = LOCK_05
+        if isinstance(self.manager, CheckpointManager):
             return {
                 "packages": packages,
-                "revision": REVISION,
+                "revision": self.manager.revision,
                 "weights": [
                     (self.manager.path / item.filename).stat().st_mtime_ns
-                    for item in ARTIFACTS
+                    for item in self.manager.artifacts
                 ],
             }
         return {
@@ -164,7 +174,7 @@ class _Worker:
         # Hub downloads retain their .incomplete file between attempts.
         model = self.manager.path
         try:
-            if isinstance(self.manager, CuratorManager):
+            if isinstance(self.manager, CheckpointManager):
                 return self.manager.downloaded()
             weights = model / "model.safetensors"
             if weights.is_file():
@@ -245,8 +255,8 @@ class _Worker:
 
     def _python_command(self, option: str) -> list:
         args = [self.python, "-I", "-B", "-u", WORKER, option]
-        if self.extra == "curator":
-            args.append("curator")
+        if self.extra != "local":
+            args.append(self.extra)
         return args
 
     def _setup_step(self, stage: str, args: list) -> None:
@@ -468,22 +478,34 @@ class LocalAI(_Worker):
 
 class LocalCurator(_Worker):
     def __init__(self, base: Path):
-        super().__init__(base, curator=True)
+        super().__init__(base, extra="curator")
 
     def assess(self, path: Path) -> Assessment:
         with self._request_slot():
             return Assessment.model_validate(self._call(path)["assessment"])
 
 
+class LocalSiglip(_Worker):
+    def __init__(self, base: Path):
+        super().__init__(base, extra="siglip")
+
+    def assess(self, path: Path) -> siglip_model.Assessment:
+        with self._request_slot():
+            return siglip_model.Assessment.model_validate(
+                self._call(path)["assessment"]
+            )
+
+
+siglip = LocalSiglip(Path.home() / ".photo_score")
 local_ai = LocalAI(Path.home() / ".photo_score")
 curator = LocalCurator(Path.home() / ".photo_score")
 
 
-def _routes(use_curator: bool) -> APIRouter:
+def _routes(extra: str) -> APIRouter:
     routes = APIRouter()
 
     def engine() -> _Worker:
-        return curator if use_curator else local_ai
+        return {"curator": curator, "siglip": siglip, "local": local_ai}[extra]
 
     @routes.get("")
     def get_status() -> Status:
@@ -506,5 +528,6 @@ def _routes(use_curator: bool) -> APIRouter:
     return routes
 
 
-router = _routes(False)
-curator_router = _routes(True)
+router = _routes("local")
+curator_router = _routes("curator")
+siglip_router = _routes("siglip")

@@ -7,6 +7,7 @@ from pathlib import Path
 from photo_score.config import get_default_config
 from photo_score.inference.factory import create_inference_client
 from photo_score.inference.local.curator import Curator
+from photo_score.inference.local.siglip import Siglip
 from photo_score.ingestion.discover import discover_images
 from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.storage.cache import Cache
@@ -40,6 +41,7 @@ def rank_collections(
     rankings = {}
     cache = Cache(root / "eval.db")
     curator = Curator() if backend in KEEPER_BACKENDS else None
+    siglip = Siglip() if backend == "apple-siglip" else None
     with (
         nullcontext() if curator else create_inference_client(backend=backend)
     ) as client:
@@ -47,7 +49,13 @@ def rank_collections(
         for album, photos in collections:
             if curator:
                 mode = "apple-curator" if backend == "variety" else backend
-                ratings, _ = keeper_ratings(photos, cache, curator.assess, mode=mode)
+                ratings, _ = keeper_ratings(
+                    photos,
+                    cache,
+                    curator.assess,
+                    mode=mode,
+                    assess_siglip=siglip.assess if siglip else None,
+                )
                 if backend == "variety":
                     keys = {k: signature(cache, k) for k in ratings}
                     rankings[album] = spread(ratings, keys)

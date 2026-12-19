@@ -19,11 +19,13 @@ export function Settings({
   onClose,
   setup,
   curator,
+  siglip,
   busy,
 }: {
   onClose: () => void;
   setup: ModelSetup;
   curator: ModelSetup;
+  siglip: ModelSetup;
   busy: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -88,6 +90,7 @@ export function Settings({
       <div className="space-y-3">
         <LocalModel setup={setup} settings busy={busy} />
         <LocalModel setup={curator} settings busy={busy} />
+        <LocalModel setup={siglip} settings busy={busy} />
         <SelectionReport />
       </div>
       <section className="border-t border-gray-700 pt-5 mt-5 space-y-3">

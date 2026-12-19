@@ -602,7 +602,7 @@ def triage(
         str,
         typer.Option(
             "--backend",
-            help="Use quick estimates, apple, apple-highlights, apple-editor (experimental, requires Curator), apple-curator, curator, local Qwen, or paid cloud grids.",
+            help="Use quick estimates, apple, apple-highlights, apple-editor (Curator), apple-siglip (SigLIP), apple-curator, curator, local Qwen, or paid cloud grids.",
         ),
     ] = "quick",
     aesthetic_weight: Annotated[
@@ -689,6 +689,7 @@ def triage(
         # Pick varied scenes from a trip with Apple Vision on macOS 15+
         photo-score triage -i ./vacation -o ./highlights --top 5% --backend apple-highlights
         photo-score triage -i ./vacation -o ./edit --top 30% --backend apple-editor
+        photo-score triage -i ./vacation -o ./edit --top 30% --backend apple-siglip
 
         # Check the offline Curator against previously chosen originals
         photo-score triage -i ./vacation -o ./best --top 30% --backend curator --keepers ./chosen
@@ -721,7 +722,7 @@ def triage(
 
     if backend not in ("quick", "local", *KEEPER_MODES, "cloud"):
         raise typer.BadParameter(
-            "Choose quick, local, apple, apple-highlights, apple-editor, apple-curator, curator or cloud."
+            "Choose quick, local, apple, apple-highlights, apple-editor, apple-siglip, apple-curator, curator or cloud."
         )
     if aesthetic_weight is not None:
         if backend not in ("quick", "local") or criteria not in ("", "portfolio"):
@@ -1463,30 +1464,53 @@ def models_cmd(
     curator: Annotated[
         bool, typer.Option("--curator", help="Manage Curator weights instead of Qwen.")
     ] = False,
+    siglip: Annotated[
+        bool,
+        typer.Option("--siglip", help="Manage SigLIP weights for the travel editor."),
+    ] = False,
 ) -> None:
     """Manage local inference models."""
     from photo_score.inference.local.curator import TOTAL_BYTES, CuratorManager
     from photo_score.inference.local.model_manager import ModelManager
 
-    manager = CuratorManager() if curator else ModelManager()
+    from photo_score.inference.local.siglip import CHECKPOINT, SiglipManager, supported
+
+    if curator and siglip:
+        raise typer.BadParameter("Choose either --curator or --siglip.")
+    manager = (
+        SiglipManager() if siglip else CuratorManager() if curator else ModelManager()
+    )
 
     if action == "list":
-        models_list = [] if curator else manager.list_models()
-        dedicated = CuratorManager()
-        if dedicated.is_model_available():
-            typer.echo(f"  Curator ({TOTAL_BYTES / 1e6:.0f} MB) - {dedicated.path}")
-        elif not models_list:
+        models_list = [] if curator or siglip else manager.list_models()
+        installed = bool(models_list)
+        for name, engine, size in [
+            ("Curator", CuratorManager(), TOTAL_BYTES),
+            ("SigLIP", SiglipManager(), CHECKPOINT.size),
+        ]:
+            if (siglip and name != "SigLIP") or (curator and name != "Curator"):
+                continue
+            if engine.is_model_available():
+                installed = True
+                typer.echo(f"  {name} ({size / 1e6:.0f} MB) - {engine.path}")
+        if not installed:
             typer.echo("No local models downloaded.")
             typer.echo(
-                "Run: photo-score models download --curator or photo-score models download"
+                "Run photo-score models download with --curator, --siglip or no flag for Qwen."
             )
         for m in models_list:
             typer.echo(f"  {m.model_id} ({m.size_gb:.1f} GB) - {m.path}")
     elif action == "download":
-        if not curator and manager.is_model_available():
+        if not (curator or siglip) and manager.is_model_available():
             typer.echo("Model already downloaded.")
             return
-        if curator:
+        if siglip:
+            if not supported():
+                raise typer.BadParameter(
+                    "SigLIP requires native Apple silicon and macOS 15 or later."
+                )
+            typer.echo(f"Installing SigLIP ({CHECKPOINT.size / 1e9:.2f} GB)...")
+        elif curator:
             typer.echo(f"Installing Curator ({TOTAL_BYTES / 1e6:.0f} MB)...")
         else:
             typer.echo(f"Downloading {manager.model_id} (about 4 GB)...")

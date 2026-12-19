@@ -35,7 +35,7 @@ analysis = Analysis(
         "uvicorn.lifespan.on",
         "pillow_heif",
     ],
-    excludes=["torch", "torchvision", "transformers", "onnxruntime", "numpy", "pytest"],
+    excludes=["torch", "torchvision", "transformers", "onnxruntime", "mlx", "numpy", "pytest"],
 )
 executable = EXE(
     PYZ(analysis.pure),

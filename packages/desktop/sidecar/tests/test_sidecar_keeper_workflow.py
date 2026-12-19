@@ -12,7 +12,7 @@ from PIL import Image, ImageEnhance
 
 from handlers import triage
 from photo_score.inference.errors import InvalidReview, ModelNotAvailableError
-from photo_score.inference.local import apple, curator
+from photo_score.inference.local import apple, curator, siglip
 from photo_score.inference.local.qwen_client import QwenLocalClient
 from photo_score.inference.quick import QuickClient
 from photo_score.models import CLI_REVISION, DEFAULT_VISION_MODEL
@@ -236,8 +236,12 @@ def test_travel_edit_preserves_order_on_expansion_and_in_saved_comparisons(
     }
 
 
-def test_travel_editor_uses_curator_and_vision_features_without_raw_scores(
-    client, album, monkeypatch
+@pytest.mark.parametrize(
+    ("mode", "title"),
+    [("apple-editor", "Travel editor"), ("apple-siglip", "Travel editor · SigLIP")],
+)
+def test_travel_editor_uses_model_and_vision_features_without_raw_scores(
+    client, album, monkeypatch, mode, title
 ):
     (album / "bad.jpg").unlink()
     ref = _reference(client, album)
@@ -254,24 +258,29 @@ def test_travel_editor_uses_curator_and_vision_features_without_raw_scores(
             apple.revision(),
             {"embedding": encoded, "people": 0.0, "second": None},
         )
+        model = curator
+        if mode == "apple-siglip":
+            encoded = b64encode(
+                siglip.CHANNEL.pack(*(vector + [0.0] * 384)) * 3
+            ).decode()
+            model = siglip
         db.store_inference(
-            key, curator.MODEL, curator.REVISION, {"embedding": encoded, "score": 0.7}
+            key, model.MODEL, model.REVISION, {"embedding": encoded, "score": 0.7}
         )
     monkeypatch.setattr(apple, "assess", lambda _: pytest.fail("Unused Apple rating"))
     monkeypatch.setattr(triage.curator, "assess", lambda _: pytest.fail("Cache miss"))
-    opts = {"mode": "apple-editor", "check_blind": True, "group_similar": False}
+    monkeypatch.setattr(triage.siglip, "assess", lambda _: pytest.fail("Cache miss"))
+    opts = {"mode": mode, "check_blind": True, "group_similar": False}
     small = _run(client, album, **opts, target="1")
     large = _run(client, album, **opts, target="3")
-    assert small["primary_ranking"] == "Travel editor"
+    assert small["primary_ranking"] == title
     assert small["selected_photos"] == large["selected_photos"][:1]
     all_photos = small["selected_photos"] + small["remaining_photos"]
     assert sorted(p["image_id"] for p in all_photos) == keys
     assert all(p["rating"] is None for p in all_photos)
     assert small["saved_keeper_ranks"][keys[0]] == {
-        "Curator": 1,
-        "Travel editor": next(
-            i for i, p in enumerate(all_photos, 1) if p["image_id"] == keys[0]
-        ),
+        **({"Curator": 1} if mode == "apple-editor" else {}),
+        title: next(i for i, p in enumerate(all_photos, 1) if p["image_id"] == keys[0]),
     }
 
 

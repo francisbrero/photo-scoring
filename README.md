@@ -4,7 +4,7 @@ Turn a folder of photos into a shortlist. Review the strongest frames, inspect s
 
 **Testing a shoot for the first time?** In the [desktop app](packages/desktop/README.md#check-a-shortlist-against-your-picks), choose **Check my picks** before scoring the folder. Supply exact copies of your keepers or mark them blind. A 30% shortlist missed many of the photographers’ choices on our [public tests](evals/selection/REPORT.md#four-new-shoots). Keep the originals and use **Create shortlist** for a first pass.
 
-For a practice run, [prepare three blind travel albums](evals/selection/ALBUMS.md). Use Amsterdam to choose settings and keep Istanbul and New York separate for testing.
+To measure the app without making your own picks, use the [blind AI travel edits](evals/selection/EDITOR.md). Each comparison counts exact matches with ten independent choices among the first 30 of 100 photographs. Review the shortlists as suggestions and keep your originals.
 
 ## Start in your browser
 
@@ -124,6 +124,22 @@ uv run --frozen --extra curator photo-score models download --curator
 uv run --frozen --offline --extra curator photo-score triage \
   -i ./photos -o ./curator-picks --top 30% --backend curator
 ```
+
+### Travel editor
+
+Choose **Triage → Travel editor · SigLIP** on an Apple silicon Mac running macOS 15 or later. This experimental model learns from independent AI edits of public travel albums. It compares photographs across a collection and reduces repeats in the first few slots. **Travel editor · Curator** provides a smaller CPU alternative on Macs with Apple Vision. Both leave the grid scores alone. A fully scored folder still opens in Library scores mode.
+
+Install [AestheticSigLIP](https://huggingface.co/somepago/AestheticSigLIP) once from Triage or the CLI. Setup downloads 1.72 GB of model weights and a separate runtime. Desktop and CLI share weights, cached analysis and ranking code. A second setup may still be needed for the runtime. Use native arm64 Python and keep extra grouping off for the benchmark.
+
+```sh
+uv run --frozen --extra siglip photo-score models download --siglip
+uv run --frozen --offline --extra siglip photo-score triage \
+  -i ./photos -o ./travel-picks --top 30% --backend apple-siglip
+uv run --frozen --offline --extra curator photo-score triage \
+  -i ./photos -o ./travel-cpu --top 30% --backend apple-editor
+```
+
+### Measure a shortlist
 
 Add `--keepers ./my-original-picks` to compare with unedited originals you previously picked, or `--check-blind` to use the completed desktop review of this exact collection. Both leave the ranking unchanged. Add `--group-similar` to see one high-rated representative per burst first. [Burst grouping](evals/bursts/GROUPING.md) also checks for changes of framing within 15 seconds when both photos have camera times. It can delay a preferred photo, so it stays optional. Compare [owner-rated albums](evals/selection/README.md) and [published photographer choices](evals/frames/README.md) before relying on a ranking. Keep your originals.
 

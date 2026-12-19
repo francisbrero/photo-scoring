@@ -94,7 +94,7 @@ const scoreRoutes = {
 };
 export type Backend = keyof typeof scoreRoutes;
 
-export type LocalModelId = 'qwen' | 'curator';
+export type LocalModelId = 'qwen' | 'curator' | 'siglip';
 export type LocalAction = 'status' | 'install' | 'cancel' | 'remove';
 
 export interface LocalStatus {
@@ -120,7 +120,7 @@ export async function localAI(
     cancel: ['POST', '/cancel'],
     remove: ['DELETE', '?confirm=true'],
   }[action];
-  const endpoint = model === 'curator' ? '/api/curator' : '/api/local-ai';
+  const endpoint = model === 'qwen' ? '/api/local-ai' : `/api/${model}`;
   const response = await fetch((await getBaseUrl()) + endpoint + suffix, { method });
   const data = await response.json();
   if (!response.ok) throw new Error(data.detail || 'Local AI is unavailable.');
@@ -317,6 +317,7 @@ export interface TriageConfig {
     | 'apple'
     | 'apple-highlights'
     | 'apple-editor'
+    | 'apple-siglip'
     | 'apple-curator'
     | 'curator'
     | 'account'
