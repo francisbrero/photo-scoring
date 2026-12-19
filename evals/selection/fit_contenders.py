@@ -110,8 +110,12 @@ def development(
     return samples
 
 
+def training_items(data: dict[str, Example], exclude: set[int]) -> dict[str, Example]:
+    return {k: s for k, s in data.items() if k != "ams" and s.fold not in exclude}
+
+
 def training(data: dict[str, Example], exclude: set[int]) -> list[Example]:
-    return [s for name, s in data.items() if name != "ams" and s.fold not in exclude]
+    return list(training_items(data, exclude).values())
 
 
 def projections(samples: list[Example]) -> tuple[np.ndarray, np.ndarray]:

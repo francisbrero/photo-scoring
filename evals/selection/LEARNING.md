@@ -84,6 +84,8 @@ VECLIB_MAXIMUM_THREADS=1 uv run --offline --frozen --extra siglip --with scipy==
 
 ## Visual features
 
+The [next experiment](VISUAL.md) combined visual comparisons with the extra training trips. On the original 284 development edits it gained 80 exact matches over 0.6.2. This clears the screen for a prospective comparison.
+
 The first Qwen visual encoder experiment processed only the 14,200 development photos. Each preview was fit inside 288 by 288 pixels before model preprocessing. The comparison used the final image tokens, their variation within a photograph and the intermediate visual features at layer 18. No text generation or reference images were needed at ranking time. The features and models in this experiment run separately from the desktop app.
 
 One exploratory blend put 45% weight on a separate linear projection of the three visual summaries plus the SigLIP rating, and 55% on the 0.6.2 score. The projection used the standard similarity adjustment before mixing. It recovered 2,301 of 2,840 choices across both edits, with 111 passing edits, 620 matches at five and 1,350 at ten. Its fold totals were 448, 474, 444, 479 and 456 compared with 439, 458, 447, 461 and 466. Skipping the similarity adjustment on the projection gave 2,305, but lost three matches in ten relative to the released recipe. Neither met the screening rule. These exploratory variants informed the next development experiments and do not provide an independent test of generalization.

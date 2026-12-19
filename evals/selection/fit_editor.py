@@ -60,7 +60,10 @@ def _loss(
     weights: np.ndarray,
 ) -> tuple[float, np.ndarray]:
     """Conditional log loss with an L2 penalty and its analytic gradient."""
-    logits = (x @ w[:-2])[group] - costs @ w[-2:]
+    # Keep large visual matrices at their original precision. The loss and
+    # optimizer state remain double precision for every experiment.
+    dtype = np.float32 if x.dtype == np.float32 else np.float64
+    logits = (x @ w[:-2].astype(dtype, copy=False))[group] - costs @ w[-2:]
     logits[mask] = -np.inf
     logits -= logits.max(axis=1, keepdims=True)
     exp = np.exp(logits)
@@ -69,7 +72,7 @@ def _loss(
     residual = weights * (exp / total - chosen)
     grad = np.zeros(x.shape[:2])
     np.add.at(grad, group, residual)
-    image = grad.ravel() @ x.reshape(-1, x.shape[-1])
+    image = grad.ravel().astype(dtype, copy=False) @ x.reshape(-1, x.shape[-1])
     cost = -residual.ravel() @ costs.reshape(-1, 2)
     return loss + 0.5 * (w @ w), np.r_[image, cost] + w
 

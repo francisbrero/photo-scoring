@@ -29,9 +29,11 @@ def answers() -> dict:
     return json.loads(file.read_text(encoding="utf-8"))
 
 
-def decision(scores: dict) -> bool:
+def decision(
+    scores: dict, *, baseline: str = BASELINE, candidate: str = CANDIDATE
+) -> bool:
     """Compare only the locked primary edit at the original budgets."""
-    a, b = [scores[k]["total"] for k in (BASELINE, CANDIDATE)]
+    a, b = [scores[k]["total"] for k in (baseline, candidate)]
     return (
         b["hits"] > a["hits"]
         and not b["unscored"]

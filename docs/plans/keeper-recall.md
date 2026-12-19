@@ -20,6 +20,8 @@ On trips 17–32 the [repeatability check](../../evals/selection/CONTENDERS.md#r
 2. Before spending a new test set, require a gain of two percentage points in combined development recall over the second pass (2,328 or more of 2,840), more passing edits, an improvement on both references and at least three of the five folds, with no loss in combined matches at five or ten. Compare the same folds and initial budgets as the previous fit. This is a screening rule for noisy development results.
 3. If a candidate clears that bar, specify the next sampling and comparison protocol before opening fresh trips. Keep reports for all earlier trials. Experimental model downloads stay separate from the desktop install.
 
+The [visual comparison model](../../evals/selection/VISUAL.md) recovered 2,351/2,840 development choices. This clears the screen with gains on both references and all five folds. The [fresh test plan](../../evals/selection/VISUAL.md#decision-before-opening-new-trips) keeps 0.6.2 as the baseline and uses new contributors.
+
 ## Plan for 0.6.2
 
 On the same 16 trips, [two fresh AI edits](../../evals/selection/EDITOR-EXPANSION.md#what-the-repeat-editors-found) yielded 120 and 118 matches in the unchanged app rankings. The app also missed 13 of the 80 frames that all three editors chose. A fresh editor recovered 149 of the original 160 when allowed 30 suggestions, falling short on two trips. The original, independently frozen reference remains the primary result.
