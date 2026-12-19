@@ -625,7 +625,7 @@ def triage(
         bool,
         typer.Option(
             "--group-similar",
-            help="Show the highest-rated photo from each similar group first.",
+            help="Show one per burst first. Compare similar frames and nearby reframes.",
         ),
     ] = False,
     keepers: Annotated[

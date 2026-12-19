@@ -835,16 +835,20 @@ export function TriageView({
                 )}
                 {onDevice && (
                   <div className="space-y-3">
-                    <label className="flex items-center gap-2 cursor-pointer">
+                    <label className="flex items-start gap-2 cursor-pointer">
                       <input
                         type="checkbox"
-                        className="accent-violet-300"
+                        className="mt-1 accent-violet-300"
                         checked={groupSimilar}
                         onChange={(e) => setGroupSimilar(e.target.checked)}
                       />
-                      Show one per burst first
-                      <span className="text-xs text-gray-400">
-                        Compare similar frames after triage
+                      <span>
+                        Show one per burst first
+                        <span className="block text-xs text-gray-400">
+                          {groupSimilar
+                            ? 'Grouping can move a keeper down the list. Open similar frames on a pick to compare the other takes.'
+                            : 'Reduce repeats, including reframed shots taken up to 15 seconds apart.'}
+                        </span>
                       </span>
                     </label>
                     {comparison && extraMethods && (

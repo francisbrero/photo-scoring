@@ -13,7 +13,20 @@ Compare the previous edge, tone, aspect and color checks with the additional ref
 - On the 152 test series, require at least twice as many correct pairs and at least 95% of the returned pairs to be from one series. If the check fails, keep the old behavior for release. No changes to ungrouped orders are allowed.
 - The [group predictions](grouping.py) have SHA-256 digest `317b1a69e79487d4b13f9a2a0c87cce5a0a25c094d91b7cf90382c49c8276c53` on the test split, recorded before comparing with the reference. Only the digest is stored here.
 
-## Proposed rule
+## Results
+
+The groups fixed in `11dcae8` matched the test digest. The new rule linked three times as many pairs within a series. Of the 182 links it made, **180 belonged to the same series (98.9%)**. One group crossed a series boundary, accounting for both mistakes. The additional check passed both conditions. It still missed 393 of 573 related pairs.
+
+| Split | Rule | Same-series links | Cross-series links | Groups mixing series |
+| --- | --- | ---: | ---: | ---: |
+| Development · 195 photos | Edges and tones | 21 / 226 | 0 | 0 |
+| | With reframes | 61 / 226 | 0 | 0 |
+| Test · 494 photos | Edges and tones | 60 / 573 | 0 | 0 |
+| | With reframes | 180 / 573 | 2 | 1 |
+
+These are links between frames, independent of which one is ranked first. The photographer may want both. A different photograph appearing in the first 30% can also displace a keeper. Keep grouping optional and charge every extra frame the reviewer opens.
+
+## Rule in 0.5.6
 
 Keep every match from the original pairwise test. Also consider photos made at most 15 seconds apart, using the original EXIF camera time. Require the existing aspect and regional chroma checks. Skip the additional check if either photograph lacks a camera time.
 

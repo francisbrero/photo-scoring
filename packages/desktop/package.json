@@ -1,6 +1,6 @@
 {
   "name": "photo-scorer-desktop",
-  "version": "0.5.5",
+  "version": "0.5.6",
   "private": true,
   "description": "Photo Scorer Desktop App - Electron + React + Python Sidecar",
   "author": "Francis Brero",

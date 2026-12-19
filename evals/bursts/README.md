@@ -4,6 +4,8 @@ This is a stress test of [exact selection](../../docs/plans/keeper-recall.md). P
 
 ## Evaluation protocol
 
+The [separate grouping test](GROUPING.md) checks whether the app links related frames without mixing different series. It gives all photos the same synthetic camera time. The selection tests below retain the original prepared files with no added times.
+
 Pool all unmarked images within a split and rank them **once** in the application’s normal order. Break ties in ascending opaque filename order. The scorer sees neither known groups nor any preference. Verify the input set before scoring. Open the independently checksummed answers only after ranking. Count unscored frames against every applicable denominator.
 
 | Split | Frames | Series | Pairs | Strict review slots | Hits needed for 90% |

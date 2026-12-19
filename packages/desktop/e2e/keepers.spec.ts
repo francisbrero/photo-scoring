@@ -194,6 +194,7 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     }
     await checkExport('before-ranking');
     await dialog.getByLabel(/Show one per burst/).check();
+    await expect(dialog.getByText(/Grouping can move a keeper/)).toBeVisible();
     const vision = (await dialog.locator('option[value="apple"]').count()) > 0;
     const extra = dialog.getByLabel(/Compare with Apple Vision/);
     if (vision) {

@@ -123,7 +123,7 @@ uv run --frozen --offline --extra curator photo-score triage \
   -i ./photos -o ./curator-picks --top 30% --backend curator
 ```
 
-Add `--keepers ./my-original-picks` to compare with unedited originals you previously picked, or `--check-blind` to use the completed desktop review of this exact collection. Both leave the ranking unchanged. Add `--group-similar` to see one high-rated representative per burst first. It can hide a preferred frame, so it is optional. Compare [owner-rated albums](evals/selection/README.md) and [published photographer choices](evals/frames/README.md) before relying on a ranking. Keep your originals.
+Add `--keepers ./my-original-picks` to compare with unedited originals you previously picked, or `--check-blind` to use the completed desktop review of this exact collection. Both leave the ranking unchanged. Add `--group-similar` to see one high-rated representative per burst first. [Burst grouping](evals/bursts/GROUPING.md) also checks for changes of framing within 15 seconds when both photos have camera times. It can delay a preferred photo, so it stays optional. Compare [owner-rated albums](evals/selection/README.md) and [published photographer choices](evals/frames/README.md) before relying on a ranking. Keep your originals.
 
 With grouping on, the keeper test also shows how many slots changed relative to the same ratings without grouping. Both lists use your actual cutoff. The CLI lists the keepers that entered or left and their old and new ranks. In the app, click **Gained** or **Lost** to inspect them one at a time. Opening another photo counts toward your review budget.
 
