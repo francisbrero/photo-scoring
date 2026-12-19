@@ -1,6 +1,7 @@
 """Reproduce the expanded travel comparison with no network or private photos."""
 
 import hashlib
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -228,6 +229,41 @@ def test_repeat_presentations_keep_all_trips_and_frozen_prefixes():
     assert sum(row["unanimous"]["picks"] for row in output) == 80
 
 
+def test_second_pass_repeat_edits_keep_their_locked_ten_and_all_trips():
+    from evals.selection import repeatability
+
+    original = contender_audit.answers()
+    repeats = repeatability.repeat_edits(second_pass=True)
+    assert original.keys() == repeats.keys() == contender_audit.manifest().keys()
+    assert original.keys().isdisjoint(repeatability.repeat_edits())
+
+    def prefix(key, row):
+        first = {name: choices[:10] for name, choices in row.items()}
+        return f'  "{key}": {json.dumps(first)}'
+
+    lines = [prefix(k, row) for k, row in repeats.items()]
+    locked = "{\n" + ",\n".join(lines) + "\n}\n"
+    assert hashlib.sha256(locked.encode()).hexdigest() == (
+        "533dac2a2ee511f674750c9432f6953f145ce0a7fd450b64dc6084367af93890"
+    )
+    output = [
+        repeatability.compare(original[k]["primary"], row, list(range(1, 11)))
+        for k, row in repeats.items()
+    ]
+    for label, totals in {
+        "same": (56, 105, 155, 16),
+        "shuffled": (50, 100, 149, 14),
+    }.items():
+        assert (
+            tuple(
+                sum(row[label][metric] for row in output)
+                for metric in ("best_five", "shared_ten", "hits", "passed")
+            )
+            == totals
+        )
+    assert sum(row["unanimous"]["picks"] for row in output) == 81
+
+
 def test_closest_suggestion_is_inside_review_budget_and_breaks_ties_by_rank():
     from evals.selection.misses import closest
 
@@ -240,6 +276,29 @@ def test_closest_suggestion_is_inside_review_budget_and_breaks_ties_by_rank():
     for invalid in ([], [1, 0]):
         with pytest.raises(ValueError, match="missed photo"):
             closest(0, invalid, images, scenes)
+
+
+def test_pooled_recovery_can_hide_a_trip_that_failed():
+    from evals.selection.travel_regression import summarize
+
+    choices = list(range(1, 11))
+    picks = choices[:8] + [42, 59]
+    good = editor.measure(IDS, IDS, choices)
+    missed = editor.measure(IDS, IDS, picks)
+    summary = summarize({"one": good, "two": missed})
+    assert summary["hits_in_30"] == 18
+    assert summary["passed"] == 1
+    assert summary["strongest_in_30"] == 10
+    assert summary["reviews_for_pooled_90"] == 10
+    assert summary["reviews_for_every_trip"] == 42
+    assert summary["hits_by_trip"] == {"one": 10, "two": 8}
+    for incomplete in (
+        {},
+        {"one": good | {"unscored": 1}},
+        {"one": good | {"reviewed": 29}},
+    ):
+        with pytest.raises(ValueError, match="complete rankings"):
+            summarize(incomplete)
 
 
 def test_same_app_order_against_all_three_edits():
@@ -346,6 +405,10 @@ def test_miss_review_is_private_escapes_payload_and_refuses_to_replace(tmp_path)
     write_review(path, [{"file": "</script><script>1</script>"}])
     report = path.read_text(encoding="utf-8")
     assert report.count("</script>") == 1
+    assert "0.6.1 · Trips 1–16" in report
+    latest = tmp_path / "latest.html"
+    write_review(latest, [], second_pass=True)
+    assert "0.6.2 · Trips 17–32" in latest.read_text()
     assert r"\u003c/script>" in report
     with pytest.raises(FileExistsError):
         write_review(path, [])

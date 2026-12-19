@@ -11,6 +11,7 @@ from . import editor, expansion, expansion_albums
 from .editor_gallery import album, write_gallery
 from .expansion_albums import EXPANSION
 from .ranking import rank_061, rank_collections
+from .repeatability import repeat_edits
 from .snapshot import serialize, snapshot
 
 BASELINE = "SigLIP · 0.6.1"
@@ -96,17 +97,29 @@ def run(
     if report:
         return curves(root, trips, ranked, edits)
     if gallery:
+        repeats = repeat_edits(second_pass=True)
         previews = []
         for key, photos in trips.items():
             first = editor.reference(ids[key], edits[key]["primary"])
             by_method = {m: ranked[m][key] for m in (CANDIDATE, BASELINE, CONTROL)}
-            previews.append(album(f"Trip {int(key[1:]):02}", photos, first, by_method))
+            previews.append(
+                album(
+                    f"Trip {int(key[1:]):02}",
+                    photos,
+                    first,
+                    by_method,
+                    repeats={
+                        label: editor.reference(ids[key], cells[:10])
+                        for label, cells in repeats[key].items()
+                    },
+                )
+            )
         write_gallery(
             gallery,
             previews,
             "The assistant chose ten photos per trip before ranking. The second pass is "
             "Travel editor · SigLIP in 0.6.2. The goal is nine exact matches in the "
-            "first 30 on every trip.",
+            "first 30 on every trip. Two repeat edits show how the reference can vary.",
         )
     return {"passed_release_checks": decision(scores), "scores": scores}
 

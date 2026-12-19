@@ -14,9 +14,11 @@ The earlier studies below measure agreement with photographers. Keep their resul
 
 ## What remains after 0.6.2
 
-1. Recheck agreement on trips 17–32 with two independent edits, one in the original order and one shuffled. Measure how often the app misses frames that all three editors select. Retain the original answer key and review budget.
-2. Use development data only to investigate decisions among very similar frames and whether the strongest five and the remaining five need different criteria. Hold out entire trips in every split. Keep the 40 test trips and any personal photos out of fitting and model selection.
-3. If a method clearly improves recovery across development folds without hurting the short edit, specify the next sampling and comparison protocol before opening fresh trips. Keep reports for all earlier trials.
+On trips 17–32 the [repeatability check](../../evals/selection/CONTENDERS.md#repeatability-check) found 155 of 160 original choices in the same order and 149 after shuffling. The app missed 14 of the 81 frames in all three ten-photo edits. On a [replay of all 40 test trips](../../evals/selection/CONTENDERS.md#regression-check-across-all-40-trips), it missed 24 of the strongest 200 and 54 of the next 200.
+
+1. Use development data only to investigate decisions among very similar frames and whether the strongest five and the remaining five need different criteria. Hold out entire trips in every split. Keep the 40 test trips and any personal photos out of fitting and model selection.
+2. Before spending a new test set, require a gain of two percentage points in combined development recall over the second pass (2,328 or more of 2,840), more passing edits, an improvement on both references and at least three of the five folds, with no loss in combined matches at five or ten. Compare the same folds and initial budgets as the previous fit. This is a screening rule for noisy development results.
+3. If a candidate clears that bar, specify the next sampling and comparison protocol before opening fresh trips. Keep reports for all earlier trials. Experimental model downloads stay separate from the desktop install.
 
 ## Plan for 0.6.2
 

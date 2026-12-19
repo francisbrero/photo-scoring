@@ -6,14 +6,20 @@ from collections import Counter
 from pathlib import Path
 
 from . import editor, expansion, expansion_albums
-from .ranking import rank_061
+from .ranking import rank_061, rank_collections
 
 ORDERS = ("same", "shuffled")
 
 
-def repeat_edits() -> dict[str, dict[str, list[int]]]:
-    file = Path(__file__).with_name("editor-reserve-repeats.json")
-    return json.loads(file.read_text(encoding="utf-8"))
+def repeat_edits(*, second_pass: bool = False) -> dict[str, dict[str, list[int]]]:
+    name = "contender-repeats.json" if second_pass else "editor-reserve-repeats.json"
+    edits = json.loads(Path(__file__).with_name(name).read_text(encoding="utf-8"))
+    for row in edits.values():
+        if set(row) != set(ORDERS):
+            raise ValueError("Both presentation orders are required.")
+        for cells in row.values():
+            _check(cells, 30)
+    return edits
 
 
 def _check(cells: list[int], size: int) -> None:
@@ -101,16 +107,34 @@ def app_comparison(ids: dict, ranked: dict, original: dict, repeats: dict) -> di
     return expansion.evaluate(ids, ranked, edits)
 
 
-def run() -> dict:
-    root = expansion_albums.EXPANSION
-    folders = expansion_albums.folders(root, expansion_albums.manifest(reserve=True))
+def load_study(root: Path, *, second_pass: bool = False) -> tuple[dict, ...]:
+    """Rank the full study before loading its original and follow-up edits."""
+    from . import contender_audit
+
+    manifest = (
+        contender_audit.manifest()
+        if second_pass
+        else expansion_albums.manifest(reserve=True)
+    )
+    folders = expansion_albums.folders(root, manifest)
     albums = editor.load_trips(folders)
-    ranked = rank_061(root, albums.items())
-    ids = {k: [r.image_id for r in photos] for k, photos in albums.items()}
-    original = expansion.choices(reserve=True)
-    repeats = repeat_edits()
-    if not ids or ids.keys() != original.keys() or ids.keys() != repeats.keys():
+    if second_pass:
+        ranked = rank_collections(root, albums.items(), "apple-siglip", "keepers")
+        original = contender_audit.answers()
+    else:
+        ranked = rank_061(root, albums.items())
+        original = expansion.choices(reserve=True)
+    repeats = repeat_edits(second_pass=second_pass)
+    if not albums or not albums.keys() == original.keys() == repeats.keys():
         raise ValueError("Incomplete travel study.")
+    return manifest, albums, ranked, original, repeats
+
+
+def run(*, second_pass: bool = False) -> dict:
+    _, albums, ranked, original, repeats = load_study(
+        expansion_albums.EXPANSION, second_pass=second_pass
+    )
+    ids = {k: [r.image_id for r in photos] for k, photos in albums.items()}
     comparisons = app_comparison(ids, ranked, original, repeats)
     scores = comparisons["primary"]["trips"]
     trips = {
@@ -133,10 +157,19 @@ def run() -> dict:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--development",
         action="store_true",
         help="Compare edits on training albums only. No images required.",
     )
+    mode.add_argument(
+        "--second-pass", action="store_true", help="Compare 0.6.2 on trips 17–32."
+    )
     args = parser.parse_args()
-    print(json.dumps(development_comparison() if args.development else run(), indent=2))
+    result = (
+        development_comparison()
+        if args.development
+        else run(second_pass=args.second_pass)
+    )
+    print(json.dumps(result, indent=2))

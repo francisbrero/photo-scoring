@@ -11,12 +11,10 @@ from photo_score.storage.cache import Cache
 from photo_score.triage.selection import saved_prediction, saved_scene
 from photo_score.triage.similarity import cosine_rows
 
-from . import expansion, expansion_albums
-from .editor import load_trips, reference
+from .editor import reference
 from .editor_gallery import _preview
 from .expansion_albums import EXPANSION
-from .ranking import rank_061
-from .repeatability import repeat_edits
+from .repeatability import load_study
 
 
 def closest(
@@ -33,12 +31,8 @@ def closest(
     return max(shortlist, key=lambda i: a[i] + b[i])
 
 
-def collect(root: Path = EXPANSION) -> list[dict]:
-    manifest = expansion_albums.manifest(reserve=True)
-    trips = load_trips(expansion_albums.folders(root, manifest))
-    orders = rank_061(root, trips.items())
-    first = expansion.choices(reserve=True)
-    repeats = repeat_edits()
+def collect(root: Path = EXPANSION, *, second_pass: bool = False) -> list[dict]:
+    manifest, trips, orders, first, repeats = load_study(root, second_pass=second_pass)
     cache = Cache(root / "eval.db")
     misses = []
     for key, photos in trips.items():
@@ -82,10 +76,13 @@ def collect(root: Path = EXPANSION) -> list[dict]:
     return misses
 
 
-def write_review(path: Path, rows: list[dict]) -> None:
+def write_review(path: Path, rows: list[dict], *, second_pass: bool = False) -> None:
     if path.suffix.lower() != ".html" or path.is_symlink():
         raise ValueError("Choose a new local HTML file for the photo comparison.")
     template = Path(__file__).with_name("misses.html").read_text(encoding="utf-8")
+    template = template.replace(
+        "__STUDY__", "0.6.2 · Trips 17–32" if second_pass else "0.6.1 · Trips 1–16"
+    )
     payload = json.dumps(rows, allow_nan=False).replace("<", r"\u003c")
     with open(
         path, "x", encoding="utf-8", opener=lambda p, flags: os.open(p, flags, 0o600)
@@ -96,5 +93,10 @@ def write_review(path: Path, rows: list[dict]) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument(
+        "--second-pass", action="store_true", help="Review 0.6.2 on trips 17–32."
+    )
     args = parser.parse_args()
-    write_review(args.out, collect())
+    write_review(
+        args.out, collect(second_pass=args.second_pass), second_pass=args.second_pass
+    )
