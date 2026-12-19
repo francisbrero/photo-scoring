@@ -1,6 +1,7 @@
 """A parent directory can contain several independently budgeted shoots."""
 
 import csv
+import sqlite3
 from io import StringIO
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from photo_score.triage.collections import (
     trial_hash,
 )
 from photo_score.triage.local import unique_photos
+from photo_score.triage.reference import collection_id
 from photo_score.triage.selection import keeper_ratings, rank_photos
 
 
@@ -142,6 +144,68 @@ def test_summary_file_cannot_overwrite_a_file_or_alter_a_collection(shoots, tmp_
     assert not (root / "out.txt").exists()
     assert not (kept / "out.txt").exists()
     assert existing.read_text() == "unchanged"
+
+
+def test_extras_survive_restart_and_aliases_without_leaking_into_other_trials(tmp_path):
+    db = tmp_path / "stored.db"
+    ids = [f"private-{i}" for i in range(1250)]
+    seen = {ids[0], ids[623], ids[-1]}
+    trial = b"first"
+    assert cache.Cache(db).reviewed_extras("set", trial, ids, opened=seen) == seen
+    restored = cache.Cache(db)
+    assert restored.reviewed_extras("set", trial, reversed(ids), opened=seen) == seen
+    assert not restored.reviewed_extras("set", b"second", ids)
+    assert not restored.reviewed_extras("other", trial, ids)
+    with pytest.raises(ValueError):
+        restored.reviewed_extras("set", trial, ids, opened=[ids[3], "unrelated"])
+    with sqlite3.connect(db) as conn:
+        rows = conn.execute("SELECT * FROM keeper_extras").fetchall()
+    assert len(rows) == 3 and all(len(row) == 1 and len(row[0]) == 32 for row in rows)
+    assert b"private-" not in db.read_bytes()
+
+
+def test_cli_counts_previous_desktop_extras_without_rewriting_the_hits(
+    shoots, tmp_path
+):
+    root, kept = shoots
+    records = discover_images(root)
+    db = cache.Cache()
+    ratings, _ = keeper_ratings(records, db, mode="apple", per_folder=True)
+    lists = rank_collections(
+        collections(records, "30%", per_folder=True), ratings, db, group_similar=False
+    )
+    first = trial_hash(lists, "apple", "keepers", False)
+    more = [
+        photo.image_id
+        for row in lists
+        for photo in row.ranking.ordered[row.scope.target :]
+    ]
+    extra = lists[1].ranking.ordered[9].image_id
+    db.reviewed_extras(collection_id(records), first, more, opened=[extra])
+    report = tmp_path / "snapshot.txt"
+    run = _invoke(
+        "triage",
+        "-i",
+        root,
+        "-o",
+        tmp_path / "selected",
+        "--backend",
+        "apple",
+        "--top",
+        "30%",
+        "--per-folder",
+        "--keepers",
+        kept,
+        "--test-summary",
+        report,
+    )
+    assert run.exit_code == 0, run.output
+    assert "Keeper recall: 9/9 (100.0%) in 9/30" in run.output
+    assert "1 extra photo opened in the desktop test: 10/30" in run.output
+    assert "90% recall within 30% review: over budget" in run.output
+    assert "Folders meeting both targets: 0/3" in run.output
+    assert "Folder 2  Over 30% budget" in report.read_text()
+    assert "Review  10/30 photos (33.3%). Limit 9." in report.read_text()
 
 
 def test_small_shoots_round_down_even_if_no_slots_remain(shoots, tmp_path):

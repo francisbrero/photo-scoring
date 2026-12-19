@@ -170,6 +170,7 @@ class TriageResultsResponse(BaseModel):
     keeper_report: KeeperReport | None
     primary_ranking: str
     folders: list[FolderResult]
+    reviewed_extras: list[str]
     saved_rankings: list[ComparisonRow]
     saved_keeper_ranks: dict[str, dict[str, int]]
     combined_at_30: CombinedShortlists | None
@@ -383,6 +384,21 @@ class Job:
             image_ids=(r.image_id for r in self.records),
             primary_hash=self.primary,
         )
+
+    def reviewed_extras(self, opened: set[str] | None = None) -> list[str]:
+        if not self.reports or self.primary is None:
+            return []
+        try:
+            return sorted(
+                Cache().reviewed_extras(
+                    collection_id(self.records),
+                    self.primary,
+                    (r.image_id for r in self.remaining + self.unscored),
+                    opened=opened or (),
+                )
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
 
     def advance(self, phase: str, done: int, total: int, message: str) -> None:
         percentage = done * 100 / total
@@ -951,6 +967,7 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
         criteria=job.config.criteria,
         keeper_report=job.keeper_report,
         folders=job.folders,
+        reviewed_extras=job.reviewed_extras(),
         primary_ranking=job.primary_ranking,
         saved_rankings=job.saved_rankings,
         saved_keeper_ranks=job.saved_keeper_ranks,
@@ -966,23 +983,34 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
     return results
 
 
-class SummaryRequest(BaseModel):
+class ExtraReviewRequest(BaseModel):
     extras: set[str] = Field(max_length=2000)
+
+
+class SummaryRequest(ExtraReviewRequest):
     loaded: set[int] = Field(max_length=2000)
     failed: set[int] = Field(max_length=2000)
+
+
+def _delivered_test(job_id: str) -> Job:
+    job = _get_job(job_id, completed=True)
+    if not job.delivered or not job.reports:
+        raise HTTPException(400, "Open the completed keeper test first.")
+    return job
+
+
+@router.post("/{job_id}/extras")
+def review_extras(job_id: str, request: ExtraReviewRequest):
+    """Reserve the review cost before showing frames outside the fixed list."""
+    return _delivered_test(job_id).reviewed_extras(request.extras)
 
 
 @router.post("/{job_id}/summary")
 def export_summary(job_id: str, request: SummaryRequest):
     """Use the original test even if a model, cache, or file has since changed."""
-    job = _get_job(job_id, completed=True)
-    if not job.delivered or not job.reports:
-        raise HTTPException(400, "Open the completed keeper test first.")
+    job = _delivered_test(job_id)
     if not (request.loaded | request.failed) <= set(range(len(job.reports))):
         raise HTTPException(400, "The review folders changed.")
-    available = {r.image_id for r in job.remaining + job.unscored}
-    if not request.extras <= available:
-        raise HTTPException(400, "Review the extra photos before saving.")
     config = job.config
     return {
         "text": keeper_summary(
@@ -993,7 +1021,7 @@ def export_summary(job_id: str, request: SummaryRequest):
             per_folder=config.per_folder,
             blind=config.check_blind,
             issue=job.test_issue,
-            extras=request.extras,
+            extras=set(job.reviewed_extras(request.extras)),
             loaded=request.loaded,
             failed=request.failed,
         )

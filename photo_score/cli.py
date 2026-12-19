@@ -939,6 +939,14 @@ def triage(
         typer.echo("No photos selected. No output was written.")
 
     if reports:
+        # A fresh export of the same shortlist cannot erase additional
+        # frames the photographer already opened in the desktop test.
+        initial = set(result.selected_paths)
+        extras = cache.reviewed_extras(
+            collection_id(images),
+            primary,
+            (r.image_id for r in images if r.file_path not in initial),
+        )
         if issue == "ranking":
             typer.echo(
                 "Exploratory comparison. The first test used a different ranking, "
@@ -947,12 +955,15 @@ def triage(
             )
         elif issue:
             typer.echo(_LATE_REFERENCE)
+        met = 0
         for scope, report in reports:
             if per_folder:
                 typer.echo(f"\nFolder {scope.name} · {len(scope.records)} photos")
-            _print_keeper_report(report, scope.records, issue)
+            extra = sum(r.image_id in extras for r in scope.records)
+            if report.passed and report.reviewed + extra <= report.budget:
+                met += 1
+            _print_keeper_report(report, scope.records, issue, extra)
         if per_folder and not issue:
-            met = sum(report.passed is True for _, report in reports)
             unknown = sum(report.passed is None for _, report in reports)
             typer.echo(
                 f"Folders meeting both targets: {met}/{len(reports)}. Unmeasured: {unknown}."
@@ -968,6 +979,7 @@ def triage(
                 per_folder=per_folder,
                 blind=check_blind,
                 issue=issue,
+                extras=extras,
             )
             try:
                 with test_summary.open("x", encoding="utf-8") as file:
@@ -979,12 +991,19 @@ def triage(
 
 
 def _print_keeper_report(
-    report: KeeperReport, images: list[ImageRecord], issue: str | None
+    report: KeeperReport, images: list[ImageRecord], issue: str | None, extra: int = 0
 ) -> None:
+    reviewed = report.reviewed + extra
+    if extra:
+        typer.echo(
+            f"Review including {extra} extra {'photo' if extra == 1 else 'photos'} "
+            f"opened in the desktop test: {reviewed}/{report.total_input} "
+            f"({_test_percent(reviewed / report.total_input)})."
+        )
     if not report.keeper_count:
         typer.echo(
             f"No keepers in this folder. Recall unmeasured. "
-            f"Reviewed {report.reviewed}/{report.total_input}. Unscored: {report.unscored}."
+            f"Reviewed {reviewed}/{report.total_input}. Unscored: {report.unscored}."
         )
         return
     precision = _test_percent(report.precision)
@@ -998,7 +1017,7 @@ def _print_keeper_report(
         verdict = "exploratory"
     elif not report.feasible:
         verdict = "infeasible at this keeper count"
-    elif report.reviewed > report.budget:
+    elif reviewed > report.budget:
         verdict = "over budget"
     typer.echo(
         f"90% recall within 30% review: {verdict}. "

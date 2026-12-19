@@ -73,6 +73,8 @@ A window reload waits for an in-progress scan, reconnects to an active job and r
 
 To keep reviewing, scroll to the end of an offline shortlist. **Review more** opens the next 10% of the folder in the same ranking. It stops at the 30% limit first if there is less room. Before you continue, the app shows the new total and warns if it would exceed the budget. It skips any frames already opened in comparisons, keeps your current selections and leaves new photos unchecked. This runs no model. The keeper test still reports the initial shortlist, with extra reviews counted separately.
 
+For a keeper test, the app records each extra frame locally before showing it. Opening the same photo again is free. Repeating the same test in **New Triage**, after a restart or on the CLI includes that review cost. Checked selections are temporary. Previously opened scored frames remain available under **Beyond the shortlist** on a new run. If a local save fails, retry the action before continuing.
+
 If an offline model skips a file, choose **Inspect skipped photos** to check it. A failed model response can leave a perfectly readable photo unscored. You can still check the file for copying or reveal the original in Finder. Opening this section counts each additional photo once toward the review budget.
 
 Click any point in the large preview to inspect original detail, or press **Z** for the center. The app reads an upright crop from the original without resizing it. Use **←** and **→** to compare the same area in adjacent frames. Press **Z** or **Esc** to fit the full photo again. In a blind review, **K** and **P** return to the full view of the next frame. Zooming never adds a new photo to the review count.
@@ -123,7 +125,7 @@ The [owner-rated album benchmark](../../evals/selection/README.md) tests other p
 
 ## Storage
 
-The sidecar stores cached scores, Curator features, sealed choices and settings in `~/.photo_score`. Saved desktop credentials are local files in that directory. Keep it private. The Electron profile stores recent folders, weights, blind review drafts and favorites by content hash. Identical images share favorites across folders. The browser workspace is separate.
+The sidecar stores cached scores, Curator features, sealed choices and settings in `~/.photo_score`. The keeper test also stores a digest for each extra photo in that test, without paths or viewing times. Saved desktop credentials are local files in that directory. Keep it private. The Electron profile stores recent folders, weights, blind review drafts and favorites by content hash. Identical images share favorites across folders. The browser workspace is separate.
 
 Electron launches the sidecar on a dynamic loopback port and restricts API calls to its own window with a per-launch token. The health endpoint is public on loopback. A manually started server without a session token has no equivalent protection.
 

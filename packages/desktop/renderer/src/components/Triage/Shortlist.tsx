@@ -26,6 +26,7 @@ import {
 } from './ReviewPreview';
 import { SavedRankings } from './SavedRankings';
 import { saveForReload, type ReviewDraft } from './session';
+import { useReviewExtras } from './useReviewExtras';
 
 interface Props {
   draft?: ReviewDraft;
@@ -85,17 +86,16 @@ export function Shortlist({
   const [saving, setSaving] = useState(false);
   const [summaryError, setSummaryError] = useState('');
   const [expanded, setExpanded] = useState(draft?.expanded ?? '');
-  const [seenAll, setSeen] = useState(() => new Set(draft?.seen));
+  const { seenAll, moreAll, setMore, countExtras, counting, countError } = useReviewExtras(
+    all,
+    draft,
+  );
   const seen = ids ? new Set([...seenAll].filter((id) => ids.has(id))) : seenAll;
-  const [moreAll, setMore] = useState<TriagePhoto[]>(() => {
-    const additional = new Set(draft?.more);
-    return all.remaining_photos.filter((p) => additional.has(p.image_id));
-  });
   const more = useMemo(
     () => (ids ? moreAll.filter((p) => ids.has(p.image_id)) : moreAll),
     [moreAll, ids],
   );
-  const [batchStart, setBatchStart] = useState(0);
+  const [batchStart, setBatchStart] = useState(-1);
   const nextCard = useRef<HTMLButtonElement | null>(null);
   const [failed, setFailed] = useState(new Set<number>());
   const previewError = failed.has(folder);
@@ -145,7 +145,7 @@ export function Shortlist({
         type="button"
         className="inline-flex items-center gap-1 text-violet-300 hover:underline"
         title="Save the initial result and review cost for the whole test, without paths or photo IDs"
-        disabled={saving}
+        disabled={saving || counting}
         onClick={saveSummary}
       >
         <Download size={14} /> Save test summary
@@ -171,7 +171,7 @@ export function Shortlist({
   }
 
   function switchFolder(index: number) {
-    if (index === folder) return;
+    if (counting || index === folder) return;
     setFolder(index);
     setExpanded('');
     setDetail(null);
@@ -216,23 +216,17 @@ export function Shortlist({
     }
   }, [more]);
 
-  function countExtras(photos: TriagePhoto[]) {
-    setSeen((existing) => new Set([...existing, ...photos.map((p) => p.image_id)]));
+  async function countIfNew(photo: TriagePhoto) {
+    if (results.selected_photos.some((p) => p.image_id === photo.image_id)) return true;
+    return countExtras([photo]);
   }
 
-  function countIfNew(photo: TriagePhoto) {
-    if (!results.selected_photos.some((p) => p.image_id === photo.image_id)) {
-      countExtras([photo]);
-    }
-  }
-
-  function inspectDifference(ids: string[], difference: RankDifference) {
+  async function inspectDifference(ids: string[], difference: RankDifference) {
     // Keep an unchecked or previously missed original available for copying.
     // Charge only the keeper currently opened, never the whole difference.
     const byId = new Map([...results.selected_photos, ...missed].map((p) => [p.image_id, p]));
     const photos = ids.flatMap((id) => byId.get(id) ?? []);
-    if (!photos.length) return;
-    countIfNew(photos[0]);
+    if (!photos.length || !(await countIfNew(photos[0]))) return;
     setDetail({ photos, initial: 0, difference });
   }
 
@@ -249,16 +243,16 @@ export function Shortlist({
     );
   }
 
-  function reveal(id: string, photos: TriagePhoto[]) {
+  async function reveal(id: string, photos: TriagePhoto[]) {
+    if (!(await countExtras(photos))) return;
     setExpanded((previous) => (previous === id ? '' : id));
-    countExtras(photos);
   }
 
-  function showNext() {
+  async function showNext() {
+    if (!(await countExtras(next))) return;
     setBatchStart(more.length);
     setExpanded('');
     setMore([...moreAll, ...next]);
-    countExtras(next);
   }
 
   function card(photo: TriagePhoto, index: number, photos: TriagePhoto[]) {
@@ -343,6 +337,11 @@ export function Shortlist({
         failed={failed}
         actions={actions}
       />
+      {countError && !detail && (
+        <p role="alert" className="mb-3 text-amber-200">
+          {countError}
+        </p>
+      )}
       {previewError && (
         <p role="alert" className="text-amber-200 mb-3">
           Some previews failed. Verify the originals and rerun triage before relying on this list.
@@ -353,6 +352,7 @@ export function Shortlist({
           {...detail}
           reviewCount={reviewCount}
           onInspect={countIfNew}
+          countError={countError}
           report={report}
           keeperRanks={results.saved_keeper_ranks}
           base={base}
@@ -475,6 +475,8 @@ export function Shortlist({
           Including extra frames opened · {reviewCount} of {results.total_input} (
           {percent(reviewCount / results.total_input)}) shown
           {reviewCount * 10 > results.total_input * 3 && ' · Over 30% budget'}
+          {all.reviewed_extras?.some((key) => seen.has(key)) &&
+            ' · Includes earlier reviews of this test'}
         </p>
       )}
       {expanded && (
@@ -543,7 +545,7 @@ export function Shortlist({
               <span className="text-amber-200"> · Would exceed the 30% budget</span>
             )}
           </p>
-          <button type="button" className="control" onClick={showNext}>
+          <button type="button" className="control" disabled={counting} onClick={showNext}>
             Review {next.length} more {next.length === 1 ? 'photo' : 'photos'}
           </button>
         </div>

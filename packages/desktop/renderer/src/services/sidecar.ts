@@ -461,6 +461,7 @@ export interface TriagePhoto extends ImageRecord {
 
 export interface TriageResults {
   folders?: FolderResult[];
+  reviewed_extras: string[];
   job_id: string;
   total_input: number;
   final_selected: number;
@@ -487,6 +488,16 @@ export interface FolderResult extends Pick<
   name: string;
   image_ids: string[];
   target: number;
+}
+
+export async function reviewExtras(jobId: string, extras: string[]): Promise<string[]> {
+  const response = await fetch(`${await getBaseUrl()}/api/triage/${jobId}/extras`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ extras }),
+  });
+  if (!response.ok) throw new Error('Review count unavailable.');
+  return response.json();
 }
 
 export async function keeperSummary(

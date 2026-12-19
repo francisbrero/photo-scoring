@@ -214,6 +214,48 @@ class Cache:
                     return "ranking"
         return None
 
+    def reviewed_extras(
+        self,
+        collection_id: str,
+        primary_hash: bytes,
+        eligible: Iterable[str],
+        *,
+        opened: Iterable[str] = (),
+    ) -> set[str]:
+        """Charge each extra once for an exact trial, even after a restart.
+
+        Include the whole input, since unscored photos are absent from some
+        rankings. Keep only a digest per opened photo. There are no paths,
+        keeper labels, timestamps, or interaction histories to reconstruct.
+        """
+        photos = set(eligible)
+        new = set(opened)
+        if not new <= photos:
+            raise ValueError(
+                "Only photos outside the initial shortlist count as extras."
+            )
+        prefix = b"review-v1\0" + collection_id.encode() + b"\0" + primary_hash
+        keys = {hashlib.sha256(prefix + key.encode()).digest(): key for key in photos}
+        seen = set()
+        with sqlite3.connect(self.db_path) as conn:
+            if new:
+                conn.executemany(
+                    "INSERT OR IGNORE INTO keeper_extras VALUES (?)",
+                    ((digest,) for digest, key in keys.items() if key in new),
+                )
+            digests = list(keys)
+            for start in range(0, len(digests), 500):
+                batch = digests[start : start + 500]
+                marks = ",".join("?" for _ in batch)
+                seen.update(
+                    keys[digest]
+                    for (digest,) in conn.execute(
+                        f"SELECT digest FROM keeper_extras WHERE digest IN ({marks})",
+                        batch,
+                    )
+                )
+        return seen
+
     def _ensure_dir(self) -> None:
         """Keep the app's private choices, features and credentials owner-only."""
         folder = self.db_path.parent
@@ -259,6 +301,11 @@ class Cache:
             """)
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS keeper_exposures (
+                    digest BLOB PRIMARY KEY
+                ) WITHOUT ROWID
+            """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS keeper_extras (
                     digest BLOB PRIMARY KEY
                 ) WITHOUT ROWID
             """)

@@ -171,7 +171,7 @@ Choose `--backend quick` on systems without Apple Vision. Use `--keepers ./my-or
 
 Percentages round down in each folder, including to zero. A count such as `--top 5` gives each folder up to five slots. Unused slots stay in that folder. Each distinct photo counts once. Exact copies in different folders require resolving the overlap or using one ranking. A folder with no keepers is unmeasured. Use each individual result to judge the two thresholds.
 
-Use **Save test summary** in the app or `--test-summary` on a CLI keeper test to save the actual result for one collection or every folder in the split. Choose a new `.txt` file outside the source, keeper and output folders on the CLI. The summary records the method, exact counts, limits, misses and unscored keepers without names or IDs. The CLI measures the initial shortlist at export. The desktop also records preview status and extra photos opened so far. The comparison CSV shows how other methods would have performed.
+Use **Save test summary** in the app or `--test-summary` on a CLI keeper test to save the actual result for one collection or every folder in the split. Choose a new `.txt` file outside the source, keeper and output folders on the CLI. The summary records the method, exact counts, limits, misses and unscored keepers without names or IDs. Both include extra photos already opened in this same desktop test, even across restarts. Only initial matches count as hits. The desktop checks preview loading. The CLI cannot measure viewing outside the app. The comparison CSV shows how other methods would have performed.
 
 ### Evaluate selection quality
 

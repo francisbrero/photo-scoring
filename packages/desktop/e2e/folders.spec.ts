@@ -73,6 +73,13 @@ test('folder budgets, checked photos and extra reviews stay separate across a re
     await expect(day(3)).toContainText('No keepers · unmeasured');
     await expect(report).toContainText('1 of 1 keeper found');
     await expect(button(expected[0][0])).toHaveAttribute('aria-pressed', 'true');
+    await window.route('**/api/triage/*/extras', (route) => route.fulfill({ status: 503 }), {
+      times: 1,
+    });
+    await button('Review 1 more photo').click();
+    await expect(dialog.getByRole('alert')).toContainText('Could not save the review count');
+    await expect(button(expected[0][1])).toHaveCount(0);
+    await expect(day(1)).toContainText('Target met');
     await button('Review 1 more photo').click();
     await expect(day(1)).toContainText('Over 30% budget');
     await button(expected[0][1]).click();
@@ -112,6 +119,18 @@ test('folder budgets, checked photos and extra reviews stay separate across a re
     await expect
       .poll(async () => (await fs.readdir(output)).sort())
       .toEqual([expected[0][0], expected[0][1], expected[1][0]].sort());
+    await button('New Triage').click();
+    await button('Start Triage').click();
+    await expect(day(1)).toContainText('Over 30% budget');
+    await expect(day(1)).toContainText('2 of 6 to review');
+    await expect(button(expected[0][1])).toHaveAttribute('aria-pressed', 'false');
+    await expect(dialog.getByText(/Includes earlier reviews/)).toBeVisible();
+    await day(2).click();
+    await expect(day(2)).toContainText('Target met');
+    await day(1).click();
+    await button('Review 1 more photo').click();
+    await expect(day(1)).toContainText('3 of 6 to review');
+    await expect(button(expected[0][2])).toBeVisible();
     expect(errors).toEqual([]);
   } finally {
     await app.close();

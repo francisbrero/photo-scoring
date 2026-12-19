@@ -143,6 +143,16 @@ def test_one_blind_review_separate_budgets_grouping_and_exposures(client, album)
     assert client.get(url + "/comparison?folder=-1").status_code == 400
     assert client.get(url + "/comparison?folder=3").json() == rows[3]["saved_rankings"]
     progress = {"extras": [ids["bad.jpg"]] * 2, "loaded": [0], "failed": [3]}
+    assert result["reviewed_extras"] == []
+    assert (
+        client.post(url + "/extras", json={"extras": list(initial)}).status_code == 400
+    )
+    for _ in range(2):
+        assert client.post(
+            url + "/extras", json={"extras": progress["extras"]}
+        ).json() == [ids["bad.jpg"]]
+    # A stale tab cannot suppress the already opened original.
+    progress["extras"] = []
     text = client.post(url + "/summary", json=progress).json()["text"]
     assert "Folder 1  Over 30% budget" in text and "Review  3/7" in text
     assert "Missed keepers  1, including 1 unscored." in text
@@ -165,6 +175,7 @@ def test_one_blind_review_separate_budgets_grouping_and_exposures(client, album)
     assert resumed["folders"][3] == {**rows[3], "name": "new"}
     repeated = _run(client, album, check_blind=True, per_folder=True)
     assert not repeated["exploratory"]
+    assert repeated["reviewed_extras"] == [ids["bad.jpg"]]
     # Moving one photo changes the test even when the top-level set is unchanged.
     (album / "1/0.png").rename(album / "new/moved.png")
     assert client.get(f"{BASE}/{repeated['job_id']}/results").status_code == 409
@@ -210,6 +221,7 @@ def test_summary_requires_results_and_cannot_turn_pending_previews_into_a_pass(
     url = f"{BASE}/{response.json()['job_id']}"
     progress = {"extras": [], "loaded": [], "failed": []}
     assert client.post(url + "/summary", json=progress).status_code == 400
+    assert client.post(url + "/extras", json={"extras": []}).status_code == 400
     assert client.get(url + "/results?thumbnails=false").status_code == 200
 
     def summary(**flags):
@@ -218,7 +230,19 @@ def test_summary_requires_results_and_cannot_turn_pending_previews_into_a_pass(
     assert "Check all previews to confirm" in summary()
     assert "Collection  Target met" in summary(loaded=[0])
     assert "Collection  Previews unavailable" in summary(loaded=[0], failed=[0])
+    results = client.get(url + "/results?thumbnails=false").json()
+    extra = results["remaining_photos"][0]["image_id"]
+    assert "Collection  Over 30% budget" in summary(loaded=[0], extras=[extra])
+    # Simulate closing the engine: only the persistent SQLite state remains.
+    triage._triage_jobs.clear()
+    response = client.post(BASE + "/start", json=data)
+    url = f"{BASE}/{response.json()['job_id']}"
+    reopened = client.get(url + "/results?thumbnails=false").json()
+    assert reopened["reviewed_extras"] == [extra]
+    assert reopened["keeper_report"]["hits"] == 1
+    assert "Collection  Over 30% budget" in summary(loaded=[0])
     repeat = _run(client, album, keeper_folder=str(keepers))
+    assert repeat["reviewed_extras"] == []
     url = f"{BASE}/{repeat['job_id']}"
     assert repeat["test_issue"] == "ranking"
     with monkeypatch.context() as context:

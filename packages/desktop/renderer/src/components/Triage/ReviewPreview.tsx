@@ -84,7 +84,8 @@ interface Props extends PreviewSelection {
   report: KeeperReport | null;
   keeperRanks: TriageResults['saved_keeper_ranks'];
   reviewCount: number;
-  onInspect: (photo: TriagePhoto) => void;
+  onInspect: (photo: TriagePhoto) => Promise<boolean>;
+  countError: string;
   selected: ReadonlySet<string>;
   toggle: (id: string) => void;
   close: () => void;
@@ -98,6 +99,7 @@ export function ReviewPreview({
   difference,
   reviewCount,
   onInspect,
+  countError,
   selected,
   toggle,
   close,
@@ -130,10 +132,10 @@ export function ReviewPreview({
     }
   }, [index, detail]);
 
-  function move(delta: number) {
+  async function move(delta: number) {
     const next = index + delta;
     if (!photos[next]) return;
-    if (difference) onInspect(photos[next]);
+    if (difference && !(await onInspect(photos[next]))) return;
     setIndex(next);
   }
 
@@ -163,6 +165,11 @@ export function ReviewPreview({
       className="m-auto w-[94vw] h-[94vh] bg-gray-950 text-white rounded-xl border border-gray-700 backdrop:bg-black/80"
     >
       <div className="h-full flex flex-col">
+        {countError && (
+          <p role="alert" className="bg-gray-900 p-2 text-sm text-amber-200">
+            {countError}
+          </p>
+        )}
         <header className="flex items-center px-5 py-3 gap-3 bg-gray-800">
           <span className="text-sm font-semibold truncate mr-auto" title={photo.filename}>
             {photo.filename}

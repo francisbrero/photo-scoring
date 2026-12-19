@@ -67,7 +67,8 @@ def keeper_summary(
         )
     if loaded is None:
         lines.append(
-            "CLI snapshot at export. Later reviews and preview loading are untracked."
+            "CLI snapshot at export. Includes extra frames already opened in the same "
+            "desktop test. Viewing outside the app and preview loading are untracked."
         )
     if per_folder:
         lines.append(

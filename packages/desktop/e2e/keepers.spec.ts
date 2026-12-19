@@ -398,7 +398,9 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await dialog.getByRole('button', { name: /See .* missed/ }).click();
     await expect(dialog.getByRole('status')).toContainText('Over 30% budget');
     const extras = dialog.getByRole('region', { name: 'Extra photos' });
-    const positions = await extras.getByText(/^Missed · Rank /).allTextContents();
+    const badges = extras.getByText(/^Missed · Rank /);
+    await expect(badges).toHaveCount(2);
+    const positions = await badges.allTextContents();
     const missedRanks = positions.map((text) => Number(text.split(' ').pop()));
     expect(missedRanks).toHaveLength(2);
     expect(missedRanks[0]).toBeGreaterThan(3);
@@ -446,7 +448,12 @@ test('a blind pass survives reload and is checked against the initial shortlist'
       .last()
       .evaluate((img) => (img as HTMLImageElement).decode());
     await window.screenshot({ path: info.outputPath('compare.png'), scale: 'css' });
-    for (let i = 0; i < 5 && (await more.count()); i++) await more.click();
+    for (let i = 0; i < 5 && (await more.count()); i++) {
+      const progress = dialog.getByRole('status');
+      const previous = await progress.textContent();
+      await more.click();
+      await expect(progress).not.toHaveText(previous!);
+    }
     await expect(more).toHaveCount(0);
     await expect(dialog.getByRole('status')).toContainText('10 of 10');
     await expect(dialog.getByText('4 selected · 1 extra')).toBeVisible();
