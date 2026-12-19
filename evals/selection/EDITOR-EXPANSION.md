@@ -141,3 +141,11 @@ uv run --offline --frozen --extra siglip photo-score triage \
   -o "$root/shortlist-z001" --backend apple-siglip --top 30% \
   --test-summary "$root/z001-summary.txt"
 ```
+
+## Follow-up question · repeatability
+
+The original edit is fixed. How well can a fresh instance of the same assistant find those exact ten photos, given 30 slots? This diagnostic takes place after the primary results and cannot change the goal, the comparison or the ranking.
+
+Use two independent assistant sessions without the earlier conversation, scores or choices. Show each the same two numbered sheets of 50 per trip. For session A use the original order. For session B use the same deterministic shuffle as the repeat development edit. Each applies the original travel brief to choose ten and writes all 16 lists before being asked to extend each by 20. The extra choices should be the next strongest shots to consider in assembling that travel essay. Keep the ten untouched.
+
+Report both comparisons with the original edit separately. Count exact overlap at five and ten and recovery in 30 for each trip. Also break down the app's primary result by whether each repeat editor independently picked the same photo in their ten. This is a measure of repeatability, with no change in denominator or removal of difficult photos. A repeat editor's performance does not set an upper bound on the model.
