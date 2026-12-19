@@ -32,6 +32,8 @@ def album(
     photos: list[ImageRecord],
     picks: list[str],
     rankings: dict[str, list[str]],
+    *,
+    repeats: dict[str, list[str]] | None = None,
 ) -> dict:
     """Replace identifiers with local indices before embedding any data."""
     frames = sorted(photos, key=lambda p: p.image_id)
@@ -45,7 +47,7 @@ def album(
         or any(sorted(order) != list(indexes) for order in rankings.values())
     ):
         raise ValueError("A visual audit needs exact picks and complete rankings.")
-    return {
+    item = {
         "name": name,
         "files": [p.filename for p in frames],
         "previews": [_preview(p) for p in frames],
@@ -55,6 +57,20 @@ def album(
             for method, order in rankings.items()
         },
     }
+    if repeats is not None:
+        if repeats.keys() != {"same", "shuffled"} or any(
+            len(row) != len(picks)
+            or len(set(row)) != len(row)
+            or not set(row) <= indexes.keys()
+            for row in repeats.values()
+        ):
+            raise ValueError(
+                "Both repeat editors must choose the same number of frames."
+            )
+        item["repeats"] = {
+            key: [indexes[pick] for pick in row] for key, row in repeats.items()
+        }
+    return item
 
 
 def write_gallery(dest: Path, albums: list[dict], note: str) -> None:

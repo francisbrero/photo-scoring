@@ -164,6 +164,8 @@ The app found **67 of 80** original photographs chosen by all three editors. Eve
 
 We also compared **the same app order** against each editor's own first ten. The first row is the original evaluation. The other rows show how the choice of reference affects that result. No rankings changed. The 16 trips repeat across rows, so the rows cannot be treated as independent samples.
 
+In the private [16-trip gallery](#reproduce-the-16-trip-comparison), change **AI edit** to compare references. The large counts describe the selected trip. The line below shows totals across all 16 at the same budget. At 5% it also counts how many of each editor's strongest five appeared. Open a photo to see how many editors independently chose it.
+
 | Reference for the fixed 0.6.1 order | Strongest five in five | Matches in ten | Matches in 30 | Recall | Trips with 9+ |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Original | 34/80 | 69/160 | 126/160 | 78.75% | 4/16 |

@@ -194,6 +194,23 @@ def test_gallery_embeds_only_previews_and_exact_frame_positions(tmp_path, monkey
     assert result["previews"] == ["cGl4ZWxz", "cGl4ZWxz"]
     assert result["orders"] == {"Example method": [1, 0]}
     assert result["picks"] == [0]
+    assert "repeats" not in result
+    alternatives = gallery.album(
+        "Example",
+        frames[::-1],
+        ["key-a"],
+        {"Example method": ["key-b", "key-a"]},
+        repeats={"same": ["key-b"], "shuffled": ["key-a"]},
+    )
+    assert alternatives == result | {"repeats": {"same": [1], "shuffled": [0]}}
+    with pytest.raises(ValueError, match="Both repeat editors"):
+        gallery.album(
+            "Example",
+            frames,
+            ["key-a"],
+            {"Example method": ["key-a", "key-b"]},
+            repeats={"same": ["key-b"], "shuffled": []},
+        )
     with pytest.raises(ValueError):
         gallery.album("Example", frames, ["key-a"], {"Example method": ["key-b"]})
     output = tmp_path / "audit.html"

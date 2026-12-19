@@ -8,6 +8,7 @@
   <style>
     :root{color-scheme:dark;--text:#f4f3f6;--sub:#b5b4c0;--edge:#35363f;--violet:#baa5ff;--hit:#97e2bd;--miss:#ffb089}
     *{box-sizing:border-box}
+    [hidden]{display:none!important}
     body{margin:0;color:var(--text);background:#121316;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
     main{max-width:1380px;margin:auto;padding:20px clamp(14px,4vw,48px) 48px}
     header,.row,nav,.controls,footer,form{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -24,14 +25,17 @@
     button:hover,select:hover{border-color:var(--violet)}
     :focus-visible{outline:3px solid var(--violet);outline-offset:3px}
     nav{gap:6px}
+    #albums.many{display:grid;width:100%;grid-template-columns:repeat(16,minmax(0,1fr))}
+    #albums.many button{white-space:nowrap;padding-inline:4px}
     .controls{justify-content:space-between;margin:9px 0 20px}
-    label{display:flex;align-items:center;gap:10px;color:var(--sub)}
+    label{display:flex;align-items:center;gap:10px;color:var(--sub);min-width:0}
     .counts{display:grid;grid-template-columns:1.15fr 1fr 1fr 1fr;border:1px solid var(--edge);border-radius:14px;background:#1a1b20;padding:15px 0}
     .counts div{padding:0 20px;border-left:1px solid var(--edge)}
     .counts div:first-child{border:0}
     .counts b{display:block;font:600 clamp(21px,3vw,30px)/1.2 -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
     #recall{color:var(--violet)}
     #status{font-size:14px;margin-top:8px}
+    #summary{color:var(--text);margin:14px 0 0;padding-left:13px;border-left:3px solid var(--violet)}
     section{margin-top:24px}
     .row{margin-bottom:13px}
     .photos{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:13px}
@@ -49,7 +53,9 @@
     dialog{width:min(800px,95vw);padding:14px;border:1px solid var(--edge);border-radius:16px;background:#1e1f25;color:var(--text)}
     dialog::backdrop{background:#050609e8}
     #large{object-fit:contain;width:100%;max-height:70vh;background:#0d0e10;display:block;margin-bottom:12px}
+    @media(max-width:1190px){#albums.many{grid-template-columns:repeat(8,minmax(0,1fr))}}
     @media(max-width:1020px){.photos{grid-template-columns:repeat(4,minmax(0,1fr))}}
+    @media(max-width:620px){#albums.many{grid-template-columns:repeat(4,minmax(0,1fr))}}
     @media(max-width:800px){.photos{grid-template-columns:repeat(3,minmax(0,1fr))}.counts{grid-template-columns:1fr 1fr;gap:16px 0}.counts div:nth-child(odd){border:none}}
     @media(max-width:590px){.photos{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.frame>span{align-items:flex-start;flex-direction:column}.frame small{max-width:100%}button,select{font-size:14px;padding:7px 10px}label{flex-wrap:wrap}.counts div{padding:0 12px}}
   </style>
@@ -63,6 +69,13 @@
     <div class="row"><h1 id="title"></h1><nav id="albums" aria-label="Album"></nav></div>
     <div class="controls">
       <label>Ranking <select id="method"></select></label>
+      <label id="reviewerSelect" hidden>AI edit
+        <select id="reviewer">
+          <option value="primary">Original test</option>
+          <option value="same">Repeat A · Same order</option>
+          <option value="shuffled">Repeat B · Shuffled</option>
+        </select>
+      </label>
       <nav id="budgets" aria-label="Review size"></nav>
     </div>
     <div class="counts" aria-live="polite">
@@ -72,9 +85,10 @@
       <div><small>Needed for 90%</small><b id="needed"></b></div>
     </div>
     <p id="status"></p>
+    <p id="summary" aria-live="polite" hidden></p>
     <section>
       <div class="row">
-        <h2>The independent AI edit</h2>
+        <h2 id="editorName">The independent AI edit</h2>
         <p>Each card shows where the app ranked it.</p>
       </div>
       <div class="photos" id="reference"></div>
@@ -97,6 +111,19 @@
     const el=id=>document.getElementById(id);
     const set=(id,value)=>{el(id).textContent=value};
     const percent=v=>Number((100*v).toFixed(1))+'%';
+    const hasRepeats=data.albums.every(a=>a.repeats);
+    el('reviewerSelect').hidden=!hasRepeats;
+    el('albums').classList.toggle('many',data.albums.length>=16);
+    function targets(a){
+      const key=el('reviewer').value;
+      return !hasRepeats||key==='primary'?a.picks:a.repeats[key];
+    }
+    function votes(i){
+      if(!hasRepeats)return '';
+      const lists=[album.picks,...Object.values(album.repeats)];
+      const n=lists.filter(row=>row.includes(i)).length;
+      return '  ·  '+n+' of 3 editors chose this frame';
+    }
     let album, budget=30, selected='', viewing=[], position=0;
     set('note',data.note);
     function control(nav,text,active,click){
@@ -120,19 +147,39 @@
       const img=el('large');
       img.alt=album.files[index];
       img.src='data:image/jpeg;base64,'+album.previews[index];
-      const rank=album.orders[selected].indexOf(index)+1, pick=album.picks.indexOf(index)+1;
-      set('caption',img.alt+'  ·  App #'+rank+(pick?'  ·  AI pick #'+pick:''));
+      const rank=album.orders[selected].indexOf(index)+1, pick=targets(album).indexOf(index)+1;
+      set('caption',img.alt+'  ·  App #'+rank+(pick?'  ·  AI pick #'+pick:'')+votes(index));
       if(!el('detail').open)el('detail').showModal();
     }
     el('method').onchange=e=>{selected=e.target.value;render()};
+    el('reviewer').onchange=render;
     el('prev').onclick=()=>show(position-1);
     el('next').onclick=()=>show(position+1);
     el('detail').onkeydown=e=>{
       if(e.key==='ArrowRight')show(position+1);
       if(e.key==='ArrowLeft')show(position-1);
     };
+    function summarize(){
+      if(!hasRepeats)return;
+      let total=0,hits=0,passed=0,topFive=0;
+      for(const a of data.albums){
+        const order=a.orders[selected], picks=targets(a);
+        const first=order.slice(0,Math.floor(order.length*budget/100));
+        const found=picks.filter(k=>first.includes(k)).length;
+        hits+=found;
+        total+=picks.length;
+        passed+=Number(found>=Math.ceil(picks.length*.9));
+        topFive+=picks.slice(0,5).filter(k=>first.includes(k)).length;
+      }
+      const all=data.albums.length;
+      const subset=budget===5?' · '+topFive+' of '+(all*5)+' strongest picks found':'';
+      const pass=budget>30?'Over the review limit':passed+' of '+all+' trips met both goals';
+      el('summary').hidden=false;
+      set('summary','All trips at '+budget+'% review · '+hits+' of '+total+' found ('+Number((100*hits/total).toFixed(2))+'%)'+subset+' · '+pass);
+      set('editorName',el('reviewer').selectedOptions[0].text+' · AI picks');
+    }
     function render(){
-      const picks=album.picks, order=album.orders[selected];
+      const picks=targets(album), order=album.orders[selected];
       const n=Math.floor(order.length*budget/100);
       const ranks=picks.map(k=>order.indexOf(k)+1).sort((a,b)=>a-b);
       const hits=ranks.filter(i=>i<=n).length;
@@ -152,6 +199,7 @@
         ' · '+(picks.length-hits)+' missed · Only the exact frame counts.');
       set('heading','App shortlist · '+n);
       set('precision',n?percent(hits/n)+' of the shortlist matched the AI edit.':'No review slots.');
+      summarize();
       function list(target,items,reference){
         const cards=items.map((id,i)=>{
           const card=document.createElement('button');

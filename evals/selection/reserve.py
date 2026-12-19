@@ -13,6 +13,7 @@ from .editor import load_trips, reference
 from .editor_gallery import album, write_gallery
 from .expansion_albums import EXPANSION
 from .ranking import original_siglip, rank_collections
+from .repeatability import repeat_edits
 from .snapshot import serialize, snapshot
 
 EARLIER = "SigLIP · 0.6.0"
@@ -54,6 +55,7 @@ def run(
         return scores
     previews = []
     summary = {}
+    repeats = repeat_edits() if gallery else {}
     cache = Cache(root / "eval.db")
     for key, photos in trips.items():
         picks = reference(ids[key], edits[key]["primary"])
@@ -69,13 +71,25 @@ def run(
                 ids[key], picks, {"plain": plain, "grouped": grouped}
             )
         if gallery:
-            previews.append(album(f"Trip {int(key[1:]):02}", photos, picks, plain))
+            previews.append(
+                album(
+                    f"Trip {int(key[1:]):02}",
+                    photos,
+                    picks,
+                    plain,
+                    repeats={
+                        name: reference(ids[key], row[:10])
+                        for name, row in repeats[key].items()
+                    },
+                )
+            )
     if gallery:
         write_gallery(
             gallery,
             previews,
-            "Sixteen new photographers. Each trip has ten blind choices. "
-            "The goal is to find nine in the first 30. A similar frame earns no credit.",
+            "The original edit is the test. Two independent AI editors repeated the "
+            "exercise, one with the same photo order and one with shuffled photos. "
+            "Changing the editor leaves the app's ranking unchanged.",
         )
     return summary if curves else scores
 
