@@ -1,6 +1,12 @@
-# Finding the photographs a photographer would keep
+# Finding the photographs an editor would keep
 
-## Success condition
+## Current goal · 19 December 2026
+
+Recover **at least nine of the assistant’s ten independent picks in the first 30 of 100 photographs on each unseen trip**. This gives us a test we can run without waiting for the owner to make an edit. The [blind travel benchmark](../../evals/selection/EDITOR.md) records the brief, assumptions, splits and results. Freeze a single offline method for desktop and CLI before opening the two test trips. Count the exact frames, including a separate check at five photos for a short edit.
+
+The earlier studies below measure agreement with photographers. Keep their results separate. A successful match to an AI editor would still leave personal preference unmeasured.
+
+## Original photographer benchmark
 
 Recover at least **90% of a photographer’s keepers while showing at most 30% of the collection**. The first release is for an offline desktop and CLI workflow. The photographer decides what counts as a keeper. Scores, file names, camera metadata and suggestions from the app cannot define the answer key.
 
@@ -8,7 +14,7 @@ For each collection, hash the contents of every supported file and count exact c
 
 Report hits, misses, size of K, actual review fraction, precision, recall and the smallest prefix required for 90% recall. Count failed decodes in the denominator and report them. A collection with no labels or no positive examples is unmeasured. If the budget cannot hold ceil(0.90 × |K|) photos, flag the target as infeasible. A minimum-one shortcut can exceed the strict budget on fewer than four images. Such a run cannot pass.
 
-## Current answer
+## Evidence from photographer choices
 
 **Use the shortlist as a starting point. Keep the rest of the shoot.** We have not demonstrated the goal. The [offline report](../../evals/selection/REPORT.md) lets you compare the same eight rankings and change the budget separately for each study.
 

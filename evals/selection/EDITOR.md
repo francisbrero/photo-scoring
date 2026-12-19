@@ -51,3 +51,16 @@ The six complete trips were Paris, Tokyo, Venice and a second set from the same 
 | First rule with variety | 6, 7, 7, 8, 7, 10 | 45/60 | 1/6 | 12/30 | 23/60 | 264 |
 
 The best of these rules found 75% of the picks and averaged 25% precision. Only one trip passed. From this point on, all fifteen trips are development data. Keep the two original tests separate.
+
+## Reproduce the development control
+
+The [source manifest](editor-development.json) credits each contributor and identifies the published city album and licence in the [Hacettepe archive](https://hucvl.github.io/visual-storygraphs/). For the fourteen extra albums, sort eligible Flickr paths by their SHA-256 digest. The zero-based exclusions record unavailable or duplicate frames at collection time. Refuse changes to the complete set of 100 distinct photos. The [choices](editor-choices.json) use **one-based** positions in ascending order of the content hash. The strongest five come first. The photo files and caches stay outside Git.
+
+Start with the three [travel albums](ALBUMS.md) and an installed [Curator](../../README.md). Run from the repository root. The first command downloads only missing extra albums. Omit `--download` to verify all fifteen development trips offline.
+
+```sh
+uv run --frozen python -m evals.selection.editor_albums --download
+uv run --offline --frozen --extra curator python -m evals.selection.editor --backend curator
+```
+
+This ranks every trip before opening the numbered choices. It uses an isolated cache in `build/recall-lab/editor`. The 15-trip Curator control found 85 of 150 exact picks, with zero trips reaching nine. The first and second development groups include 52 and 33 matches respectively. A ranking trained on these trips requires a separate set of test photos to assess generalization.

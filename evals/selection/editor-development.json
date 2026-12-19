@@ -1,0 +1,88 @@
+{
+  "dev-01": {
+    "source": "Amsterdam/266",
+    "credit": "https://www.flickr.com/photos/72476440@N00/",
+    "license": "CC BY",
+    "collection": "3ca783670ecff64b0e7b72e8e63844f544ce80958fda0a720f6d647045c6fb2a"
+  },
+  "dev-02": {
+    "source": "Paris/736",
+    "credit": "https://www.flickr.com/photos/79847196@N00/",
+    "license": "CC BY",
+    "collection": "1764756247bf156e7bc9767af65d6d327cce8e66219bdaf893ccea73c78aef7e"
+  },
+  "dev-03": {
+    "source": "Tokyo/791",
+    "credit": "https://www.flickr.com/photos/115693927@N08/",
+    "license": "CC BY",
+    "collection": "56d9f120e774fe5828889123e44527ec1923ab92fff990603fa5b8290fbbb480"
+  },
+  "dev-04": {
+    "source": "Venice/235",
+    "credit": "https://www.flickr.com/photos/46687906@N08/",
+    "license": "CC BY",
+    "collection": "7d75050224589533b1ef0f3d35b6874c4622e3e6fe430ee05671594faaf5cb16"
+  },
+  "dev-05": {
+    "source": "Amsterdam/93",
+    "credit": "https://www.flickr.com/photos/7737054@N07/",
+    "license": "CC BY-SA",
+    "collection": "64c243cb0889c0f76e19d9fd6336ab07ef56e9a0cc0913c8ef8dee1b0cdc7fb4"
+  },
+  "dev-06": {
+    "source": "Paris/664",
+    "credit": "https://www.flickr.com/photos/8021736@N06/",
+    "license": "CC BY-SA",
+    "collection": "ec2e493b459119feb3ab868c38c0392441aa3e22d534950a4d76fba04ef4d91e"
+  },
+  "dev-07": {
+    "source": "Tokyo/453",
+    "credit": "https://www.flickr.com/photos/37935939@N04/",
+    "license": "CC BY",
+    "collection": "9455ca09805474237e1496112dcfdaf001f696dc49fdc7002a8fa042fd2cf85b",
+    "skip": [38, 68, 86, 95]
+  },
+  "dev-08": {
+    "source": "Venice/188",
+    "credit": "https://www.flickr.com/photos/39415781@N06/",
+    "license": "CC BY",
+    "collection": "35013088c561602a57f4b493aa54d558003d49696bf43ddb438d58aa4a893fdd"
+  },
+  "dev-10": {
+    "source": "Paris/684",
+    "credit": "https://www.flickr.com/photos/57449260@N00/",
+    "license": "CC BY",
+    "collection": "d3771dee096ce1a73d69ee050ee8f7804bb585e8aee3244e1586475ced7a36fb"
+  },
+  "dev-11": {
+    "source": "Tokyo/746",
+    "credit": "https://www.flickr.com/photos/36449457@N00/",
+    "license": "CC BY",
+    "collection": "a0b5677deb6c7cfb6aff4af5b0415651e3a9c9ce820c88dfeb0208b7e7f48933",
+    "skip": [6, 18, 24, 34, 35, 42, 46, 48, 54, 62, 66, 68, 75, 79, 84, 91, 92, 93, 95, 96, 97, 99, 102, 104, 105, 106, 107, 111, 112, 114, 118, 122, 123, 124, 127, 128, 131, 132, 133, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 146, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159]
+  },
+  "dev-12": {
+    "source": "Venice/212",
+    "credit": "https://www.flickr.com/photos/11641695@N06/",
+    "license": "CC BY",
+    "collection": "718aa3964bff112d8e8a95219f4425f1ba0364b6e2c7ea4a5d3f18a71aaa8875"
+  },
+  "dev-14": {
+    "source": "Paris/650",
+    "credit": "https://www.flickr.com/photos/79653482@N00/",
+    "license": "CC BY",
+    "collection": "0c3c675e2796cedcf63520ee427c3a80e97f94df6c5f867cffbffcb1b49c86d6"
+  },
+  "dev-15": {
+    "source": "Tokyo/898",
+    "credit": "https://www.flickr.com/photos/96256161@N00/",
+    "license": "CC BY-SA",
+    "collection": "5eaa7ca33e43a90d235d2fdc26fb064d774132a32c886091fda103c1e2b61d23"
+  },
+  "dev-16": {
+    "source": "Venice/204",
+    "credit": "https://www.flickr.com/photos/84292292@N00/",
+    "license": "CC BY-SA",
+    "collection": "b323e3b99c0a17dff09f1b00029abc1e418665bf375859b3a620d45657541c10"
+  }
+}
