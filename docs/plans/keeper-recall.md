@@ -2,13 +2,21 @@
 
 ## Current goal · 19 December 2026
 
-Recover **at least nine of the assistant’s ten independent picks in the first 30 of 100 photographs on each unseen trip**. This gives us a test we can run without waiting for the owner to make an edit. The [blind travel benchmark](../../evals/selection/EDITOR.md) records the brief, assumptions, splits and results. Freeze a single offline method for desktop and CLI before opening the two test trips. Count the exact frames, including a separate check at five photos for a short edit.
+Recover **at least nine of the assistant’s ten independent picks in the first 30 of 100 photographs on each unseen trip**. This gives us a test we can run without waiting for the owner to make an edit. The [blind travel benchmark](../../evals/selection/EDITOR.md) records the brief, assumptions, splits and results. Freeze a single offline method for desktop and CLI before opening new test trips. Count the exact frames, including a separate check at five photos for a short edit.
 
 The [expanded editor](../../evals/selection/EDITOR-EXPANSION.md#held-out-result--19-december-2026) in 0.6.1 recovers **126/160** at 30%, with four of the next 16 trips reaching the goal. The ten-photo edits shared 69/160 photos. The strongest five shared 34/80. Both the release and its predecessor used the same cached features. Continue to require exact matches on each fresh trip. Do not tune against these results.
 
 The earlier [frozen SigLIP test](../../evals/selection/EDITOR.md) reached 9/10 in 30 on both original trips. The [six new contributors](../../evals/selection/EDITOR-AUDIT.md) brought the overall result to 64/80 and only three trips reached the goal. The app shared 37 of the editor’s 80 exact choices at ten slots and 14 of the strongest 40 at five slots. The earlier study keeps its 0.6.0 ranking. Use fresh collections to assess future changes.
 
 The earlier studies below measure agreement with photographers. Keep their results separate. A successful match to an AI editor would still leave personal preference unmeasured.
+
+## What remains after 0.6.1
+
+On the same 16 trips, [two fresh AI edits](../../evals/selection/EDITOR-EXPANSION.md#what-the-repeat-editors-found) yielded 120 and 118 matches in the unchanged app rankings. The app also missed 13 of the 80 frames that all three editors chose. A fresh editor recovered 149 of the original 160 when allowed 30 suggestions, falling short on two trips. The original, independently frozen reference remains the primary result.
+
+1. Use [the longer edits](../../evals/selection/EDITOR-EXPANSION.md#can-an-editor-teach-the-model-which-pictures-merit-review) from the 141 training trips to learn which frames deserve a second look. Compare with the original two sets of ten. Keep Amsterdam out of fitting. In each validation fold leave out entire trips, including every annotation of each trip. Treat any model search on these development trips as exploratory.
+2. Favor an approach that reuses the cached features. Check that improvements survive a compact implementation and preserve the opening five. Look for an increase of at least two percentage points in combined development recall, more edits reaching nine, and no loss at five or ten slots before spending a new test set on a candidate.
+3. If a candidate clears that bar, freeze the method, decision rule and new inputs before a fresh comparison. Lock the choices before scoring. Check the exact desktop and CLI orders. Keep the 0.6.1 result visible regardless of the outcome. Reaching the goal still requires nine matches per trip within 30 reviews.
 
 ## Original photographer benchmark
 
