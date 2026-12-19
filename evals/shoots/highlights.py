@@ -10,6 +10,7 @@ from evals.selection.public import answers, inputs
 from evals.shoots.projects import SHEET_STUDIES
 from photo_score.storage.cache import Cache
 from photo_score.triage.comparison import RANKERS, saved_scores
+from photo_score.triage.keepers import evaluate_keepers
 from photo_score.triage.selection import saved_scene, visual_groups
 
 METHODS = (RANKERS["apple"], RANKERS["apple-highlights"])
@@ -39,7 +40,7 @@ def count_edit(
             picks=len(keepers),
             similar=len(close.intersection(shown)),
             burst_repeats=len(shown) - len({groups[k] for k in shown}),
-            met=int(10 * hits >= 9 * len(keepers)),
+            met=int(bool(keepers) and 10 * hits >= 9 * len(keepers)),
         )
     return counts
 
@@ -47,9 +48,9 @@ def count_edit(
 def audit(base: Path, studies: list[str]) -> dict:
     """Read only complete local predictions. Never pass picks to a ranker."""
     totals = {m: {p: Counter() for p in BUDGETS} for m in METHODS}
-    projects = 0
+    projects = {}
     for study in studies:
-        root = base / study
+        root = base / ("realcur" if study in ("dev", "holdout") else study)
         photos = inputs(root, study)
         cache = Cache(root / "eval.db")
         orders = {}
@@ -66,7 +67,7 @@ def audit(base: Path, studies: list[str]) -> dict:
 
         labels = answers(root, study)
         for name, records in photos.items():
-            projects += 1
+            project = projects[f"{study}/{name}"] = {}
             groups = {
                 key: i
                 for i, group in enumerate(visual_groups(records, cache))
@@ -79,12 +80,20 @@ def audit(base: Path, studies: list[str]) -> dict:
                     raise ValueError("A cached scene changed during comparison.")
                 vectors[r.image_id] = scene.vector()
             for method in METHODS:
+                # Report each fixed-budget test, even if a pooled average
+                # would conceal a miss on a small shoot.
+                report = evaluate_keepers(
+                    list(vectors), labels[name], orders[name][method]
+                )
+                project[method] = report.model_dump(
+                    exclude={"keeper_ranks", "missed_ids", "unscored_ids"}
+                )
                 counts = count_edit(
                     orders[name][method], set(labels[name]), vectors, groups
                 )
                 for percent, row in counts.items():
                     totals[method][percent].update(row)
-    return {"shoots": projects, "methods": totals}
+    return {"shoots": len(projects), "methods": totals, "projects": projects}
 
 
 if __name__ == "__main__":
@@ -94,7 +103,7 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--studies",
-        choices=("shoots", "landscapes", *SHEET_STUDIES),
+        choices=("shoots", "landscapes", *SHEET_STUDIES, "dev", "holdout"),
         nargs="+",
         required=True,
     )

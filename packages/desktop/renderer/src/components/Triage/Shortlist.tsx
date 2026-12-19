@@ -290,9 +290,9 @@ export function Shortlist({
           <div className="p-2 bg-gray-900 flex items-center justify-between gap-2">
             <span className="truncate text-xs">{photo.filename}</span>
             {'rating' in photo && photo.rating != null && (
-              <span className="text-violet-300 font-semibold tabular-nums">
+              <data value={photo.rating} className="text-violet-300 font-semibold tabular-nums">
                 {photo.rating.toFixed(1)}
-              </span>
+              </data>
             )}
           </div>
         </button>

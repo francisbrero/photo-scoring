@@ -428,6 +428,7 @@ function App() {
           initialDirectory={currentDirectory}
           initialCount={new Set(photos.map((photo) => photo.image_id)).size}
           library={scoredLibrary(photos, backend, mix)}
+          partiallyScored={remaining > 0 && remaining < count}
           onReviewed={(folder, mode, showScores) => {
             deferredDirectory.current = null;
             if (showScores) selection.setFilter('all');

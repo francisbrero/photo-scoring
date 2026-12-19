@@ -91,7 +91,7 @@ The first two steps need internet access to install the optional packages and we
 Choose **Create shortlist** on the welcome screen or **Triage** in the [desktop app](packages/desktop/README.md#triage-a-folder).
 
 - After **Score All** finishes, **Library scores** follows the highest scores in your current grid, including the weight slider. Leave burst grouping and separate folder limits off to keep that order. Exact copies count once.
-- For a short trip edit on macOS 15+, choose **Travel highlights · Apple Vision** and **Top 5%**. It favors different scenes and moments. Open **similar frames** under a pick to compare nearby takes. The [travel edit evaluation](evals/selection/HIGHLIGHTS.md) separates variety from finding a photographer’s exact choices.
+- For a short trip edit on macOS 15+, choose **Travel highlights · Apple Vision** and **Top 5%**. The first 5% favors different scenes and moments. Longer shortlists gradually give more weight to visual appeal, so additional takes can return. Open **similar frames** under a pick to compare nearby takes. The [travel edit evaluation](evals/selection/HIGHLIGHTS.md) separates variety from finding a photographer’s exact choices.
 - **Apple Vision** alone sorts by the Mac's visual appeal scores. Both Mac modes run offline without a download.
 
 To try the [keeper recovery goal](docs/plans/keeper-recall.md), choose **Check my picks** in the top bar before looking at suggestions and keep the budget at **30%**. [See how to record your picks](packages/desktop/README.md#check-a-shortlist-against-your-picks).

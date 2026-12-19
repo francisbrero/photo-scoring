@@ -9,6 +9,8 @@ test('Check my picks stays in the toolbar when the library reopens', async () =>
   const first = await launchDesktop(info);
   try {
     const window = await first.firstWindow();
+    const version = await first.evaluate(({ app }) => app.getVersion());
+    await expect(window.getByRole('banner').getByText('v' + version, { exact: true })).toBeVisible();
     await first.evaluate(({ dialog }, folder) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
     }, path.resolve('../webapp/public/samples'));
@@ -74,10 +76,12 @@ test('a scored folder shortlists exactly the library order, including custom wei
         await window.getByLabel('Aesthetic weight').press('Home');
         await expect(window.getByText('Technical 100%')).toBeVisible();
       }
-      const expected = await window.locator('main button[title]:has(img)').evaluateAll(
-        (cards) => cards.map((card) => card.getAttribute('title')),
-      );
+      const cards = window.locator('main button[title]:has(img)');
+      const expected = await cards.evaluateAll((items) => items.map((card) => card.getAttribute('title')));
+      const scores = await cards.locator('data').allTextContents();
       expect(expected).toHaveLength(10);
+      expect(scores).toHaveLength(10);
+      expect(scores[0]).toMatch(/^\d+\.\d$/);
       orders.push(expected);
       await window.getByTitle('Triage Photos').click();
       await expect(triage.getByLabel('Triage mode')).toHaveValue('library');
@@ -90,10 +94,25 @@ test('a scored folder shortlists exactly the library order, including custom wei
       const picks = triage.locator('button[aria-pressed][aria-label]');
       expect(await picks.evaluateAll((cards) => cards.map((c) => c.getAttribute('aria-label'))))
         .toEqual(expected.slice(0, 3));
+      expect(await picks.locator('data').allTextContents()).toEqual(scores.slice(0, 3));
       if (weight === 0) {
         await window.reload();
         await expect(triage.getByText('3 of 3 selected')).toBeVisible({ timeout: 20000 });
         await expect(triage.getByText(/0% aesthetic \/ 100% technical/)).toBeVisible();
+        await picks.first().click();
+        const check = triage.getByRole('button', { name: 'Check my picks' });
+        await check.click();
+        await expect(triage.getByText(/new picks here are exploratory/)).toBeVisible();
+        await triage.getByRole('button', { name: 'Back to shortlist' }).click();
+        await expect(triage.getByText('2 of 3 selected')).toBeVisible();
+        await check.click();
+        await triage.getByRole('button', { name: 'Set up comparison' }).click();
+        await expect(triage.getByLabel('Triage mode')).toHaveValue('library');
+        await expect(triage.getByRole('button', { name: 'Top 30%' })).toHaveAttribute('aria-pressed', 'true');
+        await expect(triage.getByRole('button', { name: 'Start Triage' })).toBeDisabled();
+        await triage.getByRole('button', { name: 'Blind review' }).click();
+        await expect(triage.getByText(/Previously ranked on this device/)).toBeVisible();
+        await triage.getByRole('button', { name: 'Back to triage' }).click();
       }
       await triage.getByTitle('Close triage').click();
       await expect(window.getByText('10/10 scored')).toBeVisible();
@@ -134,6 +153,7 @@ test('Travel highlights spreads a small edit across scenes and reports exact pic
     await button('Browse').click();
     await expect(dialog.getByText('40 distinct photos')).toBeVisible();
     await expect(dialog.getByLabel('Triage mode')).toHaveValue('apple-highlights');
+    await expect(dialog.getByText(/The first 5% favors different scenes/)).toBeVisible();
     await button('Top 5%').click();
     await dialog.getByText('Check my picks', { exact: true }).click();
     await button('Choose keeper folder').click();
@@ -272,6 +292,10 @@ test('desktop opens a folder, scores locally and shows the full review', async (
     await window.getByTitle('Add folder').click();
     // The test photo and the first sample are identical under different names.
     await expect(window.getByText('1/10 scored')).toBeVisible();
+    await window.getByTitle('Triage Photos').click();
+    await expect(window.getByText(/This folder is partly scored/)).toBeVisible();
+    await expect(window.getByLabel('Triage mode').locator('option[value="library"]')).toHaveCount(0);
+    await window.getByTitle('Close triage').click();
     await window.getByRole('button', { name: 'Score All (9)' }).click();
     await expect(window.getByText('10/10 scored')).toBeVisible({ timeout: 20000 });
     await window.screenshot({ path: info.outputPath('library.png'), scale: 'css' });

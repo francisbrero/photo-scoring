@@ -36,9 +36,12 @@ export function PhotoCard({ photo, onScore, onSelect, busy, favorite, toggle }: 
             />
           )}
           {photo.score && (
-            <span className="absolute left-2.5 bottom-2.5 grid place-items-center bg-gray-950/85 backdrop-blur-md rounded-md text-[13px] px-2 py-1 text-white font-semibold tabular-nums">
-              {Math.round(photo.score.final_score)}
-            </span>
+            <data
+              value={photo.score.final_score}
+              className="absolute left-2.5 bottom-2.5 grid place-items-center bg-gray-950/85 backdrop-blur-md rounded-md text-[13px] px-2 py-1 text-white font-semibold tabular-nums"
+            >
+              {photo.score.final_score.toFixed(1)}
+            </data>
           )}
           {photo.isScoring && (
             <span className="absolute inset-0 grid place-items-center bg-black/55 text-white">

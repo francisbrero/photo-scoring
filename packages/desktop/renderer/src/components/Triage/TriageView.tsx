@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Copy, FolderOpen, Heart, Images, LoaderCircle, X } from 'lucide-react';
+import { Copy, FolderOpen, Heart, Images, ListChecks, LoaderCircle, X } from 'lucide-react';
 import { LocalModel } from '../LocalModel';
 import { BlindReview } from './BlindReview';
 import { Shortlist } from './Shortlist';
@@ -35,6 +35,7 @@ interface TriageViewProps {
   initialCount: number;
   initialMode: LocalMode;
   library?: LibraryScores;
+  partiallyScored: boolean;
   onReviewed: (folder: string, mode: LocalMode, showScores: boolean) => void;
   favorites: ReadonlySet<string>;
   addFavorites: (ids: ReadonlySet<string>) => void;
@@ -58,6 +59,7 @@ export function TriageView({
   initialCount,
   initialMode,
   library,
+  partiallyScored,
   onReviewed,
   favorites,
   addFavorites,
@@ -89,6 +91,7 @@ export function TriageView({
   const [testOpen, setTesting] = useState(
     startTest || !!(previous?.check_blind || previous?.keeper_folder),
   );
+  const [checkResults, setCheckResults] = useState(false);
   const [comparison, setComparison] = useState<Comparison | null>(() => {
     if (previous?.keeper_folder && previous.keeper_folder_id && resumed) {
       return {
@@ -307,6 +310,15 @@ export function TriageView({
     }
   }
 
+  function newTriage(check = false) {
+    resetJob();
+    setCheckResults(false);
+    setError('');
+    setNotice('');
+    if (check) setTesting(true);
+    dialog.current?.scrollTo(0, 0);
+  }
+
   function close(showScores = false) {
     if (busy) return;
     if (processing) {
@@ -391,10 +403,21 @@ export function TriageView({
       ) : (
         <>
           <div className="flex items-center justify-between p-5 border-b border-gray-700">
-            <h2 className="flex gap-2 items-center text-lg font-semibold">
+            <h2 className="flex gap-2 items-center text-lg font-semibold mr-auto">
               <Images className="text-violet-300" size={20} />
               {results ? 'Triage Complete' : 'Photo Triage'}
             </h2>
+            {results && onDevice && !comparison && (
+              <button
+                type="button"
+                className="control mr-3"
+                aria-expanded={checkResults}
+                disabled={busy}
+                onClick={() => setCheckResults(!checkResults)}
+              >
+                <ListChecks size={17} /> Check my picks
+              </button>
+            )}
             {!processing && (
               <button className="tool" title="Close triage" disabled={busy} onClick={() => close()}>
                 <X size={20} />
@@ -413,12 +436,32 @@ export function TriageView({
           )}
           {results ? (
             <>
+              {checkResults && (
+                <section className="m-5 mb-0 rounded-lg bg-violet-300/10 p-4 leading-5">
+                  <p>
+                    Compare this ranking with your saved picks or a folder of originals you
+                    kept. You've already seen suggestions, so new picks here are exploratory.
+                  </p>
+                  <p className="mt-1 text-gray-300">
+                    This keeps your folder, method and review size. It resets the checkmarks
+                    below. Favorite any changes you want to keep first.
+                  </p>
+                  <div className="mt-3 flex gap-3">
+                    <button className="control primary" disabled={busy} onClick={() => newTriage(true)}>
+                      Set up comparison
+                    </button>
+                    <button className="control" onClick={() => setCheckResults(false)}>
+                      Back to shortlist
+                    </button>
+                  </div>
+                </section>
+              )}
               <div className="p-5">
                 <p className="text-gray-300 mb-4 break-words">
                   {mode === 'quick' && 'Quick · '}
                   {mode === 'local' && 'Qwen · '}
                   {criteriaLabel} · {results.final_selected} of {results.total_input} shortlisted
-                  {mode === 'apple-highlights' && ' · Similar scenes move down the list'}
+                  {mode === 'apple-highlights' && ' · Different scenes first'}
                   {onDevice && groupSimilar && ' · One per burst first'}
                 </p>
                 <Shortlist
@@ -444,11 +487,7 @@ export function TriageView({
                 <button
                   disabled={busy}
                   className="control"
-                  onClick={() => {
-                    resetJob();
-                    setError('');
-                    setNotice('');
-                  }}
+                  onClick={() => newTriage()}
                 >
                   New Triage
                 </button>
@@ -598,9 +637,9 @@ export function TriageView({
                         Check my picks
                       </summary>
                       <p className="text-gray-400 mt-2 leading-5">
-                        Can a 30% shortlist find 90% of your keepers? Mark your picks before seeing
-                        suggestions, or choose a separate folder of original copies. Your choices
-                        stay on this device.
+                        Use Blind review to mark picks before seeing suggestions or reuse your
+                        saved picks. You can also choose a separate folder of original copies.
+                        Your choices stay on this device.
                       </p>
                       <div className="flex gap-2 mt-3">
                         <button
@@ -662,8 +701,14 @@ export function TriageView({
                 </label>
                 {mode === 'apple-highlights' && (
                   <p className="-mt-2 text-sm leading-5 text-gray-300">
-                    Balances visual appeal with people and places from different moments.
-                    Similar shots move down the list.
+                    The first 5% favors different scenes and moments. As you review more,
+                    strong photos from the same scene can return.
+                  </p>
+                )}
+                {partiallyScored && directory === initialDirectory && !currentScores && !testing && (
+                  <p className="-mt-2 text-sm leading-5 text-gray-300">
+                    This folder is partly scored. Triage ranks it separately. To use Library scores,
+                    finish scoring every photo in the grid first.
                   </p>
                 )}
                 {currentScores && (

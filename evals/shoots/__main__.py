@@ -65,7 +65,7 @@ if __name__ == "__main__":
     parser.set_defaults(study="shoots")
     study.add_argument(
         "--study",
-        choices=("shoots", "landscapes", *SHEET_STUDIES),
+        choices=("shoots", "landscapes", *SHEET_STUDIES, "dev", "holdout"),
         help="Rank the specified projects without access to the photographer's picks.",
     )
     study.add_argument(

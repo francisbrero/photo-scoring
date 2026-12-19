@@ -101,8 +101,9 @@ def highlight_priorities(
                 similarity = _similarity(row[j])
                 support[i] += similarity
                 support[j] += similarity
-    base = [
-        ratings[k] + 5 * scenes[k].people + 6 * log1p(min(5, support[i]) / 2)
+    appeal = [ratings[k] for k in keys]
+    interest = [
+        5 * scenes[k].people + 6 * log1p(min(5, support[i]) / 2)
         for i, k in enumerate(keys)
     ]
 
@@ -118,13 +119,16 @@ def highlight_priorities(
     while remaining:
         if cancelled and cancelled():
             return {}
-        # Start with a varied edit. Beyond the first 5%, reduce the penalty
-        # for revisiting a subject. Near-simultaneous copies stay discounted.
+        # Preserve the short edit. Then let strong takes return even on days
+        # already represented. Fade the bonuses too, so a busy day or repeated
+        # subject cannot systematically crowd out the rest of the shoot.
         variety = min(1.0, opening / (len(priorities) + 1))
+        influence = variety * variety
 
         def priority(i: int) -> float:
             overlap = max(burst[i], variety * repeated[i])
-            return base[i] - costs[days[i]] - 50 * overlap - 8 * recent[i]
+            adjustment = interest[i] - costs[days[i]] - 50 * overlap - 8 * recent[i]
+            return appeal[i] + influence * adjustment
 
         pick = max(remaining, key=priority)
         priorities[keys[pick]] = float(len(remaining))

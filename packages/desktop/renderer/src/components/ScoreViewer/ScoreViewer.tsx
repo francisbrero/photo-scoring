@@ -58,8 +58,8 @@ function Details({ score }: { score: ScoreResult }) {
           className="w-24 h-24 rounded-full p-1.5 shrink-0"
           style={{ background: 'conic-gradient(#bba4ff ' + score.final_score + '%,#36363f 0)' }}
         >
-          <div className="h-full rounded-full bg-gray-800 grid place-content-center text-center font-semibold text-3xl">
-            {Math.round(score.final_score)}
+          <div className="h-full rounded-full bg-gray-800 grid place-content-center text-center font-semibold text-2xl tabular-nums">
+            {score.final_score.toFixed(1)}
             <span className="text-gray-400 font-normal text-xs mt-1">/ 100</span>
           </div>
         </div>

@@ -69,6 +69,33 @@ def test_alternatives_require_a_direct_match_and_never_change_the_order():
     assert order == highlight_priorities(ratings, scenes)
 
 
+def test_short_edit_spreads_scenes_then_strong_alternates_return_within_budget():
+    # A and B are two different exposures of the same view. A varied first
+    # five should not bury B behind dozens of lower-rated photos.
+    ratings = {"a": 95, "b": 94, **{f"other-{i:02}": 85 for i in range(98)}}
+    scenes = {
+        "a": scene(0, second=0),
+        "b": scene(0, second=5),
+        **{f"other-{i:02}": scene(i + 1, second=(i + 1) * 600) for i in range(98)},
+    }
+    alternatives = {}
+    order = list(highlight_priorities(ratings, scenes, alternatives=alternatives))
+    assert order[:5] == ["a", "other-00", "other-01", "other-02", "other-03"]
+    assert "b" in order[5:30]
+    assert alternatives == {"b": "a"}
+    assert sorted(order) == sorted(ratings)
+
+
+def test_people_bonus_fades_after_opening_without_changing_raw_scores():
+    ratings = {f"person-{i}": 80 for i in range(9)} | {"view": 82}
+    scenes = {k: scene(i, people=float(k != "view")) for i, k in enumerate(ratings)}
+    before = ratings.copy()
+    order = list(highlight_priorities(ratings, scenes))
+    assert order[:2] == ["person-0", "person-1"]
+    assert "view" in order[2:4]
+    assert ratings == before
+
+
 def test_clock_is_optional_and_dates_help_when_quality_is_close():
     ratings = {"a": 90, "b": 88, "c": 85}
     undated = {k: scene(i) for i, k in enumerate(ratings)}
@@ -202,5 +229,7 @@ def test_audit_counts_slots_once_and_never_credits_an_adjacent_frame():
     assert counts[10]["hits"] == 0
     assert counts[30]["hits"] == 1 and counts[30]["shown"] == 6
     assert counts[30]["similar"] == counts[30]["burst_repeats"] == 2
+    assert counts[30]["met"] == 1
+    assert count_edit(keys, set(), vectors, groups)[30]["met"] == 0
     with pytest.raises(ValueError):
         count_edit(keys[:-1], {"2"}, vectors, groups)
