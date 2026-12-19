@@ -490,3 +490,22 @@ An [earlier feedback experiment](../../evals/selection/PERSONALIZATION.md) made 
 | After a keep, 0.80 | 21/42 | 609 | 119/205 | 1,190 |
 
 We checked the simulator by enumerating every possible answer sequence for sample rankings of two through six frames. Identical histories always produced the same next frame. We also replayed each interactive order using only earlier keeps and checked each next choice independently. The matching totals at 0.85 hide different submissions. For example, on Bicycles, deferring after every frame found six and deferring after a keep found two.
+
+## Can other photographers’ choices improve the first shortlist?
+
+**Keep the current rankings.** Across 324 settings, none improved on the two strongest static results by five picks each. The best setting for submitted photos recovered six more submissions than the fixed mixture. It missed three more five-star photos than the Mac blend. It reached 90% recall on zero of the 23 collections.
+
+This development test used [16 projects and seven owner albums](../../evals/selection/FEEDBACK.md#development). For each collection we hid its choices and excluded the photographer’s other work. We kept Bicycles and Pavement together, Night and Walks together, and albums 3 and 6 together because of possible visual overlap. We assumed that photos left out of a submission were passes and that only five-star album photos were keeps. Neither assumption establishes what someone would keep from a personal trip.
+
+| First shortlist | Submissions in 869 reviews | Reviews for 90% | Five-star photos in 410 reviews | Reviews for 90% |
+| --- | ---: | ---: | ---: | ---: |
+| Apple Vision + Curator | 66/153 | 2,246 | 142/205 | 851 |
+| Fixed mixture | 78/153 | 2,315 | 133/205 | 775 |
+| Best on projects | 84/153 | 2,270 | 139/205 | 766 |
+| Best on albums | 63/153 | 2,263 | 147/205 | 826 |
+
+1. Compare each candidate with a source collection. Subtract mean similarity to its passes from mean similarity to its keeps. Use cosine similarity `c` or `exp(t × (c − 1))` with `t` of 4 or 12. Use Apple Vision and Curator embeddings separately.
+2. Use all eligible collections, projects only or albums only. Average their differences equally or weight each source by `exp(mean cosine / 0.04)` over all source and target pairs. Rank candidates using Apple, Curator or the average of their two midranks. Give this signal 15%, 30% or 50% of the final score and the remaining weight to the midrank of either static control. Resolve ties by ascending content ID.
+3. Before testing, require at least 83 submissions and 147 five-star photos, fewer than 2,246 and 775 reviews to 90% respectively, and at least one passing collection in each group. In each group require more collections improved than harmed against its strongest static control at 30%. Break ties in the table by higher sum of the two recall rates, then lower total reviews.
+
+The best project result used all eligible sources equally, both models, `t = 12` and 30% with the fixed mixture. The best album result used projects equally, Curator, `t = 4` and 15% with the Mac blend. A second calculation using the original answer keys and one matrix of signed weights per target reproduced all 7,452 outcomes and 46 controls at 5%, 10%, 20%, 30% and the review count for 90%. The screen stopped before the reserve sets. No personal data entered this experiment.
