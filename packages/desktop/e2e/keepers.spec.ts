@@ -54,7 +54,7 @@ test('a blind pass survives reload and is checked against the initial shortlist'
         await dialog.getByRole('button', { name: 'Skip test' }).click();
       }
       await expect(start).toBeEnabled();
-      await dialog.getByText('Test against my picks').click();
+      await dialog.getByText('Check my picks', { exact: true }).click();
       await expect(start).toBeDisabled();
       await dialog.getByRole('button', { name: 'Blind review' }).click();
     }
@@ -470,14 +470,14 @@ test('a blind pass survives reload and is checked against the initial shortlist'
     await expect(paid).toHaveJSProperty('disabled', true);
     await dialog.getByTitle('Remove comparison').click();
     await expect(paid).toHaveJSProperty('disabled', false);
-    await dialog.getByText('Test against my picks').click();
+    await dialog.getByText('Check my picks', { exact: true }).click();
     await dialog.getByRole('button', { name: 'Blind review' }).click();
     await expect(dialog.getByText('Testing against 2 sealed keepers')).toBeVisible();
     await dialog.getByTitle('Remove comparison').click();
     await app.evaluate(({ dialog }, dir) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] });
     }, keepers);
-    await dialog.getByText('Test against my picks').click();
+    await dialog.getByText('Check my picks', { exact: true }).click();
     await dialog.getByRole('button', { name: 'Choose keeper folder' }).click();
     await expect(dialog.getByText('Testing against previous-picks')).toBeVisible();
     await expect(copyKeepers).toHaveCount(0);

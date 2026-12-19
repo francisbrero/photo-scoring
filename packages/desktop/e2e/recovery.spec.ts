@@ -31,7 +31,7 @@ test('a first keeper-folder test stays independent through interrupted reloads',
     await expect(window.getByRole('button', { name: 'Score All (5)' })).toBeEnabled();
     await window.getByTitle('Triage Photos').click();
     await dialog.getByLabel('Triage mode').selectOption('quick');
-    await dialog.getByText('Test against my picks').click();
+    await dialog.getByText('Check my picks', { exact: true }).click();
     await choose(keepers);
     await dialog.getByRole('button', { name: 'Choose keeper folder' }).click();
     await expect(dialog.getByText('Testing against keepers')).toBeVisible();

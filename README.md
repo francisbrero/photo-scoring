@@ -88,7 +88,7 @@ The first two steps need internet access to install the optional packages and we
 
 ### Shortlist a folder
 
-Choose **Create shortlist** on the welcome screen or **Triage** in the [desktop app](packages/desktop/README.md#triage-a-folder). On macOS 15 or newer, try **Apple Vision**. It works offline without a download. Keep the budget at **30%** to try the [keeper recovery goal](docs/plans/keeper-recall.md). To measure how well it finds *your* photos, start with **Check my picks** or expand **Test against my picks** before looking at suggestions. [See how to record your picks](packages/desktop/README.md#check-a-shortlist-against-your-picks).
+Choose **Create shortlist** on the welcome screen or **Triage** in the [desktop app](packages/desktop/README.md#triage-a-folder). On macOS 15 or newer, try **Apple Vision**. It works offline without a download. Keep the budget at **30%** to try the [keeper recovery goal](docs/plans/keeper-recall.md). To measure how well it finds *your* photos, choose **Check my picks** next to **Triage** in the top bar before looking at suggestions. [See how to record your picks](packages/desktop/README.md#check-a-shortlist-against-your-picks).
 
 From the CLI, use separate input and output directories. On macOS 15+ with dependencies installed, run
 

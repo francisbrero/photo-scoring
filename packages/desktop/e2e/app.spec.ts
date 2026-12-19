@@ -4,6 +4,57 @@ import * as path from 'path';
 import * as fs from 'fs/promises';
 import { launchDesktop } from './desktop';
 
+test('Check my picks stays in the toolbar when the library reopens', async () => {
+  const info = test.info();
+  const first = await launchDesktop(info);
+  try {
+    const window = await first.firstWindow();
+    await first.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+    }, path.resolve('../webapp/public/samples'));
+    const shortcut = window.getByRole('banner').getByRole('button', { name: 'Check my picks' });
+    await expect(shortcut).toBeEnabled({ timeout: 20000 });
+    await window.getByTitle('Add folder').click();
+    await expect(window.getByText('0/10 scored')).toBeVisible();
+    await expect(shortcut).toBeEnabled();
+    // An uninstalled model selected in the library must not block a test.
+    await window.getByLabel('Scoring mode').selectOption('local');
+    await expect(shortcut).toBeEnabled();
+  } finally {
+    await first.close();
+  }
+
+  const app = await launchDesktop(info);
+  try {
+    const window = await app.firstWindow();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(800, 600));
+    await expect(window.getByText('0/10 scored')).toBeVisible({ timeout: 20000 });
+    await expect(window.getByLabel('Scoring mode')).toHaveValue('local');
+    const shortcut = window.getByRole('banner').getByRole('button', { name: 'Check my picks' });
+    await expect(shortcut).toBeInViewport({ ratio: 1 });
+    await shortcut.click();
+    const dialog = window.getByRole('dialog', { name: 'Photo Triage' });
+    await expect(dialog.getByText('10 distinct photos')).toBeVisible();
+    await expect(dialog.getByLabel('Triage mode')).toHaveValue(/^(apple|quick)$/);
+    await expect(dialog.getByRole('button', { name: 'Start Triage' })).toBeDisabled();
+    const blind = dialog.getByRole('button', { name: 'Blind review' });
+    const folder = dialog.getByRole('button', { name: 'Choose keeper folder' });
+    for (const button of [blind, folder]) {
+      await expect(button).toBeInViewport({ ratio: 1 });
+      await expect(button).toBeEnabled();
+    }
+    await window.screenshot({ path: info.outputPath('restored-picks.png'), scale: 'css' });
+    await blind.click();
+    await expect(dialog.getByRole('heading', { name: 'Blind review' })).toBeVisible();
+    await expect(dialog.getByText(/Previously ranked on this device/)).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Back to triage' }).click();
+    await dialog.getByTitle('Close triage').click();
+    await expect(window.getByLabel('Scoring mode')).toHaveValue('local');
+  } finally {
+    await app.close();
+  }
+});
+
 test('desktop opens a folder, scores locally and shows the full review', async () => {
   const info = test.info();
   const folder = info.outputPath('photos');
@@ -68,7 +119,7 @@ test('desktop opens a folder, scores locally and shows the full review', async (
     await expect(window.getByText('1/1 scored')).toBeVisible();
     await window.getByTitle('Triage Photos').click();
     const triage = window.getByRole('dialog', { name: 'Photo Triage' });
-    await triage.getByText('Test against my picks').click();
+    await triage.getByText('Check my picks', { exact: true }).click();
     await triage.getByRole('button', { name: 'Blind review' }).click();
     await expect(triage.getByText(/Previously ranked on this device/)).toBeVisible();
     await triage.getByRole('button', { name: 'Back to triage' }).click();

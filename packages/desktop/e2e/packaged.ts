@@ -30,7 +30,7 @@ export async function compareInstalled(
   await primary.selectOption('quick');
   const extra = dialog.getByLabel('Compare with ' + model, { exact: true });
   await expect(extra).toHaveCount(0);
-  await dialog.getByText('Test against my picks').click();
+  await dialog.getByText('Check my picks', { exact: true }).click();
   await dialog.getByRole('button', { name: 'Choose keeper folder' }).click();
   await expect(extra).not.toBeChecked();
   await extra.check();

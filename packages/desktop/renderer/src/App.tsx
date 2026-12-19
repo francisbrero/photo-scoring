@@ -4,7 +4,6 @@ import {
   Cpu,
   FolderOpen,
   Images,
-  ListChecks,
   LoaderCircle,
   Monitor,
   RotateCw,
@@ -195,6 +194,7 @@ function App() {
     <Layout
       onSettingsClick={() => setPanel('settings')}
       onTriageClick={() => setPanel('triage')}
+      onCheckPicksClick={() => setPanel('test')}
       busy={scoring || isLoading || !ready || !initialized}
     >
       {!ready || !initialized ? (
@@ -261,16 +261,12 @@ function App() {
                     <p className="text-sm text-gray-400 mt-2 leading-6">
                       {currentDirectory
                         ? 'Try a folder with JPEG, PNG, HEIC, WebP or AVIF files.'
-                        : 'Review a 30% shortlist or add a folder to see every photo. To test the ranking, make your own picks first.'}
+                        : 'Review a 30% shortlist or add a folder to see every photo. To test the ranking, choose “Check my picks” in the top bar before scoring.'}
                     </p>
                     <div className="flex flex-wrap gap-3 mt-5">
                       <button className="control primary" onClick={() => setPanel('triage')}>
                         <Images size={17} />
                         Create shortlist
-                      </button>
-                      <button className="control" onClick={() => setPanel('test')}>
-                        <ListChecks size={17} />
-                        Check my picks
                       </button>
                       <button className="control" onClick={openFolder}>
                         <FolderOpen size={18} />
@@ -423,7 +419,7 @@ function App() {
           appleVision={appleVision}
           setup={setup}
           curator={curator}
-          initialMode={backend === 'local' ? 'local' : 'quick'}
+          initialMode={backend === 'local' && (panel !== 'test' || setup.available) ? 'local' : 'quick'}
           initialDirectory={currentDirectory}
           initialCount={new Set(photos.map((photo) => photo.image_id)).size}
           onReviewed={(folder, mode, showScores) => {

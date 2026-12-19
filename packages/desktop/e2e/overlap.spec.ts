@@ -48,7 +48,7 @@ test('later scores in a batch count when reusing one photo under another name', 
     await choose(overlap);
     await dialog.getByRole('button', { name: 'Browse' }).click();
     await expect(dialog.getByText('2 distinct photos')).toBeVisible();
-    await dialog.getByText('Test against my picks').click();
+    await dialog.getByText('Check my picks', { exact: true }).click();
     await dialog.getByRole('button', { name: 'Blind review' }).click();
     await expect(dialog.getByText(/Previously ranked on this device/)).toBeVisible();
     await expect(dialog.getByText(/exploratory/)).toBeVisible();

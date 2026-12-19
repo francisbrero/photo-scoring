@@ -522,6 +522,82 @@ export function TriageView({
                     Browse
                   </button>
                 </div>
+                {onDevice && (
+                  comparison ? (
+                    <div className="flex items-center gap-3 rounded-lg bg-violet-300/10 px-3 py-2">
+                      <span className="mr-auto text-violet-200 truncate">
+                        {comparison.kind === 'blind'
+                          ? `Testing against ${comparison.count} sealed ${comparison.count === 1 ? 'keeper' : 'keepers'}`
+                          : `Testing against ${comparison.path.split(/[\\/]/).pop()}`}
+                      </span>
+                      {comparison.kind === 'folder' && (
+                        <>
+                          <span className="shrink-0 text-gray-200">
+                            {comparison.count} matched{' '}
+                            {comparison.count === 1 ? 'keeper' : 'keepers'}
+                          </span>
+                          <button
+                            className="text-sm shrink-0 text-violet-300 hover:underline"
+                            onClick={() => run(useFolder)}
+                          >
+                            Change folder
+                          </button>
+                        </>
+                      )}
+                      {keeperCopy}
+                      <button
+                        className="tool"
+                        title="Remove comparison"
+                        onClick={() => {
+                          setComparison(null);
+                          setIncludeCurator(false);
+                          setIncludeQwen(false);
+                          setNotice('');
+                          setTesting(false);
+                        }}
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+                  ) : (
+                    <details
+                      open={testing}
+                      onToggle={(event) => setTesting(event.currentTarget.open)}
+                      className="rounded-lg border border-gray-700 p-3 open:border-violet-300/50 open:bg-violet-300/5"
+                    >
+                      <summary className="cursor-pointer font-medium text-violet-300">
+                        Check my picks
+                      </summary>
+                      <p className="text-gray-400 mt-2 leading-5">
+                        Can a 30% shortlist find 90% of your keepers? Mark your picks before seeing
+                        suggestions, or choose a separate folder of original copies. Your choices
+                        stay on this device.
+                      </p>
+                      <div className="flex gap-2 mt-3">
+                        <button
+                          className="control primary"
+                          disabled={!count || busy}
+                          onClick={() => run(beginReview)}
+                        >
+                          Blind review
+                        </button>
+                        <button
+                          className="control"
+                          disabled={!count || busy}
+                          onClick={() => run(useFolder)}
+                        >
+                          Choose keeper folder
+                        </button>
+                        <button
+                          className="text-violet-300 hover:underline px-2"
+                          onClick={() => setTesting(false)}
+                        >
+                          Skip test
+                        </button>
+                      </div>
+                    </details>
+                  )
+                )}
                 <label className="flex justify-between gap-3 items-center font-medium">
                   Triage mode
                   <select
@@ -724,80 +800,6 @@ export function TriageView({
                           {offerQwen && ' Qwen can take minutes or hours.'}
                         </p>
                       </div>
-                    )}
-                    {comparison ? (
-                      <div className="flex items-center gap-3 rounded-lg bg-violet-300/10 px-3 py-2">
-                        <span className="mr-auto text-violet-200 truncate">
-                          {comparison.kind === 'blind'
-                            ? `Testing against ${comparison.count} sealed ${comparison.count === 1 ? 'keeper' : 'keepers'}`
-                            : `Testing against ${comparison.path.split(/[\\/]/).pop()}`}
-                        </span>
-                        {comparison.kind === 'folder' && (
-                          <>
-                            <span className="shrink-0 text-gray-200">
-                              {comparison.count} matched{' '}
-                              {comparison.count === 1 ? 'keeper' : 'keepers'}
-                            </span>
-                            <button
-                              className="text-sm shrink-0 text-violet-300 hover:underline"
-                              onClick={() => run(useFolder)}
-                            >
-                              Change folder
-                            </button>
-                          </>
-                        )}
-                        {keeperCopy}
-                        <button
-                          className="tool"
-                          title="Remove comparison"
-                          onClick={() => {
-                            setComparison(null);
-                            setIncludeCurator(false);
-                            setIncludeQwen(false);
-                            setNotice('');
-                            setTesting(false);
-                          }}
-                        >
-                          <X size={16} />
-                        </button>
-                      </div>
-                    ) : (
-                      <details
-                        open={testing}
-                        onToggle={(event) => setTesting(event.currentTarget.open)}
-                        className="text-sm rounded-lg border border-gray-700 p-3"
-                      >
-                        <summary className="cursor-pointer font-medium">
-                          Test against my picks
-                        </summary>
-                        <p className="text-gray-400 mt-2 leading-5">
-                          Can a 30% shortlist find 90% of your keepers? Choose a separate folder of
-                          original copies or mark every photo before seeing suggestions. Tests run
-                          offline. Your choices stay on this device.
-                        </p>
-                        <div className="flex gap-2 mt-3">
-                          <button
-                            className="control"
-                            disabled={!count || busy}
-                            onClick={() => run(beginReview)}
-                          >
-                            Blind review
-                          </button>
-                          <button
-                            className="control"
-                            disabled={!count || busy}
-                            onClick={() => run(useFolder)}
-                          >
-                            Choose keeper folder
-                          </button>
-                          <button
-                            className="text-violet-300 hover:underline px-2"
-                            onClick={() => setTesting(false)}
-                          >
-                            Skip test
-                          </button>
-                        </div>
-                      </details>
                     )}
                   </div>
                 )}

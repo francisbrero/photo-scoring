@@ -1,14 +1,21 @@
-import { Aperture, Images, Settings2 } from 'lucide-react';
+import { Aperture, Images, ListChecks, Settings2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 interface LayoutProps {
   children: ReactNode;
   onSettingsClick: () => void;
   onTriageClick: () => void;
+  onCheckPicksClick: () => void;
   busy: boolean;
 }
 
-export function Layout({ children, onSettingsClick, onTriageClick, busy }: LayoutProps) {
+export function Layout({
+  children,
+  onSettingsClick,
+  onTriageClick,
+  onCheckPicksClick,
+  busy,
+}: LayoutProps) {
   return (
     <div className="flex flex-col h-screen bg-gray-950">
       <header className="titlebar shrink-0 flex items-center justify-between border-b border-gray-700 h-[66px] pl-24 pr-6 bg-gray-800">
@@ -19,6 +26,10 @@ export function Layout({ children, onSettingsClick, onTriageClick, busy }: Layou
           <button onClick={onTriageClick} className="control" title="Triage Photos" disabled={busy}>
             <Images size={17} />
             Triage
+          </button>
+          <button onClick={onCheckPicksClick} className="control" disabled={busy}>
+            <ListChecks size={17} />
+            Check my picks
           </button>
           <button className="tool" title="Settings" onClick={onSettingsClick}>
             <Settings2 size={20} />
