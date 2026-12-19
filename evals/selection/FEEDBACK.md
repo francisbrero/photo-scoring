@@ -2,6 +2,8 @@
 
 The [earlier feedback test](PERSONALIZATION.md) made photos similar to previous keeps more attractive. Here the photographer’s choices change how much the system trusts different criteria during one shoot. This is an offline simulation. Photo Scorer does not learn from blind reviews.
 
+[Repeat results](#repeat-results) · [Per-collection breakdown](#by-collection) · [Reproduce](#reproduce)
+
 ## What counts as a review
 
 On each turn the policy commits to one unseen photograph. Only then can it ask the simulated reviewer whether that frame was a keeper. Every choice, including the first one, uses a slot. The policy never receives a count of the shoot’s keepers. Scoring uses exact content IDs and a separate floor of 30% of each collection. We replay the decisions a second time to measure how many reviews it would take to reach 90% recall. That longer replay must have the same initial shortlist. Its later hits receive no credit.
@@ -36,6 +38,56 @@ These are previously studied data. They can rule out a change, and a successful 
 
 On the ten repeat projects from [dense shoots](NEIGHBORS.md), [later projects](HISTORY.md) and [profile pairs](PROFILE.md), require at least five more exact selections out of 88 than **both** controls and a greater number of projects improved than harmed against each. On the [seven reserve albums](README.md), require at least as many five-star photos as each control. Require fewer total reviews to reach 90% than either control in both groups. The exact matches in each group must exceed the 95th percentile of the 999 shuffled totals.
 
+## Repeat results
+
+**Keep the experiment out of the app.** In the first 30%, decisions recovered 47 of 88 submitted photos and 100 of 143 five-star photos. Every collection fell short of 90% recall with all three methods. Two checks also failed on the ten projects.
+
+1. Reaching 90% on each project would have taken 1,106 reviews in total. The same mixture with feedback off needed 1,089, or 17 fewer. For example, on Dense B the policy found one fewer submission in budget and required 20 more reviews.
+2. The 47 hits tied the 95th percentile of the shuffled-feedback trials. The mean was 43.14 and 57 of 999 equaled or beat the real decisions. On the owner albums the mean was 84.84, the 95th percentile was 91, and no shuffled trial reached 100.
+
+The policy improved six projects and hurt three compared with the Apple Vision and Curator blend. Compared with the fixed mix it improved four and hurt one. On albums it improved five and hurt two versus the blend, and improved five with two ties versus the fixed mix. This is a replay on previously studied collections. Owner ratings are a proxy for keeper choices.
+
+### At smaller budgets
+
+The 5%, 10% and 20% checks are descriptive. A short review stops at the corresponding prefix of the same sequence. Each collection has its own cutoff rounded down. At 5%, feedback lost three five-star photos relative to the blend despite gaining eight at 30%.
+
+| Group | Cutoff | Slots | Blend hits | Fixed hits | Feedback hits |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Projects | 5% | 71 | 5 | 5 | 7 |
+| | 10% | 148 | 11 | 14 | 14 |
+| | 20% | 300 | 24 | 30 | 31 |
+| | 30% | 452 | 36 | 42 | 47 |
+| Albums | 5% | 71 | 24 | 18 | 21 |
+| | 10% | 145 | 36 | 39 | 41 |
+| | 20% | 291 | 74 | 69 | 77 |
+| | 30% | 438 | 92 | 85 | 100 |
+
+### By collection
+
+Each method shows **hits in the 30% budget / reviews needed for 90%**. The second number counts the entire prefix, including the initial review. We checked all 17 score digests against `ab95c04` before loading answers. A second implementation reproduced both the fixed and interactive orders in full.
+
+| Collection | Photos | Picks | Slots | Blend | Fixed | Feedback |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dense A | 261 | 7 | 78 | 4 / 176 | 2 / 159 | 2 / 156 |
+| Dense B | 389 | 7 | 116 | 2 / 365 | 3 / 347 | 2 / 367 |
+| Dense C | 155 | 12 | 46 | 2 / 110 | 6 / 104 | 6 / 106 |
+| Dense D | 197 | 12 | 59 | 6 / 111 | 6 / 109 | 8 / 113 |
+| Caldwell | 43 | 10 | 12 | 5 / 21 | 7 / 27 | 7 / 24 |
+| Davis | 201 | 6 | 60 | 1 / 188 | 3 / 119 | 5 / 112 |
+| Ballot | 96 | 10 | 28 | 3 / 83 | 5 / 69 | 5 / 69 |
+| Shadow | 94 | 6 | 28 | 3 / 86 | 2 / 85 | 2 / 88 |
+| Studio | 33 | 8 | 9 | 5 / 31 | 3 / 31 | 4 / 33 |
+| Town | 54 | 10 | 16 | 5 / 36 | 5 / 39 | 6 / 38 |
+| **Projects** | **1,523** | **88** | **452** | **36 / 1,207** | **42 / 1,089** | **47 / 1,106** |
+| Album 02 | 200 | 11 | 60 | 8 / 92 | 5 / 122 | 9 / 68 |
+| Album 04 | 200 | 22 | 60 | 14 / 132 | 13 / 90 | 17 / 77 |
+| Album 08 | 214 | 15 | 64 | 10 / 135 | 12 / 89 | 13 / 71 |
+| Album 10 | 222 | 23 | 66 | 17 / 120 | 16 / 131 | 18 / 112 |
+| Album 11 | 217 | 22 | 65 | 14 / 150 | 16 / 161 | 16 / 143 |
+| Album 12 | 213 | 27 | 63 | 14 / 197 | 13 / 191 | 13 / 176 |
+| Album 14 | 200 | 23 | 60 | 15 / 101 | 10 / 127 | 14 / 100 |
+| **Albums** | **1,466** | **143** | **438** | **92 / 927** | **85 / 911** | **100 / 747** |
+
 ## Reproduce
 
 Use the verified, unmarked collections from the studies above. Prepare the Apple Vision, Quick and Curator caches using `--score` once on a compatible Mac with Curator installed. The [text encoder](../shoots/briefs.py) is the same pinned revision as the brief study. The download fetches the tokenizer and encoder only. The evaluation runs offline.
@@ -46,4 +98,4 @@ uv run --frozen --offline --extra curator --with tokenizers==0.22.2 python -m ev
   "$work/dense" --study dense --weights "$weights" --freeze
 ```
 
-Repeat with `later`, `profile` and `holdout`, using the REAL-CUR root for `holdout`. Check each digest, then omit `--freeze` to simulate the decisions. Each result includes the exact hits, reviews needed for 90%, a pass flag and the shuffled hit counts. Model or operating system changes can alter the input digests.
+Repeat with `later`, `profile` and `holdout`, using the REAL-CUR root for `holdout`. Check each digest, then omit `--freeze` to simulate the decisions. Each result includes the exact hits, reviews needed for 90%, a pass flag and the shuffled hit counts. Sum `by_cutoff` within each group for shorter budgets. For the control, sum the arrays of 999 shuffled hits elementwise across the group, then take the 95th percentile of those totals. Model or operating system changes can alter the input digests.

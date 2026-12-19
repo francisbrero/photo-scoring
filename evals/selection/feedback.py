@@ -245,6 +245,8 @@ def measure(
     if shown != full[:slots]:
         raise ValueError("The diagnostic replay changed the initial shortlist.")
     result = {}
+    cutoffs = {str(percent): percent * len(ids) // 100 for percent in (5, 10, 20, 30)}
+    by_cutoff = {key: {"slots": count} for key, count in cutoffs.items()}
     for name, order in (
         ("blend", np.argsort(-scores[0], kind="stable")),
         ("fixed", policy.fixed()),
@@ -252,6 +254,10 @@ def measure(
     ):
         report = evaluate_keepers(ids, labels, [ids[i] for i in order])
         result[name] = [report.hits, report.min_review_for_90, report.passed]
+        # All shorter shortlists are prefixes of the same review. Never refill
+        # the list using outcomes from the longer diagnostic replay.
+        for key, count in cutoffs.items():
+            by_cutoff[key][name] = int(y[order[:count]].sum())
     trials = []
     for _ in range(shuffles):
         wrong = rng.permutation(y)
@@ -261,6 +267,7 @@ def measure(
         "photos": len(ids),
         "slots": slots,
         "keepers": len(labels),
+        "by_cutoff": by_cutoff,
         **result,
         "shuffled": trials,
     }

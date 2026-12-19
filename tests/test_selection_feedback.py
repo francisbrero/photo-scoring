@@ -64,6 +64,12 @@ def test_shuffle_replays_spend_only_the_initial_slots_and_preserve_ties(np):
     assert stats["slots"] == 3 and stats["keepers"] == 2
     assert stats["shuffled"] == [1, 1, 1, 1]
     assert stats["blend"] == stats["fixed"] == stats["feedback"] == [1, 10, False]
+    assert stats["by_cutoff"] == {
+        "5": {"slots": 0, "blend": 0, "fixed": 0, "feedback": 0},
+        "10": {"slots": 1, "blend": 0, "fixed": 0, "feedback": 0},
+        "20": {"slots": 2, "blend": 1, "fixed": 1, "feedback": 1},
+        "30": {"slots": 3, "blend": 1, "fixed": 1, "feedback": 1},
+    }
     assert result() == stats
 
 
