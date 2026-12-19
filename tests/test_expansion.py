@@ -139,7 +139,10 @@ def test_locked_reserve_is_disjoint_by_contributor_region_and_source():
         assert trip["license"] in editor_albums.LICENSES.values()
         assert len(trip["rows"]) == 100
         assert all(0 <= i < 14_825_233 for i in trip["rows"])
-    for name in reserve_trips:
+    more_edits = contender_audit.answers()
+    assert more_edits.keys() == more.keys()
+    frozen = frozen | more_edits
+    for name in reserve_trips | more:
         assert set(frozen[name]) == {"primary"}
         editor.reference(IDS, frozen[name]["primary"])
 
