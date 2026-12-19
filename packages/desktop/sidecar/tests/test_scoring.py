@@ -155,6 +155,62 @@ def test_preview_is_a_resized_private_jpeg(tmp_path):
         assert not preview.getexif()
 
 
+def test_mpo_jpeg_reduces_preview_decode_but_keeps_detail_pixels(tmp_path, monkeypatch):
+    from base64 import b64decode
+    from io import BytesIO
+
+    from handlers import photos, triage
+    from photo_score.ingestion.discover import image_record
+
+    photo = tmp_path / "camera.JPG"
+    exif = Image.Exif()
+    exif[274] = 6
+    exif[315] = "private author"
+    Image.new("RGB", (2400, 1600), "blue").save(
+        photo,
+        format="MPO",
+        save_all=True,
+        append_images=[Image.new("RGB", (600, 400), "red")],
+        exif=exif,
+    )
+    record = image_record(photo, photo.name)
+    decoded = []
+    prepare = photos.prepare_preview
+
+    def observe(source):
+        assert source.format == "MPO"
+        decoded.append(source.size)
+        return prepare(source)
+
+    monkeypatch.setattr(photos, "prepare_preview", observe)
+    client = TestClient(app)
+    args = {"path": str(photo), "image_id": record.image_id}
+    preview = client.get("/api/photos/preview", params={**args, "size": 640})
+    thumbnail = client.get("/api/photos/thumbnail", params={**args, "size": 160})
+    job = triage.Job(
+        config=triage.TriageConfig(directory=str(tmp_path)),
+        records=[record],
+        target=1,
+        scopes=[],
+        picks=[record],
+    )
+    inline = triage._result_photos(job, thumbnails=True)[0].thumbnail
+    for data, size in [
+        (preview.content, (427, 640)),
+        (b64decode(thumbnail.json()["data"]), (107, 160)),
+        (b64decode(inline), (427, 640)),
+    ]:
+        with Image.open(BytesIO(data)) as frame:
+            assert frame.size == size
+            assert frame.getpixel((0, 0))[2] > 245
+            assert not frame.getexif()
+    client.get(
+        "/api/photos/detail",
+        params={**args, "x": 0.5, "y": 0.5, "width": 80, "height": 80},
+    ).raise_for_status()
+    assert decoded == [(1200, 800), (300, 200), (1200, 800), (2400, 1600)]
+
+
 def test_detail_preserves_oriented_pixels_and_checks_content(tmp_path):
     from io import BytesIO
 

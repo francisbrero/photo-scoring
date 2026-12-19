@@ -17,10 +17,7 @@ from pydantic import BaseModel, Field
 
 from photo_score.config import get_default_config
 from photo_score.inference.errors import LocalInferenceError
-from photo_score.inference.image_utils import (
-    encode_image_base64,
-    load_and_preprocess_image,
-)
+from photo_score.inference.image_utils import encode_image_base64
 from photo_score.inference.quick import QuickClient
 from photo_score.ingestion.discover import discover_images
 from photo_score.scoring.pipeline import ScoringPipeline
@@ -72,6 +69,7 @@ from .auth import get_auth_token
 from .copying import CopyRequest, copy_originals
 from .inference import Backend, cached_attributes
 from .local_ai import curator, local_ai
+from .photos import display_image
 
 router = APIRouter()
 
@@ -984,7 +982,7 @@ def _result_photos(job: Job, thumbnails: bool) -> list[TriagePhoto]:
         # metadata only until the reviewer asks to see more pictures.
         if thumbnails and index < len(job.picks):
             try:
-                with load_and_preprocess_image(record.file_path, preview_size) as image:
+                with display_image(record.file_path, preview_size) as image:
                     thumbnail, _ = encode_image_base64(image, 80)
             except (OSError, ValueError, Image.DecompressionBombError):
                 pass

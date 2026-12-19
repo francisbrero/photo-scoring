@@ -1,5 +1,7 @@
 """Photo discovery and thumbnail handlers."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from io import BytesIO
 from pathlib import Path
 from threading import BoundedSemaphore
@@ -8,11 +10,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from PIL import Image
 from pydantic import BaseModel
 
-from photo_score.inference.image_utils import (
-    encode_image_base64,
-    load_and_preprocess_image,
-    prepare_preview,
-)
+from photo_score.inference.image_utils import encode_image_base64, prepare_preview
 from photo_score.ingestion.discover import (
     compute_image_id,
     discover_images,
@@ -112,13 +110,27 @@ def discover(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@contextmanager
+def display_image(path: Path, size: int | None = None) -> Iterator[Image.Image]:
+    """Limit preview decoding to the displayed size. Omit size for pixel crops."""
+    with _preview_slots, Image.open(path) as source:
+        # Some cameras store a multi-picture JPEG under a .JPG extension. Its
+        # primary image supports the same scaled decoder as a regular JPEG.
+        if size is not None and source.format in ("JPEG", "MPO"):
+            source.draft("RGB", (size, size))
+        with prepare_preview(source) as image:
+            if size is not None:
+                image.thumbnail((size, size), Image.Resampling.LANCZOS)
+            yield image
+
+
 def _preview(path: str, size: int, quality: int) -> ThumbnailResponse:
-    """Share orientation, resizing and JPEG handling with the scoring pipeline."""
+    """Return a resized, oriented JPEG."""
     image_path = Path(path)
     if not image_path.is_file():
         raise HTTPException(status_code=404, detail=f"Image not found: {path}")
     try:
-        with load_and_preprocess_image(image_path, size) as image:
+        with display_image(image_path, size) as image:
             data, _ = encode_image_base64(image, quality)
             return ThumbnailResponse(
                 image_id=compute_image_id(image_path),
@@ -170,37 +182,30 @@ def _photo_response(
     if not image_path.is_file():
         raise HTTPException(404, "Image not found")
     try:
-        with _preview_slots:
-            expected = image_record(image_path, image_path.name) if image_id else None
-            if expected and expected.image_id != image_id:
-                raise HTTPException(409, "The photo changed. Refresh the folder.")
-            data = BytesIO()
-            with Image.open(image_path) as source:
-                if source.format == "JPEG" and focus is None:
-                    source.draft("RGB", (width, height))
-                with prepare_preview(source) as image:
-                    if focus is None:
-                        image.thumbnail((width, height), Image.Resampling.LANCZOS)
-                        image.save(
-                            data, format="JPEG", quality=90 if width > 600 else 82
-                        )
-                    else:
-                        width = min(width, image.width)
-                        height = min(height, image.height)
-                        x = round(focus[0] * image.width - width / 2)
-                        y = round(focus[1] * image.height - height / 2)
-                        x = max(0, min(x, image.width - width))
-                        y = max(0, min(y, image.height - height))
-                        with image.crop((x, y, x + width, y + height)) as detail:
-                            detail.info.clear()
-                            detail.save(data, format="PNG", compress_level=1)
-            if expected:
-                expected.require_current()
-            return Response(
-                data.getvalue(),
-                media_type="image/jpeg" if focus is None else "image/png",
-                headers={"Cache-Control": "no-store"},
-            )
+        expected = image_record(image_path, image_path.name) if image_id else None
+        if expected and expected.image_id != image_id:
+            raise HTTPException(409, "The photo changed. Refresh the folder.")
+        data = BytesIO()
+        with display_image(image_path, width if focus is None else None) as image:
+            if focus is None:
+                image.save(data, format="JPEG", quality=90 if width > 600 else 82)
+            else:
+                width = min(width, image.width)
+                height = min(height, image.height)
+                x = round(focus[0] * image.width - width / 2)
+                y = round(focus[1] * image.height - height / 2)
+                x = max(0, min(x, image.width - width))
+                y = max(0, min(y, image.height - height))
+                with image.crop((x, y, x + width, y + height)) as detail:
+                    detail.info.clear()
+                    detail.save(data, format="PNG", compress_level=1)
+        if expected:
+            expected.require_current()
+        return Response(
+            data.getvalue(),
+            media_type="image/jpeg" if focus is None else "image/png",
+            headers={"Cache-Control": "no-store"},
+        )
     except (OSError, ValueError, Image.DecompressionBombError) as exc:
         raise HTTPException(422, "Unable to decode photo") from exc
 
