@@ -1,6 +1,10 @@
 """Tests run on any platform without a model download or access to personal files."""
 
-from unittest.mock import patch
+import sys
+import weakref
+from contextlib import contextmanager
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
@@ -33,6 +37,60 @@ def test_unsupported_vision_never_falls_back_to_other_models(tmp_path):
         pytest.raises(ModelNotAvailableError, match="macOS 15"),
     ):
         apple.assess(tmp_path / "test.jpg")
+
+
+@pytest.mark.parametrize("succeeds", [True, False])
+def test_image_handler_is_released_before_each_pool_drains(tmp_path, succeeds):
+    refs = []
+    drains = []
+
+    class Handler:
+        @classmethod
+        def alloc(cls):
+            return cls()
+
+        def initWithURL_orientation_options_(self, url, orientation, options):
+            refs.append(weakref.ref(self))
+            return self
+
+        def performRequests_error_(self, requests, error):
+            return succeeds, None
+
+    @contextmanager
+    def pool():
+        try:
+            yield
+        finally:
+            drains.append(bool(refs) and refs[-1]() is None)
+
+    vision = MagicMock(VNImageRequestHandler=Handler)
+    observation = MagicMock()
+    observation.overallScore.return_value = 0.25
+    observation.data.return_value = apple.FEATURE_PRINT.pack(*([1.0] * 768))
+    for kind in (
+        vision.VNCalculateImageAestheticsScoresRequest,
+        vision.VNGenerateImageFeaturePrintRequest,
+    ):
+        kind.alloc().init().results.return_value = [observation]
+    modules = {
+        "objc": SimpleNamespace(autorelease_pool=pool, error=RuntimeError),
+        "Vision": vision,
+        "Foundation": MagicMock(),
+    }
+    photo = tmp_path / "original.jpg"
+    Image.new("RGB", (10, 10)).save(photo)
+    with (
+        patch.dict(sys.modules, modules),
+        patch.object(apple, "available", return_value=True),
+    ):
+        for request in (apple.assess, apple.scene):
+            if succeeds:
+                request(photo)
+            else:
+                with pytest.raises(InvalidReview):
+                    request(photo)
+    assert len(refs) == 2
+    assert drains == [True, True]
 
 
 @pytest.mark.skipif(not apple.available(), reason="Requires native Vision on macOS 15+")

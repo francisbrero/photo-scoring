@@ -147,6 +147,8 @@ npm run test:e2e
 
 The Electron test uses an isolated profile, the ten bundled samples and temporary folders. For live editing run `npm run dev` and then `NODE_ENV=development npm start` in another terminal. Vite serves the renderer on port 5174.
 
+**Apple Vision memory check in 0.5.7.** The app releases the image request handler while the current photo’s autorelease pool is still active. The [regression test](../../tests/test_apple_vision.py) checks this on success and failure. On an arm64 Mac with macOS 26.7.3, the same 96 photos from the [Davis street project](../../evals/selection/HISTORY.md) produced byte-identical scores and scene results. The Python process ended the loop at 204 MiB resident, down from 636 MiB. Processing all 201 photos four times in the same process peaked at 207 MiB. These measurements cover aesthetic scoring and scene analysis and exclude the Electron window. Existing scores and saved tests remain compatible.
+
 To exercise the real optional install, resume, scoring, triage and restart in a temporary profile, run `PHOTO_SCORE_TEST_PACKAGED=1 PHOTO_SCORE_TEST_LOCAL_AI=1 npm run test:e2e -- e2e/local-ai.spec.ts`. This downloads several GB. Set `PHOTO_SCORE_TEST_QWEN_DIR` to an existing Qwen model directory to test setup from a private copy of CLI weights instead.
 
 For Curator, run `PHOTO_SCORE_TEST_PACKAGED=1 PHOTO_SCORE_TEST_CURATOR=1 npm run test:e2e -- e2e/curator.spec.ts`. To exercise reuse of a private copy, point `PHOTO_SCORE_TEST_CURATOR_DIR` at an existing `curator-v1` weights directory.

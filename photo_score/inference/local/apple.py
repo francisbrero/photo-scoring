@@ -93,24 +93,33 @@ def _require_vision() -> None:
         )
 
 
+def _perform(path: Path, requests: list[object]) -> bool:
+    """Release the image handler before the caller's autorelease pool drains."""
+    import Vision
+    from Foundation import NSURL
+
+    handler = Vision.VNImageRequestHandler.alloc().initWithURL_orientation_options_(
+        NSURL.fileURLWithPath_(str(path)), _orientation(path), {}
+    )
+    try:
+        ok, _ = handler.performRequests_error_(requests, None)
+        return bool(ok)
+    finally:
+        # A local in the caller outlives its pool. Destroying the handler then
+        # can retain decoded image buffers for the rest of the batch.
+        del handler
+
+
 def assess(path: Path) -> VisionRating:
     _require_vision()
     import objc
     import Vision
-    from Foundation import NSURL
 
     try:
         with objc.autorelease_pool():
-            orientation = _orientation(path)
             request = Vision.VNCalculateImageAestheticsScoresRequest.alloc().init()
             request.setRevision_(1)
-            handler = (
-                Vision.VNImageRequestHandler.alloc().initWithURL_orientation_options_(
-                    NSURL.fileURLWithPath_(str(path)), orientation, {}
-                )
-            )
-            ok, _ = handler.performRequests_error_([request], None)
-            if not ok or not request.results():
+            if not _perform(path, [request]) or not request.results():
                 raise InvalidReview("Vision could not evaluate this photo.")
             result = request.results()[0]
             return VisionRating(
@@ -126,7 +135,6 @@ def scene(path: Path) -> Scene:
     _require_vision()
     import objc
     import Vision
-    from Foundation import NSURL
 
     try:
         with objc.autorelease_pool():
@@ -140,13 +148,10 @@ def scene(path: Path) -> Scene:
             humans = Vision.VNDetectHumanRectanglesRequest.alloc().init()
             humans.setRevision_(2)
             humans.setUpperBodyOnly_(False)
-            handler = (
-                Vision.VNImageRequestHandler.alloc().initWithURL_orientation_options_(
-                    NSURL.fileURLWithPath_(str(path)), _orientation(path), {}
-                )
-            )
-            ok, _ = handler.performRequests_error_([features, classes, humans], None)
-            if not ok or not features.results():
+            if (
+                not _perform(path, [features, classes, humans])
+                or not features.results()
+            ):
                 raise InvalidReview("Vision could not compare this scene.")
             # Weak background labels are common even in empty scenes. Use
             # only a prominent class or a localized person, then discard boxes.
