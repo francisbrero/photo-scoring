@@ -183,7 +183,7 @@ def test_sources_require_the_recorded_photographer_and_licence():
 def test_gallery_embeds_only_previews_and_exact_frame_positions(tmp_path, monkeypatch):
     from evals.selection import editor_gallery as gallery
 
-    monkeypatch.setattr(gallery, "_preview", lambda p: "cGl4ZWxz")
+    monkeypatch.setattr(gallery, "_preview", lambda p, size: "cGl4ZWxz")
     frames = [
         SimpleNamespace(image_id=key, filename=key + ".jpg")
         for key in ["key-a", "key-b"]

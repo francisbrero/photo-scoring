@@ -2,11 +2,19 @@
 
 import argparse
 import json
+from pathlib import Path
 
 from photo_score.triage.comparison import ranking_name
 from photo_score.triage.local import CRITERIA
 
-from . import contender_audit, editor, editor_albums, expansion, expansion_albums
+from . import (
+    contender_audit,
+    editor,
+    editor_albums,
+    editor_gallery,
+    expansion,
+    expansion_albums,
+)
 from .ranking import rank_060, rank_collections
 
 
@@ -30,7 +38,7 @@ def summarize(rows: dict[str, dict]) -> dict:
     }
 
 
-def run(*, controls: bool = False) -> dict:
+def run(*, controls: bool = False, gallery: Path | None = None) -> dict:
     early = editor.inputs(test=True) | editor.load_trips(
         editor_albums.folders(audit=True)
     )
@@ -81,6 +89,31 @@ def run(*, controls: bool = False) -> dict:
                 ("trips_17_to_32", latest),
             ]
         }
+    if gallery:
+        # The newest trial opens first. Keep each label consistent with its
+        # individual report, and number the original eight separately.
+        labels = {k: f"Original {i}" for i, k in enumerate(early, 1)}
+        labels.update({k: f"Trip {int(k[1:])}" for k in extra})
+        photos = early | extra
+        names = sorted(rankings, key=lambda name: -results[name]["all"]["hits_in_30"])
+        albums = [
+            editor_gallery.album(
+                labels[k],
+                photos[k],
+                editor.reference(ids[k], edits[k]["primary"]),
+                {name: rankings[name][k] for name in names},
+                preview_size=320,
+            )
+            for k in [*latest, *reserve, *early]
+        ]
+        editor_gallery.write_gallery(
+            gallery,
+            albums,
+            "The original eight trips came first. Trips 1–16 tested version 0.6.1. "
+            "Only trips 17–32 were a fresh comparison for 0.6.2. Each trip has 100 "
+            "distinct photographs and ten independent AI selections, strongest five first.",
+            replay=True,
+        )
     return results
 
 
@@ -91,4 +124,10 @@ if __name__ == "__main__":
         action="store_true",
         help="Also rank with heuristics, Travel highlights and Curator. Requires Curator.",
     )
-    print(json.dumps(run(controls=parser.parse_args().controls), indent=2))
+    parser.add_argument(
+        "--gallery",
+        type=Path,
+        help="Write a private offline comparison to a new HTML file.",
+    )
+    args = parser.parse_args()
+    print(json.dumps(run(controls=args.controls, gallery=args.gallery), indent=2))

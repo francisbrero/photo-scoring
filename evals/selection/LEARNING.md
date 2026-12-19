@@ -56,6 +56,15 @@ For the [original second pass](CONTENDERS.md#reproduce-the-fit) with additional 
 VECLIB_MAXIMUM_THREADS=1 uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.fit_contenders --extra-training
 ```
 
+### Results with new contributors
+
+The 96 training trips improved the opening five by 19 matches and the opening ten by 23. At 30 they added four matches, with one fewer on the repeated edit. The fold totals were 440, 462, 448, 466 and 459. Adding a second extension on the original trips as well lost another five matches. Neither cleared the threshold for a new test.
+
+| Extensions on the original trips | Strongest in five | Matches in ten | First in 30 | Repeat in 30 | Both in 30 | Edits with 9+ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| One each | 612 | 1,361 | 1,140 | 1,135 | 2,275 | 100 |
+| Two each | 610 | 1,361 | 1,139 | 1,131 | 2,270 | 99 |
+
 ## What changed when we added the second long edit?
 
 Keep both ten-photo reference edits and the original 142 validation trips. In each training fold only, give the two extensions half of the previous extension's loss apiece. Each starts from its own ten initial choices. The first ten condition later choices but contribute no extra loss. The second long edit reduced recovery by 20 matches across the two references, ten in each. It also cost four matches at five and eight at ten.

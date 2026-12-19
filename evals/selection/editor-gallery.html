@@ -36,6 +36,18 @@
     #recall{color:var(--violet)}
     #status{font-size:14px;margin-top:8px}
     #summary{color:var(--text);margin:14px 0 0;padding-left:13px;border-left:3px solid var(--violet)}
+    #compare{margin:16px 0;border:1px solid var(--edge);border-radius:12px;padding:12px 16px}
+    #compare summary{cursor:pointer;font-weight:600}
+    #compare p{font-size:14px;margin:6px 0}
+    #compare>div{overflow:auto}
+    #compare table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap}
+    #compare :is(th,td){text-align:right;padding:8px 10px;border-bottom:1px solid var(--edge)}
+    #compare th:first-child{text-align:left}
+    #compare thead{color:var(--sub)}
+    #compare tr.current{background:#29253a;color:var(--violet)}
+    #compare button{border:0;background:transparent;color:inherit;padding:2px 0;text-align:left;font-weight:500}
+    #compare button:hover{text-decoration:underline}
+    #albums select{min-width:180px}
     section{margin-top:24px}
     .row{margin-bottom:13px}
     .photos{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:13px}
@@ -86,6 +98,16 @@
     </div>
     <p id="status"></p>
     <p id="summary" aria-live="polite" hidden></p>
+    <details id="compare" hidden>
+      <summary>Compare rankings across all 40 trips</summary>
+      <p>Choose a ranking to see its photos below. Only trips 17–32 were new for version 0.6.2.</p>
+      <div>
+        <table aria-label="All trips at this review budget">
+          <thead><tr><th>Offline ranking</th><th>Found</th><th>Recall</th><th>Trips with 9+</th><th>Current trip</th></tr></thead>
+          <tbody id="methods"></tbody>
+        </table>
+      </div>
+    </details>
     <section>
       <div class="row">
         <h2 id="editorName">The independent AI edit</h2>
@@ -113,7 +135,13 @@
     const percent=v=>Number((100*v).toFixed(1))+'%';
     const hasRepeats=data.albums.every(a=>a.repeats);
     el('reviewerSelect').hidden=!hasRepeats;
-    el('albums').classList.toggle('many',data.albums.length>=16);
+    el('albums').classList.toggle('many',!data.replay&&data.albums.length>=16);
+    el('compare').hidden=!data.replay;
+    function displayName(m){
+      if(m==='Travel editor')return 'Travel editor · Curator';
+      if(data.replay&&m==='SigLIP · Second pass')return 'SigLIP · 0.6.2';
+      return m;
+    }
     function targets(a){
       const key=el('reviewer').value;
       return !hasRepeats||key==='primary'?a.picks:a.repeats[key];
@@ -137,7 +165,7 @@
       album=next;
       const methods=Object.keys(album.orders);
       if(!methods.includes(selected))selected=methods[0];
-      el('method').replaceChildren(...methods.map(m=>new Option(m==='Travel editor'?'Travel editor · Curator':m,m)));
+      el('method').replaceChildren(...methods.map(m=>new Option(displayName(m),m)));
       el('method').value=selected;
       render();
     }
@@ -159,8 +187,44 @@
       if(e.key==='ArrowRight')show(position+1);
       if(e.key==='ArrowLeft')show(position-1);
     };
+    function matches(a,m){
+      const first=a.orders[m].slice(0,Math.floor(a.orders[m].length*budget/100));
+      return targets(a).filter(k=>first.includes(k)).length;
+    }
+    function compare(){
+      const rows=Object.keys(album.orders).map(method=>{
+        const found=data.albums.map(a=>matches(a,method));
+        return {method,found,hits:found.reduce((x,y)=>x+y,0)};
+      }).sort((a,b)=>b.hits-a.hits);
+      el('methods').replaceChildren(...rows.map(({method,found,hits})=>{
+        const row=document.createElement('tr');
+        row.classList.toggle('current',method===selected);
+        const head=document.createElement('th');
+        head.scope='row';
+        const button=document.createElement('button');
+        button.textContent=displayName(method);
+        button.setAttribute('aria-pressed',String(method===selected));
+        button.onclick=()=>{
+          selected=method;
+          el('method').value=selected;
+          render();
+          el('methods').querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+        };
+        head.append(button);
+        row.append(head);
+        const count=data.albums.length,total=count*10;
+        const values=[hits+' / '+total,Number((hits*100/total).toFixed(2))+'%',found.filter(k=>k>=9).length+' / '+count,found[data.albums.indexOf(album)]+' / 10'];
+        for(const text of values){
+          const cell=document.createElement('td');
+          cell.textContent=text;
+          row.append(cell);
+        }
+        return row;
+      }));
+    }
     function summarize(){
-      if(!hasRepeats)return;
+      if(!hasRepeats&&!data.replay)return;
+      if(data.replay)compare();
       let total=0,hits=0,passed=0,topFive=0;
       for(const a of data.albums){
         const order=a.orders[selected], picks=targets(a);
@@ -176,7 +240,24 @@
       const pass=budget>30?'Over the review limit':passed+' of '+all+' trips met both goals';
       el('summary').hidden=false;
       set('summary','All trips at '+budget+'% review · '+hits+' of '+total+' found ('+Number((100*hits/total).toFixed(2))+'%)'+subset+' · '+pass);
-      set('editorName',el('reviewer').selectedOptions[0].text+' · AI picks');
+      if(hasRepeats)set('editorName',el('reviewer').selectedOptions[0].text+' · AI picks');
+    }
+    function navigate(){
+      const current=data.albums.indexOf(album),count=data.albums.length;
+      const skip=delta=>choose(data.albums[(current+delta+count)%count]);
+      const select=document.createElement('select');
+      select.setAttribute('aria-label','Trip and number of matches');
+      data.albums.forEach((a,i)=>select.add(new Option(a.name+' · '+matches(a,selected)+'/10',i)));
+      select.value=String(current);
+      select.onchange=()=>choose(data.albums[Number(select.value)]);
+      function arrow(name,text,delta){
+        const b=document.createElement('button');
+        b.textContent=text;
+        b.setAttribute('aria-label',name);
+        b.onclick=()=>skip(delta);
+        return b;
+      }
+      el('albums').replaceChildren(arrow('Previous trip','←',-1),select,arrow('Next trip','→',1));
     }
     function render(){
       const picks=targets(album), order=album.orders[selected];
@@ -186,7 +267,8 @@
       const needed=ranks[Math.ceil(picks.length*.9)-1];
       set('title',album.name+' · Travel edits');
       el('albums').replaceChildren();
-      if(data.albums.length>1)for(const a of data.albums)control('albums',a.name,a===album,()=>choose(a));
+      if(data.replay)navigate();
+      else if(data.albums.length>1)for(const a of data.albums)control('albums',a.name,a===album,()=>choose(a));
       el('budgets').replaceChildren();
       for(const pct of [5,10,20,30,50,100]){
         control('budgets',pct===100?'All':pct+'%',budget===pct,()=>{budget=pct;render()});

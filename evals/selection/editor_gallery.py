@@ -15,13 +15,13 @@ from .editor_albums import ROOT
 from .editor_report import orders
 
 
-def _preview(photo: ImageRecord) -> str:
+def _preview(photo: ImageRecord, size: int = 580) -> str:
     photo.require_current()
     with Image.open(photo.file_path) as source:
         if source.format == "JPEG":
-            source.draft("RGB", (580, 580))
+            source.draft("RGB", (size, size))
         with prepare_preview(source) as image:
-            image.thumbnail((580, 580), Image.Resampling.LANCZOS)
+            image.thumbnail((size, size), Image.Resampling.LANCZOS)
             data, _ = encode_image_base64(image, quality=80)
     photo.require_current()
     return data
@@ -34,6 +34,7 @@ def album(
     rankings: dict[str, list[str]],
     *,
     repeats: dict[str, list[str]] | None = None,
+    preview_size: int = 580,
 ) -> dict:
     """Replace identifiers with local indices before embedding any data."""
     frames = sorted(photos, key=lambda p: p.image_id)
@@ -50,7 +51,7 @@ def album(
     item = {
         "name": name,
         "files": [p.filename for p in frames],
-        "previews": [_preview(p) for p in frames],
+        "previews": [_preview(p, preview_size) for p in frames],
         "picks": [indexes[key] for key in picks],
         "orders": {
             method: [indexes[key] for key in order]
@@ -73,13 +74,17 @@ def album(
     return item
 
 
-def write_gallery(dest: Path, albums: list[dict], note: str) -> None:
+def write_gallery(
+    dest: Path, albums: list[dict], note: str, *, replay: bool = False
+) -> None:
     if dest.suffix.lower() != ".html" or dest.is_symlink() or not albums:
         raise ValueError("Choose a new HTML file for the local photo review.")
     template = (
         Path(__file__).with_name("editor-gallery.html").read_text(encoding="utf-8")
     )
-    payload = json.dumps({"albums": albums, "note": note}, ensure_ascii=False)
+    payload = json.dumps(
+        {"albums": albums, "note": note, "replay": replay}, ensure_ascii=False
+    )
     html = template.replace("__DATA__", payload.replace("<", r"\u003c"))
     dest.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     with open(

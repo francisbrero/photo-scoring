@@ -301,18 +301,20 @@ def test_pooled_recovery_can_hide_a_trip_that_failed():
             summarize(incomplete)
 
 
-def test_travel_controls_are_optional_and_use_the_same_40_trips(monkeypatch):
+def test_travel_controls_are_optional_and_use_the_same_40_trips(monkeypatch, tmp_path):
     from evals.selection import travel_regression as replay
 
     photos = {
-        str(i): [SimpleNamespace(image_id=f"{i}-{key}") for key in IDS]
+        f"z{i - 7:03}": [
+            SimpleNamespace(image_id=f"{i}-{key}", filename=key) for key in IDS
+        ]
         for i in range(40)
     }
     keys = list(photos)
     early, first, last = (
         dict.fromkeys(group) for group in (keys[:8], keys[8:24], keys[24:])
     )
-    edit = [*range(1, 11)]
+    edit = list(range(1, 11))
     monkeypatch.setattr(editor, "inputs", lambda test: {})
     monkeypatch.setattr(editor_albums, "folders", lambda audit: early)
     monkeypatch.setattr(albums, "folders", lambda root, trips: trips)
@@ -337,11 +339,22 @@ def test_travel_controls_are_optional_and_use_the_same_40_trips(monkeypatch):
     monkeypatch.setattr(replay, "rank_060", rank)
     monkeypatch.setattr(replay, "rank_collections", rank)
     plain = replay.run()
-    extra = replay.run(controls=True)
+    monkeypatch.setattr(replay.editor_gallery, "_preview", lambda _, size: str(size))
+    gallery = tmp_path / "replay.html"
+    extra = replay.run(controls=True, gallery=gallery)
     assert len(plain) == 1
     assert len(extra) == 5 + len(replay.CRITERIA)
     assert all(result == plain["SigLIP · 0.6.0"] for result in extra.values())
     assert extra["Technical quality"]["all"]["hits_in_30"] == 400
+    payload = gallery.read_text().split("const data=", 1)[1]
+    data, _ = json.JSONDecoder().raw_decode(payload)
+    assert data["replay"] and len(data["albums"]) == 40
+    assert data["albums"][0]["name"] == "Trip 17"
+    assert data["albums"][-1]["name"] == "Original 8"
+    for row in data["albums"]:
+        assert row["picks"] == list(range(10))
+        assert row["previews"] == ["320"] * 100
+        assert row["orders"].keys() == extra.keys()
 
 
 def test_same_app_order_against_all_three_edits():

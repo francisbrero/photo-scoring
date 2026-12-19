@@ -188,3 +188,5 @@ With the optional Curator and SigLIP models installed, reproduce all eleven rows
 ```sh
 uv run --offline --frozen --extra siglip --extra curator python -m evals.selection.travel_regression --controls
 ```
+
+Add `--gallery build/recall-lab/editor/ALL-TRIPS.html` to create a private, offline visual comparison. Use a new filename if that report already exists. The gallery embeds 4,000 reduced previews and their positions. Change the budget to see how each ranking performs on the same reference choices. The trip menu shows exact matches out of ten for every trip. **Compare rankings** opens the totals across all 40 trips. Keep the report out of source control.
