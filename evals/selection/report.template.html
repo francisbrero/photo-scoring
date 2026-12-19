@@ -329,7 +329,7 @@
       <p>The OS and processor architecture can affect the ranking. The Vision revision includes the macOS version and processor architecture. <span id="versions"></span></p>
       <p>The grouping option tries to detect near-duplicates from the pictures. It can miss similar frames or put different scenes together. It has no access to the published scene IDs. Combining lists counts each distinct photo once and can exceed the review budget. Only individual rankings qualify for the goal.</p>
       <p>These are public examples. To measure your own results, choose Check my picks in Photo Scorer and complete a blind review before seeing suggestions. A full blind pass is a separate evaluation cost. This report contains only summary counts and works offline.</p>
-      <p>The AI travel study uses two held-out collections of 100 photographs. Each reference was fixed before either ranking ran. The models learned preferences on 29 different trips. The primary comparison uses SigLIP with Apple Vision. Its smaller alternative uses Curator with Apple Vision. Both rank a collection for variety. You can compare them without downloading either model.</p>
+      <p>The AI travel study uses eight collections of 100 photos from different photographers. We fixed the two original edits before scoring, then repeated the test with six new contributors. The models learned preferences on 29 other trips. The primary comparison uses SigLIP with Apple Vision. The smaller editor uses Curator with Apple Vision. You can compare them without downloading either model.</p>
       <p>The independent AI editor saw every public photo on numbered grids for two sets of four projects. The first is a subset of Photographer picks. The second is under New shoots. It had no access to the project descriptions, photographers, app ratings or choices. It supplied a fixed 30% shortlist per project. The photographers’ submissions define recall. The editor’s choices are a separate comparison.</p>
     </details>
     </div>
@@ -345,7 +345,7 @@
     data.projects=Object.assign({},...Object.keys(studies).map(key=>data[key]));
     const info = {
       travel: ['An AI editor chose ten exact photos per trip before seeing any rankings. The primary test used Travel editor · SigLIP with grouping off at 30%.',
-        'SigLIP recovered nine of ten on each trip. At ten slots it recovered five on each. These two trips measure agreement with one AI edit. In development it reached nine on 11 of 30 trips. The smaller Travel editor uses Curator.'],
+        'At 30%, SigLIP found nine of ten on both original trips and 46 of 60 across six more. Only three of the eight trips reached the goal. The reference reflects one AI editor’s taste.'],
       projects: ['Fourteen photographers submitted 153 photos from 16 published shoots. Every shoot has its own review budget.',
         'Each test uses the full set of published candidates. Photographers may have kept additional frames for themselves. These counts summarize five studies with different assignments.'],
       shoots: ['Four published assignments by three photographers. Each choice matches the exact frame submitted for the project.',
@@ -372,7 +372,9 @@
       clarke:'Les Junies',rainbird:'River walk',wright:'Cottage',cromie:'Local portraits',baskerville:'Remembered places',davis:'Malvern Hills',
       'case-a':'Decisive moment','case-b':'Promenades','case-c':'Square mile · Burns','case-e':'Square mile · Virginia',
       'trial-a':"A day in Walthamstow",'trial-b':"Bournemouth",'trial-c':"The Valley and Prideaux",'trial-d':"Gloucester to Cardiff",
-      pilot:'Eric Kim',series:'152 series',ist:'Istanbul',nyc:'New York'
+      pilot:'Eric Kim',series:'152 series',ist:'Istanbul · original',nyc:'New York · original',
+      'audit-ist-1':'Istanbul 1','audit-ist-2':'Istanbul 2','audit-ist-3':'Istanbul 3',
+      'audit-nyc-1':'New York 1','audit-nyc-2':'New York 2','audit-nyc-3':'New York 3'
     };
     const title = name => titles[name] || 'Album '+Number(name.slice(-2));
     const el = key => document.getElementById(key);
@@ -413,6 +415,14 @@
           group.label=label;
           group.append(new Option(`${label} · All`,id),
             ...Object.keys(data[id]).map(name=>new Option(title(name),name)));
+          options.push(group);
+        }
+      }else if(key==='travel'){
+        for(const [id,label,followup] of [['original','Original test',false],['audit','New contributors',true]]){
+          const group=document.createElement('optgroup');
+          group.label=label;
+          group.append(new Option(label+' · All',id),
+            ...names.filter(name=>name.startsWith('audit-')===followup).map(name=>new Option(title(name),name)));
           options.push(group);
         }
       }else{
@@ -506,7 +516,12 @@
       const chosen=el('album').value;
       const study = studies[chosen]?chosen:cohort;
       const context = (cohort==='projects' && Object.keys(studies).find(id=>data[id][chosen])) || study;
-      const rows = Object.entries(data[study]).filter(([name])=>!chosen||studies[chosen]||chosen===name);
+      const rows = Object.entries(data[study]).filter(([name])=>{
+        if(cohort==='travel' && (chosen==='audit'||chosen==='original')){
+          return name.startsWith('audit-')===(chosen==='audit');
+        }
+        return !chosen||studies[chosen]||chosen===name;
+      });
       const budget = +el('budget').value, i=budget/5, current=el('method').value;
       const method = el('group').checked ? 'grouped' : 'plain';
       const count = sum(rows,([,r])=>r.total);

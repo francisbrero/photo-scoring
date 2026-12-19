@@ -88,7 +88,7 @@ def generate(root: Path, dest: Path) -> None:
             "The AI editor chose ten pictures per trip before either ranking ran. "
             "The primary test used Travel editor · SigLIP with 30 slots per trip. "
             "It found nine on each. With ten slots it found five on each. "
-            "In development, only 11 of 30 trips reached nine within 30 slots."
+            "In the six-trip follow-up only one more trip reached nine within 30 slots."
         ),
     )
 

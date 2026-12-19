@@ -227,7 +227,17 @@ def test_travel_report_contains_only_frozen_curves_and_includes_both_editors():
     html = report.render({})
     assert "__TRAVEL__" not in html
     assert "AI travel edits" in html
-    assert sorted(trips) == ["ist", "nyc"]
+    expected = {
+        "ist": (5, 9, 22, 2),
+        "nyc": (5, 9, 23, 2),
+        "audit-ist-1": (4, 8, 39, 4),
+        "audit-ist-2": (5, 7, 56, 4),
+        "audit-ist-3": (4, 7, 46, 4),
+        "audit-nyc-1": (6, 9, 28, 2),
+        "audit-nyc-2": (3, 7, 44, 5),
+        "audit-nyc-3": (5, 8, 52, 2),
+    }
+    assert trips.keys() == expected.keys()
     for name, row in trips.items():
         assert set(row) == {"total", "picks", "shared", "union", "plain", "grouped"}
         assert (row["total"], row["picks"]) == (100, 10)
@@ -238,6 +248,9 @@ def test_travel_report_contains_only_frozen_curves_and_includes_both_editors():
                 assert len(curve["hits"]) == 20
                 assert curve["hits"][-1] == 10
         result = row["plain"][RANKERS["apple-siglip"]]
-        assert result["hits"][1] == 5 and result["hits"][5] == 9
-        assert result["needed"] == {"ist": 22, "nyc": 23}[name]
-        assert row["plain"][RANKERS["apple"]]["hits"][5] == 2
+        assert (
+            result["hits"][1],
+            result["hits"][5],
+            result["needed"],
+            row["plain"][RANKERS["apple"]]["hits"][5],
+        ) == expected[name]

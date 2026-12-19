@@ -1,4 +1,4 @@
-"""Rebuild the public development trips for the blind travel edits."""
+"""Install or verify the development trips or the separate travel audit."""
 
 import argparse
 import csv
@@ -25,6 +25,10 @@ LICENSES = {
 
 def development() -> dict[str, dict]:
     return json.loads(Path(__file__).with_name("editor-development.json").read_text())
+
+
+def audit_trips() -> dict[str, dict]:
+    return json.loads(Path(__file__).with_name("editor-audit.json").read_text())
 
 
 def links(archive: ZipFile, trip: dict) -> list[str]:
@@ -56,18 +60,21 @@ def links(archive: ZipFile, trip: dict) -> list[str]:
     return ["https://live.staticflickr.com/" + p for p in chosen]
 
 
-def folders(root: Path = ROOT) -> dict[str, tuple[Path, str]]:
-    folder, digest = BLIND["Amsterdam"]
-    result = {"ams": (Path("calibration_photos") / folder, digest)}
-    for name, trip in development().items():
+def folders(root: Path = ROOT, *, audit: bool = False) -> dict[str, tuple[Path, str]]:
+    result = {}
+    if not audit:
+        folder, digest = BLIND["Amsterdam"]
+        result["ams"] = (Path("calibration_photos") / folder, digest)
+    trips = audit_trips() if audit else development()
+    for name, trip in trips.items():
         result[name] = (root / "albums" / name, trip["collection"])
     return result
 
 
-def prepare(root: Path, *, download: bool = False) -> None:
-    """Only explicit downloads use the network. Never open either test city."""
-    trips = development()
-    targets = folders(root)
+def prepare(root: Path, *, download: bool = False, audit: bool = False) -> None:
+    """Only explicit downloads use the network. Never open an answer key."""
+    trips = audit_trips() if audit else development()
+    targets = folders(root, audit=audit)
     missing = {
         key: path
         for key, (path, _) in targets.items()
@@ -85,7 +92,8 @@ def prepare(root: Path, *, download: bool = False) -> None:
         with ZipFile(BytesIO(data)) as archive:
             for name, path in missing.items():
                 _install(path, links(archive, trips[name]), targets[name][1])
-    print(f"Verified {len(targets)} complete development trips.")
+    split = "audit" if audit else "development"
+    print(f"Verified {len(targets)} complete {split} trips.")
 
 
 if __name__ == "__main__":
@@ -93,5 +101,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--download", action="store_true", help="Install missing extra trips."
     )
+    parser.add_argument(
+        "--audit", action="store_true", help="Use the six new test contributors."
+    )
     args = parser.parse_args()
-    prepare(ROOT, download=args.download)
+    prepare(ROOT, download=args.download, audit=args.audit)

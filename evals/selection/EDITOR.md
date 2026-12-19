@@ -4,7 +4,11 @@
 
 For each unseen collection, show at most **30%** of its distinct photos and recover at least **90%** of the exact frames the assistant would choose. Use one offline method in desktop and CLI. The reference editor is the assistant in this conversation. This changes whose preferences we measure. Results against photographer choices stay separate.
 
-## Held-out result · 19 December 2026
+## Eight held-out trips · 19 December 2026
+
+**The app found 64 of my 80 picks in 240 reviews.** The original two trips reached 90%. The [six new contributors](EDITOR-AUDIT.md) brought the total to 80% recall with **three of eight** trips meeting both thresholds. Apple Vision found 25 of 80 at the same budget. With just ten slots per trip, SigLIP matched 37 of the 80 exact choices. Use the result as a first pass and keep the other photos.
+
+## Original pair · 19 December 2026
 
 **Travel editor · SigLIP reached nine of ten on both trips within 30 reviews each.** This is a pass on the two prespecified collections. A ten-photo shortlist found five of the ten on each trip. If the task is to select exactly the same ten photos, the overlap is 50%. The results measure agreement with one AI editor. They tell us little about an individual photographer’s preferences.
 
@@ -29,7 +33,7 @@ We froze the method at [c34185d](https://github.com/francisbrero/photo-scoring/c
 
 ### Explore or reproduce the test
 
-Open **Selection benchmarks → AI travel edits** in the desktop app. The report works without any model or photo downloads. Its 5% slider counts hits among all ten picks, while the first numeric column above counts only the strongest five. Alternate budgets, grouping and method comparisons are exploratory.
+Open **Selection benchmarks → AI travel edits** in the desktop app. The report starts on all eight trips. Choose **Original test · All** to see just the original pair. It works without any model or photo downloads. Its 5% slider counts hits among all ten picks, while the first numeric column above counts only the strongest five. Alternate budgets, grouping and method comparisons are exploratory.
 
 To rerun the model, [prepare the original albums](ALBUMS.md) and [install the native runtime and weights](../../README.md#travel-editor). Commands run from the project root. Default evaluation files live under `build/recall-lab/editor`, separate from the desktop review history.
 
@@ -38,9 +42,10 @@ uv run --offline --frozen --extra siglip python -m evals.selection.editor --back
 uv run --offline --frozen python -m evals.selection.editor --backend apple --test
 ```
 
-To regenerate the report data, install the smaller Curator weights too. Both optional runtimes are needed for a cold cache.
+To regenerate all eight report curves, install the smaller Curator weights too. Both optional runtimes are needed for a cold cache.
 
 ```sh
+uv run --frozen python -m evals.selection.editor_albums --audit --download
 uv run --offline --frozen --extra siglip --extra curator python -m evals.selection.editor_report > build/recall-lab/editor/travel.json
 diff -u evals/selection/editor-results.json build/recall-lab/editor/travel.json
 ```

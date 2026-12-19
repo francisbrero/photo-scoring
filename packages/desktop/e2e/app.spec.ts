@@ -456,7 +456,7 @@ test('desktop opens a folder, scores locally and shows the full review', async (
   }
 });
 
-test('AI travel edits compare two unseen trips offline and keep other studies separate', async () => {
+test('AI travel edits show all eight trips and distinguish the original test from the audit', async () => {
   const app = await launchDesktop(test.info());
   try {
     const window = await app.firstWindow();
@@ -464,11 +464,17 @@ test('AI travel edits compare two unseen trips offline and keep other studies se
     const report = window.frameLocator('iframe[title="Selection results"]');
     await report.getByRole('button', { name: 'AI travel edits' }).click();
     await expect(report.locator('#method')).toHaveValue('Travel editor · SigLIP');
+    await expect(report.locator('#hits')).toContainText('64 of 80 found');
+    await expect(report.locator('#verdict')).toContainText('3 of 8 collections');
+    await window.screenshot({ path: test.info().outputPath('ai-edits.png'), scale: 'css' });
+    await report.locator('#album').selectOption('audit');
+    await expect(report.locator('#hits')).toContainText('46 of 60 found');
+    await expect(report.locator('#verdict')).toContainText('1 of 6 collections');
+    await report.locator('#album').selectOption('original');
     await expect(report.locator('#hits')).toContainText('18 of 20 found');
     await expect(report.locator('#verdict')).toContainText('2 of 2 collections');
     await expect(report.locator('#collections')).toContainText('Istanbul');
     await expect(report.locator('#collections')).toContainText('New York');
-    await window.screenshot({ path: test.info().outputPath('ai-edits.png'), scale: 'css' });
     await report.locator('#album').selectOption('nyc');
     await report.locator('#method').selectOption('Apple Vision');
     await expect(report.locator('#hits')).toContainText('2 of 10 found');

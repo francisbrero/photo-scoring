@@ -8,7 +8,7 @@ from zipfile import ZipFile
 
 import pytest
 
-from evals.selection import editor, editor_albums
+from evals.selection import editor, editor_albums, editor_audit
 
 
 IDS = [f"{i:03}" for i in range(1, 101)]
@@ -84,6 +84,45 @@ def test_repeat_edit_does_not_replace_the_primary_reference():
     for numbers in repeated.values():
         editor.reference(IDS, numbers)
     assert sum(len(set(row) & set(repeated[k])) for k, row in original.items()) == 194
+
+
+def test_extra_contributors_stay_out_of_training_and_original_tests():
+    extra = editor_albums.audit_trips()
+    extra_keys = editor.audit_choices()
+    test = editor.choices(test=True)
+    repeat = editor.audit_choices(repeat=True)
+    assert set(extra) == set(extra_keys) == set(editor_albums.folders(audit=True))
+    assert len(extra) == 6 and set(extra).isdisjoint(editor.choices())
+    assert set(repeat) == set(test) == {"ist", "nyc"}
+    assert sorted(len(set(repeat[k]) & set(test[k])) for k in repeat) == [4, 6]
+    trips = [*editor_albums.development().values(), *extra.values()]
+    assert len({t["credit"] for t in trips}) == len(trips)
+    ids = [t["collection"] for t in trips]
+    ids.extend(digest for _, digest in editor.BLIND.values())
+    assert len(set(ids)) == len(ids)
+    for row in [*extra_keys.values(), *repeat.values()]:
+        editor.reference(IDS, row)
+
+
+def test_audit_ranks_every_trip_before_accessing_answers(tmp_path, monkeypatch):
+    trips = {"ist": [SimpleNamespace(image_id=h) for h in IDS]}
+    completed = []
+    monkeypatch.setattr(editor_audit, "inputs", lambda test: trips if test else {})
+
+    def rank(root, items, backend, criterion):
+        assert root == tmp_path and dict(items) == trips and criterion == "keepers"
+        completed.append(backend)
+        return {"ist": IDS if backend == "apple-siglip" else IDS[::-1]}
+
+    def read(repeat):
+        assert repeat and completed == ["apple-siglip", "apple"]
+        return {"ist": TEN}
+
+    monkeypatch.setattr(editor_audit, "rank_collections", rank)
+    monkeypatch.setattr(editor_audit, "audit_choices", read)
+    results = editor_audit.run(tmp_path, repeat=True)
+    assert results["apple-siglip"]["ist"]["hits"] == 10
+    assert results["apple"]["ist"]["hits"] == 0
 
 
 def test_conditional_choice_fit_uses_only_the_remaining_frames():

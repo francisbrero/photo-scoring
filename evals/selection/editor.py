@@ -14,14 +14,7 @@ from .editor_albums import ROOT, folders
 from .ranking import rank_collections
 
 
-def inputs(test: bool = False) -> dict[str, list[ImageRecord]]:
-    targets = folders()
-    if test:
-        targets = {}
-        for key, city in (("ist", "Istanbul"), ("nyc", "New York")):
-            folder, digest = BLIND[city]
-            targets[key] = (Path("calibration_photos") / folder, digest)
-
+def load_trips(targets: dict[str, tuple[Path, str]]) -> dict[str, list[ImageRecord]]:
     result = {}
     seen = set()
     for name, (directory, digest) in targets.items():
@@ -35,8 +28,23 @@ def inputs(test: bool = False) -> dict[str, list[ImageRecord]]:
     return result
 
 
+def inputs(test: bool = False) -> dict[str, list[ImageRecord]]:
+    if not test:
+        return load_trips(folders())
+    targets = {}
+    for key, city in (("ist", "Istanbul"), ("nyc", "New York")):
+        folder, digest = BLIND[city]
+        targets[key] = (Path("calibration_photos") / folder, digest)
+    return load_trips(targets)
+
+
 def choices(test: bool = False) -> dict[str, list[int]]:
     filename = "editor-test.json" if test else "editor-choices.json"
+    return json.loads(Path(__file__).with_name(filename).read_text())
+
+
+def audit_choices(*, repeat: bool = False) -> dict[str, list[int]]:
+    filename = "editor-test-repeat.json" if repeat else "editor-audit-choices.json"
     return json.loads(Path(__file__).with_name(filename).read_text())
 
 

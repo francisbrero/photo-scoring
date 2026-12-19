@@ -1,4 +1,4 @@
-"""Reproduce the two public travel curves for the offline selection report."""
+"""Reproduce the public travel curves for the offline selection report."""
 
 import argparse
 from pathlib import Path
@@ -7,17 +7,22 @@ from photo_score.storage.cache import Cache
 from photo_score.triage.comparison import RANKERS
 from photo_score.triage.selection import prioritize_groups, visual_groups
 
-from .editor import choices, inputs, reference
-from .editor_albums import ROOT
+from .editor import audit_choices, choices, inputs, load_trips, reference
+from .editor_albums import ROOT, folders
 from .ranking import rank_collections
 from .snapshot import serialize, snapshot
 
 METHODS = ("apple-siglip", "apple-editor", "apple", "curator", "apple-highlights")
 
 
-def orders(root: Path) -> dict:
+def orders(root: Path, *, include_audit: bool = False) -> dict:
     """Rank the full test split with each method before opening any edits."""
     trips = inputs(test=True)
+    if include_audit:
+        trips.update(load_trips(folders(audit=True)))
+        ids = [p.image_id for photos in trips.values() for p in photos]
+        if len(set(ids)) != len(ids):
+            raise ValueError("A photo belongs to more than one test trip.")
     by_method = {
         RANKERS[mode]: rank_collections(root, trips.items(), mode, "keepers")
         for mode in METHODS
@@ -36,8 +41,8 @@ def orders(root: Path) -> dict:
 
 
 def collect(root: Path) -> dict:
-    ranked = orders(root)
-    labels = choices(test=True)
+    ranked = orders(root, include_audit=True)
+    labels = choices(test=True) | audit_choices()
     if ranked.keys() != labels.keys():
         raise ValueError("Missing or unexpected travel edit.")
     return {

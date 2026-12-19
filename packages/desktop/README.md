@@ -99,7 +99,7 @@ Choose a row in **Review by folder** to inspect that shortlist. Open every folde
 
 ### Check a shortlist against your picks
 
-Choose **Selection benchmarks → AI travel edits** to see how the two travel editors did on Istanbul and New York. Move the review slider or choose one city to see how many exact picks each method finds. The counts ship with the app.
+Choose **Selection benchmarks → AI travel edits** to compare eight trips. Travel editor · SigLIP recovered 64 of 80 choices within the 30% budget. Three trips reached 90%. Use the collection menu to compare the original two trips with six new contributors or inspect a single trip. The counts ship with the app.
 
 The [automated benchmark](../../docs/plans/keeper-recall.md) compares the app with an independent AI editor. You can also measure agreement with your own choices. Run this optional check before looking at the app’s suggestions. Click **Check my picks** next to **Triage** in the top right, on the welcome screen or in your library. The test starts with the open folder. Use **Browse** to select a different collection. The two ways to provide your picks appear directly below the folder.
 
