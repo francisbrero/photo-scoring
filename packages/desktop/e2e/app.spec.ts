@@ -79,8 +79,12 @@ test('a scored folder shortlists exactly the library order, including custom wei
       const cards = window.locator('main button[title]:has(img)');
       const expected = await cards.evaluateAll((items) => items.map((card) => card.getAttribute('title')));
       const scores = await cards.locator('data').allTextContents();
+      const values = await cards.locator('data').evaluateAll((items) =>
+        items.map((item) => item.getAttribute('value')),
+      );
       expect(expected).toHaveLength(10);
       expect(scores).toHaveLength(10);
+      expect(values.every((value) => value && Number.isFinite(Number(value)))).toBe(true);
       expect(scores[0]).toMatch(/^\d+\.\d$/);
       orders.push(expected);
       await window.getByTitle('Triage Photos').click();
@@ -88,13 +92,25 @@ test('a scored folder shortlists exactly the library order, including custom wei
       await expect(triage.getByText(/Highest scores first/)).toContainText(weight + '% aesthetic');
       await triage.getByRole('button', { name: 'Top 5%' }).click();
       await expect(triage.getByLabel('Triage mode')).toHaveValue('library');
-      await triage.getByRole('button', { name: 'Top 30%' }).click();
-      await triage.getByRole('button', { name: 'Start Triage' }).click();
-      await expect(triage.getByText('3 of 3 selected')).toBeVisible({ timeout: 20000 });
       const picks = triage.locator('button[aria-pressed][aria-label]');
-      expect(await picks.evaluateAll((cards) => cards.map((c) => c.getAttribute('aria-label'))))
-        .toEqual(expected.slice(0, 3));
-      expect(await picks.locator('data').allTextContents()).toEqual(scores.slice(0, 3));
+      // Check the whole order as well as a shorter prefix. A rounded score or
+      // a cutoff-dependent rerank can otherwise hide differences below the fold.
+      for (const count of [10, 3]) {
+        if (count === 10) {
+          await triage.getByLabel('Number or percentage to keep').fill('10');
+        } else {
+          await triage.getByRole('button', { name: 'New Triage' }).click();
+          await triage.getByRole('button', { name: 'Top 30%' }).click();
+        }
+        await triage.getByRole('button', { name: 'Start Triage' }).click();
+        await expect(triage.getByText(`${count} of ${count} selected`)).toBeVisible({ timeout: 20000 });
+        const names = await picks.evaluateAll((items) => items.map((c) => c.getAttribute('aria-label')));
+        const ratings = picks.locator('data');
+        expect(names).toEqual(expected.slice(0, count));
+        expect(await ratings.allTextContents()).toEqual(scores.slice(0, count));
+        expect(await ratings.evaluateAll((items) => items.map((item) => item.getAttribute('value'))))
+          .toEqual(values.slice(0, count));
+      }
       const overlap = triage.getByRole('region', { name: 'Library comparison' });
       await expect(overlap).toHaveCount(0);
       if (weight === 60) {
