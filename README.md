@@ -4,6 +4,8 @@ Turn a folder of photos into a shortlist. Review the strongest frames, inspect s
 
 **Testing a shoot for the first time?** In the [desktop app](packages/desktop/README.md#check-a-shortlist-against-your-picks), choose **Check my picks** before scoring the folder. Supply exact copies of your keepers or mark them blind. A 30% shortlist missed many of the photographers’ choices on our [public tests](evals/selection/REPORT.md#four-new-shoots). Keep the originals and use **Create shortlist** for a first pass.
 
+For a practice run, [prepare three blind travel albums](evals/selection/ALBUMS.md). Use Amsterdam to choose settings and keep Istanbul and New York separate for testing.
+
 ## Start in your browser
 
 Use Node.js 22.12 or newer and npm. From the repository root, run

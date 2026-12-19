@@ -24,6 +24,8 @@ The 16-shoot summary combines studies conducted at different times. Some were us
 
 ### Next personal test
 
+The [three blind travel albums](../../evals/selection/ALBUMS.md#personal-workflow) provide a practice run with 100 images apiece. Choose settings on Amsterdam and reserve Istanbul and New York for separate tests. The [public replays](../../evals/selection/ALBUMS.md#results-on-the-other-two-collections) use different people and photos. Their results cannot establish personal recall.
+
 1. Use **Check my picks** on a fresh collection. Provide previously chosen original copies or complete a blind pass. Start with Apple Vision at 30%, grouping off, on supported Macs. It requires no download. For a second opinion, install Curator and include it in the comparison.
 2. Record the initial verdict, exact missed frames and minimum review length. Check whether misses are mainly the wrong frame from a burst, a distinct moment that never appeared, or an unscored file. **Gained / lost** reveals what another ranking would change. Count any extra photos opened.
 3. Use **Save test summary** to record the actual primary method, initial matches, preview state and review cost of each shoot. Save the summary after opening every folder. It numbers the shoots in display order and excludes names, paths and photo IDs. The CLI equivalent `--test-summary ./keeper-test.txt` includes extra photos already reviewed in the same desktop test. The CLI cannot check previews or detect viewing outside Photo Scorer.

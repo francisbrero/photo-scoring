@@ -2,10 +2,23 @@
 
 Use the [Hacettepe Visual Storygraphs summary set](https://hucvl.github.io/visual-storygraphs/) for local evaluation. Each of the five available albums contains 100 photographs from one contributor. We excluded the Flickr Paris album because the first, middle and last URLs tested returned 404. The Paris night shoot below comes from a different source. Keep all photographs, per-photo IDs, decisions, rankings and caches local. The photos are already a selection from a trip. A blind review here measures editing preferences on someone else's pictures. A fresh personal shoot remains the test of personal recall.
 
+## Prepare the photos
+
+From the repository root, run the first command once to download the three albums (about 60 MiB). The second command checks them offline at any time. If the numbered folders are already present, only the check is needed.
+
+```sh
+uv run --frozen python -m evals.selection.albums
+uv run --frozen --offline python -m evals.selection.albums --verify-only
+```
+
+Each folder under `calibration_photos/` has 100 photos. Open **01-Amsterdam** first. The [installer](albums.py) reads only the city lists in the pinned [study archive](https://hucvl.github.io/visual-storygraphs/summary-set.zip). It retrieves the original JPEG bytes at the listed size from Flickr, checks the complete set of content hashes and publishes each album only after verification. If a link expires or the bytes change, keep any previously verified copy. The installer leaves existing folders alone and rejects changed sets. It never scores photos or reads the app database.
+
+Append `--public` to either command for the separate Tokyo and Venice inputs in `build/recall-lab/public/`. The installer supplies only travel photographs. The Paris crops, keeper folders, reports and local start page are separate research artifacts.
+
 ## Personal workflow
 
-1. Open **Check my picks** on Amsterdam before seeing any rankings. Choose **Blind review**. Keep the photos you would want from the trip, with no quota. Seal the complete set of decisions before scoring. The blind pass creates the reference and costs a full review.
-2. Use Amsterdam to choose a single method and burst setting. Record both before opening either test. Use **Top 30%**. Each set has 30 slots, with no transfer between albums.
+1. In the [desktop app](../../packages/desktop/README.md#check-a-shortlist-against-your-picks) open **Check my picks** before seeing any rankings. Choose **Browse**, select **01-Amsterdam** and start **Blind review**. Use **K** to keep, **P** to pass or **Backspace** to reconsider. Pick the photos you genuinely want, with no quota. Finish with **Seal choices** before scoring. The blind pass creates the reference and costs a full review.
+2. Start Amsterdam with Apple Vision on supported Macs, burst grouping off, and **Top 30%**. Leave the built-in comparisons enabled. Use **Compare saved rankings** to choose a single method, criterion and burst setting. Record them before opening either test. Each set has 30 slots, with no transfer between albums.
 3. Repeat the blind pass and use those same settings on Istanbul and New York separately. Save each test summary after all 30 previews load. Only initial matches count. An extra frame costs a review. A passing test requires at least ceil(0.90 × number kept) exact original matches on **each** album in budget. Keep any infeasible or failed tests in the results.
 
 No ranking or external pick lists are supplied for these three albums. They were checked for file integrity, duplicate content and cross-album overlap. Filenames are three-digit numbers assigned in ascending SHA-256 order without using selections.
@@ -43,3 +56,44 @@ On Tokyo, each of 20 people chose ten photos. The 200 choices can include the sa
 | Technical quality | 87 | 43.5% | 83.95 |
 
 The rule selects **Technical quality** (Quick, quality criterion, no grouping) for both tests. Keep Apple Vision as the control. This decision applies only to the public experiment. Personal calibration is separate. The local decision file has SHA-256 `b97078e7d12c81d2769145e21f0568babe56ab350a9f3a86ed8f3bafdc9cfcd0`.
+
+### Results on the other two collections
+
+**Neither method reached the goal consistently.** On Venice, Technical quality recovered more of the reviewers’ choices. On Paris, it missed 40 of the photographer’s 47 selections. A uniformly random ordering would average 30% recall in Venice and 29.73% in Paris.
+
+| Collection and method | Reviews | Hits | Misses | Recall | Precision | Reviews to 90% | People reaching 90% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Venice · Technical quality | 30/100 | 124/200 | 76 | 62% | 20.67% | 61.8 | 1/20 |
+| Venice · Apple Vision | 30/100 | 58/200 | 142 | 29% | 9.67% | 75.25 | 0/20 |
+| Paris night · Technical quality | 55/185 | 7/47 | 40 | 14.89% | 12.73% | 171 | 0/1 |
+| Paris night · Apple Vision | 55/185 | 8/47 | 39 | 17.02% | 14.55% | 170 | 0/1 |
+
+For Venice the review count is per person. Hits sum across 20 ten-photo summaries of one album. Precision and reviews to 90% are means across people. The primary method recovered between four and nine photos per person. For the other settings, Travel highlights matched 58 choices, Quick Portfolio 85 and Quick Standout 92. None passed for any reviewer. The task in the [original study](https://hucvl.github.io/visual-storygraphs/) was to summarize a trip.
+
+For Paris the [photographer’s working selection](https://sixsnailsfromburgundy.wordpress.com/category/assignments/assignment-1-square-mile/assignment-1-resources/) shows 48 labeled thumbnails. One is a second treatment of a selected exposure. All 48 captions agree with the closest of the 185 inputs by grayscale correlation after undoing rotation. The lowest match was 0.9947. That leaves 47 distinct choices and a target of 43. Travel highlights found 8, Quick Portfolio 13 and Quick Standout 15. Motion blur features prominently in these choices. Technical quality is a poor guide to this edit. The 315 × 209 pixel crops include processing and cannot measure full-resolution focus.
+
+### Local replay
+
+On the machine with the prepared research files, open **Check my picks**, then **Browse** for the input folder and **Choose keeper folder** for the matching reference below. All paths are relative to `build/recall-lab/`. Select **Local estimates**, **Technical quality**, **Top 30%**, with **Show one per burst first** off. Repeat with Apple Vision to check the control.
+
+| Input | Keeper folder | Technical quality | Apple Vision |
+| --- | --- | ---: | ---: |
+| `public/Tokyo` | `keepers/Tokyo-reviewer-01` | 2/10 | 4/10 |
+| `public/Venice` | `keepers/Venice-reviewer-01` | 7/10 | 2/10 |
+| `public/Paris-night` | `keepers/Paris-night` | 7/47 | 8/47 |
+
+The two ten-photo replays use the first person in each source file for convenience. The main results use all 20. On all six replays, the packaged desktop app loaded every shortlisted preview in the frozen order. The CLI returned the same files, hits and minimum review length. No input went unscored. The following example replays Venice with an independent cache and a new output directory.
+
+```sh
+work=$(mktemp -d)
+lab="$PWD/build/recall-lab"
+HOME="$work" ./build/arm64-cli/bin/photo-score triage \
+  -i "$lab/public/Venice" --keepers "$lab/keepers/Venice-reviewer-01" \
+  --backend quick --criteria quality --top 30% \
+  -o "$work/shortlist" --test-summary "$work/summary.txt"
+cat "$work/summary.txt"
+```
+
+To check the complete public experiment on that machine, run `./build/arm64-cli/bin/python build/recall-lab/replay.py`. It checks the input and answer digests, reads all 41 selections from the three public collections and recomputes results from the saved rankings. Add `--rerank` to regenerate all five rankings in an empty temporary cache. It flags changes in order before comparing with the answers. On the original Mac, a second run reproduced all 15 orders exactly.
+
+After inspecting these results, use Tokyo, Venice and Paris for regression tests. Fresh independent selections are still required to measure personal recall.
