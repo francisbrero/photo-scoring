@@ -1,0 +1,27 @@
+{
+  "dense": {
+    "trial-a": "922e3fd777a0270e5f855339ee06706035faf6e37c68bbcec671ca71d7d9edbd",
+    "trial-b": "864986e2a84b318d43b37e220226f08cb2e0b2707385badb768b7c11eb3207d8",
+    "trial-c": "f3f99d09206b521d0f69ac2d1fc5e1b2a213cd13b44cfeb2bb62dfa0ec522023",
+    "trial-d": "a8401ce92fc0427705a67b3298711b5eeae10e87e2b8bc30d39bb8e50ecaa648"
+  },
+  "holdout": {
+    "album_02": "9bc8d7b5d3173029885ac50b488a7c72ec5dbd7cfea1b7b6a05cac2187807d42",
+    "album_04": "c1be8383279bba1088727b807ffce84d301ce9b9d04aed60a4ab154bc22ab012",
+    "album_08": "1e5c7001507e64dabf5a35f0f805859d355a9067a74d83a4236cf054c4003137",
+    "album_10": "63184342c70fd016728d50e22fe8f37572fe1506719125d5aed90acb915a345c",
+    "album_11": "3e6cee8d290e59fee1e48f37c035130d363e40b64a34154c31c01baf0d8dc7ae",
+    "album_12": "f15da325c496b8dd0a2751abe8cd552bcce4eef6cb61b88af13c957b294da356",
+    "album_14": "e88dcaeaea43bc65676532ba8fff4dda03ea81cb6af8b9ec501411f6eddc559e"
+  },
+  "later": {
+    "caldwell": "fb34473e0f8c6874c03fb2db0e2a50967d505c11f9d936a42eee0cdebda625ec",
+    "davis": "22c35d8886178e9d4b2103d13ae21915a7b4cfacf555268ee8193fba02d63ca2"
+  },
+  "profile": {
+    "ballot": "a1320ce934cab96a7d4cbc686a3f02735dbc97f314103c605b4c01ce088b4a2f",
+    "shadow": "7c1ddfaafad3d6575817ceab91204db3ea3dc6fe8e8c85e7d176ac5310d81acd",
+    "studio": "da3ebab2dbe4e1c72cb52be6f4f2152315a63728f0d0d36eb9b2fce5f894ac63",
+    "town": "4d1c9667458c48c3cdf6d8aed82e4664ae7becc69bcfa129d44d811f517a97f5"
+  }
+}
