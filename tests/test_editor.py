@@ -1,6 +1,8 @@
 """Verify the travel editor protocol without weights, photos or network access."""
 
+import json
 from io import BytesIO
+from pathlib import Path
 from types import SimpleNamespace
 from zipfile import ZipFile
 
@@ -70,6 +72,17 @@ def test_development_manifest_and_cell_numbers():
     )
     for numbers in picks.values():
         assert len(editor.reference(IDS, numbers)) == 10
+
+
+def test_repeat_edit_does_not_replace_the_primary_reference():
+    original = editor.choices()
+    repeated = json.loads(
+        Path(editor.__file__).with_name("editor-repeat.json").read_text()
+    )
+    assert repeated.keys() == original.keys()
+    for numbers in repeated.values():
+        editor.reference(IDS, numbers)
+    assert sum(len(set(row) & set(repeated[k])) for k, row in original.items()) == 100
 
 
 def test_sources_require_the_recorded_photographer_and_licence():

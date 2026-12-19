@@ -52,6 +52,14 @@ The six complete trips were Paris, Tokyo, Venice and a second set from the same 
 
 The best of these rules found 75% of the picks and averaged 25% precision. Only one trip passed. From this point on, all fifteen trips are development data. Keep the two original tests separate.
 
+### Would another blind edit pick the same ten?
+
+A second instance of the same assistant, in a fresh conversation with the same brief, chose ten from each of the fifteen trips. It saw the photos in a different order with no access to the first edit or app rankings. We displayed two sheets of 50 per trip, then converted the [second choices](editor-repeat.json) back to the original cell numbers.
+
+The edits shared **100 of 150 exact frames**. Counts by trip were 6, 5, 9, 6, 8, 5, 4, 10, 7, 6, 6, 8, 4, 8 and 8. Of the original 75 strongest picks, 46 made the second top five and 58 appeared anywhere in the second ten. This compares two ten-photo edits. It sets no ceiling on what a 30-photo shortlist can cover. Keep the first edit as the evaluation reference even when using both edits of other trips to train a ranking.
+
+For the second presentation, number the trips `01` through `15` in manifest order starting with Amsterdam. Sort the zero-based frame indices by the SHA-256 digest of `repeat-1/{two-digit trip}/{index}` encoded as UTF-8. Number the resulting cells 1 through 100.
+
 ## Reproduce the development control
 
 The [source manifest](editor-development.json) credits each contributor and identifies the published city album and licence in the [Hacettepe archive](https://hucvl.github.io/visual-storygraphs/). For the fourteen extra albums, sort eligible Flickr paths by their SHA-256 digest. The zero-based exclusions record unavailable or duplicate frames at collection time. Refuse changes to the complete set of 100 distinct photos. The [choices](editor-choices.json) use **one-based** positions in ascending order of the content hash. The strongest five come first. The photo files and caches stay outside Git.
