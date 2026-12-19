@@ -26,6 +26,29 @@ The groups fixed in `11dcae8` matched the test digest. The new rule linked three
 
 These are links between frames, independent of which one is ranked first. The photographer may want both. A different photograph appearing in the first 30% can also displace a keeper. Keep grouping optional and charge every extra frame the reviewer opens.
 
+## Does grouping recover more exact picks?
+
+**Grouping covered more scenes without a consistent gain in winners.** In 148 slots, Apple Vision covered 84 series with the reframe rule, up from 66 with grouping off. Both orders recovered 48 of the 152 crowd winners. At 24 slots, Travel highlights already covered 24 different scenes, yet found only nine winners.
+
+This follow-up used the same 494 test photos. It is an exploratory stress test. We ranked the unmarked images once per method on macOS 26.7.3 arm64. Only the grouping step received the simulated time. The table counts the exact winning frame from each series and the number of different series seen, whether or not the winner appeared. The last column gives the number of reviews required to reach 137 winners.
+
+| Ranking | Grouping | Winners in 24 | Series in 24 | Winners in 148 | Series in 148 | To 90% |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Local estimate · Portfolio | Off | 9 | 17 | 52 | 68 | 431 |
+| | No camera times | 9 | 17 | 51 | 70 | 424 |
+| | Same time, previous rule | 8 | 18 | 48 | 72 | 448 |
+| | Same time, with reframes | 6 | 18 | 47 | 86 | 429 |
+| Apple Vision | Off | 9 | 15 | 48 | 66 | 407 |
+| | No camera times | 8 | 16 | 49 | 68 | 419 |
+| | Same time, previous rule | 8 | 16 | 52 | 72 | 427 |
+| | Same time, with reframes | 10 | 17 | 48 | 84 | 422 |
+| Travel highlights | Off | 9 | 24 | 48 | 66 | 407 |
+| | No camera times | 9 | 24 | 49 | 68 | 419 |
+| | Same time, previous rule | 9 | 24 | 52 | 72 | 427 |
+| | Same time, with reframes | 9 | 24 | 47 | 84 | 422 |
+
+We recorded the full twelve orders before measuring them. Their combined SHA-256 digest is `e6f8f00570c258f4fa3346125194e4291001f4cc5ed81d06c72eddc9957582cb`. Apple scores may vary with the system version and architecture. The untimed rows reproduce the earlier [burst check](README.md#test-results) for both Local estimate and Apple Vision. No run approached the 137 winners required in 148 slots.
+
 ## Rule in 0.5.6
 
 Keep every match from the original pairwise test. Also consider photos made at most 15 seconds apart, using the original EXIF camera time. Require the existing aspect and regional chroma checks. Skip the additional check if either photograph lacks a camera time.
@@ -42,4 +65,11 @@ uv run --frozen --offline python -m evals.bursts.grouping "$WORK/test" --split t
 uv run --frozen --offline python -m evals.bursts.grouping "$WORK/test" --split test
 ```
 
-The freeze step reads no reference. The benchmark never writes image metadata or modifies the score cache.
+The freeze step reads no reference. Group prediction never writes image metadata or modifies the score cache.
+
+On macOS 15 or later, include `--selection` to compute all twelve display orders. This adds local scores and fingerprints to `$WORK/test/eval.db`. Save both digests before opening the reference and check they match in the second run.
+
+```sh
+uv run --frozen --offline python -m evals.bursts.grouping "$WORK/test" --split test --selection --freeze
+uv run --frozen --offline python -m evals.bursts.grouping "$WORK/test" --split test --selection
+```

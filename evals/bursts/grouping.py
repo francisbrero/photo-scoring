@@ -9,9 +9,12 @@ from math import comb
 from pathlib import Path
 from unittest.mock import patch
 
-from evals.selection.ranking import opaque_photos
+from evals.selection.ranking import opaque_photos, rank_collections
+from photo_score.storage.cache import Cache
 from photo_score.triage import groups
+from photo_score.triage.selection import prioritize_groups, visual_groups
 
+from .__main__ import measure
 from .prepare import COLLECTION_IDS, REFERENCE_SHA256, index
 
 
@@ -61,21 +64,77 @@ def counts(stacks: list[list[str]], scenes: list[dict]) -> dict[str, int]:
     }
 
 
-def run(root: Path, split: str, *, freeze: bool) -> dict:
+def ranking_orders(
+    root: Path, split: str, predictions: dict[str, list[list[str]]]
+) -> dict[str, dict[str, list[str]]]:
+    """Reorder each full, untimed ranking using the same four grouping policies."""
+    size = sum(map(len, predictions["reframes"]))
+    photos = opaque_photos(root, COLLECTION_IDS[split], size)
+    original = visual_groups(photos, Cache(root / "eval.db"))
+    policies = {"no_clock": original, **predictions}
+    ids = {p.image_id for p in photos}
+    orders = {}
+    for label, backend, criterion in (
+        ("Library", "quick", "portfolio"),
+        ("Apple Vision", "apple", "keepers"),
+        ("Travel highlights", "apple-highlights", "keepers"),
+    ):
+        order = rank_collections(root, [("all", photos)], backend, criterion)["all"]
+        if len(order) != size or set(order) != ids:
+            raise ValueError(f"{label} needs a complete ranking for this comparison.")
+        orders[label] = {"ungrouped": order}
+        for policy, stacks in policies.items():
+            orders[label][policy] = prioritize_groups(order, stacks)[0]
+    return orders
+
+
+def selection_counts(order: list[str], scenes: list[dict]) -> dict:
+    """Report exact winners separately from distinct series at each cutoff."""
+    report = measure(scenes, order, [])
+    short = set(order[: len(order) // 20])
+    return {
+        "reviews_5": len(short),
+        "hits_5": sum(
+            frame["rank"] == 1 and frame["id"] in short
+            for scene in scenes
+            for frame in scene["candidates"]
+        ),
+        "series_5": sum(
+            any(frame["id"] in short for frame in scene["candidates"])
+            for scene in scenes
+        ),
+        "reviews_30": report["reviewed"],
+        "hits_30": report["hits"],
+        "series_30": report["scenes_reviewed"],
+        "to_90": report["to_90"],
+    }
+
+
+def run(root: Path, split: str, *, freeze: bool, selection: bool = False) -> dict:
     predictions = predict(root, split)
     digest = hashlib.sha256(
         json.dumps(predictions, sort_keys=True).encode()
     ).hexdigest()
+    result: dict = {"digest": digest}
+    orders = {}
+    if selection:
+        orders = ranking_orders(root, split, predictions)
+        result["orders_digest"] = hashlib.sha256(
+            json.dumps(orders, sort_keys=True).encode()
+        ).hexdigest()
     if freeze:
-        return {"digest": digest}
+        return result
     labels = (root / "private" / "reference.json").read_bytes()
     if hashlib.sha256(labels).hexdigest() != REFERENCE_SHA256[split]:
         raise ValueError("The reference file does not match this split.")
     scenes = json.loads(labels)["scenes"]
-    return {
-        "digest": digest,
-        **{key: counts(rows, scenes) for key, rows in predictions.items()},
-    }
+    result.update({key: counts(rows, scenes) for key, rows in predictions.items()})
+    if orders:
+        result["selection"] = {
+            label: {k: selection_counts(v, scenes) for k, v in policies.items()}
+            for label, policies in orders.items()
+        }
+    return result
 
 
 if __name__ == "__main__":
@@ -85,5 +144,11 @@ if __name__ == "__main__":
     parser.add_argument(
         "--freeze", action="store_true", help="Hash groups without the key."
     )
+    parser.add_argument(
+        "--selection",
+        action="store_true",
+        help="Also rank with local estimates, Apple Vision and Travel highlights (macOS 15+).",
+    )
     args = parser.parse_args()
-    print(json.dumps(run(args.root, args.split, freeze=args.freeze), indent=2))
+    result = run(args.root, args.split, freeze=args.freeze, selection=args.selection)
+    print(json.dumps(result, indent=2))
