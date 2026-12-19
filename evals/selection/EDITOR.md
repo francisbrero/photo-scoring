@@ -37,3 +37,17 @@ The first nine trips include Amsterdam and eight separate contributors to [Hacet
 Each learned ranking held out one complete trip and fitted a logistic regression to the other eight. Use a single binary target for all ten picks. Standardize the Curator rating, center the Curator and Vision vectors and divide each centered block by its root mean squared length within the trip. Concatenate the three blocks. Fit with L2 regularization and C = 1. For variety, standardize logits and greedily subtract up to 0.6 for the closest match to an earlier choice. Use the mean cosine across the two uncentered visual vectors, with a linear penalty from 0.75 to 1. Treat the results as exploratory because we tried multiple features and penalties on these trips.
 
 For the next development check, fit this first rule once to all nine trips. Predict on the next two available contributors per development city, or one if only one remains. Report it before fitting on these additional labels. Keep Istanbul and New York sealed throughout development.
+
+### First rule on six more trips
+
+The six complete trips were Paris, Tokyo, Venice and a second set from the same three cities. No further Amsterdam contributor had 100 available photos under these criteria. Each trip supplied ten choices before scoring. The nine-trip fit stayed fixed for this check.
+
+| Method | Hits by trip at 30 | Total | Trips reaching 9 | Overlap at 5 | Hits in 10 | Total frames to ninth pick |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Apple Vision | 4, 6, 2, 5, 5, 1 | 23/60 | 0/6 | 2/30 | 9/60 | 474 |
+| Travel highlights | 4, 6, 2, 5, 5, 1 | 23/60 | 0/6 | 2/30 | 10/60 | 474 |
+| Curator | 6, 5, 5, 6, 6, 5 | 33/60 | 0/6 | 6/30 | 16/60 | 407 |
+| First rule | 6, 7, 7, 7, 5, 9 | 41/60 | 1/6 | 11/30 | 23/60 | 269 |
+| First rule with variety | 6, 7, 7, 8, 7, 10 | 45/60 | 1/6 | 12/30 | 23/60 | 264 |
+
+The best of these rules found 75% of the picks and averaged 25% precision. Only one trip passed. From this point on, all fifteen trips are development data. Keep the two original tests separate.
