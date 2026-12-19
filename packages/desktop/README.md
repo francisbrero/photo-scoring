@@ -99,6 +99,8 @@ Choose a row in **Review by folder** to inspect that shortlist. Open every folde
 
 ### Check a shortlist against your picks
 
+Choose **Selection benchmarks → AI travel edits** to see how the two travel editors did on Istanbul and New York. Move the review slider or choose one city to see how many exact picks each method finds. The counts ship with the app.
+
 The [automated benchmark](../../docs/plans/keeper-recall.md) compares the app with an independent AI editor. You can also measure agreement with your own choices. Run this optional check before looking at the app’s suggestions. Click **Check my picks** next to **Triage** in the top right, on the welcome screen or in your library. The test starts with the open folder. Use **Browse** to select a different collection. The two ways to provide your picks appear directly below the folder.
 
 If you're already in **Triage**, choose an offline mode and expand **Check my picks**. At the top of an offline **Triage Complete** window that has no comparison yet, click **Check my picks** and then **Set up comparison**. This keeps the folder, mode and review size. Save any changed checkmarks with **Favorite picks** first. After seeing suggestions, new choices are exploratory. Use **Blind review** to reuse any picks you already sealed. The dedicated shortcut uses Apple Vision or Local estimates if the selected Qwen model is unavailable. It leaves the library's scoring preference unchanged. Ranking waits for your choices unless you close the test or click **Skip test**.

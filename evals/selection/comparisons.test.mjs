@@ -30,7 +30,13 @@ test('new comparisons measure the first 5% and old comparisons do not infer miss
 
 test('local edits work in personal reports without changing the published method list', () => {
   const allowed = personalMethods(methods);
-  const names = ['Travel highlights', 'Library · Local estimate · 0% aesthetic', 'Library · Qwen · 100% aesthetic'];
+  const names = [
+    'Travel highlights',
+    'Travel editor',
+    'Travel editor · SigLIP',
+    'Library · Local estimate · 0% aesthetic',
+    'Library · Qwen · 100% aesthetic',
+  ];
   const report = parseComparison(csv(...names.map((method) => first.with(7, method))), allowed);
   assert.deepEqual(compareCollections([report], allowed, 30).map((r) => r.method), names);
   assert.equal(methods.length, 2);

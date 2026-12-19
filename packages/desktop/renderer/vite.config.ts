@@ -16,6 +16,7 @@ function selectionReport(): Plugin {
   const render = () =>
     read('report.template.html')
       .replace('__COMPARISONS__', () => read('comparisons.mjs'))
+      .replace('__TRAVEL__', () => read('editor-results.json').trim().replaceAll('<', '\\u003c'))
       .replace('__BENCHMARK__', () =>
         JSON.stringify(JSON.parse(read('results.json'))).replaceAll('<', '\\u003c'),
       );

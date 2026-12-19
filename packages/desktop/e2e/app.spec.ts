@@ -455,3 +455,30 @@ test('desktop opens a folder, scores locally and shows the full review', async (
     await app.close();
   }
 });
+
+test('AI travel edits compare two unseen trips offline and keep other studies separate', async () => {
+  const app = await launchDesktop(test.info());
+  try {
+    const window = await app.firstWindow();
+    await window.getByRole('button', { name: 'Selection benchmarks' }).click({ timeout: 30000 });
+    const report = window.frameLocator('iframe[title="Selection results"]');
+    await report.getByRole('button', { name: 'AI travel edits' }).click();
+    await expect(report.locator('#method')).toHaveValue('Travel editor · SigLIP');
+    await expect(report.locator('#hits')).toContainText('18 of 20 found');
+    await expect(report.locator('#verdict')).toContainText('2 of 2 collections');
+    await expect(report.locator('#collections')).toContainText('Istanbul');
+    await expect(report.locator('#collections')).toContainText('New York');
+    await window.screenshot({ path: test.info().outputPath('ai-edits.png'), scale: 'css' });
+    await report.locator('#album').selectOption('nyc');
+    await report.locator('#method').selectOption('Apple Vision');
+    await expect(report.locator('#hits')).toContainText('2 of 10 found');
+    await report.locator('#method').selectOption('Travel editor · SigLIP');
+    await report.locator('#budget').fill('10');
+    await expect(report.locator('#hits')).toContainText('5 of 10 found');
+    await report.getByRole('button', { name: 'Photographer picks' }).click();
+    await expect(report.locator('#method')).toHaveValue('Apple Vision + Curator');
+    await expect(report.locator('#method option')).toHaveCount(8);
+  } finally {
+    await app.close();
+  }
+});

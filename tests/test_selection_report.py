@@ -215,3 +215,29 @@ def test_each_pair_can_explain_the_difference_at_every_review_budget():
                         assert 0 <= loss <= right - same
                         assert gain + loss + common <= union["hits"][i]
                         assert left + right - same <= union["reviewed"][i]
+
+
+def test_travel_report_contains_only_frozen_curves_and_includes_both_editors():
+    from evals.selection.editor_report import METHODS
+    from photo_score.triage.comparison import RANKERS
+
+    trips = json.loads(
+        (report.HERE / "editor-results.json").read_text(encoding="utf-8")
+    )
+    html = report.render({})
+    assert "__TRAVEL__" not in html
+    assert "AI travel edits" in html
+    assert sorted(trips) == ["ist", "nyc"]
+    for name, row in trips.items():
+        assert set(row) == {"total", "picks", "shared", "union", "plain", "grouped"}
+        assert (row["total"], row["picks"]) == (100, 10)
+        for group in ("plain", "grouped"):
+            assert list(row[group]) == [RANKERS[m] for m in METHODS]
+            for curve in row[group].values():
+                assert curve["hits"] == sorted(curve["hits"])
+                assert len(curve["hits"]) == 20
+                assert curve["hits"][-1] == 10
+        result = row["plain"][RANKERS["apple-siglip"]]
+        assert result["hits"][1] == 5 and result["hits"][5] == 9
+        assert result["needed"] == {"ist": 22, "nyc": 23}[name]
+        assert row["plain"][RANKERS["apple"]]["hits"][5] == 2

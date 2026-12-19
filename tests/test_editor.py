@@ -139,3 +139,29 @@ def test_sources_require_the_recorded_photographer_and_licence():
         for change in ({"credit": "other"}, {"license": "CC BY-SA"}, {"skip": [0, 1]}):
             with pytest.raises(ValueError, match="Unexpected"):
                 editor_albums.links(archive, trip | change)
+
+
+def test_gallery_embeds_only_previews_and_exact_frame_positions(tmp_path, monkeypatch):
+    from evals.selection import editor_gallery as gallery
+
+    monkeypatch.setattr(gallery, "_preview", lambda p: "cGl4ZWxz")
+    frames = [
+        SimpleNamespace(image_id=key, filename=key + ".jpg")
+        for key in ["key-a", "key-b"]
+    ]
+    result = gallery.album(
+        "Example", frames[::-1], ["key-a"], {"Example method": ["key-b", "key-a"]}
+    )
+    assert result["previews"] == ["cGl4ZWxz", "cGl4ZWxz"]
+    assert result["orders"] == {"Example method": [1, 0]}
+    assert result["picks"] == [0]
+    with pytest.raises(ValueError):
+        gallery.album("Example", frames, ["key-a"], {"Example method": ["key-b"]})
+    output = tmp_path / "audit.html"
+    gallery.write_gallery(output, [result], "</script><script>unexpected()</script>")
+    page = output.read_text(encoding="utf-8")
+    assert "__DATA__" not in page and page.count("</script>") == 1
+    assert "img-src data:" in page and "https://" not in page
+    assert str(tmp_path) not in page
+    with pytest.raises(FileExistsError):
+        gallery.write_gallery(output, [result], "replace")

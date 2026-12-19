@@ -4,6 +4,53 @@
 
 For each unseen collection, show at most **30%** of its distinct photos and recover at least **90%** of the exact frames the assistant would choose. Use one offline method in desktop and CLI. The reference editor is the assistant in this conversation. This changes whose preferences we measure. Results against photographer choices stay separate.
 
+## Held-out result · 19 December 2026
+
+**Travel editor · SigLIP reached nine of ten on both trips within 30 reviews each.** This is a pass on the two prespecified collections. A ten-photo shortlist found five of the ten on each trip. If the task is to select exactly the same ten photos, the overlap is 50%. The results measure agreement with one AI editor. They tell us little about an individual photographer’s preferences.
+
+| Trip | Ranking | Strongest 5 in first 5 | Hits in first 10 | Hits in first 30 | Reviews to reach 9 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Istanbul | **Travel editor · SigLIP** | 1 | 5 | **9** | **22** |
+| New York | **Travel editor · SigLIP** | 2 | 5 | **9** | **23** |
+| Istanbul | Apple Vision | 0 | 1 | 2 | 91 |
+| New York | Apple Vision | 1 | 1 | 2 | 89 |
+| Istanbul | Curator | 0 | 1 | 4 | 88 |
+| New York | Curator | 2 | 2 | 5 | 58 |
+| Istanbul | Travel editor · Curator | 1 | 3 | 7 | 54 |
+| New York | Travel editor · Curator | 3 | 6 | 9 | 26 |
+| Istanbul | Travel highlights | 1 | 1 | 2 | 91 |
+| New York | Travel highlights | 0 | 1 | 2 | 89 |
+
+Both primary lists used 30 of 100 slots with **90% recall and 30% precision**. All frames scored. In Istanbul the app found the embrace in the gallery at rank 8 and missed the portrait against patterned tiles at rank 45. In New York it found the group pointing from the bus at rank 2 and missed the skyline under the flag at rank 36.
+
+We froze the method at [c34185d](https://github.com/francisbrero/photo-scoring/commit/c34185d) and both [reference edits at e6c2f7e](https://github.com/francisbrero/photo-scoring/commit/e6c2f7e) before scoring either collection. The 200 test images were distinct from all 3,000 development images and missing from the isolated prediction cache. The packaged app, CLI and evaluation script agreed on all 200 rank positions. These two trips are now public regression tests. Further changes require fresh test albums.
+
+**Scope matters.** Leave-one-trip-out validation recovered 242 of 300 on the 30 development trips. Only 11 reached nine of ten. A separate second edit shared 194 of 300 exact choices with the first. Two test albums cannot establish a general 90% guarantee. Avoid using the shortlist to delete originals.
+
+### Explore or reproduce the test
+
+Open **Selection benchmarks → AI travel edits** in the desktop app. The report works without any model or photo downloads. Its 5% slider counts hits among all ten picks, while the first numeric column above counts only the strongest five. Alternate budgets, grouping and method comparisons are exploratory.
+
+To rerun the model, [prepare the original albums](ALBUMS.md) and [install the native runtime and weights](../../README.md#travel-editor). Commands run from the project root. Default evaluation files live under `build/recall-lab/editor`, separate from the desktop review history.
+
+```sh
+uv run --offline --frozen --extra siglip python -m evals.selection.editor --backend apple-siglip --test
+uv run --offline --frozen python -m evals.selection.editor --backend apple --test
+```
+
+To regenerate the report data, install the smaller Curator weights too. Both optional runtimes are needed for a cold cache.
+
+```sh
+uv run --offline --frozen --extra siglip --extra curator python -m evals.selection.editor_report > build/recall-lab/editor/travel.json
+diff -u evals/selection/editor-results.json build/recall-lab/editor/travel.json
+```
+
+For a visual comparison of the reference picks and the app’s list, run the gallery command after installing the albums and models. Open `build/recall-lab/editor/RESULTS.html`. The file embeds image previews. Keep it local. Use `--out` with a new filename to generate another copy.
+
+```sh
+uv run --offline --frozen --extra siglip --extra curator python -m evals.selection.editor_gallery
+```
+
 ## Protocol fixed before reviewing photos
 
 Use the [travel albums](ALBUMS.md) with one contributor per trip. Amsterdam is for development. Istanbul and New York are separate tests. The earlier plan to ask the owner for a blind review has been superseded. Do not use any of the three albums’ public votes, personal choices, file captions, timestamps or prior app rankings to choose the reference. Keep the original files unchanged and use an isolated app profile.

@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+  <title>Travel edits · Photo Scorer</title>
+  <style>
+    :root{color-scheme:dark;--text:#f4f3f6;--sub:#b5b4c0;--edge:#35363f;--violet:#baa5ff;--hit:#97e2bd;--miss:#ffb089}
+    *{box-sizing:border-box}
+    body{margin:0;color:var(--text);background:#121316;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    main{max-width:1380px;margin:auto;padding:20px clamp(14px,4vw,48px) 48px}
+    header,.row,nav,.controls,footer,form{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+    header,.row,footer,form{justify-content:space-between}
+    header{border-bottom:1px solid var(--edge);padding-bottom:16px}
+    header strong{display:flex;align-items:center;gap:10px;font-size:17px}
+    header span,footer,small{font-size:13px;color:var(--sub)}
+    h1{font-size:clamp(28px,4.2vw,48px);letter-spacing:-.043em;font-weight:650;margin:20px 0 10px}
+    h2{font-size:21px;letter-spacing:-.025em;font-weight:600;margin:0}
+    p{margin:0;color:var(--sub)}
+    button,select{cursor:pointer;background:#202126;border:1px solid var(--edge);color:var(--text);font:inherit;border-radius:9px;padding:8px 13px}
+    select{max-width:100%}
+    button[aria-pressed=true]{color:#150d29;background:var(--violet);border-color:transparent;font-weight:600}
+    button:hover,select:hover{border-color:var(--violet)}
+    :focus-visible{outline:3px solid var(--violet);outline-offset:3px}
+    nav{gap:6px}
+    .controls{justify-content:space-between;margin:9px 0 20px}
+    label{display:flex;align-items:center;gap:10px;color:var(--sub)}
+    .counts{display:grid;grid-template-columns:1.15fr 1fr 1fr 1fr;border:1px solid var(--edge);border-radius:14px;background:#1a1b20;padding:15px 0}
+    .counts div{padding:0 20px;border-left:1px solid var(--edge)}
+    .counts div:first-child{border:0}
+    .counts b{display:block;font:600 clamp(21px,3vw,30px)/1.2 -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+    #recall{color:var(--violet)}
+    #status{font-size:14px;margin-top:8px}
+    section{margin-top:24px}
+    .row{margin-bottom:13px}
+    .photos{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:13px}
+    .frame{display:block;padding:0;overflow:hidden;text-align:left;background:#1c1d22;position:relative;font-size:13px}
+    .frame img{display:block;width:100%;aspect-ratio:1.52;object-fit:contain;background:#090a0d}
+    .frame strong,.frame span{font-weight:550}
+    .frame small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+    .frame>span{display:flex;gap:4px;justify-content:space-between;align-items:center;padding:8px 9px}
+    .frame em{background:#121315de;font:600 12px/1.2 -apple-system,BlinkMacSystemFont,sans-serif;padding:4px 7px;border-radius:6px;position:absolute;top:7px;left:7px}
+    .match strong,.match em{color:var(--hit)}
+    .miss strong,.miss em{color:var(--miss)}
+    .miss{border-color:#a8725a}
+    #note{font-size:14px;max-width:850px}
+    footer{margin-top:28px;padding-top:20px;border-top:1px solid var(--edge)}
+    dialog{width:min(800px,95vw);padding:14px;border:1px solid var(--edge);border-radius:16px;background:#1e1f25;color:var(--text)}
+    dialog::backdrop{background:#050609e8}
+    #large{object-fit:contain;width:100%;max-height:70vh;background:#0d0e10;display:block;margin-bottom:12px}
+    @media(max-width:1020px){.photos{grid-template-columns:repeat(4,minmax(0,1fr))}}
+    @media(max-width:800px){.photos{grid-template-columns:repeat(3,minmax(0,1fr))}.counts{grid-template-columns:1fr 1fr;gap:16px 0}.counts div:nth-child(odd){border:none}}
+    @media(max-width:590px){.photos{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.frame>span{align-items:flex-start;flex-direction:column}.frame small{max-width:100%}button,select{font-size:14px;padding:7px 10px}label{flex-wrap:wrap}.counts div{padding:0 12px}}
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <strong><svg width="26" height="26" viewBox="0 0 26 26" stroke="#bea7ff" stroke-width="2" fill="none" aria-hidden="true"><circle cx="13" cy="13" r="11"/><path d="M3 9h13l6 10m-3-15-6 10H2m4 8 6-10L7 4m15 6-7 12M9 22l-5-9"/></svg> Photo Scorer</strong>
+      <span>Private review · Embedded photos · Works offline</span>
+    </header>
+    <div class="row"><h1 id="title"></h1><nav id="albums" aria-label="Album"></nav></div>
+    <div class="controls">
+      <label>Ranking <select id="method"></select></label>
+      <nav id="budgets" aria-label="Review size"></nav>
+    </div>
+    <div class="counts" aria-live="polite">
+      <div><small>Exact recall</small><b id="recall"></b></div>
+      <div><small>AI picks found</small><b id="hits"></b></div>
+      <div><small>Photos reviewed</small><b id="size"></b></div>
+      <div><small>Needed for 90%</small><b id="needed"></b></div>
+    </div>
+    <p id="status"></p>
+    <section>
+      <div class="row">
+        <h2>The independent AI edit</h2>
+        <p>Each card shows where the app ranked it.</p>
+      </div>
+      <div class="photos" id="reference"></div>
+    </section>
+    <section>
+      <div class="row"><h2 id="heading">App shortlist</h2><p id="precision"></p></div>
+      <div class="photos" id="ranked"></div>
+    </section>
+    <footer><p id="note"></p><span>Open any photo for a larger view.</span></footer>
+  </main>
+  <dialog id="detail" aria-label="Photo detail">
+    <img id="large" alt="">
+    <form method="dialog">
+      <span id="caption"></span>
+      <nav><button type="button" id="prev" aria-label="Previous photo">←</button><button type="button" id="next" aria-label="Next photo">→</button><button>Close</button></nav>
+    </form>
+  </dialog>
+  <script>
+    const data=__DATA__;
+    const el=id=>document.getElementById(id);
+    const set=(id,value)=>{el(id).textContent=value};
+    const percent=v=>Number((100*v).toFixed(1))+'%';
+    let album, budget=30, selected='', viewing=[], position=0;
+    set('note',data.note);
+    function control(nav,text,active,click){
+      const b=document.createElement('button');
+      b.textContent=text;
+      b.setAttribute('aria-pressed',String(active));
+      b.onclick=click;
+      el(nav).append(b);
+    }
+    function choose(next){
+      album=next;
+      const methods=Object.keys(album.orders);
+      if(!methods.includes(selected))selected=methods[0];
+      el('method').replaceChildren(...methods.map(m=>new Option(m==='Travel editor'?'Travel editor · Curator':m,m)));
+      el('method').value=selected;
+      render();
+    }
+    function show(i){
+      position=(i+viewing.length)%viewing.length;
+      const index=viewing[position];
+      const img=el('large');
+      img.alt=album.files[index];
+      img.src='data:image/jpeg;base64,'+album.previews[index];
+      const rank=album.orders[selected].indexOf(index)+1, pick=album.picks.indexOf(index)+1;
+      set('caption',img.alt+'  ·  App #'+rank+(pick?'  ·  AI pick #'+pick:''));
+      if(!el('detail').open)el('detail').showModal();
+    }
+    el('method').onchange=e=>{selected=e.target.value;render()};
+    el('prev').onclick=()=>show(position-1);
+    el('next').onclick=()=>show(position+1);
+    el('detail').onkeydown=e=>{
+      if(e.key==='ArrowRight')show(position+1);
+      if(e.key==='ArrowLeft')show(position-1);
+    };
+    function render(){
+      const picks=album.picks, order=album.orders[selected];
+      const n=Math.floor(order.length*budget/100);
+      const ranks=picks.map(k=>order.indexOf(k)+1).sort((a,b)=>a-b);
+      const hits=ranks.filter(i=>i<=n).length;
+      const needed=ranks[Math.ceil(picks.length*.9)-1];
+      set('title',album.name+' · Travel edits');
+      el('albums').replaceChildren();
+      if(data.albums.length>1)for(const a of data.albums)control('albums',a.name,a===album,()=>choose(a));
+      el('budgets').replaceChildren();
+      for(const pct of [5,10,20,30,50,100]){
+        control('budgets',pct===100?'All':pct+'%',budget===pct,()=>{budget=pct;render()});
+      }
+      set('recall',percent(hits/picks.length));
+      set('hits',hits+' of '+picks.length);
+      set('size',n+' of '+order.length);
+      set('needed',needed+' photos');
+      set('status',(budget>30?'Over the review limit':needed<=n?'Both thresholds met':'Below 90% recall')+
+        ' · '+(picks.length-hits)+' missed · Only the exact frame counts.');
+      set('heading','App shortlist · '+n);
+      set('precision',n?percent(hits/n)+' of the shortlist matched the AI edit.':'No review slots.');
+      function list(target,items,reference){
+        const cards=items.map((id,i)=>{
+          const card=document.createElement('button');
+          const pick=picks.indexOf(id)+1, rank=order.indexOf(id)+1, found=rank<=n;
+          card.className='frame'+(pick?(found?' match':' miss'):'');
+          const img=new Image();
+          img.src='data:image/jpeg;base64,'+album.previews[id];
+          img.alt='';
+          img.loading='lazy';
+          const tag=document.createElement('em');
+          tag.textContent=reference?(found?'Found':'Missed'):'App #'+rank;
+          const line=document.createElement('span');
+          const name=document.createElement('small');
+          name.textContent=album.files[id];
+          const badge=document.createElement('strong');
+          badge.textContent=reference?'App #'+rank:pick?'AI pick #'+pick:'';
+          line.append(name,badge);
+          card.append(img,tag,line);
+          card.onclick=()=>{viewing=items;show(i)};
+          return card;
+        });
+        el(target).replaceChildren(...cards);
+      }
+      list('reference',picks,true);
+      list('ranked',order.slice(0,n),false);
+    }
+    choose(data.albums[0]);
+  </script>
+</body>
+</html>

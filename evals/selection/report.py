@@ -10,6 +10,8 @@ HERE = Path(__file__).parent
 def render(data: dict) -> str:
     template = (HERE / "report.template.html").read_text(encoding="utf-8")
     comparisons = (HERE / "comparisons.mjs").read_text(encoding="utf-8")
+    travel = (HERE / "editor-results.json").read_text(encoding="utf-8").strip()
+    template = template.replace("__TRAVEL__", travel.replace("<", r"\u003c"))
     payload = json.dumps(
         data, ensure_ascii=False, separators=(",", ":"), allow_nan=False
     )
