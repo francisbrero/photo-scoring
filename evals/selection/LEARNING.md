@@ -36,3 +36,45 @@ Continue the [existing sampling and licensing procedure](EDITOR-EXPANSION.md#dec
 These extra trips can only contribute to training. Keep the original 142 validation trips and their fold assignments unchanged. If a new contributor shares an expansion region with a validation trip, exclude all training examples from that region during this fold. For a region with no earlier development trip, put every contributor in the same fold using the next eight hexadecimal digits of the region digest modulo five. An example in fold G is unavailable in any training fit that excludes G, including the internal fits used to calibrate the final scores. Reserve regions remain outside training.
 
 Collect two independent 30-photo edits per new training trip, one in file hash order and the other in the established `repeat-1/{trip}/{index}` shuffled order. Retain the five strongest and the first ten in each list. Freeze each set of annotations independently of the models. Use the same study endpoints and compare identical folds. Do not pool any new training edits into the denominator for the development comparison.
+
+## Installed training sample
+
+The [source manifest](training-trips.json) covers 9,600 additional files by 96 photographers in 70 two-degree regions. Of these trips, 49 use photos marked CC BY and 47 use CC BY-SA. Ten other candidates were unavailable or incomplete. We checked the contributor, license, region and URL for every source against the pinned metadata, and the digest of every album. Seventy trips share a region with a prior development trip. The five folds hold out 23, 21, 20, 13 and 19 additional trips respectively, including in the inner fits. Each ranker can train on the other contributors but none of these additional trips enter the validation results.
+
+Two independent AI editors viewed only numbered previews for each trip. Their [answers](training-edits.json) are one-based positions in file hash order after undoing the second presentation's shuffle. We saved each pair before extracting that trip's model features. The two edits shared 294 of 480 choices at five slots, 598 of 960 at ten and 2,173 of 2,880 at 30. The second editor recovered 874 of the first editor's 960 choices in 30 slots, passing 71 of 96 trips. The reverse comparison recovered 900, passing 82 trips. These numbers measure editing consistency. They say nothing about the app's performance.
+
+For already downloaded albums, the first command verifies the 96 sets and reports the label overlap. The second fills the local SigLIP and Apple Vision feature cache on Apple Silicon. On a new machine use the [pinned metadata file](EDITOR-EXPANSION.md#reproduce-this-comparison) and `uv run --frozen --with pyarrow==26.0.1 python -m evals.selection.supplement --download-from /path/to/metadata.parquet` first. No personal collection is used.
+
+```sh
+uv run --offline --frozen python -m evals.selection.supplement
+uv run --offline --frozen --extra siglip python -m evals.selection.supplement --cache
+```
+
+For the [original second pass](CONTENDERS.md#reproduce-the-fit) with additional training, run the following command. The first ten from each additional editor supply the short choices. The two sets of 20 alternatives each receive half the usual extension weight. Add `--paired` to include the second extensions on the earlier trips as well.
+
+```sh
+VECLIB_MAXIMUM_THREADS=1 uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.fit_contenders --extra-training
+```
+
+## What changed when we added the second long edit?
+
+Keep both ten-photo reference edits and the original 142 validation trips. In each training fold only, give the two extensions half of the previous extension's loss apiece. Each starts from its own ten initial choices. The first ten condition later choices but contribute no extra loss. The second long edit reduced recovery by 20 matches across the two references, ten in each. It also cost four matches at five and eight at ten.
+
+| Training on the original trips | Strongest in five | Matches in ten | First in 30 | Repeat in 30 | Both in 30 | Edits with 9+ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| One long edit · 0.6.2 recipe | 593 | 1,338 | 1,135 | 1,136 | 2,271 | 97 |
+| Two long edits | 589 | 1,330 | 1,125 | 1,126 | 2,251 | 92 |
+
+The initial fit used 32-bit copies of the scene vectors for the extra extension. The replay read the cache directly at full precision. All five, ten and 30-slot results agreed, including individual trips. Four reference positions moved one place on trips x058 and x082. Use the full-precision fit for rank comparisons.
+
+Use the [same development caches and versions](CONTENDERS.md#reproduce-the-fit) to rerun this comparison. Omit `--paired` to reproduce the first row.
+
+```sh
+VECLIB_MAXIMUM_THREADS=1 uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.fit_contenders --paired
+```
+
+## Visual features
+
+The first Qwen visual encoder experiment processed only the 14,200 development photos. Each preview was fit inside 288 by 288 pixels before model preprocessing. The comparison used the final image tokens, their variation within a photograph and the intermediate visual features at layer 18. No text generation or reference images were needed at ranking time. The features and models in this experiment run separately from the desktop app.
+
+One exploratory blend put 45% weight on a separate linear projection of the three visual summaries plus the SigLIP rating, and 55% on the 0.6.2 score. The projection used the standard similarity adjustment before mixing. It recovered 2,301 of 2,840 choices across both edits, with 111 passing edits, 620 matches at five and 1,350 at ten. Its fold totals were 448, 474, 444, 479 and 456 compared with 439, 458, 447, 461 and 466. Skipping the similarity adjustment on the projection gave 2,305, but lost three matches in ten relative to the released recipe. Neither met the screening rule. These exploratory variants informed the next development experiments and do not provide an independent test of generalization.

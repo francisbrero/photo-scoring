@@ -1,4 +1,4 @@
-"""Fit an experimental second pass using only the 142 development trips."""
+"""Fit an experimental second pass with fixed validation folds on 142 trips."""
 
 import argparse
 import json
@@ -13,7 +13,7 @@ from scipy.special import expit
 
 from photo_score.storage.cache import Cache
 
-from . import editor, editor_albums, expansion, expansion_albums
+from . import editor, editor_albums, expansion, expansion_albums, supplement
 from .contenders import _COMPONENTS, Album, Model
 from .fit_editor import _steps, cached_album, coefficients
 from .repeatability import development_shortlists
@@ -25,6 +25,7 @@ class Example:
     edits: dict[str, list[int]]
     steps: tuple[np.ndarray, ...]
     fold: int
+    training_only: bool = False
 
     def targets(self) -> np.ndarray:
         hits = np.zeros(len(self.album.ids))
@@ -33,12 +34,16 @@ class Example:
         return hits
 
     def sample(self, *, extended: bool) -> tuple[np.ndarray, ...]:
-        end = 40 if extended else 20
+        end = None if extended else 20
         return self.album.design, *(part[:end] for part in self.steps)
 
 
 def _choices(
-    assessments: dict, scenes: dict, edits: dict, broad: list[int]
+    assessments: dict,
+    scenes: dict,
+    edits: dict,
+    broad: list[int],
+    alternative: list[int] | None = None,
 ) -> tuple[np.ndarray, ...]:
     ids = sorted(assessments)
     pooled = np.array([assessments[k].vectors()[0] for k in ids])
@@ -46,24 +51,38 @@ def _choices(
     targets = [np.array(edits[k]) - 1 for k in ("primary", "repeat")]
     short = _steps(pooled, vision, targets)
     short[-1].reshape(2, 10)[:, 5:] = 0.4
-    long = _steps(pooled, vision, [np.array(broad) - 1])
-    # The third editor's first ten condition the options for the next twenty.
-    # Only the latter decisions contribute additional training loss.
-    long[-1][:] = 0.5
-    return tuple(np.concatenate((a, b[10:])) for a, b in zip(short, long, strict=True))
+    sequences = [np.array(broad) - 1]
+    if alternative is not None:
+        sequences.append(np.array(alternative) - 1)
+    long = _steps(pooled, vision, sequences)
+    # Condition on the first ten. Give extensions equal shares of the same loss.
+    long[-1][:] = 0.5 / len(sequences)
+    extra = np.arange(len(long[0])) % 30 >= 10
+    return tuple(
+        np.concatenate((a, b[extra])) for a, b in zip(short, long, strict=True)
+    )
 
 
-def development() -> dict[str, Example]:
+def development(
+    *, extra_training: bool = False, paired: bool = False
+) -> dict[str, Example]:
     old = editor_albums.folders()
     root = expansion_albums.EXPANSION
     extra = expansion_albums.folders(root, expansion_albums.manifest())
-    trips = editor.load_trips(old | extra)
+    added = supplement.manifest() if extra_training else {}
+    added_folds = supplement.folds(added)
+    trips = editor.load_trips(old | extra | expansion_albums.folders(root, added))
     repeats = json.loads(Path(__file__).with_name("editor-repeat.json").read_text())
     edits = {
         key: {"primary": row, "repeat": repeats[key]}
         for key, row in editor.choices().items()
     } | expansion.choices()
     longer = development_shortlists()
+    second = development_shortlists(shuffled=True) if paired else longer.copy()
+    if extra_training:
+        for name, row in supplement.choices().items():
+            edits[name] = {k: v[:10] for k, v in row.items()}
+            longer[name], second[name] = row["primary"], row["repeat"]
     if trips.keys() != edits.keys() or trips.keys() != longer.keys() | {"ams"}:
         raise ValueError("Incomplete training data.")
     original = Cache(editor_albums.ROOT / "eval.db")
@@ -75,8 +94,19 @@ def development() -> dict[str, Example]:
             editor.reference(ids, edit)
         source = original if name in old else more
         pair = cached_album(source, ids, name, use_siglip=True)
-        steps = _choices(*pair, labels, longer[name]) if name != "ams" else ()
-        samples[name] = Example(Album.from_cache(*pair), labels, steps, i % 5)
+        steps = ()
+        if name != "ams":
+            # A duplicate extension with half the weight keeps the training arrays
+            # rectangular when only the new trips have a second long edit.
+            other = second[name] if paired or extra_training else None
+            steps = _choices(*pair, labels, longer[name], other)
+        samples[name] = Example(
+            Album.from_cache(*pair),
+            labels,
+            steps,
+            added_folds.get(name, i % 5),
+            name in added,
+        )
     return samples
 
 
@@ -198,15 +228,16 @@ def run(data: dict[str, Example], dest: Path | None) -> dict:
     if dest:
         fit(data, pairs).save(dest)
         return {"trained": len(training(data, set()))}
+    validation = {k: s for k, s in data.items() if not s.training_only}
     orders = {"baseline": {}, "candidate": {}}
     for fold in range(5):
         model = fit(data, pairs, fold)
-        for k, s in data.items():
+        for k, s in validation.items():
             if s.fold == fold:
                 orders["baseline"][k] = model.baseline(s.album)
                 orders["candidate"][k] = model.order(s.album)
-    ids = {k: s.album.ids for k, s in data.items()}
-    edits = {k: s.edits for k, s in data.items()}
+    ids = {k: s.album.ids for k, s in validation.items()}
+    edits = {k: s.edits for k, s in validation.items()}
     return {k: expansion.evaluate(ids, rows, edits) for k, rows in orders.items()}
 
 
@@ -217,5 +248,16 @@ if __name__ == "__main__":
         type=Path,
         help="Fit all training trips instead of evaluating five folds.",
     )
+    parser.add_argument(
+        "--paired",
+        action="store_true",
+        help="Include the shuffled long edits of the original training trips.",
+    )
+    parser.add_argument(
+        "--extra-training",
+        action="store_true",
+        help="Add the training-only albums to the fit.",
+    )
     args = parser.parse_args()
-    print(json.dumps(run(development(), args.out), indent=2))
+    data = development(extra_training=args.extra_training, paired=args.paired)
+    print(json.dumps(run(data, args.out), indent=2))
