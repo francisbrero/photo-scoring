@@ -65,7 +65,32 @@ export function libraryOverlap(
   // Match Highest score, including content order for ties, before grouping.
   ids.sort((a, b) => scores[b] - scores[a] || (a < b ? -1 : a > b ? 1 : 0));
   const ranks = new Map(ids.map((id, index) => [id, index + 1]));
-  const top = new Set(ids.slice(0, count));
-  const shared = results.selected_photos.filter((p) => top.has(p.image_id));
-  return { count, shared: shared.length, ranks, scores };
+  // Keep the original display order for the comparison, including the effect
+  // of grouping. A frame the active method couldn't score has no triage rank.
+  const outside = new Map(
+    [...results.remaining_photos, ...results.unscored_photos].map((p) => [p.image_id, p]),
+  );
+  const omitted = ids.slice(0, count).flatMap((id) => outside.get(id) ?? []);
+  const positions = new Map(
+    results.remaining_photos.map((p, index) => [p.image_id, count + index + 1]),
+  );
+  // Only identify relationships the engine actually returned for this shortlist.
+  const similarTo = new Map<string, { rank: number; filename: string }>();
+  results.selected_photos.forEach((pick, index) => {
+    for (const other of results.alternatives[pick.image_id] ?? []) {
+      similarTo.set(other.image_id, { rank: index + 1, filename: pick.filename });
+    }
+  });
+  return {
+    count,
+    total: ids.length,
+    shared: count - omitted.length,
+    ranks,
+    scores,
+    omitted,
+    positions,
+    similarTo,
+  };
 }
+
+export type LibraryComparison = NonNullable<ReturnType<typeof libraryOverlap>>;

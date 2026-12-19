@@ -72,8 +72,9 @@ export function TriageView({
   const previousCriteria = previous?.mode === 'library' ? 'portfolio' : previous?.criteria ?? 'standout';
   const [directory, setDirectory] = useState(previous?.directory ?? initialDirectory);
   const [count, setCount] = useState(resumed?.job.photo_count ?? initialCount);
-  const snapshot = previous?.library ?? library;
-  const libraryDir = previous?.library ? previous.directory : initialDirectory;
+  const savedGrid = previous?.library ?? previous?.compare_library;
+  const snapshot = savedGrid ?? library;
+  const libraryDir = savedGrid ? previous?.directory : initialDirectory;
   const currentScores = directory === libraryDir ? snapshot : undefined;
   const offlineMode = appleVision && initialMode === 'quick'
     ? startTest ? 'apple' : 'apple-highlights'
@@ -284,6 +285,7 @@ export function TriageView({
       await startJob({
         mode,
         library: mode === 'library' ? currentScores : undefined,
+        compare_library: onDevice && mode !== 'library' ? currentScores : undefined,
         directory,
         target,
         criteria: keeperMode ? 'keepers' : mode === 'library' ? 'portfolio' : custom || criteria,

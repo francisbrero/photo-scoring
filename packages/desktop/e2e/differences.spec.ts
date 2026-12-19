@@ -3,7 +3,7 @@ import * as path from 'path';
 import { test, expect } from '@playwright/test';
 import { launchDesktop } from './desktop';
 
-test('a tied comparison can reveal different keepers one photo at a time', async () => {
+async function setupAlbum() {
   const info = test.info();
   const album = info.outputPath('album');
   const keepers = info.outputPath('keepers');
@@ -22,6 +22,106 @@ test('a tied comparison can reveal different keepers one photo at a time', async
     }
   }
 
+  return { info, album, keepers, copies };
+}
+
+test('inspect omitted photos in library order and count each view once', async () => {
+  const { info, album, keepers, copies } = await setupAlbum();
+  const app = await launchDesktop(info);
+  const choose = (dir: string) =>
+    app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+    }, dir);
+  try {
+    const window = await app.firstWindow();
+    const dialog = window.getByRole('dialog', { name: 'Photo Triage' });
+    const preview = window.getByRole('dialog', { name: 'Inspect photo' });
+    const comparison = dialog.getByRole('region', { name: 'Library comparison' });
+    const inspect = comparison.getByRole('button', { name: /^Inspect/ });
+    const report = dialog.getByRole('region', { name: 'Keeper test' });
+    const show = comparison.getByRole('button', { name: 'Show library ranks' });
+    const opened = new Set<string>();
+    window.on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.pathname.endsWith('/photos/preview') && url.searchParams.get('size') === '2400') {
+        opened.add(path.basename(url.searchParams.get('path')!));
+      }
+    });
+    await choose(album);
+    await window.getByTitle('Add folder').click({ timeout: 20000 });
+    await window.getByRole('button', { name: 'Score All (20)' }).click();
+    await expect(window.getByText('20/20 scored')).toBeVisible({ timeout: 20000 });
+    const top = await window.locator('main button[title]:has(img)').evaluateAll((buttons) =>
+      buttons.slice(0, 6).map((b, i) => ({
+        name: b.getAttribute('title')!,
+        rank: i + 1,
+        score: b.querySelector('data')!.textContent!,
+      })),
+    );
+    await window.getByRole('banner').getByRole('button', { name: 'Check my picks' }).click();
+    await choose(keepers);
+    await dialog.getByRole('button', { name: 'Choose keeper folder' }).click();
+    await dialog.getByLabel('Triage mode').selectOption('quick');
+    await dialog.getByRole('button', { name: /Technical quality/ }).click();
+    await dialog.getByRole('button', { name: 'Start Triage' }).click();
+    await expect(report).toContainText('2 of 4 keepers found', { timeout: 20000 });
+    const initial = await dialog
+      .locator('button[aria-pressed][aria-label$=".webp"]')
+      .evaluateAll((buttons) => buttons.map((b) => b.getAttribute('aria-label')));
+    const missing = top.filter((photo) => !initial.includes(photo.name));
+    expect(initial).toHaveLength(6);
+    expect(missing.length).toBeGreaterThanOrEqual(2);
+    await show.click();
+    await expect(inspect).toContainText(`Inspect ${missing.length} top photos`);
+    await expect(comparison).toContainText('New views exceed the 30% budget');
+    expect(opened.size).toBe(0);
+    await inspect.click();
+    for (const [i, count, key] of [[0, 7, 'ArrowRight'], [1, 8, 'ArrowLeft'], [0, 8, null]] as const) {
+      const { name, rank, score } = missing[i];
+      await expect(preview.getByRole('img', { name })).toBeVisible();
+      await expect(preview).toContainText(`Library #${rank} · Score ${score} · Triage #`);
+      await expect(preview).toContainText('Cutoff #6');
+      await expect(preview.getByRole('status')).toContainText(
+        `${count} of 20 shown · Over 30% budget`,
+      );
+      expect(opened.size).toBe(count - 6);
+      if (key) await window.keyboard.press(key);
+    }
+    await window.keyboard.press('Space');
+    await window.keyboard.press('Escape');
+    await expect(dialog.getByText('7 selected · 1 extra')).toBeVisible();
+    await window.reload();
+    await show.click({ timeout: 15000 });
+    await expect(comparison).toContainText('8 of 20 shown');
+    await expect(report).toContainText('2 of 4 keepers found');
+    await inspect.click();
+    await expect(preview.getByRole('status')).toContainText('8 of 20 shown');
+    await window.keyboard.press('Escape');
+    await choose(copies);
+    await dialog.getByRole('button', { name: 'Copy to Folder' }).click();
+    await expect.poll(async () => (await fs.readdir(copies)).length).toBe(7);
+    expect(await fs.readFile(path.join(copies, missing[0].name))).toEqual(
+      await fs.readFile(path.join(album, missing[0].name)),
+    );
+
+    // The sample pairs have identical pixels and different content IDs.
+    // For a grouped library ranking, identify the actual representative.
+    await dialog.getByRole('button', { name: 'New Triage' }).click();
+    await dialog.getByLabel('Triage mode').selectOption('library');
+    await dialog.getByLabel('Show one per burst first').check();
+    await dialog.getByRole('button', { name: 'Start Triage' }).click();
+    await show.click({ timeout: 15000 });
+    await inspect.click();
+    await expect(preview).toContainText(`Similar to pick #1 · ${top[0].name}`);
+    await expect(preview.getByRole('img', { name: top[1].name })).toBeVisible();
+    await expect(preview.getByRole('status')).toContainText('7 of 20 shown');
+  } finally {
+    await app.close();
+  }
+});
+
+test('a tied comparison can reveal different keepers one photo at a time', async () => {
+  const { info, album, keepers, copies } = await setupAlbum();
   const app = await launchDesktop(info);
   const choose = (dir: string) =>
     app.evaluate(({ dialog }, folder) => {

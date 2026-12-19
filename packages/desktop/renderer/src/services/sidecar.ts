@@ -321,6 +321,7 @@ export interface TriageConfig {
     | 'account'
     | 'openrouter';
   library?: LibraryScores;
+  compare_library?: LibraryScores;
   directory: string;
   target: string;
   criteria: string;

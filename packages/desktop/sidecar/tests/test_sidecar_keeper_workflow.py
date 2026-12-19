@@ -126,6 +126,38 @@ def test_library_uses_only_cached_scores_with_full_slider_precision(
     assert [p["rating"] for p in ordered] == [scores[k] for k in expected]
 
 
+def test_comparison_survives_reload_without_supplying_the_ranking(client, album):
+    (album / "bad.jpg").unlink()
+    options = dict(mode="quick", criteria="quality", group_similar=False)
+    original = _run(client, album, **options)
+    order = original["selected_photos"] + original["remaining_photos"]
+    # Give the display snapshot an opposite order. It must not be used by
+    # the scorer, or weaken validation when a library ranking is requested.
+    snapshot = {
+        "backend": "quick",
+        "weight": 60,
+        "scores": {p["image_id"]: i for i, p in enumerate(order)},
+    }
+    out = _run(client, album, **options, compare_library=snapshot)
+    assert out["selected_photos"] + out["remaining_photos"] == order
+    active = client.get(BASE + "/active", params={"resume": out["job_id"]}).json()
+    assert active["config"]["compare_library"] == snapshot
+    assert active["config"]["library"] is None
+    config = {"directory": str(album), "mode": "library", "library": snapshot}
+    assert client.post(BASE + "/start", json=config).status_code == 409
+    for mode in ("library", "account", "openrouter"):
+        response = client.post(
+            BASE + "/start",
+            json={
+                "directory": str(album),
+                "mode": mode,
+                "library": snapshot if mode == "library" else None,
+                "compare_library": snapshot,
+            },
+        )
+        assert response.status_code == 400
+
+
 def test_library_rejects_stale_incomplete_or_wrong_model_without_rescoring(
     client, album
 ):

@@ -120,6 +120,9 @@ class TriageConfig(BaseModel):
         "openrouter",
     ] = "quick"
     library: LibraryScores | None = None
+    # Keep the grid snapshot in the active local job across renderer reloads.
+    # Only 'library' supplies ratings. This snapshot is for display alone.
+    compare_library: LibraryScores | None = None
     directory: str = Field(..., description="Directory to scan for images")
     target: str = Field(
         default="10%", description="Selection target (e.g., '10%' or '50')"
@@ -509,6 +512,8 @@ async def _prepare_triage(config: TriageConfig, background_tasks: BackgroundTask
     directory = Path(config.directory)
     if (config.mode == "library") != (config.library is not None):
         raise HTTPException(400, "Library scores require the scored folder.")
+    if config.compare_library and (not config.on_device or config.library):
+        raise HTTPException(400, "Compare the library with another offline method.")
     if config.keeper_folder_id is not None and config.keeper_folder is None:
         raise HTTPException(400, "Select a keeper folder for this comparison.")
     if config.blind_collection_id is not None and not config.check_blind:

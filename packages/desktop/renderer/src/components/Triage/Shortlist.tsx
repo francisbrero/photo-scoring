@@ -232,6 +232,11 @@ export function Shortlist({
     return countExtras([photo]);
   }
 
+  async function inspectLibrary() {
+    if (!overlap?.omitted.length || !(await countIfNew(overlap.omitted[0]))) return;
+    setDetail({ photos: overlap.omitted, initial: 0, library: overlap });
+  }
+
   async function inspectDifference(ids: string[], difference: RankDifference) {
     // Keep an unchecked or previously missed original available for copying.
     // Charge only the keeper currently opened, never the whole difference.
@@ -380,11 +385,32 @@ export function Shortlist({
             </button>
           </div>
           {showRanks && (
-            <p className="mt-1 text-xs text-gray-400">
-              {libraryModels[compareLibrary.backend]} · {compareLibrary.weight}% aesthetic and{' '}
-              {100 - compareLibrary.weight}% technical. Choose Library scores with grouping off to
-              match this order.
-            </p>
+            <>
+              <p className="mt-1 text-xs text-gray-400">
+                {libraryModels[compareLibrary.backend]} · {compareLibrary.weight}% aesthetic and{' '}
+                {100 - compareLibrary.weight}% technical. Choose Library scores with grouping off to
+                match this order.
+              </p>
+              {overlap.omitted.length > 0 && (
+                <div className="flex items-center flex-wrap gap-x-4 gap-y-1 mt-2">
+                  <button
+                    type="button"
+                    className="text-violet-300 hover:underline"
+                    disabled={counting}
+                    onClick={inspectLibrary}
+                  >
+                    Inspect {overlap.omitted.length} top{' '}
+                    {overlap.omitted.length === 1 ? 'photo' : 'photos'} outside the shortlist
+                  </button>
+                  <span className="text-xs text-gray-400">
+                    One at a time · {reviewCount} of {results.total_input} shown
+                    {reviewCount >= budget && overlap.omitted.some((p) => !seen.has(p.image_id)) && (
+                      <span className="text-amber-200"> · New views exceed the 30% budget</span>
+                    )}
+                  </span>
+                </div>
+              )}
+            </>
           )}
         </section>
       )}

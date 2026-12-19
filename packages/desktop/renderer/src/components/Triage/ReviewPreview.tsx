@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, ExternalLink, ImageOff, X } from 'lucide-react';
+import type { LibraryComparison } from '../../libraryScores';
 import {
   previewUrl,
   type KeeperReport,
@@ -80,6 +81,7 @@ export interface PreviewSelection {
   photos: TriagePhoto[];
   initial: number;
   difference?: RankDifference;
+  library?: LibraryComparison;
 }
 
 interface Props extends PreviewSelection {
@@ -100,6 +102,7 @@ export function ReviewPreview({
   photos,
   initial,
   difference,
+  library,
   reviewCount,
   onInspect,
   countError,
@@ -116,6 +119,9 @@ export function ReviewPreview({
   const zoom = () => setDetail(detail ? null : center);
   const photo = photos[index];
   const checked = selected.has(photo.image_id);
+  const position = library?.positions.get(photo.image_id);
+  const similar = library?.similarTo.get(photo.image_id);
+  const budget = library ? Math.floor((library.total * 3) / 10) : 0;
   const previousRank =
     report?.grouping?.gained[photo.image_id] ?? report?.grouping?.lost[photo.image_id];
   const ranks = Object.entries(keeperRanks[photo.image_id] ?? {}).sort((a, b) => a[1] - b[1]);
@@ -142,7 +148,7 @@ export function ReviewPreview({
   async function move(delta: number) {
     const next = index + delta;
     if (!photos[next]) return;
-    if (difference && !(await onInspect(photos[next]))) return;
+    if ((difference || library) && !(await onInspect(photos[next]))) return;
     setIndex(next);
   }
 
@@ -215,6 +221,27 @@ export function ReviewPreview({
             <X size={20} />
           </button>
         </header>
+        {library && (
+          <div className="bg-gray-900 flex flex-wrap items-center justify-between gap-2 px-5 py-2 text-sm text-gray-200">
+            <div aria-live="polite" className="min-w-0">
+              <p>
+                <strong>Library #{library.ranks.get(photo.image_id)}</strong> · Score{' '}
+                {library.scores[photo.image_id].toFixed(1)} ·{' '}
+                {position ? `Triage #${position}` : 'Unscored in Triage'} · Cutoff #{library.count}
+              </p>
+              {similar && (
+                <p className="text-violet-300 break-words">
+                  Similar to pick #{similar.rank} · {similar.filename}
+                </p>
+              )}
+            </div>
+            <p role="status" className={reviewCount >= budget ? 'text-amber-200' : ''}>
+              {reviewCount} of {library.total} shown
+              {reviewCount === budget && ' · At the 30% review limit'}
+              {reviewCount > budget && ' · Over 30% budget'}
+            </p>
+          </div>
+        )}
         {difference && report && (
           <div className="bg-gray-900 flex flex-wrap items-center justify-between gap-2 px-5 py-2 text-sm text-gray-200">
             {difference === 'missed-by-all' ? (
