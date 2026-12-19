@@ -98,7 +98,7 @@ def test_reserve_scores_every_method_before_opening_picks(monkeypatch, tmp_path)
     monkeypatch.setattr(reserve, "load_trips", lambda _: {"z001": records})
     monkeypatch.setattr(reserve, "parameters", lambda: {"a": None, "b": None})
 
-    def rank(root, items, mode, criterion):
+    def rank(root, items, mode, criterion, *, siglip_weights=None):
         assert root == tmp_path and criterion == "keepers"
         assert dict(items) == {"z001": records}
         complete.append(mode)
@@ -138,3 +138,35 @@ def test_locked_reserve_is_disjoint_by_contributor_region_and_source():
         assert len(trip["rows"]) == 100
         assert set(frozen[name]) == {"primary"}
         editor.reference(IDS, frozen[name]["primary"])
+
+
+def test_export_picks_uses_exact_files_and_protects_existing_folders(
+    monkeypatch, tmp_path
+):
+    from photo_score.storage.models import ImageRecord
+
+    photos = []
+    for key in reversed(IDS):
+        source = tmp_path / f"{key}.jpg"
+        source.write_bytes(key.encode())
+        photos.append(
+            ImageRecord(
+                image_id=key,
+                file_path=source,
+                filename=source.name,
+                relative_path=source.name,
+            )
+        )
+    monkeypatch.setattr(editor, "load_trips", lambda _: {"z001": photos})
+    numbers = list(range(1, 101, 10))
+    edits = {"z001": {"primary": numbers}}
+    monkeypatch.setattr(expansion, "choices", lambda reserve: edits if reserve else {})
+    albums.export_picks(tmp_path)
+    copies = tmp_path / "keepers" / "z001"
+    assert sorted(p.read_text() for p in copies.iterdir()) == editor.reference(
+        IDS, numbers
+    )
+    (copies / "001.jpg").write_bytes(b"edited")
+    with pytest.raises(FileExistsError):
+        albums.export_picks(tmp_path)
+    assert (copies / "001.jpg").read_bytes() == b"edited"

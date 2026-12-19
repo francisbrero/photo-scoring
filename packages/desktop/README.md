@@ -99,7 +99,7 @@ Choose a row in **Review by folder** to inspect that shortlist. Open every folde
 
 ### Check a shortlist against your picks
 
-Choose **Selection benchmarks → AI travel edits** to compare eight trips. Travel editor · SigLIP recovered 64 of 80 choices within the 30% budget. Three trips reached 90%. Use the collection menu to compare the original two trips with six new contributors or inspect a single trip. The counts ship with the app.
+Open **Selection benchmarks** for [16 blind AI travel edits](../../evals/selection/EDITOR-EXPANSION.md#held-out-result--19-december-2026). **SigLIP · Expanded training** is the ranking used by **Travel editor · SigLIP** in 0.6.1. In the first 30 of 100 photos per trip it found 126 of 160 choices. Four trips reached 90%. With only ten slots it matched 69 of 160. Switch ranking to compare 0.6.0 and Apple Vision on those same trips. **Collection** also contains the earlier eight-trip study. The counts ship with the app and require no model download.
 
 The [automated benchmark](../../docs/plans/keeper-recall.md) compares the app with an independent AI editor. You can also measure agreement with your own choices. Run this optional check before looking at the app’s suggestions. Click **Check my picks** next to **Triage** in the top right, on the welcome screen or in your library. The test starts with the open folder. Use **Browse** to select a different collection. The two ways to provide your picks appear directly below the folder.
 

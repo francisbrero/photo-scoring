@@ -66,6 +66,7 @@ test('a blind pass survives reload and is checked against the initial shortlist'
       frame.getByRole('heading', { name: 'Which photos make the shortlist?' }),
     ).toBeVisible();
     await expect(frame.locator('#personal')).toBeHidden();
+    await frame.getByRole('button', { name: 'Photographer picks' }).click();
     await expect(frame.locator('#album option:checked')).toHaveText('All 16 collections');
     await expect(frame.locator('#overlap')).toContainText('at least 27 more picks from outside');
     await expect(frame.locator('#random')).toHaveText(

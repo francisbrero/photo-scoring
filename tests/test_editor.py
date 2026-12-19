@@ -33,7 +33,7 @@ def test_measure_counts_exact_cells_and_rejects_a_better_pooled_score(
         assert ranked
         return dict.fromkeys(trips, TEN)
 
-    monkeypatch.setattr(editor, "rank_collections", predict)
+    monkeypatch.setattr(editor, "rank_060", predict)
     monkeypatch.setattr(editor, "choices", labels)
     result = editor.run(tmp_path, "apple", test=True)
     a, b = result["trips"].values()
@@ -118,7 +118,7 @@ def test_audit_ranks_every_trip_before_accessing_answers(tmp_path, monkeypatch):
         assert repeat and completed == ["apple-siglip", "apple"]
         return {"ist": TEN}
 
-    monkeypatch.setattr(editor_audit, "rank_collections", rank)
+    monkeypatch.setattr(editor_audit, "rank_060", rank)
     monkeypatch.setattr(editor_audit, "audit_choices", read)
     results = editor_audit.run(tmp_path, repeat=True)
     assert results["apple-siglip"]["ist"]["hits"] == 10

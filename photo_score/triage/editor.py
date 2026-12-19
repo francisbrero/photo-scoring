@@ -155,9 +155,16 @@ def siglip_priorities(
 ) -> dict[str, float]:
     """Estimate competition between similar views before picking the first frame."""
     if weights is None:
-        from photo_score.triage import _siglip_weights as w
+        from photo_score.triage import _expanded_weights as w
 
-        weights = SiglipWeights(w.RATING, w.POOLED, w.BLOCK_9, w.BLOCK_18, w.VISION)
+        weights = SiglipWeights(
+            w.RATING,
+            w.POOLED,
+            w.BLOCK_9,
+            w.BLOCK_18,
+            w.VISION,
+            (w.NEAR_POOLED, w.NEAR_VISION),
+        )
 
     if assessments.keys() != scenes.keys():
         raise ValueError("Each editor candidate needs a SigLIP assessment and a scene.")

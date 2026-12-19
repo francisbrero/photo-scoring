@@ -11,7 +11,7 @@ from photo_score.triage.selection import KEEPER_MODES
 
 from .albums import BLIND, verify
 from .editor_albums import ROOT, folders
-from .ranking import rank_collections
+from .ranking import rank_060
 
 
 def load_trips(targets: dict[str, tuple[Path, str]]) -> dict[str, list[ImageRecord]]:
@@ -81,7 +81,7 @@ def measure(ids: list[str], order: list[str], numbers: list[int]) -> dict:
 def run(root: Path, backend: str, *, test: bool) -> dict:
     trips = inputs(test)
     # Rank the entire split before opening any answers. One prefix per trip.
-    orders = rank_collections(root, trips.items(), backend, "keepers")
+    orders = rank_060(root, trips.items(), backend, "keepers")
     edits = choices(test)
     if not trips or trips.keys() != orders.keys() or trips.keys() != edits.keys():
         raise ValueError("Missing or unexpected trips.")

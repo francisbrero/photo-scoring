@@ -12,6 +12,7 @@ from photo_score.ingestion.discover import discover_images
 from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord
+from photo_score.triage.editor import SiglipWeights
 from photo_score.triage.local import CRITERIA, review_ratings
 from photo_score.triage.reference import collection_id
 from photo_score.triage.selection import KEEPER_MODES, keeper_ratings, rank_photos
@@ -23,12 +24,33 @@ BACKENDS = ("quick", "local", *KEEPER_BACKENDS)
 Rankings = dict[str, list[str]]
 
 
+def original_siglip() -> SiglipWeights:
+    """Keep the original eight-trip test reproducible as the app changes."""
+    from . import _siglip_weights as w
+
+    return SiglipWeights(w.RATING, w.POOLED, w.BLOCK_9, w.BLOCK_18, w.VISION)
+
+
+def rank_060(
+    root: Path,
+    collections: Iterable[tuple[str, list[ImageRecord]]],
+    backend: str,
+    criteria: str,
+) -> Rankings:
+    weights = original_siglip() if backend == "apple-siglip" else None
+    return rank_collections(
+        root, collections, backend, criteria, siglip_weights=weights
+    )
+
+
 def rank_collections(
     root: Path,
     collections: Iterable[tuple[str, list[ImageRecord]]],
     backend: str,
     criteria: str,
     group_similar: bool = False,
+    *,
+    siglip_weights: SiglipWeights | None = None,
 ) -> Rankings:
     if backend not in BACKENDS:
         raise ValueError("This benchmark runs offline.")
@@ -55,6 +77,7 @@ def rank_collections(
                     curator.assess,
                     mode=mode,
                     assess_siglip=siglip.assess if siglip else None,
+                    siglip_weights=siglip_weights,
                 )
                 if backend == "variety":
                     keys = {k: signature(cache, k) for k in ratings}

@@ -254,3 +254,33 @@ def test_travel_report_contains_only_frozen_curves_and_includes_both_editors():
             result["needed"],
             row["plain"][RANKERS["apple"]]["hits"][5],
         ) == expected[name]
+
+
+def test_new_trips_replay_the_two_releases_on_the_same_budget():
+    from evals.selection.reserve import CANDIDATE, CONTROL, EARLIER
+
+    trips = json.loads((report.HERE / "reserve-results.json").read_text())
+    assert "__RESERVE__" not in report.render({})
+    assert list(trips) == [f"z{n:03}" for n in range(1, 17)]
+    for row in trips.values():
+        assert (row["total"], row["picks"]) == (100, 10)
+        for mode in ("plain", "grouped"):
+            assert list(row[mode]) == [CANDIDATE, EARLIER, CONTROL]
+            for curve in row[mode].values():
+                assert len(curve["hits"]) == 20
+                assert curve["hits"] == sorted(curve["hits"])
+                assert curve["hits"][-1] == 10
+                assert not curve.get("unscored", 0)
+                assert (curve["hits"][5] >= 9) == (curve["needed"] <= 30)
+    for name, expected in {
+        CANDIDATE: (69, 126, 4, 642),
+        EARLIER: (66, 123, 4, 750),
+        CONTROL: (28, 67, 0, 1164),
+    }.items():
+        rows = [r["plain"][name] for r in trips.values()]
+        assert (
+            sum(r["hits"][1] for r in rows),
+            sum(r["hits"][5] for r in rows),
+            sum(r["needed"] <= 30 for r in rows),
+            sum(r["needed"] for r in rows),
+        ) == expected

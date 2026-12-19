@@ -181,14 +181,8 @@ def training_data(root: Path, *, use_siglip: bool = False) -> tuple[dict, dict]:
 
 def cross_validate(albums: dict, samples: dict, *, use_siglip: bool = False) -> dict:
     """Hold out both edits of each trip and replay the actual app policy."""
-    if use_siglip:
-        from photo_score.triage import _siglip_weights as module
-
-        rank = siglip_priorities
-    else:
-        from photo_score.triage import _editor_weights as module
-
-        rank = editor_priorities
+    from photo_score.triage import _editor_weights as module
+    from photo_score.triage.editor import SiglipWeights
 
     edits = choices()
     results = {}
@@ -196,8 +190,14 @@ def cross_validate(albums: dict, samples: dict, *, use_siglip: bool = False) -> 
         weights = fit(
             [s for name, s in samples.items() if name != trip], use_siglip=use_siglip
         )
-        with patch.multiple(module, **weights):
-            order = list(rank(assessments, scenes))
+        if use_siglip:
+            model = SiglipWeights(
+                **{key.lower(): value for key, value in weights.items()}
+            )
+            order = list(siglip_priorities(assessments, scenes, weights=model))
+        else:
+            with patch.multiple(module, **weights):
+                order = list(editor_priorities(assessments, scenes))
         results[trip] = measure(list(scenes), order, edits[trip])
     return results
 

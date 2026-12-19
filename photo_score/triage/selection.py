@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from functools import partial
 from itertools import groupby
 from pathlib import Path
 
@@ -9,7 +10,11 @@ from photo_score.inference.errors import InvalidReview
 from photo_score.inference.local import apple, curator, siglip
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord
-from photo_score.triage.editor import editor_priorities, siglip_priorities
+from photo_score.triage.editor import (
+    SiglipWeights,
+    editor_priorities,
+    siglip_priorities,
+)
 from photo_score.triage.groups import (
     FINGERPRINT_VERSION,
     Fingerprint,
@@ -140,6 +145,7 @@ def keeper_ratings(
     *,
     mode: str = "curator",
     assess_siglip: Callable[[Path], siglip.Assessment] | None = None,
+    siglip_weights: SiglipWeights | None = None,
     per_folder: bool = False,
     alternatives: dict[str, str] | None = None,
     progress: Callable[[int, int], None] | None = None,
@@ -213,7 +219,7 @@ def keeper_ratings(
                 ranker = {
                     "apple-highlights": highlight_priorities,
                     "apple-editor": editor_priorities,
-                    "apple-siglip": siglip_priorities,
+                    "apple-siglip": partial(siglip_priorities, weights=siglip_weights),
                 }[mode]
                 values = assessments if mode in EDITOR_MODES else native
                 combined.update(

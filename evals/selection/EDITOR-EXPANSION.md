@@ -80,3 +80,64 @@ uv run --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.fi
 ```
 
 The [frozen candidate and decision rule](https://github.com/francisbrero/photo-scoring/commit/faeec0d) precede the reserve download. The SHA-256 digest of the exported weights module is `f1bda0edaf80ecd225c200921bf388dafabf6f8452fced632ffc648347b93bde`.
+
+## Held-out result · 19 December 2026
+
+**The app found 126 of 160 choices (78.75%) in 480 reviews. Four of 16 trips reached 90%. The goal remains open.** The ten-photo shortlists matched 69 of 160 picks. The top five matched 34 of the 80 photographs I put first. These are three different comparisons.
+
+We [fixed the 16 albums](https://github.com/francisbrero/photo-scoring/commit/b831201), then [locked all 160 choices](https://github.com/francisbrero/photo-scoring/commit/457c9bc) before running any ranking. Every contributor and region is new relative to the 112 extra development trips. The splits use grid cells. A city can recur from the earlier city study. The input check found 16,800 distinct files and distinct small previews across the earlier public sample and this expansion. No test frame had a saved score or scene print in the evaluation cache. All 1,600 test photos scored.
+
+| Ranking | Strongest five in five | Matches in ten | Matches in 30 | Recall at 30 | Precision at 30 | Trips with 9+ | Mean reviews to nine |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Travel editor · SigLIP 0.6.1 | 34/80 | 69/160 | 126/160 | 78.75% | 26.25% | 4/16 | 40.1 |
+| Travel editor · SigLIP 0.6.0 | 28/80 | 66/160 | 123/160 | 76.88% | 25.63% | 4/16 | 46.9 |
+| Apple Vision | 12/80 | 28/160 | 67/160 | 41.88% | 13.96% | 0/16 | 72.8 |
+
+The expanded fit passed the [decision rule](#candidate-and-decision-rule). Both the desktop app and CLI now use it for **Travel editor · SigLIP**. This changes only the ordering. It reuses the same model download and cached features. The original eight-trip test still replays 0.6.0. We keep its results separate.
+
+The new ordering gained matches on five trips, tied on nine and lost matches on two. The increase of three matches is small. A paired bootstrap over trips puts the change in recall at −2.5 to +6.25 percentage points (95% interval, 10,000 resamples with NumPy default_rng, seed 20261219). We cannot conclude the gain will hold on other trips. Reaching nine took fewer reviews on 11 of the 16 trips. The median fell from 47 to 40. A single fixed budget for all 16 would have to reach 66 for every trip to pass. That exceeds the target.
+
+| Trip | Strongest five in five | Matches in ten | Matches in 30 | Reviews to nine | 0.6.0 in 30 | Apple Vision in 30 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 01 | 3 | 5 | 7 | 44 | 9 | 2 |
+| 02 | 4 | 6 | 8 | 31 | 8 | 3 |
+| 03 | 4 | 5 | 8 | 40 | 8 | 4 |
+| 04 | 2 | 4 | 8 | 45 | 7 | 5 |
+| 05 | 3 | 4 | 7 | 48 | 7 | 4 |
+| 06 | 1 | 2 | 7 | 40 | 7 | 2 |
+| 07 | 3 | 7 | 10 | 20 | 10 | 2 |
+| 08 | 0 | 3 | 7 | 39 | 7 | 5 |
+| 09 | 2 | 4 | 9 | 27 | 7 | 7 |
+| 10 | 1 | 3 | 8 | 51 | 7 | 5 |
+| 11 | 2 | 4 | 7 | 37 | 7 | 2 |
+| 12 | 1 | 4 | 9 | 24 | 8 | 6 |
+| 13 | 2 | 5 | 9 | 28 | 9 | 6 |
+| 14 | 3 | 6 | 7 | 66 | 7 | 5 |
+| 15 | 3 | 5 | 8 | 40 | 9 | 3 |
+| 16 | 0 | 2 | 7 | 62 | 6 | 6 |
+
+At five slots the [interactive report](REPORT.md) counts any match among the ten choices. It finds 48 of 160. The stronger check in this table restricts the answer key to the first five. In both tests a second view of a chosen scene earns no credit unless that frame also appears in the edit.
+
+### Reproduce the 16-trip comparison
+
+The app’s **Selection benchmarks** opens on this test. Select an individual trip or the earlier eight in **Collection**. Use **Ranking** to compare versions. No photos or model download are needed to view the counts.
+
+Run these commands from the repository root with the [local SigLIP setup](../../README.md#travel-editor). The first command verifies the installed albums. On a new machine append `--download-from /path/to/metadata.parquet` and use the pinned index described above. The next command prints all matched ranks, and the third writes a new self-contained gallery with local thumbnails. Keep the photo gallery private. The last command prints the aggregate counts for comparison with [reserve-results.json](reserve-results.json).
+
+```sh
+uv run --offline --frozen python -m evals.selection.expansion_albums --reserve
+uv run --offline --frozen --extra siglip python -m evals.selection.reserve
+uv run --offline --frozen --extra siglip python -m evals.selection.reserve --gallery build/recall-lab/editor/RESERVE.html
+uv run --offline --frozen --extra siglip python -m evals.selection.reserve --curves
+```
+
+To test **Check my picks** on identical data, create the 16 keeper folders once. This command refuses to overwrite an existing keeper directory. In the desktop app select the same trip number under `albums` and `keepers`. Turn off extra grouping, choose **Travel editor · SigLIP** and keep 30%. The CLI equivalent for Trip 01 follows.
+
+```sh
+uv run --offline --frozen python -m evals.selection.expansion_albums --reserve --export-picks
+root=build/recall-lab/editor/expansion
+uv run --offline --frozen --extra siglip photo-score triage \
+  -i "$root/albums/z001" --keepers "$root/keepers/z001" \
+  -o "$root/shortlist-z001" --backend apple-siglip --top 30% \
+  --test-summary "$root/z001-summary.txt"
+```

@@ -2,20 +2,17 @@
 
 import argparse
 import json
-from functools import partial
 from pathlib import Path
-from unittest.mock import patch
 
 from photo_score.storage.cache import Cache
-from photo_score.triage import _siglip_weights as released
-from photo_score.triage.editor import SiglipWeights, siglip_priorities
+from photo_score.triage.editor import SiglipWeights
 from photo_score.triage.selection import prioritize_groups, visual_groups
 
 from . import expansion, expansion_albums
 from .editor import load_trips, reference
 from .editor_gallery import album, write_gallery
 from .expansion_albums import EXPANSION
-from .ranking import rank_collections
+from .ranking import original_siglip, rank_collections
 from .snapshot import serialize, snapshot
 
 EARLIER = "SigLIP · 0.6.0"
@@ -23,37 +20,19 @@ CANDIDATE = "SigLIP · Expanded training"
 CONTROL = "Apple Vision"
 
 
-def parameters() -> dict[str, SiglipWeights]:
-    from . import _expanded_weights as w
-
-    return {
-        CANDIDATE: SiglipWeights(
-            w.RATING,
-            w.POOLED,
-            w.BLOCK_9,
-            w.BLOCK_18,
-            w.VISION,
-            (w.NEAR_POOLED, w.NEAR_VISION),
-        ),
-        EARLIER: SiglipWeights(
-            released.RATING,
-            released.POOLED,
-            released.BLOCK_9,
-            released.BLOCK_18,
-            released.VISION,
-        ),
-    }
+def parameters() -> dict[str, SiglipWeights | None]:
+    # The candidate is now the app default. Check it through the production path.
+    return {CANDIDATE: None, EARLIER: original_siglip()}
 
 
 def orders(root: Path, trips: dict) -> dict[str, dict[str, list[str]]]:
     """Use regular app ranking with the specified weights. Share only cached inputs."""
-    result = {}
-    for method, weights in parameters().items():
-        rank = partial(siglip_priorities, weights=weights)
-        with patch("photo_score.triage.selection.siglip_priorities", rank):
-            result[method] = rank_collections(
-                root, trips.items(), "apple-siglip", "keepers"
-            )
+    result = {
+        method: rank_collections(
+            root, trips.items(), "apple-siglip", "keepers", siglip_weights=weights
+        )
+        for method, weights in parameters().items()
+    }
     result[CONTROL] = rank_collections(root, trips.items(), "apple", "keepers")
     return result
 

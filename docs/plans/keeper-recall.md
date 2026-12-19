@@ -4,7 +4,9 @@
 
 Recover **at least nine of the assistant’s ten independent picks in the first 30 of 100 photographs on each unseen trip**. This gives us a test we can run without waiting for the owner to make an edit. The [blind travel benchmark](../../evals/selection/EDITOR.md) records the brief, assumptions, splits and results. Freeze a single offline method for desktop and CLI before opening the two test trips. Count the exact frames, including a separate check at five photos for a short edit.
 
-The [frozen SigLIP test](../../evals/selection/EDITOR.md) reached 9/10 in 30 on both original trips. The [six new contributors](../../evals/selection/EDITOR-AUDIT.md) brought the overall result to 64/80 and only three trips reached the goal. The app shared 37 of the editor’s 80 exact choices at ten slots and 14 of the strongest 40 at five slots. This method ships in desktop and CLI. Use fresh collections to assess future changes.
+The [expanded editor](../../evals/selection/EDITOR-EXPANSION.md#held-out-result--19-december-2026) in 0.6.1 recovers **126/160** at 30%, with four of the next 16 trips reaching the goal. The ten-photo edits shared 69/160 photos. The strongest five shared 34/80. Both the release and its predecessor used the same cached features. Continue to require exact matches on each fresh trip. Do not tune against these results.
+
+The earlier [frozen SigLIP test](../../evals/selection/EDITOR.md) reached 9/10 in 30 on both original trips. The [six new contributors](../../evals/selection/EDITOR-AUDIT.md) brought the overall result to 64/80 and only three trips reached the goal. The app shared 37 of the editor’s 80 exact choices at ten slots and 14 of the strongest 40 at five slots. The earlier study keeps its 0.6.0 ranking. Use fresh collections to assess future changes.
 
 The earlier studies below measure agreement with photographers. Keep their results separate. A successful match to an AI editor would still leave personal preference unmeasured.
 

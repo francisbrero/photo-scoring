@@ -9,16 +9,14 @@ from photo_score.triage.comparison import RANKERS
 from .editor import audit_choices, inputs, load_trips, measure, reference
 from .editor_albums import ROOT, folders
 from .editor_gallery import album, write_gallery
-from .ranking import rank_collections
+from .ranking import rank_060
 
 METHODS = ("apple-siglip", "apple")
 
 
 def run(root: Path, *, repeat: bool = False, gallery: Path | None = None) -> dict:
     trips = inputs(test=True) if repeat else load_trips(folders(audit=True))
-    orders = {
-        mode: rank_collections(root, trips.items(), mode, "keepers") for mode in METHODS
-    }
+    orders = {mode: rank_060(root, trips.items(), mode, "keepers") for mode in METHODS}
     # Keep both methods blind to the edits until every ranking has finished.
     edits = audit_choices(repeat=repeat)
     if not trips or any(t.keys() != trips.keys() for t in (edits, *orders.values())):

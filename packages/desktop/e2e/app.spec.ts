@@ -456,13 +456,26 @@ test('desktop opens a folder, scores locally and shows the full review', async (
   }
 });
 
-test('AI travel edits show all eight trips and distinguish the original test from the audit', async () => {
+test('AI travel edits compare two releases and keep the original studies separate', async () => {
   const app = await launchDesktop(test.info());
   try {
     const window = await app.firstWindow();
     await window.getByRole('button', { name: 'Selection benchmarks' }).click({ timeout: 30000 });
     const report = window.frameLocator('iframe[title="Selection results"]');
-    await report.getByRole('button', { name: 'AI travel edits' }).click();
+    await expect(report.locator('#album')).toHaveValue('reserve');
+    await expect(report.locator('#method')).toHaveValue('SigLIP · Expanded training');
+    await expect(report.locator('#hits')).toContainText('126 of 160 found');
+    await expect(report.locator('#equalPicks')).toContainText('69 of 160');
+    await expect(report.locator('#verdict')).toContainText('4 of 16 collections');
+    await window.screenshot({ path: test.info().outputPath('ai-edits-new.png'), scale: 'css' });
+    await report.locator('#method').selectOption('SigLIP · 0.6.0');
+    await expect(report.locator('#hits')).toContainText('123 of 160 found');
+    await report.locator('#method').selectOption('Apple Vision');
+    await expect(report.locator('#hits')).toContainText('67 of 160 found');
+    await report.locator('#album').selectOption('z007');
+    await report.locator('#method').selectOption('SigLIP · Expanded training');
+    await expect(report.locator('#hits')).toContainText('10 of 10 found');
+    await report.locator('#album').selectOption({ value: '' });
     await expect(report.locator('#method')).toHaveValue('Travel editor · SigLIP');
     await expect(report.locator('#hits')).toContainText('64 of 80 found');
     await expect(report.locator('#verdict')).toContainText('3 of 8 collections');

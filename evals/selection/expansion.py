@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .editor import load_trips, measure
 from .expansion_albums import EXPANSION, folders, manifest
-from .ranking import rank_collections
+from .ranking import rank_060
 
 
 def choices(*, reserve: bool = False) -> dict[str, dict[str, list[int]]]:
@@ -46,7 +46,7 @@ def evaluate(
 
 def run(root: Path = EXPANSION) -> dict[str, dict]:
     trips = load_trips(folders(root, manifest()))
-    orders = rank_collections(root, trips.items(), "apple-siglip", "keepers")
+    orders = rank_060(root, trips.items(), "apple-siglip", "keepers")
     ids = {k: [r.image_id for r in photos] for k, photos in trips.items()}
     return evaluate(ids, orders, choices())
 

@@ -76,6 +76,7 @@ Exports from 0.5.3 and earlier have no 5% count. Select a newer collection to en
 
 | Tab | Collections | Independent reference |
 | --- | ---: | --- |
+| AI travel edits | 16 and 8 | Ten exact choices per 100 photos in [16 new trips](EDITOR-EXPANSION.md) and a separate [eight-trip test](EDITOR.md) |
 | Photographer picks | 16 | Submitted exposures on the [first four](../shoots/README.md), [two landscapes](../shoots/LANDSCAPES.md), [six assignments](../shoots/ASSIGNMENTS.md) and [four more shoots](NEIGHBORS.md#independent-check-on-four-more-photographers) |
 | New shoots | 4 | Submissions on [four additional shoots](NEIGHBORS.md#confirmation-with-four-new-photographers) with every order frozen ahead of the labels |
 | Owner ratings | 7 | Five-star ratings on the [second split of REAL-CUR](README.md) |

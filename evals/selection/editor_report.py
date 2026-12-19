@@ -9,7 +9,7 @@ from photo_score.triage.selection import prioritize_groups, visual_groups
 
 from .editor import audit_choices, choices, inputs, load_trips, reference
 from .editor_albums import ROOT, folders
-from .ranking import rank_collections
+from .ranking import rank_060
 from .snapshot import serialize, snapshot
 
 METHODS = ("apple-siglip", "apple-editor", "apple", "curator", "apple-highlights")
@@ -24,7 +24,7 @@ def orders(root: Path, *, include_audit: bool = False) -> dict:
         if len(set(ids)) != len(ids):
             raise ValueError("A photo belongs to more than one test trip.")
     by_method = {
-        RANKERS[mode]: rank_collections(root, trips.items(), mode, "keepers")
+        RANKERS[mode]: rank_060(root, trips.items(), mode, "keepers")
         for mode in METHODS
     }
     cache = Cache(root / "eval.db")

@@ -4,6 +4,10 @@
 
 For each unseen collection, show at most **30%** of its distinct photos and recover at least **90%** of the exact frames the assistant would choose. Use one offline method in desktop and CLI. The reference editor is the assistant in this conversation. This changes whose preferences we measure. Results against photographer choices stay separate.
 
+## Current comparison · 0.6.1
+
+The [next 16 trips](EDITOR-EXPANSION.md#held-out-result--19-december-2026) tested the expanded model on 1,600 new photographs. It recovered **126 of 160** choices at the 30% review budget. Four trips met both thresholds. Both the CLI and desktop use the expanded ranking when you choose **Travel editor · SigLIP**. The tests below preserve the original 0.6.0 ranking for reproducibility.
+
 ## Eight held-out trips · 19 December 2026
 
 **The app found 64 of my 80 picks in 240 reviews.** The original two trips reached 90%. The [six new contributors](EDITOR-AUDIT.md) brought the total to 80% recall with **three of eight** trips meeting both thresholds. Apple Vision found 25 of 80 at the same budget. With just ten slots per trip, SigLIP matched 37 of the 80 exact choices. Use the result as a first pass and keep the other photos.
@@ -33,7 +37,7 @@ We froze the method at [c34185d](https://github.com/francisbrero/photo-scoring/c
 
 ### Explore or reproduce the test
 
-Open **Selection benchmarks → AI travel edits** in the desktop app. The report starts on all eight trips. Choose **Original test · All** to see just the original pair. It works without any model or photo downloads. Its 5% slider counts hits among all ten picks, while the first numeric column above counts only the strongest five. Alternate budgets, grouping and method comparisons are exploratory.
+Open **Selection benchmarks → AI travel edits** in the desktop app. Use **Earlier study · All 8 trips** for the full comparison. Choose **Original test · All** to see just the original pair. It works without any model or photo downloads. Its 5% slider counts hits among all ten picks, while the first numeric column above counts only the strongest five. Alternate budgets, grouping and method comparisons are exploratory.
 
 To rerun the model, [prepare the original albums](ALBUMS.md) and [install the native runtime and weights](../../README.md#travel-editor). Commands run from the project root. Default evaluation files live under `build/recall-lab/editor`, separate from the desktop review history.
 
@@ -191,7 +195,7 @@ Before the first choice, estimate each frame’s probability of appearing in an 
 
 ### Primary method frozen before reviewing either test
 
-Use Photo Scorer 0.6.0 on macOS 26.7.3 arm64. Choose **Travel editor · SigLIP** (`apple-siglip`), one album at a time, top 30%, without burst grouping. The SHA256 of `photo_score/triage/_siglip_weights.py` is `80e84717d34a3b05970f2bf7ab143a431c56c1087e034aef0d00c402be686a39`. The original Istanbul and New York file lists and checksums are fixed in `albums.BLIND`. Keep Apple Vision as the control. Show Curator and the smaller travel editor for context. Only the primary result determines success. Lock both sets of ten reference choices in Git before ranking either collection.
+Use Photo Scorer 0.6.0 on macOS 26.7.3 arm64. Choose **Travel editor · SigLIP** (`apple-siglip`), one album at a time, top 30%, without burst grouping. The SHA256 of `evals/selection/_siglip_weights.py` is `80e84717d34a3b05970f2bf7ab143a431c56c1087e034aef0d00c402be686a39`. The original Istanbul and New York file lists and checksums are fixed in `albums.BLIND`. Keep Apple Vision as the control. Show Curator and the smaller travel editor for context. Only the primary result determines success. Lock both sets of ten reference choices in Git before ranking either collection.
 
 ### Reproduce the current models
 
@@ -211,4 +215,4 @@ uv run --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.fi
 uv run --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.fit_editor --siglip > build/recall-lab/editor/siglip-weights.py
 ```
 
-Scoring development photos with weights already trained on their labels only populates the cache. Use `--cross-validate` to estimate performance. The two exports live in `photo_score/triage/_editor_weights.py` and `photo_score/triage/_siglip_weights.py`. Vision feature prints and floating point results can vary by OS and CPU. The initial fit used macOS 26.7.3 on Apple silicon.
+Scoring development photos with weights already trained on their labels only populates the cache. Use `--cross-validate` to estimate performance. The two exports live in `photo_score/triage/_editor_weights.py` and `evals/selection/_siglip_weights.py`. Vision feature prints and floating point results can vary by OS and CPU. The initial fit used macOS 26.7.3 on Apple silicon.

@@ -403,10 +403,17 @@ def test_siglip_competition_and_stable_order(monkeypatch):
     assert prior == sorted(prior)
     assert sum(prior) == pytest.approx(2)
     assert _inclusion([2, 2]) == pytest.approx([0.1, 0.1])
-    for block in ("POOLED", "BLOCK_9", "BLOCK_18", "VISION"):
-        width = 768 if block == "VISION" else 1152
+    for block in (
+        "POOLED",
+        "BLOCK_9",
+        "BLOCK_18",
+        "VISION",
+        "NEAR_POOLED",
+        "NEAR_VISION",
+    ):
+        width = 768 if block.endswith("VISION") else 1152
         monkeypatch.setattr(
-            f"photo_score.triage._siglip_weights.{block}", (0.0,) * width
+            f"photo_score.triage._expanded_weights.{block}", (0.0,) * width
         )
     keys = [f"p{i:02}" for i in range(100)]
     scenes = {k: scene(max(0, i - 1)) for i, k in enumerate(keys)}

@@ -5,6 +5,7 @@ import hashlib
 import json
 import math
 import re
+import shutil
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -79,6 +80,29 @@ def links(metadata: Path, trips: dict[str, dict]) -> dict[str, list[str]]:
     return result
 
 
+def export_picks(root: Path) -> None:
+    """Make exact keeper copies for Check my picks without running any model."""
+    from .editor import load_trips, reference
+    from .expansion import choices
+
+    albums = load_trips(folders(root, manifest(reserve=True)))
+    edits = choices(reserve=True)
+    if albums.keys() != edits.keys():
+        raise ValueError("Incomplete test set.")
+    dest = root / "keepers"
+    dest.mkdir(mode=0o700)
+    for name, photos in albums.items():
+        sources = {p.image_id: p for p in photos}
+        folder = dest / name
+        folder.mkdir(mode=0o700)
+        for key in reference(list(sources), edits[name]["primary"]):
+            photo = sources[key]
+            photo.require_current()
+            shutil.copyfile(photo.file_path, folder / photo.filename)
+            photo.require_current()
+    print(f"Copied ten picks for each of {len(albums)} trips into {dest}.")
+
+
 def prepare(root: Path, *, reserve: bool, download_from: Path | None) -> None:
     """Verify every existing trip before any optional downloads."""
     trips = manifest(reserve=reserve)
@@ -107,5 +131,14 @@ if __name__ == "__main__":
         metavar="METADATA",
         help="Install missing albums using the pinned local Parquet file.",
     )
+    parser.add_argument(
+        "--export-picks",
+        action="store_true",
+        help="Create the reserve keeper folders for the desktop app and CLI.",
+    )
     args = parser.parse_args()
+    if args.export_picks and not args.reserve:
+        parser.error("--export-picks requires --reserve.")
     prepare(EXPANSION, reserve=args.reserve, download_from=args.download_from)
+    if args.export_picks:
+        export_picks(EXPANSION)

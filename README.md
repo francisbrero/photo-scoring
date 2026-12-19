@@ -4,7 +4,7 @@ Turn a folder of photos into a shortlist. Review the strongest frames, inspect s
 
 **Testing a shoot for the first time?** In the [desktop app](packages/desktop/README.md#check-a-shortlist-against-your-picks), choose **Check my picks** before scoring the folder. Supply exact copies of your keepers or mark them blind. A 30% shortlist missed many of the photographers’ choices on our [public tests](evals/selection/REPORT.md#four-new-shoots). Keep the originals and use **Create shortlist** for a first pass.
 
-To measure the app without making your own picks, use the [blind AI travel edits](evals/selection/EDITOR.md). Each comparison counts exact matches with ten independent choices among the first 30 of 100 photographs. Review the shortlists as suggestions and keep your originals.
+To measure the app without making your own picks, open **Selection benchmarks → AI travel edits**. On [16 new trips](evals/selection/EDITOR-EXPANSION.md#held-out-result--19-december-2026), Travel editor · SigLIP recovered **126 of 160** independent AI choices in the first 30 of 100 photos per trip. Four trips reached 90%. When both sides picked ten, they shared 69 of 160. Use shortlists as suggestions and keep the originals.
 
 ## Start in your browser
 
