@@ -54,3 +54,29 @@ Fit the same conditional choice loss as 0.6.0 with both edits, giving the second
 Before opening any reserve images, freeze the trained parameters, code and input manifests. Take the first **16** complete reserve trips, one contributor per region. Obtain one new blind edit from the assistant for each trip and lock all 16 edits before scoring any. Use the same ten-picture essay brief, five strongest first, exact files, 30 slots, no burst grouping. Compare the candidate with the released SigLIP editor and Apple Vision. Every trip must reach nine for a pass.
 
 An improvement can be worth shipping even if the goal is still open. Require gains on the combined development edits at 5, 10 and 30 slots with each trip held out during fitting. On the reserve require more exact matches in 30 slots than the released editor, at least as many trips with nine matches, and no loss of matches at either five or ten slots. Preserve both results in the report. Keep the current ranking if these checks fail. Never change the rule after seeing reserve scores.
+
+## Development comparison
+
+The second batch added 48 complete trips, with **298 of 480** choices in both edits. Across all 142 development trips the two edits shared 871 of 1,420 choices. Each trip was evaluated without either of its edits in training. For 0.6.0 the first 30 use leave-one-trip-out training and the additional 112 use the frozen release. The candidate uses the other development trips, with Amsterdam always excluded from training. The final candidate learned from 141 trips. All 14,200 photographs scored.
+
+| First edit | Strongest five in five | Matches in ten | Matches in 30 | Recall | Trips with 9+ | Mean reviews to nine |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original 30 · 0.6.0 | 64 | 140 | 242/300 | 80.7% | 11 | 37.3 |
+| Original 30 · Expanded | 71 | 149 | 251/300 | 83.7% | 13 | 33.8 |
+| First 64 · 0.6.0 | 119 | 250 | 461/640 | 72.0% | 12 | 47.0 |
+| First 64 · Expanded | 134 | 281 | 485/640 | 75.8% | 18 | 39.5 |
+| Final 48 · 0.6.0 | 82 | 181 | 341/480 | 71.0% | 8 | 43.9 |
+| Final 48 · Expanded | 96 | 214 | 354/480 | 73.8% | 7 | 41.5 |
+| All 142 · 0.6.0 | 265 | 571 | 1,044/1,420 | 73.5% | 31 | 43.9 |
+| All 142 · Expanded | 301 | 644 | 1,090/1,420 | 76.8% | 38 | 39.0 |
+
+With the repeat edits, 0.6.0 found 1,058 of 1,420 in 30, 563 in ten and 260 of the strongest five in five. The candidate found 1,116, 641 and 287 respectively. It passed the development comparison at all three budgets. We used these photos to compare features and settings, so the numbers are exploratory. Some trips got worse. The primary edit improved on 57 trips, tied on 59 and declined on 26.
+
+After running both [the original development setup](EDITOR.md#reproduce-the-current-models) and the extra album replay above, the following commands reproduce the expanded fit and the leave-one-trip-out evaluation. They require NumPy and SciPy only for model fitting. No reserve or earlier test inputs enter either command.
+
+```sh
+uv run --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.fit_expansion > build/recall-lab/editor/expanded.py
+uv run --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.fit_expansion --cross-validate
+```
+
+The [frozen candidate and decision rule](https://github.com/francisbrero/photo-scoring/commit/faeec0d) precede the reserve download. The SHA-256 digest of the exported weights module is `f1bda0edaf80ecd225c200921bf388dafabf6f8452fced632ffc648347b93bde`.
