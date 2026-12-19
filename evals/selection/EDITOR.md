@@ -17,3 +17,23 @@ Each trip has 100 photos. Choose **ten** per trip, close to the fraction of keep
 3. For each album count exact matches in the initial 30 frames. **Nine of ten on each test** is the target. An alternative shot earns zero credit. A missed or unreadable photo remains in the denominator. Count extra photos against the budget. A pooled average cannot rescue a failed album.
 4. Report precision, how far down the ranking the ninth pick falls, the number of the ten recovered with ten slots and overlap with the five strongest picks at five slots. A random 30-photo sample averages three of ten. Nine matches in 30 is 30% precision. It does not imply the same top ten.
 5. The reference exercise requires seeing the entire collection once. It is an evaluation expense. Normal ranking must work on an unseen album offline without the reference or any input from its owner. No collection identifiers, image hashes, answer keys or hand-authored exceptions may steer ranking. A second independent edit may differ. The frozen edit is the test target.
+
+## Development
+
+The first nine trips include Amsterdam and eight separate contributors to [Hacettepe’s YFCC100M city collections](https://hucvl.github.io/visual-storygraphs/). For the additional trips, restrict to sources marked Attribution or Attribution-ShareAlike, use a single day per contributor and take 100 available distinct frames in order of a hash of the source path. Choose two contributors per city from Amsterdam, Paris, Tokyo and Venice. Keep all users in the earlier five-album trial out of this extra sample. Exclude both test cities. Show an entire trip at a time in numbered sheets. The first Amsterdam edit used four sheets of 25, the extra trips two of 50. Additional trips can contain similar views, e.g. a single garden.
+
+| Ungrouped order | Exact hits in 30 reviews per trip | Trips reaching 9 | Overlap at 5 | Hits in 10 | Total frames to ninth pick |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Apple Vision | 35/90 | 0/9 | 5/45 | 14/90 | 664 |
+| Travel highlights | 35/90 | 0/9 | 5/45 | 17/90 | 663 |
+| Technical quality | 24/90 | 0/9 | 1/45 | 9/90 | 764 |
+| Quick Portfolio | 21/90 | 0/9 | 0/45 | 4/90 | 716 |
+| Quick Standout | 23/90 | 0/9 | 1/45 | 10/90 | 724 |
+| Curator | 52/90 | 0/9 | 8/45 | 26/90 | 562 |
+| Apple Vision + Curator | 39/90 | 0/9 | 6/45 | 18/90 | 611 |
+| First learned ranking | 66/90 | 2/9 | 11/45 | 25/90 | 442 |
+| First learned ranking with variety | 67/90 | 2/9 | 11/45 | 30/90 | 425 |
+
+Each learned ranking held out one complete trip and fitted a logistic regression to the other eight. Use a single binary target for all ten picks. Standardize the Curator rating, center the Curator and Vision vectors and divide each centered block by its root mean squared length within the trip. Concatenate the three blocks. Fit with L2 regularization and C = 1. For variety, standardize logits and greedily subtract up to 0.6 for the closest match to an earlier choice. Use the mean cosine across the two uncentered visual vectors, with a linear penalty from 0.75 to 1. Treat the results as exploratory because we tried multiple features and penalties on these trips.
+
+For the next development check, fit this first rule once to all nine trips. Predict on the next two available contributors per development city, or one if only one remains. Report it before fitting on these additional labels. Keep Istanbul and New York sealed throughout development.
