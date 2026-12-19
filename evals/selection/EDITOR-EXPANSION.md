@@ -162,6 +162,14 @@ With the original order, a fresh AI editor recovered **149 of the original 160**
 
 The app found **67 of 80** original photographs chosen by all three editors. Even on this subset it missed 13. The full primary result remains **126/160**. A repeat editor and the app can also disagree in either direction. On their 30-photo shortlists, A recovered 29 references the app missed, and the app recovered six that A missed. For B those counts are 21 and 12.
 
+We also compared **the same app order** against each editor's own first ten. The first row is the original evaluation. The other rows show how the choice of reference affects that result. No rankings changed. The 16 trips repeat across rows, so the rows cannot be treated as independent samples.
+
+| Reference for the fixed 0.6.1 order | Strongest five in five | Matches in ten | Matches in 30 | Recall | Trips with 9+ |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original | 34/80 | 69/160 | 126/160 | 78.75% | 4/16 |
+| Repeat A | 34/80 | 69/160 | 120/160 | 75% | 4/16 |
+| Repeat B | 33/80 | 62/160 | 118/160 | 73.75% | 2/16 |
+
 | Trip | Original picks in A's 30 | In B's 30 | In app's 30 | App matches among unanimous picks |
 | --- | ---: | ---: | ---: | ---: |
 | 01 | 10 | 9 | 7 | 4/7 |
@@ -195,4 +203,19 @@ To browse the misses offline, run the following command using a new output filen
 
 ```sh
 uv run --offline --frozen --extra siglip python -m evals.selection.misses --out build/recall-lab/editor/MISSES.html
+```
+
+## Can an editor teach the model which pictures merit review?
+
+After freezing the results above, three assistant sessions divided up the **141 training trips** and made [one new 30-photo edit per trip](editor-wide.json). Each session saw only numbered photos in the original order and the travel brief. It selected its strongest five, then five more, then 20 more contenders. The original two reference lists stay fixed. Amsterdam, the eight earlier tests and all 16 reserve trips are excluded. The new lists were requested in one step, unlike the two-stage repeat exercise on the reserve.
+
+| How many of the earlier picks appear in the new edit? | Strongest five in five | Matches in ten | Matches in 30 | Recall | Trips with 9+ |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First edit in the original order | 468/705 | 966/1,410 | 1,331/1,410 | 94.4% | 123/141 |
+| Second edit from shuffled photos | 419/705 | 852/1,410 | 1,245/1,410 | 88.3% | 97/141 |
+
+These are comparisons between AI edits. The **94.4%** figure measures how often the third editor recovered the first editor's choices. The same editor brief can produce a useful review list while still missing the goal on individual albums. Both earlier lists are kept as separate targets for model development. Reproduce this comparison without downloading the photos.
+
+```sh
+uv run --offline --frozen python -m evals.selection.repeatability --development
 ```

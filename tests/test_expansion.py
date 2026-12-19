@@ -235,6 +235,52 @@ def test_closest_suggestion_is_inside_review_budget_and_breaks_ties_by_rank():
             closest(0, invalid, images, scenes)
 
 
+def test_same_app_order_against_all_three_edits():
+    from evals.selection import repeatability
+
+    edits = {"same": list(range(22, 52)), "shuffled": list(range(30, 60))}
+    result = repeatability.app_comparison(
+        {"trip": IDS[::-1]},
+        {"trip": IDS},
+        {"trip": {"primary": list(range(1, 11))}},
+        {"trip": edits},
+    )
+    assert {k: v["total"]["hits"] for k, v in result.items()} == {
+        "primary": 10,
+        "same": 9,
+        "shuffled": 1,
+    }
+    assert all(v["total"]["reviewed"] == 30 for v in result.values())
+
+
+def test_longer_development_edits_exclude_tests_and_amsterdam():
+    from evals.selection import repeatability
+
+    longer = repeatability.development_shortlists()
+    assert (
+        not (
+            {"ams", "ist", "nyc"}
+            | expansion.choices(reserve=True).keys()
+            | editor.audit_choices().keys()
+        )
+        & longer.keys()
+    )
+    comparison = repeatability.development_comparison()
+    assert comparison["trips"] == 141
+    assert comparison["totals"]["primary"] == {
+        "hits_at_5": 468,
+        "hits_at_10": 966,
+        "hits_at_30": 1331,
+        "passed": 123,
+    }
+    assert comparison["totals"]["repeat"] == {
+        "hits_at_5": 419,
+        "hits_at_10": 852,
+        "hits_at_30": 1245,
+        "passed": 97,
+    }
+
+
 def test_miss_review_is_private_escapes_payload_and_refuses_to_replace(tmp_path):
     from evals.selection.misses import write_review
 
