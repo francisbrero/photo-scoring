@@ -27,6 +27,51 @@ We fixed the [policy](related.py) and [input digests](related-inputs.json) for t
 
 Compare against Apple Vision + Curator, the fixed mixture and the earlier feedback policy. To warrant prospective testing, require at least five more exact submissions than the strongest control, no decline in five-star hits, no increase in total reviews needed to reach 90% in either group and more improved than regressed collections. Also require both groups to beat the 95th percentile of 999 repeats with decisions shuffled separately within each collection. Each permutation drives the choices while the true selections determine the result. A simulated interactive review cannot validate a fixed shortlist.
 
+## Repeat results
+
+**Keep this experiment out of the app.** The new rule found 46 of 88 submissions, six short of the required 52. Relative to the earlier feedback replay, two projects improved, three regressed and five tied. The total review cost for 90% rose by seven and exceeded the fixed mixture by 24. Real decisions gave essentially the same project result as shuffled answers. Of 999 shuffled totals, 523 reached or exceeded 46.
+
+The seven albums told a different story. Five improved, one regressed and one tied relative to earlier feedback. Reviews to 90% fell by 19 and two albums reached the target within budget. No shuffled total matched 108. Five-star ratings are a proxy. The project results give us no reason to expect the same benefit for a photographer’s final edit.
+
+| Group | Method | 5% | 10% | 20% | 30% | Reviews to 90% | Collections passing |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Projects | Apple Vision + Curator | 5 | 11 | 24 | 36 | 1,207 | 0/10 |
+| | Fixed mixture | 5 | 14 | 30 | 42 | 1,089 | 0/10 |
+| | Earlier feedback | 7 | 14 | 31 | 47 | 1,106 | 0/10 |
+| | With similarity | 8 | 13 | 31 | 46 | 1,113 | 0/10 |
+| Albums | Apple Vision + Curator | 24 | 36 | 74 | 92 | 927 | 0/7 |
+| | Fixed mixture | 18 | 39 | 69 | 85 | 911 | 0/7 |
+| | Earlier feedback | 21 | 41 | 77 | 100 | 747 | 0/7 |
+| | With similarity | 20 | 46 | 78 | 108 | 728 | 2/7 |
+
+The median and 95th percentile of the 999 shuffled totals were 46 and 49 on projects, and 84 and 91 on albums. We verified all 17 digests against `29e0ad0` before reading the choices. A separate development implementation reproduced the complete orders with the chosen setting and every budgeted prefix.
+
+### Results by collection
+
+The four percentage columns count exact matches at that review cutoff. The last two columns give the allowed reviews at 30% and the total needed for 90% recall.
+
+| Collection | Photos | Picks | 5% | 10% | 20% | 30% | Slots | To 90% |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Dense A | 261 | 7 | 2 | 2 | 2 | 3 | 78 | 152 |
+| Dense B | 389 | 7 | 0 | 0 | 2 | 3 | 116 | 384 |
+| Dense C | 155 | 12 | 2 | 3 | 4 | 6 | 46 | 99 |
+| Dense D | 197 | 12 | 2 | 4 | 6 | 8 | 59 | 116 |
+| Caldwell | 43 | 10 | 1 | 1 | 4 | 6 | 12 | 24 |
+| Davis | 201 | 6 | 0 | 0 | 4 | 5 | 60 | 118 |
+| Ballot | 96 | 10 | 1 | 1 | 2 | 4 | 28 | 67 |
+| Shadow | 94 | 6 | 0 | 0 | 1 | 2 | 28 | 83 |
+| Studio | 33 | 8 | 0 | 1 | 3 | 4 | 9 | 33 |
+| Town | 54 | 10 | 0 | 1 | 3 | 5 | 16 | 37 |
+| **Projects** | 1523 | 88 | 8 | 13 | 31 | 46 | 452 | 1113 |
+| Album 02 | 200 | 11 | 4 | 4 | 5 | 11 | 60 | 52 |
+| Album 04 | 200 | 22 | 1 | 5 | 9 | 17 | 60 | 79 |
+| Album 08 | 214 | 15 | 2 | 6 | 12 | 14 | 64 | 62 |
+| Album 10 | 222 | 23 | 4 | 11 | 15 | 16 | 66 | 108 |
+| Album 11 | 217 | 22 | 4 | 11 | 16 | 17 | 65 | 157 |
+| Album 12 | 213 | 27 | 3 | 5 | 9 | 14 | 63 | 177 |
+| Album 14 | 200 | 23 | 2 | 4 | 12 | 19 | 60 | 93 |
+| **Albums** | 1466 | 143 | 20 | 46 | 78 | 108 | 438 | 728 |
+
 ## Reproduce
 
 Use the same [verified collections, text weights and Python environment](FEEDBACK.md#reproduce). Add `--score` once on a compatible Mac to fill any missing offline scores and scene vectors.
