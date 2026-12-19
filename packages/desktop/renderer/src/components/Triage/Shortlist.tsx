@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FolderReview } from './FolderReview';
+import { libraryModels, libraryOverlap } from '../../libraryScores';
 import { keeperVerdict, previewState } from './target';
 import {
   Check,
@@ -14,6 +15,7 @@ import { downloadText } from '../../../../../shared/review';
 import {
   getBaseUrl,
   keeperSummary,
+  type LibraryScores,
   type TriagePhoto,
   type TriageResults,
 } from '../../services/sidecar';
@@ -31,6 +33,7 @@ import { useReviewExtras } from './useReviewExtras';
 interface Props {
   draft?: ReviewDraft;
   results: TriageResults;
+  compareLibrary?: LibraryScores;
   target: string;
   selected: ReadonlySet<string>;
   toggle: (id: string) => void;
@@ -66,6 +69,7 @@ function folderResults(all: TriageResults, index: number, ids: Set<string> | nul
 export function Shortlist({
   draft,
   results: all,
+  compareLibrary,
   target,
   selected,
   toggle,
@@ -78,6 +82,11 @@ export function Shortlist({
   const scope = all.folders?.[folder];
   const ids = useMemo(() => (scope ? new Set(scope.image_ids) : null), [scope]);
   const results = useMemo(() => folderResults(all, folder, ids), [all, folder, ids]);
+  const [showRanks, setShowRanks] = useState(false);
+  const overlap = useMemo(
+    () => libraryOverlap(compareLibrary, results, !!scope),
+    [compareLibrary, results, scope],
+  );
   const {
     alternatives,
     missed_keepers: missed,
@@ -259,6 +268,7 @@ export function Shortlist({
 
   function card(photo: TriagePhoto, index: number, photos: TriagePhoto[]) {
     const initial = photos === results.selected_photos;
+    const libraryRank = showRanks && overlap?.ranks.get(photo.image_id);
     const checked = selected.has(photo.image_id);
     const siblings = initial && alternatives[photo.image_id];
     return (
@@ -268,6 +278,11 @@ export function Shortlist({
           className={`relative overflow-hidden w-full rounded-lg border-2 ${checked ? 'border-violet-300' : 'border-transparent hover:border-gray-400'}`}
           aria-pressed={checked}
           aria-label={photo.filename}
+          aria-description={
+            libraryRank && overlap
+              ? `Library rank ${libraryRank}, score ${overlap.scores[photo.image_id].toFixed(1)}`
+              : undefined
+          }
           onClick={() => toggle(photo.image_id)}
         >
           <div className="relative">
@@ -297,6 +312,12 @@ export function Shortlist({
               </data>
             )}
           </div>
+          {libraryRank && overlap && (
+            <div className="bg-gray-900 px-2 pb-2 flex justify-between text-xs tabular-nums text-gray-300">
+              <span>Library #{libraryRank}</span>
+              <span>{overlap.scores[photo.image_id].toFixed(1)}</span>
+            </div>
+          )}
         </button>
         <div className="absolute left-2 top-2 flex gap-1">
           <button
@@ -339,6 +360,34 @@ export function Shortlist({
         failed={failed}
         actions={actions}
       />
+      {overlap && compareLibrary && (
+        <section
+          aria-label="Library comparison"
+          className="mb-4 rounded-lg border border-gray-700 bg-gray-900/50 px-3 py-2 text-sm text-gray-300"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {overlap.shared} of {overlap.count} also in the top {overlap.count} by library score
+              {scope && ' in this folder'}
+            </span>
+            <button
+              type="button"
+              className="text-violet-300 hover:underline"
+              aria-expanded={showRanks}
+              onClick={() => setShowRanks(!showRanks)}
+            >
+              {showRanks ? 'Hide library ranks' : 'Show library ranks'}
+            </button>
+          </div>
+          {showRanks && (
+            <p className="mt-1 text-xs text-gray-400">
+              {libraryModels[compareLibrary.backend]} · {compareLibrary.weight}% aesthetic and{' '}
+              {100 - compareLibrary.weight}% technical. Choose Library scores with grouping off to
+              match this order.
+            </p>
+          )}
+        </section>
+      )}
       {countError && !detail && (
         <p role="alert" className="mb-3 text-amber-200">
           {countError}

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Copy, FolderOpen, Heart, Images, ListChecks, LoaderCircle, X } from 'lucide-react';
 import { LocalModel } from '../LocalModel';
+import { libraryModels } from '../../libraryScores';
 import { BlindReview } from './BlindReview';
 import { Shortlist } from './Shortlist';
 import type { ResumedTriage } from './session';
@@ -166,12 +167,7 @@ export function TriageView({
     'apple-curator': 'Apple Vision + Curator',
     curator: 'Local AI · Curator',
   };
-  const libraryName = currentScores && {
-    quick: 'Local estimate',
-    local: 'Qwen',
-    cloud: 'Cloud AI',
-    openrouter: 'OpenRouter',
-  }[currentScores.backend];
+  const libraryName = currentScores && libraryModels[currentScores.backend];
   const libraryLabel = currentScores
     ? `Library scores · ${libraryName} · ${currentScores.weight}% aesthetic / ${100 - currentScores.weight}% technical`
     : '';
@@ -467,6 +463,7 @@ export function TriageView({
                 <Shortlist
                   draft={draft}
                   results={results}
+                  compareLibrary={mode !== 'library' || groupSimilar ? currentScores : undefined}
                   target={target}
                   selected={selected}
                   toggle={toggle}

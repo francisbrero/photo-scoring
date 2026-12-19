@@ -95,6 +95,31 @@ test('a scored folder shortlists exactly the library order, including custom wei
       expect(await picks.evaluateAll((cards) => cards.map((c) => c.getAttribute('aria-label'))))
         .toEqual(expected.slice(0, 3));
       expect(await picks.locator('data').allTextContents()).toEqual(scores.slice(0, 3));
+      const overlap = triage.getByRole('region', { name: 'Library comparison' });
+      await expect(overlap).toHaveCount(0);
+      if (weight === 60) {
+        await triage.getByRole('button', { name: 'New Triage' }).click();
+        await triage.getByLabel('Triage mode').selectOption('quick');
+        await triage.getByRole('button', { name: /Technical quality/ }).click();
+        await triage.getByRole('button', { name: 'Start Triage' }).click();
+        await expect(overlap).toBeVisible({ timeout: 15000 });
+        const names = await picks.evaluateAll((items) => items.map((c) => c.getAttribute('aria-label')));
+        const shared = names.filter((name) => expected.slice(0, 3).includes(name)).length;
+        expect(shared).toBeLessThan(3);
+        await expect(overlap).toContainText(`${shared} of 3 also in the top 3 by library score`);
+        await overlap.getByRole('button', { name: 'Show library ranks' }).click();
+        for (const [index, name] of names.entries()) {
+          const pos = expected.indexOf(name);
+          await expect(picks.nth(index)).toHaveAccessibleDescription(
+            `Library rank ${pos + 1}, score ${scores[pos]}`,
+          );
+        }
+        await picks.first().click();
+        await expect(triage.getByText('2 of 3 selected')).toBeVisible();
+        await expect(overlap).toContainText(`${shared} of 3 also in the top 3 by library score`);
+        await overlap.getByRole('button', { name: 'Hide library ranks' }).click();
+        await expect(triage.getByText(/^Library #/)).toHaveCount(0);
+      }
       if (weight === 0) {
         await window.reload();
         await expect(triage.getByText('3 of 3 selected')).toBeVisible({ timeout: 20000 });
