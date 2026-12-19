@@ -60,6 +60,16 @@ The edits shared **100 of 150 exact frames**. Counts by trip were 6, 5, 9, 6, 8,
 
 For the second presentation, number the trips `01` through `15` in manifest order starting with Amsterdam. Sort the zero-based frame indices by the SHA-256 digest of `repeat-1/{two-digit trip}/{index}` encoded as UTF-8. Number the resulting cells 1 through 100.
 
+### Second development rule
+
+Fit a conditional choice model (Plackett–Luce) to both edits of the fourteen extra trips. Exclude the original Amsterdam trip from fitting. Use the same three normalized blocks as the first rule. At each step compare the chosen frame to the remaining options. Subtract a fitted cost for resemblance to earlier picks in each visual space. For each pair use `max(0, (cosine − 0.70) / 0.30)` and accumulate by root sum of squares. Give each edit weight 0.5. Discount its last five choices by a factor of 0.6. Use a unit L2 penalty with a factor of one half.
+
+To rank an unseen album, standardize the linear photo predictions. Subtract the root sum of squares of resemblance to earlier suggestions, computed from the average of the two cosines. To protect the opening edit, also subtract up to six points for the closest Vision similarity, increasing linearly from 0.86 to 0.96. Multiply this extra cost by `min(1, (0.05 × album size / one-based position)²)`. Every budget uses the same order.
+
+With one trip left out at a time, this found **118/150** first-edit picks, including five passing trips. With an entire city left out it found **115/150** with two passing trips. These results guided model development. Check the fit once on additional contributors from the same development cities before retraining. The SHA-256 digest of the 1,539 little-endian float64 coefficients, including the two training costs, is `b3c3d53ee576e309887a3c22d3b23ecec84ca751c6072af7989b1799b0160074`.
+
+For this check use up to two new contributors per development city, ordered by a hash of the contributor identifier, pooling their days in that city. Require at least two days available, 100 distinct retrievable frames and a single eligible licence per contributor. Keep the same ten-frame brief and 30 reviews per trip.
+
 ## Reproduce the development control
 
 The [source manifest](editor-development.json) credits each contributor and identifies the published city album and licence in the [Hacettepe archive](https://hucvl.github.io/visual-storygraphs/). For the fourteen extra albums, sort eligible Flickr paths by their SHA-256 digest. The zero-based exclusions record unavailable or duplicate frames at collection time. Refuse changes to the complete set of 100 distinct photos. The [choices](editor-choices.json) use **one-based** positions in ascending order of the content hash. The strongest five come first. The photo files and caches stay outside Git.
