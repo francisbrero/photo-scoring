@@ -63,8 +63,9 @@ def compare(
     return result
 
 
-def development_shortlists() -> dict[str, list[int]]:
-    file = Path(__file__).with_name("editor-wide.json")
+def development_shortlists(*, shuffled: bool = False) -> dict[str, list[int]]:
+    name = "editor-wide-shuffled.json" if shuffled else "editor-wide.json"
+    file = Path(__file__).with_name(name)
     edits = json.loads(file.read_text(encoding="utf-8"))
     expected = (editor.choices().keys() | expansion.choices().keys()) - {"ams"}
     if edits.keys() != expected:
@@ -74,8 +75,8 @@ def development_shortlists() -> dict[str, list[int]]:
     return edits
 
 
-def development_comparison() -> dict:
-    """Compare the third development edit to each of the two prior edits."""
+def development_comparison(*, shuffled: bool = False) -> dict:
+    """Compare a longer development edit with each original set of ten."""
     repeat = json.loads(
         Path(__file__).with_name("editor-repeat.json").read_text(encoding="utf-8")
     )
@@ -84,7 +85,7 @@ def development_comparison() -> dict:
         for key, row in editor.choices().items()
         if key != "ams"
     } | expansion.choices()
-    broad = development_shortlists()
+    broad = development_shortlists(shuffled=shuffled)
     totals = {}
     for key, row in targets.items():
         for name, picks in row.items():
@@ -164,12 +165,16 @@ if __name__ == "__main__":
         help="Compare edits on training albums only. No images required.",
     )
     mode.add_argument(
+        "--development-shuffled",
+        action="store_true",
+        help="Evaluate the second long edit on training albums only.",
+    )
+    mode.add_argument(
         "--second-pass", action="store_true", help="Compare 0.6.2 on trips 17–32."
     )
     args = parser.parse_args()
-    result = (
-        development_comparison()
-        if args.development
-        else run(second_pass=args.second_pass)
-    )
+    if args.development or args.development_shuffled:
+        result = development_comparison(shuffled=args.development_shuffled)
+    else:
+        result = run(second_pass=args.second_pass)
     print(json.dumps(result, indent=2))

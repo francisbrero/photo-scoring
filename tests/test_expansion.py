@@ -348,6 +348,29 @@ def test_longer_development_edits_exclude_tests_and_amsterdam():
     }
 
 
+def test_second_long_edit_uses_the_same_unique_trips_and_references():
+    from evals.selection import repeatability
+
+    original = repeatability.development_shortlists()
+    second = repeatability.development_shortlists(shuffled=True)
+    assert second.keys() == original.keys()
+    assert sum(len(set(v).intersection(original[k])) for k, v in second.items()) == 3106
+    result = repeatability.development_comparison(shuffled=True)
+    assert result["trips"] == 141
+    assert result["totals"]["primary"] == {
+        "hits_at_5": 426,
+        "hits_at_10": 861,
+        "hits_at_30": 1277,
+        "passed": 101,
+    }
+    assert result["totals"]["repeat"] == {
+        "hits_at_5": 483,
+        "hits_at_10": 979,
+        "hits_at_30": 1302,
+        "passed": 114,
+    }
+
+
 def test_second_pass_needs_more_exact_hits_at_the_same_cost_and_no_short_edit_loss():
     from evals.selection import contender_audit as audit
 
