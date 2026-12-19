@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from evals.selection import editor, editor_albums, expansion
+from evals.selection import contender_audit, editor, editor_albums, expansion
 from evals.selection import expansion_albums as albums
 from evals.selection import reserve
 
@@ -122,7 +122,9 @@ def test_locked_reserve_is_disjoint_by_contributor_region_and_source():
     reserve_trips = albums.manifest(reserve=True)
     frozen = expansion.choices(reserve=True)
     assert len(reserve_trips) == 16 and reserve_trips.keys() == frozen.keys()
-    all_extra = [*development.values(), *reserve_trips.values()]
+    more = contender_audit.manifest()
+    assert list(more) == [f"z{i:03}" for i in range(17, 33)]
+    all_extra = [*development.values(), *reserve_trips.values(), *more.values()]
     assert len({t["region"] for t in all_extra}) == len(all_extra)
     assert len({i for t in all_extra for i in t["rows"]}) == len(all_extra) * 100
     combined = [
@@ -132,10 +134,12 @@ def test_locked_reserve_is_disjoint_by_contributor_region_and_source():
     ]
     assert len({t["credit"] for t in combined}) == len(combined)
     assert len({t["collection"] for t in combined}) == len(combined)
-    for name, trip in reserve_trips.items():
+    for trip in (reserve_trips | more).values():
         assert not int(trip["region"][:8], 16) % 5
         assert trip["license"] in editor_albums.LICENSES.values()
         assert len(trip["rows"]) == 100
+        assert all(0 <= i < 14_825_233 for i in trip["rows"])
+    for name in reserve_trips:
         assert set(frozen[name]) == {"primary"}
         editor.reference(IDS, frozen[name]["primary"])
 
@@ -261,6 +265,7 @@ def test_longer_development_edits_exclude_tests_and_amsterdam():
         not (
             {"ams", "ist", "nyc"}
             | expansion.choices(reserve=True).keys()
+            | contender_audit.manifest().keys()
             | editor.audit_choices().keys()
         )
         & longer.keys()
