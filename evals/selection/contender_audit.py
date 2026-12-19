@@ -10,10 +10,9 @@ from photo_score.triage.selection import prioritize_groups, visual_groups
 from . import editor, expansion, expansion_albums
 from .editor_gallery import album, write_gallery
 from .expansion_albums import EXPANSION
-from .ranking import rank_collections
+from .ranking import rank_061, rank_collections
 from .snapshot import serialize, snapshot
 
-MODEL = expansion_albums.ROOT / "verification" / "contenders" / "model.npz"
 BASELINE = "SigLIP · 0.6.1"
 CANDIDATE = "SigLIP · Second pass"
 CONTROL = "Apple Vision"
@@ -40,24 +39,33 @@ def decision(scores: dict) -> bool:
     )
 
 
-def orders(root: Path, model: Path, trips: dict) -> dict:
+def orders(root: Path, model: Path | None, trips: dict) -> dict:
+    released = rank_061(root, trips.items())
+    other = rank_collections(root, trips.items(), "apple", "keepers")
+    if model is None:
+        second = rank_collections(root, trips.items(), "apple-siglip", "keepers")
+    else:
+        second = research_orders(root, model, trips)
+    return {BASELINE: released, CANDIDATE: second, CONTROL: other}
+
+
+def research_orders(root: Path, model: Path, trips: dict) -> dict:
+    """Reproduce the original SciPy calculation from the exact same cache."""
     from .contenders import Album, Model
     from .fit_editor import cached_album
 
     candidate = Model.load(model)
-    released = rank_collections(root, trips.items(), "apple-siglip", "keepers")
-    other = rank_collections(root, trips.items(), "apple", "keepers")
     cache = Cache(root / "eval.db")
     second = {}
     for key, images in trips.items():
         ids = sorted(photo.image_id for photo in images)
         pair = cached_album(cache, ids, key, use_siglip=True)
         second[key] = candidate.order(Album.from_cache(*pair))
-    return {BASELINE: released, CANDIDATE: second, CONTROL: other}
+    return second
 
 
 def curves(root: Path, trips: dict, ranked: dict, edits: dict) -> dict:
-    """Keep the released method first. Store coverage counts without images."""
+    """Store coverage counts in the original comparison order, without images."""
     cache = Cache(root / "eval.db")
     summary = {}
     for key, photos in trips.items():
@@ -72,7 +80,7 @@ def curves(root: Path, trips: dict, ranked: dict, edits: dict) -> dict:
 
 def run(
     root: Path = EXPANSION,
-    model: Path = MODEL,
+    model: Path | None = None,
     gallery: Path | None = None,
     *,
     report: bool = False,
@@ -91,12 +99,14 @@ def run(
         previews = []
         for key, photos in trips.items():
             first = editor.reference(ids[key], edits[key]["primary"])
-            by_method = {m: rows[key] for m, rows in ranked.items()}
+            by_method = {m: ranked[m][key] for m in (CANDIDATE, BASELINE, CONTROL)}
             previews.append(album(f"Trip {int(key[1:]):02}", photos, first, by_method))
         write_gallery(
             gallery,
             previews,
-            "The original ten choices were sealed before ranking. Compare the experimental second pass with 0.6.1. The target is nine exact frames in the first 30 on every trip.",
+            "The assistant chose ten photos per trip before ranking. The second pass is "
+            "Travel editor · SigLIP in 0.6.2. The goal is nine exact matches in the "
+            "first 30 on every trip.",
         )
     return {"passed_release_checks": decision(scores), "scores": scores}
 
@@ -111,7 +121,11 @@ if __name__ == "__main__":
     mode.add_argument("--export-picks", action="store_true")
     mode.add_argument("--download-from", type=Path)
     mode.add_argument("--gallery", type=Path)
-    parser.add_argument("--model", type=Path, default=MODEL)
+    parser.add_argument(
+        "--model",
+        type=Path,
+        help="Replay the original study using this NumPy archive and SciPy.",
+    )
     args = parser.parse_args()
     if args.export_picks:
         expansion_albums.copy_picks(

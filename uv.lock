@@ -683,6 +683,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
+    { name = "numpy" },
     { name = "pillow" },
     { name = "pillow-heif" },
     { name = "pydantic" },
@@ -693,7 +694,6 @@ dependencies = [
 
 [package.optional-dependencies]
 curator = [
-    { name = "numpy" },
     { name = "onnxruntime", version = "1.23.2", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'" },
     { name = "onnxruntime", version = "1.32.0", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
 ]
@@ -712,7 +712,6 @@ local = [
 ]
 siglip = [
     { name = "mlx", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
-    { name = "numpy" },
 ]
 
 [package.dev-dependencies]
@@ -733,8 +732,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.25.0" },
     { name = "huggingface-hub", marker = "extra == 'local'", specifier = ">=0.20.0" },
     { name = "mlx", marker = "platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'siglip'", specifier = "==0.33.0" },
-    { name = "numpy", marker = "extra == 'curator'", specifier = ">=1.26,<3" },
-    { name = "numpy", marker = "extra == 'siglip'", specifier = ">=1.26,<3" },
+    { name = "numpy", specifier = ">=1.26,<3" },
     { name = "onnxruntime", marker = "platform_machine == 'x86_64' and sys_platform == 'darwin' and extra == 'curator'", specifier = "==1.23.2" },
     { name = "onnxruntime", marker = "(platform_machine != 'x86_64' and extra == 'curator') or (sys_platform != 'darwin' and extra == 'curator')", specifier = ">=1.23.2,<2" },
     { name = "pillow", specifier = ">=10.0.0" },

@@ -4,7 +4,7 @@ Turn a folder of photos into a shortlist. Review the strongest frames, inspect s
 
 **Testing a shoot for the first time?** In the [desktop app](packages/desktop/README.md#check-a-shortlist-against-your-picks), choose **Check my picks** before scoring the folder. Supply exact copies of your keepers or mark them blind. A 30% shortlist missed many of the photographers’ choices on our [public tests](evals/selection/REPORT.md#four-new-shoots). Keep the originals and use **Create shortlist** for a first pass.
 
-To measure the app without making your own picks, open **Selection benchmarks → AI travel edits**. On [16 new trips](evals/selection/EDITOR-EXPANSION.md#held-out-result--19-december-2026), Travel editor · SigLIP recovered **126 of 160** independent AI choices in the first 30 of 100 photos per trip. Four trips reached 90%. When both sides picked ten, they shared 69 of 160. Use shortlists as suggestions and keep the originals.
+To measure the app without making your own picks, open **Selection benchmarks → AI travel edits**. On [16 new trips](evals/selection/CONTENDERS.md#fresh-result--19-december-2026), Travel editor · SigLIP in 0.6.2 recovered **128 of 160** independent AI choices in the first 30 of 100 photos per trip. Seven trips reached 90%. When both sides picked ten, they shared 74 of 160. Use shortlists as suggestions and keep the originals.
 
 ## Start in your browser
 
@@ -127,7 +127,7 @@ uv run --frozen --offline --extra curator photo-score triage \
 
 ### Travel editor
 
-Choose **Triage → Travel editor · SigLIP** on an Apple silicon Mac running macOS 15 or later. This experimental model learns from independent AI edits of public travel albums. It compares photographs across a collection and reduces repeats in the first few slots. **Travel editor · Curator** provides a smaller CPU alternative on Macs with Apple Vision. Both leave the grid scores alone. A fully scored folder still opens in Library scores mode.
+Choose **Triage → Travel editor · SigLIP** on an Apple silicon Mac running macOS 15 or later. This experimental model learns from independent AI edits of public travel albums. It compares photographs across a collection and reduces repeats in the first few slots. In 0.6.2 a second pass uses the same cached features to weigh each frame against alternatives. **Travel editor · Curator** provides a smaller CPU alternative on Macs with Apple Vision. Both leave the grid scores alone. A fully scored folder still opens in Library scores mode.
 
 Install [AestheticSigLIP](https://huggingface.co/somepago/AestheticSigLIP) once from Triage or the CLI. Setup downloads 1.72 GB of model weights and a separate runtime. Desktop and CLI share weights, cached analysis and ranking code. A second setup may still be needed for the runtime. Use native arm64 Python and keep extra grouping off for the benchmark.
 
@@ -204,6 +204,8 @@ Percentages round down in each folder, including to zero. A count such as `--top
 Use **Save test summary** in the app or `--test-summary` on a CLI keeper test to save the actual result for one collection or every folder in the split. Choose a new `.txt` file outside the source, keeper and output folders on the CLI. The summary records the method, exact counts, limits, misses and unscored keepers without names or IDs. Both include extra photos already opened in this same desktop test, even across restarts. Only initial matches count as hits. The desktop checks preview loading. The CLI cannot measure viewing outside the app. The comparison CSV shows how other methods would have performed.
 
 ### Evaluate selection quality
+
+For a reproducible test without personal labels, [use the saved AI choices](evals/selection/CONTENDERS.md#reproduce-this-comparison). The desktop report ships with the counts. You only need the photographs and model if you want to run the ranking again. The target is nine exact matches in the initial 30 on **each** new trip. The report keeps earlier trials and photographer studies separate.
 
 Choose the primary method, grouping and number of review slots before you see any rankings. Start with **Check my picks** on desktop or `photo-score triage` with `--keepers` or `--check-blind`. The app and CLI remember the first test on this device. Changing the setup or the actual order marks the rerun exploratory. Running `photo-score compare` first also makes subsequent tests on that same set exploratory. The comparison CSV always describes projections across methods, so its flag covers the answer key alone.
 

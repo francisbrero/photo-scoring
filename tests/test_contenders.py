@@ -11,12 +11,19 @@ from evals.selection import contenders, fit_contenders  # noqa: E402
 
 
 @pytest.fixture
-def example():
+def views():
     rng = np.random.default_rng(42)
     pooled, early, late = contenders.unit(rng.normal(size=(300, 1152))).reshape(
         3, 100, -1
     )
     vision = contenders.unit(rng.normal(size=(100, 768)))
+    return [pooled, early, late, vision]
+
+
+@pytest.fixture
+def example(views):
+    pooled, early, late, vision = views
+    rng = np.random.default_rng(26)
     images = {}
     scenes = {}
     for i in range(100):
@@ -24,12 +31,32 @@ def example():
         images[key] = SimpleNamespace(
             score=rng.random(), vectors=lambda j=i: (pooled[j], early[j], late[j])
         )
-        scenes[key] = SimpleNamespace(people=0, vector=lambda j=i: vision[j])
+        scenes[key] = SimpleNamespace(people=rng.random(), vector=lambda j=i: vision[j])
     edits = {"primary": list(range(1, 11)), "repeat": list(range(6, 16))}
     broad = list(range(100, 70, -1))
     steps = fit_contenders._choices(images, scenes, edits, broad)
     album = contenders.Album.from_cache(dict(reversed(images.items())), scenes)
     return fit_contenders.Example(album, edits, steps, 2)
+
+
+def test_offline_app_reproduces_the_frozen_study(example, views):
+    from photo_score.triage import second_pass
+
+    album = example.album
+    model = contenders.Model.load(second_pass.WEIGHTS)
+    assert model.basis.shape == (128, 4224)
+    hidden = album.directions() @ model.basis.T
+    logits = album.design @ model.linear + (hidden**2) @ model.signs
+    first = contenders.standard(
+        0.8 * album.adjusted(logits) + 0.2 * contenders.standard(logits)
+    )
+    second = contenders.standard(
+        album.context(model.wide, model.original) @ model.calibration
+    )
+    expected = (first + second) / 2
+    scores = second_pass._scores(views, album.quality, album.people, None)
+    np.testing.assert_allclose(scores, expected, atol=1e-10)
+    assert album.rank(scores, 0.4) == model.order(album)
 
 
 def test_later_choices_condition_on_the_first_ten_without_labeling_them_again(example):

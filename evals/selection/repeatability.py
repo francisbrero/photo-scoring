@@ -6,7 +6,7 @@ from collections import Counter
 from pathlib import Path
 
 from . import editor, expansion, expansion_albums
-from .ranking import rank_collections
+from .ranking import rank_061
 
 ORDERS = ("same", "shuffled")
 
@@ -105,7 +105,7 @@ def run() -> dict:
     root = expansion_albums.EXPANSION
     folders = expansion_albums.folders(root, expansion_albums.manifest(reserve=True))
     albums = editor.load_trips(folders)
-    ranked = rank_collections(root, albums.items(), "apple-siglip", "keepers")
+    ranked = rank_061(root, albums.items())
     ids = {k: [r.image_id for r in photos] for k, photos in albums.items()}
     original = expansion.choices(reserve=True)
     repeats = repeat_edits()

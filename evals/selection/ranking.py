@@ -31,6 +31,28 @@ def original_siglip() -> SiglipWeights:
     return SiglipWeights(w.RATING, w.POOLED, w.BLOCK_9, w.BLOCK_18, w.VISION)
 
 
+def expanded_siglip() -> SiglipWeights:
+    """Keep the original 0.6.1 comparisons independent of future app changes."""
+    from . import _expanded_weights as w
+
+    return SiglipWeights(
+        w.RATING,
+        w.POOLED,
+        w.BLOCK_9,
+        w.BLOCK_18,
+        w.VISION,
+        (w.NEAR_POOLED, w.NEAR_VISION),
+    )
+
+
+def rank_061(
+    root: Path, collections: Iterable[tuple[str, list[ImageRecord]]]
+) -> Rankings:
+    return rank_collections(
+        root, collections, "apple-siglip", "keepers", siglip_weights=expanded_siglip()
+    )
+
+
 def rank_060(
     root: Path,
     collections: Iterable[tuple[str, list[ImageRecord]]],

@@ -330,7 +330,7 @@
       <p>The OS and processor architecture can affect the ranking. The Vision revision includes the macOS version and processor architecture. <span id="versions"></span></p>
       <p>The grouping option tries to detect near-duplicates from the pictures. It can miss similar frames or put different scenes together. It has no access to the published scene IDs. Combining lists counts each distinct photo once and can exceed the review budget. Only individual rankings qualify for the goal.</p>
       <p>These are public examples. To measure your own results, choose Check my picks in Photo Scorer and complete a blind review before seeing suggestions. A full blind pass is a separate evaluation cost. This report contains only summary counts and works offline.</p>
-      <p>The AI travel study opens on 16 trips by new photographers. Each trip contains 100 photos. The assistant chose ten from numbered previews without seeing app rankings. We compare the released SigLIP editor and an editor trained on 141 trips. Both also use Apple Vision. The collection menu includes the separate eight-trip study of the earlier release. These comparisons work offline without any model download.</p>
+      <p>Each trip has 100 photos. The assistant chose ten from numbered previews before seeing the app’s suggestions. The latest 16 trips compare two SigLIP editors trained on the same 141 trips. The second pass learned from longer edits too. Both use Apple Vision. Earlier studies tested different versions on separate trips. These counts work offline without any model downloads.</p>
       <p>The independent AI editor saw every public photo on numbered grids for two sets of four projects. The first is a subset of Photographer picks. The second is under New shoots. It had no access to the project descriptions, photographers, app ratings or choices. It supplied a fixed 30% shortlist per project. The photographers’ submissions define recall. The editor’s choices are a separate comparison.</p>
     </details>
     </div>
@@ -340,12 +340,17 @@
     const data = __BENCHMARK__;
     data.travel = __TRAVEL__;
     data.reserve = __RESERVE__;
+    data.contenders = __CONTENDERS__;
+    const releases = { contenders: '0.6.2', reserve: '0.6.1' };
+    const travelSets = Object.keys(releases);
     const studies = {
       shoots:'First four shoots', landscapes:'Two landscape projects',
       assignments:'First brief test', confirmation:'Second brief test', neighbors:'Independent AI review'
     };
     data.projects=Object.assign({},...Object.keys(studies).map(key=>data[key]));
     const info = {
+      contenders: ['Second pass is Travel editor · SigLIP in 0.6.2. The assistant chose ten photos per trip before scoring. The test uses 30% with grouping off.',
+        'At 30%, the second pass found two more picks than 0.6.1. Seven of the 16 trips reached nine matches. This measures agreement with an AI editor. Your own choices may differ.'],
       reserve: ['The AI editor chose ten photos per trip before seeing scores. Expanded training is Travel editor · SigLIP in 0.6.1. The test uses 30% with grouping off.',
         'Each trip needs nine exact matches. A close alternative uses a slot and earns no credit. Five percent here counts matches with any of the ten.'],
       travel: ['This earlier study used Travel editor · SigLIP in 0.6.0 with grouping off at 30%. An AI editor chose ten photos per trip before seeing the rankings.',
@@ -391,14 +396,16 @@
     let cohort = 'travel';
 
     function chooseMethods(study){
-      const travel=study==='travel'||study==='reserve';
+      const travel=study==='travel'||travelSets.includes(study);
       const available=travel?Object.keys(Object.values(data[study])[0].plain):publishedMethods;
+      // The original results preserve the order tested. Show the current editor first.
+      if(study==='contenders')available.sort((a,b)=>Number(b==='SigLIP · Second pass')-Number(a==='SigLIP · Second pass'));
       if(methods.length===available.length && methods.every((v,i)=>v===available[i]))return;
       methods=available;
       for(const select of [el('method'),el('other')]){
         select.replaceChildren(...methods.map(name=>new Option(name,name)));
       }
-      el('other').value=study==='reserve'?methods[1]:travel?'Apple Vision':'Quick · Portfolio';
+      el('other').value=travelSets.includes(study)?methods[1]:travel?'Apple Vision':'Quick · Portfolio';
       el('other').dataset.first=methods[0];
       el('group').checked=false;
     }
@@ -422,12 +429,15 @@
           options.push(group);
         }
       }else if(key==='travel'){
-        const regions=document.createElement('optgroup');
-        regions.label='New photographers';
-        regions.append(new Option(`All ${Object.keys(data.reserve).length} new trips`,'reserve'),
-          ...Object.keys(data.reserve).map(name=>new Option(title(name),name)));
         options[0].text='Earlier study · All 8 trips';
-        options.unshift(regions);
+        options.unshift(...travelSets.map(id=>{
+          const group=document.createElement('optgroup');
+          const names=Object.keys(data[id]);
+          group.label=id==='contenders'?'Latest comparison':'Earlier comparison';
+          group.append(new Option(`${releases[id]} · Trips ${Number(names[0].slice(1))}–${Number(names.at(-1).slice(1))}`,id),
+            ...names.map(name=>new Option(title(name),name)));
+          return group;
+        }));
         for(const [id,label,followup] of [['original','Original test',false],['audit','New contributors',true]]){
           const group=document.createElement('optgroup');
           group.label=label;
@@ -439,7 +449,7 @@
         options.push(...names.map(name=>new Option(title(name),name)));
       }
       el('album').replaceChildren(...options);
-      if(key==='travel')el('album').value='reserve';
+      if(key==='travel')el('album').value='contenders';
       render();
     }
 
@@ -525,15 +535,15 @@
 
     function render(){
       const chosen=el('album').value;
-      const regions=cohort==='travel' && (chosen==='reserve' || Object.hasOwn(data.reserve,chosen));
-      const study = regions?'reserve':studies[chosen]?chosen:cohort;
+      const trial=cohort==='travel' && travelSets.find(id=>chosen===id||Object.hasOwn(data[id],chosen));
+      const study = trial || (studies[chosen]?chosen:cohort);
       chooseMethods(study);
       const context = (cohort==='projects' && Object.keys(studies).find(id=>data[id][chosen])) || study;
       const rows = Object.entries(data[study]).filter(([name])=>{
         if(cohort==='travel' && (chosen==='audit'||chosen==='original')){
           return name.startsWith('audit-')===(chosen==='audit');
         }
-        return !chosen||chosen==='reserve'||studies[chosen]||chosen===name;
+        return !chosen||chosen===study||studies[chosen]||chosen===name;
       });
       const budget = +el('budget').value, i=budget/5, current=el('method').value;
       const method = el('group').checked ? 'grouped' : 'plain';

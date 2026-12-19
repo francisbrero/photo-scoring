@@ -18,8 +18,8 @@ def cosine_rows(vectors: Sequence[Sequence[float]]) -> Callable[[int], Sequence[
     if sys.platform != "darwin":
         return lambda i: [sum(map(mul, vectors[i], other)) for other in vectors]
 
-    # The desktop sidecar ships without NumPy. Accelerate supplies the same
-    # matrix-vector product on every Mac that supports Vision.
+    # Accelerate supplies the matrix-vector product directly on the packed
+    # vectors on every Mac that supports Vision.
     from ctypes import c_float, c_int, c_void_p
 
     product = ctypes.CDLL(

@@ -397,36 +397,34 @@ def test_expanded_editor_uses_the_same_inputs_and_can_cancel_mid_comparison():
         siglip_priorities(data, scenes, weights=wrong)
 
 
-def test_siglip_competition_and_stable_order(monkeypatch):
+def test_linear_siglip_competition_and_stable_order():
+    from photo_score.triage.editor import SiglipWeights
+
     logits = list(range(20))
     prior = _inclusion(logits)
     assert prior == sorted(prior)
     assert sum(prior) == pytest.approx(2)
     assert _inclusion([2, 2]) == pytest.approx([0.1, 0.1])
-    for block in (
-        "POOLED",
-        "BLOCK_9",
-        "BLOCK_18",
-        "VISION",
-        "NEAR_POOLED",
-        "NEAR_VISION",
-    ):
-        width = 768 if block.endswith("VISION") else 1152
-        monkeypatch.setattr(
-            f"photo_score.triage._expanded_weights.{block}", (0.0,) * width
-        )
+    zero = (0.0,) * 1152
+    vision = (0.0,) * 768
+    weights = SiglipWeights(0.111110844, zero, zero, zero, vision, (zero, vision))
     keys = [f"p{i:02}" for i in range(100)]
     scenes = {k: scene(max(0, i - 1)) for i, k in enumerate(keys)}
     raw = {k: siglip_features(max(0, i - 1), 0.9 - i / 200) for i, k in enumerate(keys)}
     alternatives = {}
-    priorities = siglip_priorities(raw, scenes, alternatives=alternatives)
+    priorities = siglip_priorities(
+        raw, scenes, alternatives=alternatives, weights=weights
+    )
     assert sorted(priorities) == keys
     # The first two candidates are nearly tied and depict the same thing.
     # An unopposed view can lead the edit even before any frame is picked.
     assert list(priorities)[0] == "p02"
     assert list(priorities).index("p00") < list(priorities).index("p01")
     assert alternatives == {"p01": "p00"}
-    assert siglip_priorities(dict(reversed(raw.items())), scenes) == priorities
+    assert (
+        siglip_priorities(dict(reversed(raw.items())), scenes, weights=weights)
+        == priorities
+    )
     assert siglip_priorities(raw, scenes, cancelled=lambda: True) == {}
     assert siglip_priorities({}, {}) == {}
     assert siglip_priorities({"x": siglip_features(0)}, {"x": scene(3)}) == {"x": 1.0}

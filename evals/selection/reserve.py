@@ -12,7 +12,7 @@ from . import expansion, expansion_albums
 from .editor import load_trips, reference
 from .editor_gallery import album, write_gallery
 from .expansion_albums import EXPANSION
-from .ranking import original_siglip, rank_collections
+from .ranking import expanded_siglip, original_siglip, rank_collections
 from .repeatability import repeat_edits
 from .snapshot import serialize, snapshot
 
@@ -21,9 +21,8 @@ CANDIDATE = "SigLIP · Expanded training"
 CONTROL = "Apple Vision"
 
 
-def parameters() -> dict[str, SiglipWeights | None]:
-    # The candidate is now the app default. Check it through the production path.
-    return {CANDIDATE: None, EARLIER: original_siglip()}
+def parameters() -> dict[str, SiglipWeights]:
+    return {CANDIDATE: expanded_siglip(), EARLIER: original_siglip()}
 
 
 def orders(root: Path, trips: dict) -> dict[str, dict[str, list[str]]]:

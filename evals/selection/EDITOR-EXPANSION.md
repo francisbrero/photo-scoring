@@ -120,7 +120,7 @@ At five slots the [interactive report](REPORT.md) counts any match among the ten
 
 ### Reproduce the 16-trip comparison
 
-The app’s **Selection benchmarks** opens on this test. Select an individual trip or the earlier eight in **Collection**. Use **Ranking** to compare versions. No photos or model download are needed to view the counts.
+Open **Selection benchmarks → AI travel edits** and choose **0.6.1 · Trips 1–16** in **Collection**. Use **Ranking** to compare versions. No photos or model download are needed to view the counts. The [next study](CONTENDERS.md) tests 0.6.2 on different trips.
 
 Run these commands from the repository root with the [local SigLIP setup](../../README.md#travel-editor). The first command verifies the installed albums. On a new machine append `--download-from /path/to/metadata.parquet` and use the pinned index described above. The next command prints all matched ranks, and the third writes a new self-contained gallery with local thumbnails. Keep the photo gallery private. The last command prints the aggregate counts for comparison with [reserve-results.json](reserve-results.json).
 
@@ -131,7 +131,7 @@ uv run --offline --frozen --extra siglip python -m evals.selection.reserve --gal
 uv run --offline --frozen --extra siglip python -m evals.selection.reserve --curves
 ```
 
-To test **Check my picks** on identical data, create the 16 keeper folders once. This command refuses to overwrite an existing keeper directory. In the desktop app select the same trip number under `albums` and `keepers`. Turn off extra grouping, choose **Travel editor · SigLIP** and keep 30%. The CLI equivalent for Trip 01 follows.
+The study commands preserve the 0.6.1 ranking. For an exact replay with **Check my picks** or the CLI, use desktop 0.6.1 or [that release’s CLI](https://github.com/francisbrero/photo-scoring/commit/574e31f). Create the 16 keeper folders once. This command refuses to overwrite an existing keeper directory. In the desktop app select the same trip number under `albums` and `keepers`. Turn off extra grouping, choose **Travel editor · SigLIP** and keep 30%. The CLI equivalent for Trip 01 follows.
 
 ```sh
 uv run --offline --frozen python -m evals.selection.expansion_albums --reserve --export-picks

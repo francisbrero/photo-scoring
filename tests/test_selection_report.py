@@ -276,6 +276,7 @@ def test_second_pass_keeps_all_unseen_trips_and_equal_review_budgets():
     from evals.selection.contender_audit import BASELINE, CANDIDATE, CONTROL, manifest
 
     trips = json.loads((report.HERE / "contender-results.json").read_text())
+    assert "__CONTENDERS__" not in report.render({})
     assert list(trips) == list(manifest())
     _check_study(
         trips,

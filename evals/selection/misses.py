@@ -15,7 +15,7 @@ from . import expansion, expansion_albums
 from .editor import load_trips, reference
 from .editor_gallery import _preview
 from .expansion_albums import EXPANSION
-from .ranking import rank_collections
+from .ranking import rank_061
 from .repeatability import repeat_edits
 
 
@@ -36,7 +36,7 @@ def closest(
 def collect(root: Path = EXPANSION) -> list[dict]:
     manifest = expansion_albums.manifest(reserve=True)
     trips = load_trips(expansion_albums.folders(root, manifest))
-    orders = rank_collections(root, trips.items(), "apple-siglip", "keepers")
+    orders = rank_061(root, trips.items())
     first = expansion.choices(reserve=True)
     repeats = repeat_edits()
     cache = Cache(root / "eval.db")

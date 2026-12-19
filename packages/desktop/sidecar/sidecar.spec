@@ -26,7 +26,11 @@ analysis = Analysis(
     [str(here / "server.py")],
     pathex=[str(root)],
     binaries=[(str(uv), "bin")],
-    datas=[(str(root / "configs" / "default.yaml"), "configs"), *worker_files],
+    datas=[
+        (str(root / "configs" / "default.yaml"), "configs"),
+        (str(root / "photo_score" / "triage" / "_second_pass.npz"), "photo_score/triage"),
+        *worker_files,
+    ],
     hiddenimports=[
         "uvicorn.logging",
         "uvicorn.loops.auto",
@@ -35,7 +39,7 @@ analysis = Analysis(
         "uvicorn.lifespan.on",
         "pillow_heif",
     ],
-    excludes=["torch", "torchvision", "transformers", "onnxruntime", "mlx", "numpy", "pytest"],
+    excludes=["torch", "torchvision", "transformers", "onnxruntime", "mlx", "pytest"],
 )
 executable = EXE(
     PYZ(analysis.pure),

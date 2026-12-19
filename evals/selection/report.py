@@ -10,7 +10,11 @@ HERE = Path(__file__).parent
 def render(data: dict) -> str:
     template = (HERE / "report.template.html").read_text(encoding="utf-8")
     comparisons = (HERE / "comparisons.mjs").read_text(encoding="utf-8")
-    for token, name in (("__TRAVEL__", "editor"), ("__RESERVE__", "reserve")):
+    for token, name in (
+        ("__TRAVEL__", "editor"),
+        ("__RESERVE__", "reserve"),
+        ("__CONTENDERS__", "contender"),
+    ):
         rows = (HERE / f"{name}-results.json").read_text(encoding="utf-8").strip()
         template = template.replace(token, rows.replace("<", r"\u003c"))
     payload = json.dumps(

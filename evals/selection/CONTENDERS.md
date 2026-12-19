@@ -46,7 +46,7 @@ uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.se
 uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.fit_contenders --out build/recall-lab/editor/verification/contenders/model.npz
 ```
 
-SHA-256 of the original cross-validation JSON is `9994ac539b3eafcee572dc07ba44b48b1c17103138ef059893cbac6ef1cede0a`. The 141-trip model archive is `ba891fd2395168d3eb891ea17ba3abf04cdb6129fe2fc5c2b833c2b5cb7ad31e`. Numeric libraries and hardware can affect the fitted coefficients. Both files stay in the local verification folder.
+SHA-256 of the original cross-validation JSON is `9994ac539b3eafcee572dc07ba44b48b1c17103138ef059893cbac6ef1cede0a`. The 141-trip model archive is `ba891fd2395168d3eb891ea17ba3abf04cdb6129fe2fc5c2b833c2b5cb7ad31e`. Numeric libraries and hardware can affect the fitted coefficients. The 1.21 MB [shipped archive](../../photo_score/triage/_second_pass.npz) contains just the learned numeric parameters. The photos and visual features stay local.
 
 ## Fresh result · 19 December 2026
 
@@ -92,6 +92,26 @@ Use the [source manifest](contender-trips.json), [answer key](contender-edits.js
 ```sh
 uv run --offline --frozen python -m evals.selection.contender_audit --verify
 uv run --offline --frozen python -m evals.selection.contender_audit --export-picks
-uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.contender_audit --gallery build/recall-lab/editor/CONTENDERS.html
-uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.contender_audit --curves
+uv run --offline --frozen --extra siglip python -m evals.selection.contender_audit --gallery build/recall-lab/editor/CONTENDERS.html
+uv run --offline --frozen --extra siglip python -m evals.selection.contender_audit --curves
 ```
+
+In **Check my picks** choose the corresponding trip under `albums` and `next-keepers`. Use **Travel editor · SigLIP** at **Top 30%** with extra grouping off. The equivalent CLI command for trip 17 uses a new output directory and summary file.
+
+```sh
+root=build/recall-lab/editor/expansion
+uv run --offline --frozen --extra siglip photo-score triage \
+  -i "$root/albums/z017" --keepers "$root/next-keepers/z017" \
+  -o "$root/shortlist-z017" --backend apple-siglip --top 30% \
+  --test-summary "$root/z017-summary.txt"
+```
+
+### Offline implementation
+
+The [production calculation](../../photo_score/triage/second_pass.py) in 0.6.2 runs in NumPy. It compares 64 rows at a time with the entire folder, keeping memory use linear in the number of photos. Work still grows quadratically. For sizes other than 100, the method scales competitor totals by `99 / (N − 1)` and uses the furthest available neighbor if a requested rank is missing. A single photo ranks first automatically. The 100-frame experiment provides no guarantee about other sizes.
+
+To replay the original SciPy calculation, add `--with scipy==1.17.1` before `python` and `--model photo_score/triage/_second_pass.npz` after `evals.selection.contender_audit`. The production calculation agreed with the original on all 1,600 ranks. A local timing of the ranking alone from in-memory development features took 0.20 seconds for 500 images, 0.65 seconds for 1,000 and 2.76 seconds for 2,000 on one Apple silicon Mac. This excludes discovery, file decoding and visual inference.
+
+### Repeatability check
+
+Use the [previous protocol](EDITOR-EXPANSION.md#follow-up-question--repeatability) with two new assistant sessions. Each will choose ten on all 16 trips, then extend each locked list by twenty. Order A repeats the original presentation. Order B uses `repeat-1/{trip}/{index}`, sorted by SHA-256 with zero-based indices. Hide the references, rankings, filenames and other edits. Compare both new edits with the original ten and the fixed app rankings. Keep the original result intact. These follow-up edits are diagnostics and cannot change the measured outcome.

@@ -153,24 +153,16 @@ def siglip_priorities(
     alternatives: dict[str, str] | None = None,
     weights: SiglipWeights | None = None,
 ) -> dict[str, float]:
-    """Estimate competition between similar views before picking the first frame."""
-    if weights is None:
-        from photo_score.triage import _expanded_weights as w
-
-        weights = SiglipWeights(
-            w.RATING,
-            w.POOLED,
-            w.BLOCK_9,
-            w.BLOCK_18,
-            w.VISION,
-            (w.NEAR_POOLED, w.NEAR_VISION),
-        )
-
+    """Use the current travel edit unless replaying a frozen linear model."""
     if assessments.keys() != scenes.keys():
         raise ValueError("Each editor candidate needs a SigLIP assessment and a scene.")
     keys = sorted(scenes)
     if not keys or (cancelled and cancelled()):
         return {}
+    if weights is None:
+        from .second_pass import priorities
+
+        return priorities(keys, assessments, scenes, cancelled, alternatives)
     vision = [array("f", scenes[k].vector()) for k in keys]
     features = ([], [], [])
     for k in keys:

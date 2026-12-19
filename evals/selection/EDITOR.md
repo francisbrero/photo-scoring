@@ -4,9 +4,11 @@
 
 For each unseen collection, show at most **30%** of its distinct photos and recover at least **90%** of the exact frames the assistant would choose. Use one offline method in desktop and CLI. The reference editor is the assistant in this conversation. This changes whose preferences we measure. Results against photographer choices stay separate.
 
-## Current comparison · 0.6.1
+## Current comparison · 0.6.2
 
-The [next 16 trips](EDITOR-EXPANSION.md#held-out-result--19-december-2026) tested the expanded model on 1,600 new photographs. It recovered **126 of 160** choices at the 30% review budget. Four trips met both thresholds. Both the CLI and desktop use the expanded ranking when you choose **Travel editor · SigLIP**. The tests below preserve the original 0.6.0 ranking for reproducibility.
+The [second pass](CONTENDERS.md#fresh-result--19-december-2026) recovered **128 of 160** choices in 30 slots on 16 new trips. Seven trips met both thresholds. With ten choices each, the app and assistant shared 74 of 160. The CLI and desktop use this ranking when you choose **Travel editor · SigLIP**. No additional image analysis is needed if the 0.6.1 features are cached.
+
+The [previous comparison](EDITOR-EXPANSION.md#held-out-result--19-december-2026) tested 0.6.1 on 1,600 different photographs. It recovered **126 of 160** choices at the 30% review budget. Four trips met both thresholds. The tests below preserve the original 0.6.0 ranking for reproducibility.
 
 ## Eight held-out trips · 19 December 2026
 

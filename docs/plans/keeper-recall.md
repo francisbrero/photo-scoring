@@ -4,13 +4,21 @@
 
 Recover **at least nine of the assistant’s ten independent picks in the first 30 of 100 photographs on each unseen trip**. This gives us a test we can run without waiting for the owner to make an edit. The [blind travel benchmark](../../evals/selection/EDITOR.md) records the brief, assumptions, splits and results. Freeze a single offline method for desktop and CLI before opening new test trips. Count the exact frames, including a separate check at five photos for a short edit.
 
-The [expanded editor](../../evals/selection/EDITOR-EXPANSION.md#held-out-result--19-december-2026) in 0.6.1 recovers **126/160** at 30%, with four of the next 16 trips reaching the goal. The ten-photo edits shared 69/160 photos. The strongest five shared 34/80. Both the release and its predecessor used the same cached features. Continue to require exact matches on each fresh trip. Do not tune against these results.
+The [0.6.2 second pass](../../evals/selection/CONTENDERS.md#fresh-result--19-december-2026) recovered **128/160** in 30 slots, with seven of 16 new trips reaching the goal. On those trips 0.6.1 found 126/160 and Apple Vision found 70/160. At ten slots the app shared 74/160 choices with the assistant. At five it shared 36/80. This leaves an important gap at each review budget.
+
+The [expanded editor](../../evals/selection/EDITOR-EXPANSION.md#held-out-result--19-december-2026) in 0.6.1 recovered **126/160** at 30% on 16 different trips, with four reaching the goal. The ten-photo edits shared 69/160 photos. The strongest five shared 34/80. Continue to require exact matches on each fresh trip. Do not tune against these results.
 
 The earlier [frozen SigLIP test](../../evals/selection/EDITOR.md) reached 9/10 in 30 on both original trips. The [six new contributors](../../evals/selection/EDITOR-AUDIT.md) brought the overall result to 64/80 and only three trips reached the goal. The app shared 37 of the editor’s 80 exact choices at ten slots and 14 of the strongest 40 at five slots. The earlier study keeps its 0.6.0 ranking. Use fresh collections to assess future changes.
 
 The earlier studies below measure agreement with photographers. Keep their results separate. A successful match to an AI editor would still leave personal preference unmeasured.
 
-## What remains after 0.6.1
+## What remains after 0.6.2
+
+1. Recheck agreement on trips 17–32 with two independent edits, one in the original order and one shuffled. Measure how often the app misses frames that all three editors select. Retain the original answer key and review budget.
+2. Use development data only to investigate decisions among very similar frames and whether the strongest five and the remaining five need different criteria. Hold out entire trips in every split. Keep the 40 test trips and any personal photos out of fitting and model selection.
+3. If a method clearly improves recovery across development folds without hurting the short edit, specify the next sampling and comparison protocol before opening fresh trips. Keep reports for all earlier trials.
+
+## Plan for 0.6.2
 
 On the same 16 trips, [two fresh AI edits](../../evals/selection/EDITOR-EXPANSION.md#what-the-repeat-editors-found) yielded 120 and 118 matches in the unchanged app rankings. The app also missed 13 of the 80 frames that all three editors chose. A fresh editor recovered 149 of the original 160 when allowed 30 suggestions, falling short on two trips. The original, independently frozen reference remains the primary result.
 
@@ -18,7 +26,7 @@ On the same 16 trips, [two fresh AI edits](../../evals/selection/EDITOR-EXPANSIO
 2. Favor an approach that reuses the cached features. Check that improvements survive a compact implementation and preserve the opening five. Look for an increase of at least two percentage points in combined development recall, more edits reaching nine, and no loss at five or ten slots before spending a new test set on a candidate.
 3. If a candidate clears that bar, freeze the method, decision rule and new inputs before a fresh comparison. Lock the choices before scoring. Check the exact desktop and CLI orders. Keep the 0.6.1 result visible regardless of the outcome. Reaching the goal still requires nine matches per trip within 30 reviews.
 
-The [second pass](../../evals/selection/CONTENDERS.md) cleared the development check with 68 additional matches across 284 edits. The next comparison uses new contributors and reserve regions.
+The [second pass](../../evals/selection/CONTENDERS.md) cleared the development check with 68 additional matches across 284 edits. It gained two matches in the fresh comparison, with a paired 95% bootstrap interval of −1.25 to +3.75 percentage points. The uncertainty includes zero.
 
 ## Original photographer benchmark
 

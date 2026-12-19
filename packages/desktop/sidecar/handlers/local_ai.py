@@ -49,6 +49,9 @@ LOCK_05 = "a2d3db3b596d37589b805303c3f3ff1573d47b7c5473de7dc346761ed9d1ee75"
 
 # 0.6 adds an independent MLX extra. No other runtime dependencies changed.
 LOCK_06 = "e4cdc51956d1dd4b2e12b0c3d5560230d6693cd8592766ea0696e62f082b577f"
+# NumPy moved from the optional groups to core in 0.6.2. The packages and
+# wheels of all three inference environments are identical to 0.6.1.
+LOCK_062 = "ac31002b2b9bdd446abf006d94e5a488d7e448824bdf99758a372bf782069aaa"
 
 
 def _installer() -> Path:
@@ -137,6 +140,8 @@ class _Worker:
 
     def _identity(self) -> dict:
         packages = hashlib.sha256((PROJECT / "uv.lock").read_bytes()).hexdigest()
+        if packages == LOCK_062:
+            packages = LOCK_06
         if self.extra != "siglip" and packages == LOCK_06:
             packages = LOCK_05
         if isinstance(self.manager, CheckpointManager):
