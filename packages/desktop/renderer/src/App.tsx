@@ -10,8 +10,10 @@ import {
   Square,
 } from 'lucide-react';
 import welcomePhoto from '../../../webapp/public/samples/1.webp';
+import { loadWeight } from '../../../shared/review';
 import { Layout } from './components/Layout';
 import { PhotoGrid } from './components/PhotoBrowser';
+import { scoredLibrary } from './libraryScores';
 import { FolderLibrary } from './components/FolderLibrary';
 import { Settings } from './components/Settings';
 import { LocalModel } from './components/LocalModel';
@@ -32,6 +34,7 @@ import {
 function App() {
   const [ready, setReady] = useState<boolean | null>(null);
   const [appleVision, setAppleVision] = useState(false);
+  const [mix, setMix] = useState(() => loadWeight() ?? 60);
   const [panel, setPanel] = useState<'settings' | 'triage' | 'test' | null>(null);
   const [resumed, setResumed] = useState<ResumedTriage | null>(null);
   const [initialized, setInitialized] = useState(false);
@@ -397,6 +400,8 @@ function App() {
                 )}
                 <PhotoGrid
                   photos={photos}
+                  mix={mix}
+                  setMix={setMix}
                   directory={currentDirectory!}
                   selection={selection}
                   onScorePhoto={scorePhoto}
@@ -422,6 +427,7 @@ function App() {
           initialMode={backend === 'local' && (panel !== 'test' || setup.available) ? 'local' : 'quick'}
           initialDirectory={currentDirectory}
           initialCount={new Set(photos.map((photo) => photo.image_id)).size}
+          library={scoredLibrary(photos, backend, mix)}
           onReviewed={(folder, mode, showScores) => {
             deferredDirectory.current = null;
             if (showScores) selection.setFilter('all');

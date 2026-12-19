@@ -100,6 +100,8 @@ if (process.env.PHOTO_SCORE_TEST_LOCAL_AI === '1') {
       await expect(next.getByText('Local AI · Qwen3-VL 2B')).toBeVisible();
       await next.keyboard.press('Escape');
       await next.getByTitle('Triage Photos').click();
+      await expect(next.getByLabel('Triage mode')).toHaveValue('library');
+      await next.getByLabel('Triage mode').selectOption('local');
       await next.getByLabel('Number or percentage to keep').fill('2');
       await next.getByRole('button', { name: /Portfolio/ }).click();
       await next.getByRole('button', { name: 'Start Triage' }).click();

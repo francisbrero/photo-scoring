@@ -11,6 +11,7 @@ from photo_score.inference.errors import InvalidReview
 from photo_score.inference.local.qwen_client import QwenLocalClient
 from photo_score.inference.quick import QuickClient
 from photo_score.scoring.pipeline import ScoringPipeline
+from photo_score.scoring.reducer import ScoringReducer
 from photo_score.storage.models import ImageRecord, ScoringResult
 
 CRITERIA = ("standout", "quality", "portfolio")
@@ -85,18 +86,34 @@ def rating(result: ScoringResult, criteria: str) -> float:
     raise ValueError(f"Choose one of {', '.join(CRITERIA)} for local triage.")
 
 
+def ratings_from_reviews(
+    results: list[ScoringResult], criteria: str, aesthetic_weight: int | None = None
+) -> dict[str, float]:
+    """Apply the same library mix to new and cached reviews."""
+    if aesthetic_weight is not None and criteria != "portfolio":
+        raise ValueError("Choose Portfolio to change the weight.")
+    if aesthetic_weight is None or aesthetic_weight == 60:
+        return {r.image_id: rating(r, criteria) for r in results}
+    reducer = ScoringReducer(get_default_config())
+    return {
+        r.image_id: reducer.weighted_score(r.attributes, aesthetic_weight)
+        for r in results
+    }
+
+
 def review_ratings(
     records: list[ImageRecord],
     pipeline: ScoringPipeline,
     criteria: str,
     *,
+    aesthetic_weight: int | None = None,
     progress: Callable[[int, int], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
     note: Callable[[str], None] | None = None,
 ) -> dict[str, float]:
     """Keep pixel-only technical scores independent of critique failures."""
     scored = photo_scores(records, pipeline, progress=progress, cancelled=cancelled)
-    ratings = {row.image_id: rating(row, criteria) for row in scored}
+    ratings = ratings_from_reviews(scored, criteria, aesthetic_weight)
     if (
         criteria == "quality"
         and pipeline.name == QwenLocalClient.model_name

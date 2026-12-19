@@ -303,8 +303,24 @@ export async function logout(): Promise<{ message: string }> {
 
 // Triage API
 
+export interface LibraryScores {
+  backend: Backend;
+  weight: number;
+  scores: Record<string, number>;
+}
+
 export interface TriageConfig {
-  mode: 'quick' | 'local' | 'apple' | 'apple-curator' | 'curator' | 'account' | 'openrouter';
+  mode:
+    | 'library'
+    | 'quick'
+    | 'local'
+    | 'apple'
+    | 'apple-highlights'
+    | 'apple-curator'
+    | 'curator'
+    | 'account'
+    | 'openrouter';
+  library?: LibraryScores;
   directory: string;
   target: string;
   criteria: string;

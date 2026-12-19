@@ -3,12 +3,27 @@
 import logging
 from datetime import datetime
 from pathlib import Path
+from struct import error as StructError
 from typing import Any
 
 from PIL import Image
-from PIL.ExifTags import GPSTAGS, IFD, TAGS
+from PIL.ExifTags import GPSTAGS, IFD, TAGS, Base
 
 logger = logging.getLogger(__name__)
+
+
+def capture_time(image: Image.Image) -> datetime | None:
+    """Read the camera's local capture clock without using file dates."""
+    try:
+        tags = image.getexif()
+        raw = tags.get(Base.DateTimeOriginal) or tags.get_ifd(IFD.Exif).get(
+            Base.DateTimeOriginal
+        )
+        if isinstance(raw, str):
+            return datetime.strptime(raw, "%Y:%m:%d %H:%M:%S")
+    except (OSError, ValueError, TypeError, KeyError, StructError):
+        return None
+    return None
 
 
 def _convert_to_degrees(value: tuple) -> float:

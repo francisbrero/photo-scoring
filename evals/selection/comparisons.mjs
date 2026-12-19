@@ -74,6 +74,18 @@ export function randomRange(rows, slots) {
   return [offset + low, offset + high];
 }
 
+// A local comparison can contain rankings that have no published benchmark.
+// Only fixed labels and valid integer slider positions are accepted.
+export function personalMethods(published) {
+  const methods = [...published, 'Travel highlights'];
+  for (const source of ['Local estimate', 'Qwen', 'Cloud AI', 'OpenRouter']) {
+    for (let weight = 0; weight <= 100; weight++) {
+      methods.push(`Library · ${source} · ${weight}% aesthetic`);
+    }
+  }
+  return methods;
+}
+
 export function parseComparison(csv, methods, curves) {
   function check(condition) {
     if (!condition) throw new Error('Expected an unedited Photo Scorer comparison CSV.');

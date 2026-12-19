@@ -104,7 +104,7 @@ def _defaults():
     return load_config(DEFAULT_CONFIG)
 
 
-def _lookup(
+def cached_attributes(
     cache: Cache, image_id: str, backend: Backend
 ) -> NormalizedAttributes | None:
     if backend == "quick":
@@ -198,7 +198,7 @@ def _original(path: Path, expected_id: str | None) -> ImageRecord:
 @router.get("/attributes", response_model=AttributesResponse | None)
 def get_attributes(path: str = Query(...), backend: Backend = "cloud"):
     cache = Cache()
-    attrs = _lookup(cache, _image_id(Path(path)), backend)
+    attrs = cached_attributes(cache, _image_id(Path(path)), backend)
     if not attrs:
         return None
     result = AttributesResponse.model_validate(attrs.model_dump())
@@ -213,7 +213,7 @@ def quick_score(request: ScoreRequest):
     image = _original(path, request.image_id)
     image_id = image.image_id
     cache = Cache()
-    attrs = _lookup(cache, image_id, "quick")
+    attrs = cached_attributes(cache, image_id, "quick")
     cached = attrs is not None
     if attrs is None:
         try:
@@ -255,7 +255,7 @@ def openrouter_score(request: ScoreRequest):
     image = _original(path, request.image_id)
     image_id = image.image_id
     cache = Cache()
-    attrs = _lookup(cache, image_id, "openrouter")
+    attrs = cached_attributes(cache, image_id, "openrouter")
     if attrs:
         return _result(path, attrs, cache, request)
     if not os.getenv("OPENROUTER_API_KEY"):
@@ -278,7 +278,7 @@ async def score_image(request: ScoreRequest):
     image = await asyncio.to_thread(_original, path, request.image_id)
     image_id = image.image_id
     cache = Cache()
-    attrs = _lookup(cache, image_id, "cloud")
+    attrs = cached_attributes(cache, image_id, "cloud")
     if attrs:
         return _result(path, attrs, cache, request)
     if not get_auth_token():
@@ -324,7 +324,9 @@ async def score_image(request: ScoreRequest):
 def rescore_image(request: ScoreRequest, backend: Backend = "cloud"):
     path = Path(request.image_path)
     cache = Cache()
-    attrs = _lookup(cache, _original(path, request.image_id).image_id, backend)
+    attrs = cached_attributes(
+        cache, _original(path, request.image_id).image_id, backend
+    )
     if not attrs:
         raise HTTPException(404, "No cached attributes found. Run score first.")
     return _result(path, attrs, cache, request)
@@ -349,7 +351,7 @@ def get_cached_scores(request: CachedScoreRequest):
         try:
             # Discovery already hashed these originals. Older renderers only send paths.
             image_id = request.image_ids.get(name) or _image_id(path)
-            attrs = _lookup(cache, image_id, request.backend)
+            attrs = cached_attributes(cache, image_id, request.backend)
             scores[name] = _result(path, attrs, cache) if attrs else None
         except (HTTPException, OSError):
             scores[name] = None

@@ -8,7 +8,7 @@ import os
 import uuid
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import httpx
 from fastapi import APIRouter, BackgroundTasks, HTTPException
@@ -24,6 +24,7 @@ from photo_score.inference.image_utils import (
 from photo_score.inference.quick import QuickClient
 from photo_score.ingestion.discover import discover_images
 from photo_score.scoring.pipeline import ScoringPipeline
+from photo_score.scoring.reducer import ScoringReducer
 from photo_score.storage.cache import Cache, TestIssue
 from photo_score.storage.models import ImageRecord, PhotoChangedError
 from photo_score.triage.collections import (
@@ -38,6 +39,7 @@ from photo_score.triage.comparison import (
     ComparisonRow,
     comparison_details,
     comparison_methods,
+    library_name,
     ranking_name,
     score_comparison,
 )
@@ -68,17 +70,58 @@ from photo_score.triage.summary import keeper_summary
 
 from .auth import get_auth_token
 from .copying import CopyRequest, copy_originals
+from .inference import Backend, cached_attributes
 from .local_ai import curator, local_ai
 
 router = APIRouter()
+
+
+class LibraryScores(BaseModel):
+    """The full scored library, including the grid's current weight slider."""
+
+    backend: Backend
+    weight: int = Field(ge=0, le=100, strict=True)
+    scores: dict[str, Annotated[float, Field(ge=0, le=100, allow_inf_nan=False)]] = (
+        Field(min_length=1, max_length=2000)
+    )
+
+    def validate_scores(self, records: list[ImageRecord]) -> None:
+        """Check the snapshot against the cache before starting any comparisons."""
+        stale = "Library scores changed. Refresh the folder and try again."
+        if set(self.scores) != {r.image_id for r in records}:
+            raise HTTPException(409, stale)
+        reducer = ScoringReducer(get_default_config())
+        cache = Cache()
+        for key, value in self.scores.items():
+            attrs = cached_attributes(cache, key, self.backend)
+            if attrs is None:
+                raise HTTPException(409, stale)
+            # Custom weights in the grid retain precision until display. The
+            # default weight uses the exact two-decimal score from the engine.
+            expected = (
+                reducer.compute_scores(key, "", attrs).final_score
+                if self.weight == 60
+                else reducer.weighted_score(attrs, self.weight)
+            )
+            if not math.isclose(value, expected, rel_tol=0, abs_tol=1e-10):
+                raise HTTPException(409, stale)
 
 
 class TriageConfig(BaseModel):
     """Configuration for a triage job."""
 
     mode: Literal[
-        "quick", "local", "apple", "apple-curator", "curator", "account", "openrouter"
+        "library",
+        "quick",
+        "local",
+        "apple",
+        "apple-highlights",
+        "apple-curator",
+        "curator",
+        "account",
+        "openrouter",
     ] = "quick"
+    library: LibraryScores | None = None
     directory: str = Field(..., description="Directory to scan for images")
     target: str = Field(
         default="10%", description="Selection target (e.g., '10%' or '50')"
@@ -98,7 +141,7 @@ class TriageConfig(BaseModel):
 
     @property
     def on_device(self) -> bool:
-        return self.mode in ("quick", "local", *KEEPER_MODES)
+        return self.mode in ("library", "quick", "local", *KEEPER_MODES)
 
 
 class TriageStartResponse(BaseModel):
@@ -466,6 +509,8 @@ async def start_triage(config: TriageConfig, background_tasks: BackgroundTasks):
 
 async def _prepare_triage(config: TriageConfig, background_tasks: BackgroundTasks):
     directory = Path(config.directory)
+    if (config.mode == "library") != (config.library is not None):
+        raise HTTPException(400, "Library scores require the scored folder.")
     if config.keeper_folder_id is not None and config.keeper_folder is None:
         raise HTTPException(400, "Select a keeper folder for this comparison.")
     if config.blind_collection_id is not None and not config.check_blind:
@@ -488,7 +533,9 @@ async def _prepare_triage(config: TriageConfig, background_tasks: BackgroundTask
             400, "Add an OpenRouter key in Settings or choose local estimates."
         )
 
-    if config.mode in KEEPER_MODES:
+    if config.library:
+        config.criteria = library_name(config.library.backend, config.library.weight)
+    elif config.mode in KEEPER_MODES:
         if "criteria" in config.model_fields_set and config.criteria != "keepers":
             raise HTTPException(400, "This model ranks for keepers.")
         config.criteria = "keepers"
@@ -500,8 +547,13 @@ async def _prepare_triage(config: TriageConfig, background_tasks: BackgroundTask
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
     records = await asyncio.to_thread(
-        _records, directory, strict=checking, per_folder=config.per_folder
+        _records,
+        directory,
+        strict=checking or config.library is not None,
+        per_folder=config.per_folder,
     )
+    if config.library:
+        await asyncio.to_thread(config.library.validate_scores, records)
     if config.per_folder:
         stamp = layout_id(records)
         if config.layout_id is not None and config.layout_id != stamp:
@@ -563,7 +615,7 @@ async def _prepare_triage(config: TriageConfig, background_tasks: BackgroundTask
 
 async def _rank_local(job: Job) -> list[ImageRecord]:
     extra = comparison_methods(
-        job.config.mode,
+        job.config.library.backend if job.config.library else job.config.mode,
         include_builtins=job.config.include_builtins,
         include_curator=job.config.include_curator,
         include_qwen=job.config.include_qwen,
@@ -582,7 +634,10 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
         return job.status == "cancelled"
 
     cache = Cache()
-    if job.config.mode in KEEPER_MODES:
+    alternatives: dict[str, str] = {}
+    if job.config.library:
+        ratings = job.config.library.scores.copy()
+    elif job.config.mode in KEEPER_MODES:
         ratings, _ = await asyncio.to_thread(
             keeper_ratings,
             job.records,
@@ -590,6 +645,7 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
             curator.assess,
             mode=job.config.mode,
             per_folder=job.config.per_folder,
+            alternatives=alternatives,
             progress=progress,
             cancelled=cancelled,
         )
@@ -654,13 +710,14 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
     job.primary = trial_hash(
         shortlists, job.config.mode, job.config.criteria, job.config.group_similar
     )
-    job.ratings = ratings
+    # A travel edit has an order, but no meaningful standalone score.
+    if job.config.mode != "apple-highlights":
+        job.ratings = ratings
     job.unscored = [r for r in job.records if r.image_id not in ratings]
     picks = [photo for row in shortlists for photo in row.picks]
     job.remaining = [
         photo for row in shortlists for photo in row.ranking.ordered[row.scope.target :]
     ]
-    records = {r.image_id: r for r in job.records}
     shown = {r.image_id for r in picks}
     reference = set(job.keeper_ids or [])
     if reference:
@@ -669,9 +726,9 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
         if cancelled():
             return []
         for group in row.ranking.groups:
-            unseen = [records[key] for key in group if key not in shown]
-            if group[0] in shown and unseen:
-                job.alternatives[group[0]] = unseen
+            if group[0] in shown:
+                for key in group[1:]:
+                    alternatives[key] = group[0]
         summary = FolderResult(
             name=row.scope.name,
             image_ids=[r.image_id for r in row.scope.records],
@@ -698,6 +755,7 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
                     job.primary_ranking,
                     [r.image_id for r in row.ranking.ordered],
                 ),
+                library_snapshot=job.config.library is not None,
             )
         if job.config.per_folder:
             job.folders.append(summary)
@@ -706,6 +764,12 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
             job.saved_rankings = summary.saved_rankings
             job.saved_keeper_ranks = summary.saved_keeper_ranks
             job.combined_at_30 = summary.combined_at_30
+    # Expose only direct alternatives of visible picks. Opening these extra
+    # frames is counted separately and cannot improve the original test.
+    for photo in job.remaining:
+        winner = alternatives.get(photo.image_id)
+        if winner in shown:
+            job.alternatives.setdefault(winner, []).append(photo)
     return picks
 
 

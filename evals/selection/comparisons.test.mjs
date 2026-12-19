@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseComparison, compareCollections, pct, randomRange } from './comparisons.mjs';
+import { parseComparison, compareCollections, pct, personalMethods, randomRange } from './comparisons.mjs';
 
 const methods = ['Qwen · Standout', 'Technical quality'];
 const headers =
@@ -13,6 +13,17 @@ const second = [19, 3, 0, 0, 1, 3, 5, methods[1], 0, 0, 1, 8];
 const line = (row) => row.map((field) => '"' + field + '"').join(',');
 const csv = (...rows) => [headers, ...rows].map(line).join('\r\n');
 const read = (...rows) => parseComparison(csv(...rows), methods);
+
+test('local edits work in personal reports without changing the published method list', () => {
+  const allowed = personalMethods(methods);
+  const names = ['Travel highlights', 'Library · Local estimate · 0% aesthetic', 'Library · Qwen · 100% aesthetic'];
+  const report = parseComparison(csv(...names.map((method) => first.with(7, method))), allowed);
+  assert.deepEqual(compareCollections([report], allowed, 30).map((r) => r.method), names);
+  assert.equal(methods.length, 2);
+  for (const name of ['Library · Qwen · 101% aesthetic', 'Library · Unknown · 20% aesthetic']) {
+    assert.throws(() => parseComparison(csv(first.with(7, name)), allowed));
+  }
+});
 
 test('shuffle ranges keep each budget separate and include at least 95% of draws', () => {
   const slots = (r) => Math.floor((r.total * 3) / 10);

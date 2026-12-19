@@ -9,11 +9,10 @@ import {
 } from 'lucide-react';
 import {
   exportCsv,
-  loadWeight,
   saveWeight,
-  scoreAttributes,
   type ExportRow,
 } from '../../../../../shared/review';
+import { weighted } from '../../libraryScores';
 import type { PhotoWithScore } from '../../types/photo';
 import type { PhotoSelection } from '../../hooks/useSelection';
 import { copyPhotos } from '../../services/sidecar';
@@ -22,6 +21,8 @@ import { PhotoCard } from './PhotoCard';
 
 interface PhotoGridProps {
   photos: PhotoWithScore[];
+  mix: number;
+  setMix: (value: number) => void;
   directory: string;
   selection: PhotoSelection;
   onScorePhoto: (imageId: string) => void;
@@ -32,20 +33,6 @@ interface PhotoGridProps {
 
 type Sort = 'filename' | 'score' | 'score_desc';
 const names = new Intl.Collator(undefined, { numeric: true });
-
-function weighted(photo: PhotoWithScore, mix: number): PhotoWithScore {
-  if (!photo.score || mix === 60) return photo;
-  const { aesthetic, technical, total } = scoreAttributes(photo.score.attributes, mix);
-  return {
-    ...photo,
-    score: {
-      ...photo.score,
-      aesthetic_score: aesthetic,
-      technical_score: technical,
-      final_score: total,
-    },
-  };
-}
 
 function exportScored(photos: PhotoWithScore[], favorites: Set<string>) {
   const rows: ExportRow[] = [];
@@ -73,6 +60,8 @@ function exportScored(photos: PhotoWithScore[], favorites: Set<string>) {
 
 export function PhotoGrid({
   photos,
+  mix,
+  setMix,
   directory,
   selection,
   onScorePhoto,
@@ -98,7 +87,6 @@ export function PhotoGrid({
     }
   }
   const [selected, select] = useState('');
-  const [mix, setMix] = useState(() => loadWeight() ?? 60);
   const [settings, setSettings] = useState(false);
   function adjust(value: number) {
     setMix(value);
@@ -119,6 +107,8 @@ export function PhotoGrid({
             if (a.score && b.score) {
               const delta = a.score.final_score - b.score.final_score;
               if (delta) return sort === 'score' ? delta : -delta;
+              // Triage breaks equal scores by content, independent of file names.
+              if (a.image_id !== b.image_id) return a.image_id < b.image_id ? -1 : 1;
             }
           }
           return names.compare(a.relative_path, b.relative_path);

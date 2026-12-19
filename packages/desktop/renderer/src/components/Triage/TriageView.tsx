@@ -17,6 +17,7 @@ import {
   sealChoices,
   skipComparisons,
   type BlindCollection,
+  type LibraryScores,
   type TriageConfig,
 } from '../../services/sidecar';
 
@@ -33,6 +34,7 @@ interface TriageViewProps {
   initialDirectory: string | null;
   initialCount: number;
   initialMode: LocalMode;
+  library?: LibraryScores;
   onReviewed: (folder: string, mode: LocalMode, showScores: boolean) => void;
   favorites: ReadonlySet<string>;
   addFavorites: (ids: ReadonlySet<string>) => void;
@@ -55,6 +57,7 @@ export function TriageView({
   initialDirectory,
   initialCount,
   initialMode,
+  library,
   onReviewed,
   favorites,
   addFavorites,
@@ -63,11 +66,17 @@ export function TriageView({
 }: TriageViewProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const previous = resumed?.job.config;
-  const previousCriteria = previous?.criteria ?? 'standout';
+  const previousCriteria = previous?.mode === 'library' ? 'portfolio' : previous?.criteria ?? 'standout';
   const [directory, setDirectory] = useState(previous?.directory ?? initialDirectory);
   const [count, setCount] = useState(resumed?.job.photo_count ?? initialCount);
+  const snapshot = previous?.library ?? library;
+  const libraryDir = previous?.library ? previous.directory : initialDirectory;
+  const currentScores = directory === libraryDir ? snapshot : undefined;
+  const offlineMode = appleVision && initialMode === 'quick'
+    ? startTest ? 'apple' : 'apple-highlights'
+    : initialMode;
   const [mode, setMode] = useState<TriageConfig['mode']>(
-    previous?.mode ?? (appleVision && initialMode === 'quick' ? 'apple' : initialMode),
+    previous?.mode ?? (currentScores ? 'library' : offlineMode),
   );
   const [chosenTarget, setTarget] = useState<string | null>(previous?.target ?? null);
   const standard = criteriaOptions.some(({ value }) => value === previousCriteria);
@@ -110,18 +119,20 @@ export function TriageView({
     useTriageJob(resumed, setError);
 
   const hasScores = mode === 'quick' || mode === 'local';
-  const keeperMode = mode === 'curator' || mode === 'apple' || mode === 'apple-curator';
-  const onDevice = hasScores || keeperMode;
+  const keeperMode =
+    mode === 'curator' || mode === 'apple' || mode === 'apple-highlights' || mode === 'apple-curator';
+  const onDevice = hasScores || keeperMode || mode === 'library';
+  const source = mode === 'library' ? currentScores?.backend : mode;
   const extraMethods = [
-    mode !== 'quick' && 'Quick estimates',
-    appleVision && mode !== 'apple' && mode !== 'apple-curator' && 'Apple Vision',
+    source !== 'quick' && 'Quick estimates',
+    appleVision && !mode.startsWith('apple') && 'Apple Vision',
   ]
     .filter(Boolean)
     .join(' and ');
   const testing = testOpen || comparison !== null;
   const needsReference = testing && !comparison;
   const offerCurator = curator.available && mode !== 'curator' && mode !== 'apple-curator';
-  const offerQwen = setup.available && mode !== 'local';
+  const offerQwen = setup.available && source !== 'local';
   const model =
     mode === 'curator' || mode === 'apple-curator' ? curator : mode === 'local' ? setup : null;
   const target = chosenTarget ?? (onDevice ? '30%' : '10%');
@@ -148,16 +159,31 @@ export function TriageView({
   const custom = onDevice ? '' : customCriteria.trim();
   const rankers = {
     apple: 'Apple Vision',
+    'apple-highlights': 'Travel highlights',
     'apple-curator': 'Apple Vision + Curator',
     curator: 'Local AI · Curator',
   };
-  const criteriaLabel = keeperMode
+  const libraryName = currentScores && {
+    quick: 'Local estimate',
+    local: 'Qwen',
+    cloud: 'Cloud AI',
+    openrouter: 'OpenRouter',
+  }[currentScores.backend];
+  const libraryLabel = currentScores
+    ? `Library scores · ${libraryName} · ${currentScores.weight}% aesthetic / ${100 - currentScores.weight}% technical`
+    : '';
+  const criteriaLabel = mode === 'library'
+    ? libraryLabel
+    : keeperMode
     ? rankers[mode]
     : custom || criteriaOptions.find((option) => option.value === criteria)?.label;
   const modeHelp = {
+    library: 'Uses the final scores in your library. No new model runs, uploads or charges.',
     quick: 'Estimates use image detail, color and exposure. No uploads.',
     apple:
       'Uses the visual appeal model built into macOS. No download, account or upload. Your library scores stay unchanged.',
+    'apple-highlights':
+      'Apple Vision compares scenes on this Mac. Capture times help spread picks across days. No download, account or upload.',
     'apple-curator':
       'Ranks photos offline using 75% Apple Vision and 25% Curator. Scores show relative position in this folder.',
     curator:
@@ -210,6 +236,7 @@ export function TriageView({
     const folder = await window.electron.dialog.openDirectory();
     if (!folder) return;
     layout.refresh();
+    if (mode === 'library' && folder !== libraryDir) setMode(offlineMode);
     setDirectory(folder);
     setComparison(null);
     setIncludeCurator(false);
@@ -257,9 +284,10 @@ export function TriageView({
     try {
       await startJob({
         mode,
+        library: mode === 'library' ? currentScores : undefined,
         directory,
         target,
-        criteria: keeperMode ? 'keepers' : custom || criteria,
+        criteria: keeperMode ? 'keepers' : mode === 'library' ? 'portfolio' : custom || criteria,
         passes,
         group_similar: onDevice && groupSimilar,
         per_folder: split,
@@ -390,6 +418,7 @@ export function TriageView({
                   {mode === 'quick' && 'Quick · '}
                   {mode === 'local' && 'Qwen · '}
                   {criteriaLabel} · {results.final_selected} of {results.total_input} shortlisted
+                  {mode === 'apple-highlights' && ' · Similar scenes move down the list'}
                   {onDevice && groupSimilar && ' · One per burst first'}
                 </p>
                 <Shortlist
@@ -610,7 +639,11 @@ export function TriageView({
                       setMode(event.target.value as TriageConfig['mode']);
                     }}
                   >
+                    {currentScores && <option value="library">Library scores · {libraryName}</option>}
                     <optgroup label="Offline shortlist">
+                      {appleVision && (
+                        <option value="apple-highlights">{rankers['apple-highlights']} · Apple Vision</option>
+                      )}
                       {appleVision && <option value="apple">{rankers.apple} · Built in</option>}
                       {appleVision && (
                         <option value="apple-curator">{rankers['apple-curator']}</option>
@@ -627,6 +660,22 @@ export function TriageView({
                     </optgroup>
                   </select>
                 </label>
+                {mode === 'apple-highlights' && (
+                  <p className="-mt-2 text-sm leading-5 text-gray-300">
+                    Balances visual appeal with people and places from different moments.
+                    Similar shots move down the list.
+                  </p>
+                )}
+                {currentScores && (
+                  <p className="-mt-2 text-sm leading-5 text-gray-300">
+                    {mode === 'library'
+                      ? `${currentScores.weight}% aesthetic / ${100 - currentScores.weight}% technical. ` +
+                        (groupSimilar || split
+                          ? 'Grouping or separate folder limits can change the order.'
+                          : 'Highest scores first across the entire folder. Exact copies count once.')
+                      : 'This method ranks photos separately. Choose Library scores to match your grid.'}
+                  </p>
+                )}
                 {model && <LocalModel key={mode} setup={model} />}
                 <fieldset>
                   <legend className="font-medium mb-2">Keep</legend>
@@ -708,7 +757,7 @@ export function TriageView({
                     </div>
                   )}
                 </fieldset>
-                {!keeperMode && (
+                {!keeperMode && mode !== 'library' && (
                   <fieldset>
                     <legend className="font-medium mb-2">Choose by</legend>
                     <div className="grid grid-cols-3 gap-2">

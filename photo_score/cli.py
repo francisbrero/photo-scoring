@@ -602,9 +602,18 @@ def triage(
         str,
         typer.Option(
             "--backend",
-            help="Use quick estimates, apple, apple-curator, curator, local Qwen, or paid cloud grids.",
+            help="Use quick estimates, apple, apple-highlights, apple-curator, curator, local Qwen, or paid cloud grids.",
         ),
     ] = "quick",
+    aesthetic_weight: Annotated[
+        int | None,
+        typer.Option(
+            "--aesthetic-weight",
+            min=0,
+            max=100,
+            help="Match the desktop weight slider for quick or local Portfolio scores (0–100).",
+        ),
+    ] = None,
     per_folder: Annotated[
         bool,
         typer.Option(
@@ -677,6 +686,9 @@ def triage(
         # Select top 10% of photos with stand-out potential
         photo-score triage -i ./vacation -o ./best --top 10%
 
+        # Pick varied scenes from a trip with Apple Vision on macOS 15+
+        photo-score triage -i ./vacation -o ./highlights --top 5% --backend apple-highlights
+
         # Check the offline Curator against previously chosen originals
         photo-score triage -i ./vacation -o ./best --top 30% --backend curator --keepers ./chosen
 
@@ -687,10 +699,10 @@ def triage(
         photo-score triage -i ./vacation -o ./best --top 10% --backend cloud -c "dramatic skies"
     """
     from photo_score.triage.collections import collections, rank_collections, trial_hash
-    from photo_score.triage.comparison import cached_reviews
+    from photo_score.triage.comparison import cached_reviews, library_name
     from photo_score.triage.local import (
         CRITERIA,
-        rating,
+        ratings_from_reviews,
         review_ratings,
         unique_photos,
     )
@@ -708,9 +720,18 @@ def triage(
 
     if backend not in ("quick", "local", *KEEPER_MODES, "cloud"):
         raise typer.BadParameter(
-            "Choose quick, local, apple, apple-curator, curator or cloud."
+            "Choose quick, local, apple, apple-highlights, apple-curator, curator or cloud."
         )
+    if aesthetic_weight is not None:
+        if backend not in ("quick", "local") or criteria not in ("", "portfolio"):
+            raise typer.BadParameter(
+                "Use --aesthetic-weight with quick or local Portfolio."
+            )
+        criteria = "portfolio"
     criteria = criteria or ("keepers" if backend in KEEPER_MODES else "standout")
+    method, label = backend, criteria
+    if aesthetic_weight is not None:
+        method, label = "library", library_name(backend, aesthetic_weight)
     if backend in KEEPER_MODES and criteria != "keepers":
         raise typer.BadParameter("This model ranks for keepers. Omit --criteria.")
     if backend == "cloud" and per_folder:
@@ -794,6 +815,8 @@ def triage(
     target_share = _test_percent(target_count / len(images))
     typer.echo(f"Target: {target_count} photos ({target_share})")
     typer.echo(f"Criteria: {criteria}")
+    if aesthetic_weight is not None:
+        typer.echo(f"Aesthetic weight: {aesthetic_weight}%")
     typer.echo(f"Backend: {backend}")
     if per_folder:
         typer.echo(
@@ -854,17 +877,18 @@ def triage(
                             images,
                             pipeline,
                             criteria,
+                            aesthetic_weight=aesthetic_weight,
                             progress=progress,
                             note=lambda message: typer.echo(message, err=True),
                         )
                     hits = pipeline.hits
                 else:
                     hits = len(scored)
-                    ratings = {row.image_id: rating(row, criteria) for row in scored}
+                    ratings = ratings_from_reviews(scored, criteria, aesthetic_weight)
             shortlists = rank_collections(
                 scopes, ratings, cache, group_similar=group_similar
             )
-            primary = trial_hash(shortlists, backend, criteria, group_similar)
+            primary = trial_hash(shortlists, method, label, group_similar)
             chosen = [photo for row in shortlists for photo in row.picks]
             for record in images:
                 if record.image_id not in ratings:
@@ -973,8 +997,8 @@ def triage(
 
             summary = keeper_summary(
                 reports,
-                mode=backend,
-                criteria=criteria,
+                mode=method,
+                criteria=label,
                 grouped=group_similar,
                 per_folder=per_folder,
                 blind=check_blind,

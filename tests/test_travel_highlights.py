@@ -1,0 +1,206 @@
+"""A shortlist should cover different moments without losing any candidates."""
+
+from base64 import b64encode
+from math import nan, sqrt
+from unittest.mock import patch
+
+import httpx
+import pytest
+from PIL import Image
+from typer.testing import CliRunner
+
+from evals.shoots.highlights import count_edit
+from photo_score.cli import app
+from photo_score.inference.errors import InvalidReview, ModelNotAvailableError
+from photo_score.inference.local import apple, curator
+from photo_score.ingestion.discover import discover_images
+from photo_score.storage import cache
+from photo_score.triage.comparison import comparison_methods, saved_scores
+from photo_score.triage.highlights import highlight_priorities
+from photo_score.triage.selection import keeper_ratings, rank_photos
+
+
+def scene(axis, *, second=None, people=0, similar=0):
+    vector = [0.0] * 768
+    vector[0] = similar
+    vector[axis] = sqrt(1 - similar**2)
+    return apple.Scene(
+        embedding=b64encode(apple.FEATURE_PRINT.pack(*vector)),
+        people=people,
+        second=second,
+    )
+
+
+def test_adjacent_variants_are_deferred_and_can_still_be_reviewed():
+    ratings = {"a": 91, "b": 90, "c": 89, "d": 88, "e": 85, "f": 82}
+    scenes = {
+        "a": scene(0, second=0),
+        "b": scene(1, second=5, similar=0.97),
+        "c": scene(2, second=700),
+        "d": scene(2, second=713),
+        "e": scene(3, second=1500),
+        "f": scene(4, second=2400),
+    }
+    alternatives = {}
+    priorities = highlight_priorities(ratings, scenes, alternatives=alternatives)
+    assert alternatives == {"b": "a", "d": "c"}
+    order = sorted(priorities, key=priorities.get, reverse=True)
+    assert order[:4] == ["a", "c", "e", "f"]
+    assert sorted(order[4:]) == ["b", "d"]
+    assert highlight_priorities(dict(reversed(ratings.items())), scenes) == priorities
+    assert highlight_priorities(ratings, scenes, cancelled=lambda: True) == {}
+    with pytest.raises(ValueError):
+        highlight_priorities(ratings, {})
+    assert highlight_priorities({}, {}) == {}
+
+
+def test_alternatives_require_a_direct_match_and_never_change_the_order():
+    ratings = {"a": 90, "b": 89, "c": 88, "d": 87, "e": 86}
+    scenes = {
+        "a": scene(0, second=0),
+        "b": scene(1, second=13, similar=0.88),
+        "c": scene(2, second=700, similar=0.95),
+        "d": scene(3, similar=0.98),
+        "e": scene(4, similar=0.91),
+    }
+    alternatives = {}
+    order = highlight_priorities(ratings, scenes, alternatives=alternatives)
+    assert alternatives == {"b": "a", "d": "a"}
+    assert order == highlight_priorities(ratings, scenes)
+
+
+def test_clock_is_optional_and_dates_help_when_quality_is_close():
+    ratings = {"a": 90, "b": 88, "c": 85}
+    undated = {k: scene(i) for i, k in enumerate(ratings)}
+    assert list(highlight_priorities(ratings, undated)) == ["a", "b", "c"]
+    undated["c"] = scene(2, people=0.9)
+    assert list(highlight_priorities(ratings, undated)) == ["a", "c", "b"]
+    dated = {
+        k: scene(i, second=t) for i, (k, t) in enumerate(zip(ratings, [0, 600, 86400]))
+    }
+    assert list(highlight_priorities(ratings, dated)) == ["a", "c", "b"]
+    assert list(
+        highlight_priorities(dict.fromkeys("cba", 80), dict.fromkeys("abc", scene(1)))
+    ) == list("abc")
+
+
+@pytest.mark.parametrize(
+    "value", [b"", b"bad", bytes(3072), apple.FEATURE_PRINT.pack(*([nan] * 768))]
+)
+def test_bad_feature_print_is_rejected(value):
+    with pytest.raises(ValueError):
+        apple.Scene(embedding=b64encode(value), people=0, second=None)
+
+
+@pytest.fixture
+def photos(tmp_path, monkeypatch):
+    folder = tmp_path / "source"
+    folder.mkdir()
+    for i in range(6):
+        group = folder / ("A" if i < 3 else "B")
+        group.mkdir(exist_ok=True)
+        Image.new("RGB", (24, 24), (i, 40, 100)).save(group / f"{i}.png")
+    monkeypatch.setattr(cache, "DEFAULT_CACHE_DB", tmp_path / "cache.db")
+    monkeypatch.setattr(
+        apple,
+        "assess",
+        lambda p: apple.VisionRating(score=0.9 - int(p.stem) * 0.01, utility=False),
+    )
+    monkeypatch.setattr(
+        curator.Curator, "assess", lambda *_: pytest.fail("Curator ran")
+    )
+    monkeypatch.setattr(httpx.Client, "send", lambda *_: pytest.fail("Network request"))
+    return folder
+
+
+def test_replay_needs_complete_features_and_recomputes_only_invalid_rows(photos):
+    db = cache.Cache()
+    records = discover_images(photos)
+    order, hits = keeper_ratings(records, db, mode="apple")
+    assert len(order) == 6 and not hits
+    with (
+        patch.object(apple, "assess", side_effect=AssertionError),
+        patch.object(apple, "scene", side_effect=lambda p: scene(int(p.stem))) as model,
+    ):
+        assert list(dict(saved_scores(records, db))) == ["Apple Vision"]
+        priorities, hits = keeper_ratings(records, db, mode="apple-highlights")
+        assert hits == 0 and model.call_count == 6
+        assert dict(saved_scores(records, db))["Travel highlights"] == priorities
+        second, hits = keeper_ratings(records[::-1], db, mode="apple-highlights")
+        assert hits == 6 and second == priorities
+        key = records[0].image_id
+        db.store_inference(
+            key, apple.SCENE_MODEL, apple.revision(), {"embedding": "bad"}
+        )
+        assert list(dict(saved_scores(records, db))) == ["Apple Vision"]
+        assert model.call_count == 6
+        third, hits = keeper_ratings(records, db, mode="apple-highlights")
+        assert hits == 5 and third == priorities and model.call_count == 7
+    assert comparison_methods("apple-highlights", include_builtins=True) == [
+        "Quick estimates"
+    ]
+
+
+def test_failed_feature_is_visible_as_unscored_and_can_be_retried(photos, monkeypatch):
+    def first(path):
+        if path.stem == "1":
+            raise InvalidReview("Try again")
+        return scene(int(path.stem))
+
+    db = cache.Cache()
+    records = discover_images(photos)
+    monkeypatch.setattr(apple, "scene", first)
+    priorities, _ = keeper_ratings(records, db, mode="apple-highlights")
+    assert len(priorities) == 5
+    assert len(rank_photos(records, priorities, db).ordered) == 5
+    assert "Travel highlights" not in dict(saved_scores(records, db))
+    monkeypatch.setattr(apple, "scene", lambda p: scene(int(p.stem)))
+    complete, hits = keeper_ratings(records, db, mode="apple-highlights")
+    assert len(complete) == 6 and hits == 5
+
+
+def test_cli_applies_a_separate_budget_and_order_in_each_folder(
+    photos, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(apple, "scene", lambda p: scene(int(p.stem) % 3))
+    dest = tmp_path / "out"
+    result = CliRunner().invoke(
+        app,
+        [
+            "triage",
+            "-i",
+            str(photos),
+            "-o",
+            str(dest),
+            "--backend",
+            "apple-highlights",
+            "--per-folder",
+            "--top",
+            "1",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert "API calls: 0" in result.output
+    assert {p.resolve().name for p in dest.iterdir()} == {"0.png", "3.png"}
+
+
+def test_unsupported_system_never_substitutes_a_different_model(tmp_path):
+    with (
+        patch.object(apple, "available", return_value=False),
+        pytest.raises(ModelNotAvailableError),
+    ):
+        apple.scene(tmp_path / "photo.png")
+
+
+def test_audit_counts_slots_once_and_never_credits_an_adjacent_frame():
+    keys = [str(i) for i in range(20)]
+    groups = {k: 0 if i < 3 else i for i, k in enumerate(keys)}
+    vectors = {k: scene(groups[k]).vector() for k in keys}
+    counts = count_edit(keys, {"2"}, vectors, groups)
+    assert counts[5]["shown"] == 1 and counts[5]["hits"] == 0
+    assert counts[10]["similar"] == counts[10]["burst_repeats"] == 1
+    assert counts[10]["hits"] == 0
+    assert counts[30]["hits"] == 1 and counts[30]["shown"] == 6
+    assert counts[30]["similar"] == counts[30]["burst_repeats"] == 2
+    with pytest.raises(ValueError):
+        count_edit(keys[:-1], {"2"}, vectors, groups)

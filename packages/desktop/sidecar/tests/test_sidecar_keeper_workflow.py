@@ -2,6 +2,7 @@
 
 import asyncio
 import threading
+from base64 import b64encode
 
 import httpx
 import pytest
@@ -14,7 +15,9 @@ from photo_score.inference.errors import InvalidReview, ModelNotAvailableError
 from photo_score.inference.local import apple, curator
 from photo_score.inference.local.qwen_client import QwenLocalClient
 from photo_score.inference.quick import QuickClient
+from photo_score.models import CLI_REVISION, DEFAULT_VISION_MODEL
 from photo_score.storage import cache
+from photo_score.storage.models import NormalizedAttributes
 from server import app
 
 BASE = "/api/triage"
@@ -72,6 +75,133 @@ def _nested_album(album):
         child.mkdir()
         for i in range(size):
             Image.new("RGB", (24, 24), (i, day, 97)).save(child / f"{i}.png")
+
+
+@pytest.mark.parametrize("weight", [60, 0, 37, 100])
+def test_library_uses_only_cached_scores_with_full_slider_precision(
+    client, album, weight, monkeypatch
+):
+    (album / "bad.jpg").unlink()
+    ref = _reference(client, album)
+    keys = sorted(row["image_id"] for row in ref["photos"])
+    assert len(keys) == 6  # Exact copies count once.
+    cache_db = cache.Cache()
+    scores = {}
+    for i, key in enumerate(keys):
+        # Two scores look identical when displayed, but sort differently.
+        visual, technical = (0.25 + i * 0.00001, 0.8 - i * 0.00002)
+        cache_db.store_attributes(
+            NormalizedAttributes(
+                image_id=key,
+                composition=visual,
+                subject_strength=visual,
+                visual_appeal=visual,
+                sharpness=technical,
+                exposure_balance=technical,
+                noise_level=technical,
+                model_name=DEFAULT_VISION_MODEL,
+                model_version=CLI_REVISION,
+            )
+        )
+        total = weight * visual + (100 - weight) * technical
+        scores[key] = round(total, 2) if weight == 60 else total
+    expected = sorted(keys, key=scores.get, reverse=True)
+    cache_db.save_keepers(ref["collection_id"], [expected[0]])
+    monkeypatch.delenv("OPENROUTER_API_KEY")
+    library = {"backend": "openrouter", "weight": weight, "scores": scores}
+    out = _run(
+        client,
+        album,
+        mode="library",
+        library=library,
+        check_blind=True,
+        group_similar=False,
+    )
+    label = f"Library · OpenRouter · {weight}% aesthetic"
+    assert out["primary_ranking"] == label
+    assert out["keeper_report"]["hits"] == 1
+    assert [r["method"] for r in out["saved_rankings"]] == [label]
+    ordered = out["selected_photos"] + out["remaining_photos"]
+    assert [p["image_id"] for p in ordered] == expected
+    assert [p["rating"] for p in ordered] == [scores[k] for k in expected]
+
+
+def test_library_rejects_stale_incomplete_or_wrong_model_without_rescoring(
+    client, album
+):
+    (album / "bad.jpg").unlink()
+    result = _run(
+        client, album, mode="quick", criteria="portfolio", group_similar=False
+    )
+    photos = result["selected_photos"] + result["remaining_photos"]
+    scores = {p["image_id"]: p["rating"] for p in photos}
+    library = {"backend": "quick", "weight": 60, "scores": scores}
+    config = {"directory": str(album), "mode": "library"}
+
+    def start(**changes):
+        return client.post(
+            BASE + "/start", json={**config, "library": {**library, **changes}}
+        )
+
+    assert client.post(BASE + "/start", json=config).status_code == 400
+    assert start(backend="local").status_code == 409
+    assert start(weight=120).status_code == 422
+    key = photos[0]["image_id"]
+    assert start(scores={**scores, key: scores[key] - 0.0001}).status_code == 409
+    assert (
+        start(scores={k: v for k, v in scores.items() if k != key}).status_code == 409
+    )
+    assert set(triage._triage_jobs) == {result["job_id"]}
+    assert start().status_code == 200
+    Image.new("RGB", (40, 40)).save(album / "new.png")
+    assert start().status_code == 409
+
+
+def test_travel_edit_preserves_order_on_expansion_and_in_saved_comparisons(
+    client, album, monkeypatch
+):
+    (album / "bad.jpg").unlink()
+    ref = _reference(client, album)
+    photos = ref["photos"]
+    keys = sorted(r["image_id"] for r in photos)
+    cache_db = cache.Cache()
+    cache_db.save_keepers(ref["collection_id"], [keys[0]])
+    for i, key in enumerate(keys):
+        vector = [0.0] * 768
+        vector[max(0, i - 1)] = 1.0  # The two highest ratings show the same subject.
+        scene = apple.Scene(
+            embedding=b64encode(apple.FEATURE_PRINT.pack(*vector)),
+            people=0,
+            second=i * 5,
+        )
+        cache_db.store_inference(
+            key, apple.SCENE_MODEL, apple.revision(), scene.model_dump(mode="json")
+        )
+        cache_db.store_inference(
+            key,
+            apple.MODEL,
+            apple.revision(),
+            {"score": 0.9 - i / 100, "utility": False},
+        )
+    monkeypatch.setattr(
+        apple, "scene", lambda _: pytest.fail("A cached feature was recomputed")
+    )
+    opts = {"mode": "apple-highlights", "check_blind": True, "group_similar": False}
+    first = _run(client, album, **opts, target="2")
+    bigger = _run(client, album, **opts, target="5")
+    assert first["primary_ranking"] == "Travel highlights"
+    assert [r["image_id"] for r in first["alternatives"][keys[0]]] == [keys[1]]
+    assert first["reviewed_extras"] == []
+    assert first["selected_photos"] == bigger["selected_photos"][:2]
+    assert [p["image_id"] for p in first["selected_photos"]] == [keys[0], keys[2]]
+    assert all(
+        p["rating"] is None
+        for p in first["selected_photos"] + first["remaining_photos"]
+    )
+    assert first["saved_keeper_ranks"][keys[0]] == {
+        "Travel highlights": 1,
+        "Apple Vision": 1,
+    }
 
 
 def test_folder_layout_is_only_a_preview_and_rejects_stale_membership(client, album):

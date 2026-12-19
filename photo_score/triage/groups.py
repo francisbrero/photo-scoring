@@ -9,10 +9,10 @@ from pathlib import Path
 from struct import error as StructError
 
 from PIL import Image
-from PIL.ExifTags import IFD, Base
 from pydantic import BaseModel, Field
 
 from photo_score.inference.image_utils import prepare_preview
+from photo_score.ingestion.metadata import capture_time
 from photo_score.storage.models import ImageRecord
 
 FINGERPRINT_VERSION = "visual-v1"
@@ -30,19 +30,6 @@ class Fingerprint(BaseModel, frozen=True):
 
 def _bits(flags: Iterable[bool]) -> int:
     return sum(1 << i for i, flag in enumerate(flags) if flag)
-
-
-def _capture_time(image: Image.Image) -> datetime | None:
-    try:
-        tags = image.getexif()
-        raw = tags.get(Base.DateTimeOriginal) or tags.get_ifd(IFD.Exif).get(
-            Base.DateTimeOriginal
-        )
-        if isinstance(raw, str):
-            return datetime.strptime(raw, "%Y:%m:%d %H:%M:%S")
-    except (OSError, ValueError, TypeError, KeyError, StructError):
-        return None
-    return None
 
 
 def fingerprint_image(
@@ -70,7 +57,7 @@ def fingerprint_image(
     # layout intact. Keep color in nine larger regions to reject hue changes.
     thresholds = (mean - deviation, mean, mean + deviation)
     color = tile.resize((3, 3)).convert("YCbCr").tobytes()
-    taken = captured_at or _capture_time(image)
+    taken = captured_at or capture_time(image)
     return Fingerprint(
         aspect=image.width / image.height,
         edges=_bits(d > 0 for d in dx + dy),

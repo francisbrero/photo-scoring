@@ -19,6 +19,7 @@ from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.scoring.reducer import ScoringReducer
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord, ScoringResult
+from photo_score.triage.highlights import highlight_priorities
 from photo_score.triage.keepers import evaluate_keepers
 from photo_score.triage.local import photo_scores, rating
 from photo_score.triage.selection import (
@@ -26,11 +27,13 @@ from photo_score.triage.selection import (
     keeper_ratings,
     prioritize_groups,
     saved_rating,
+    saved_scene,
     visual_groups,
 )
 
 RANKERS = {
     "apple": "Apple Vision",
+    "apple-highlights": "Travel highlights",
     "curator": "Curator",
     "apple-curator": "Apple Vision + Curator",
 }
@@ -38,12 +41,27 @@ RANKERS = {
 
 def ranking_name(mode: str, criteria: str) -> str:
     """Use one name for each offline order in both the shortlist and table."""
+    if mode == "library":
+        return criteria  # Canonical name from the desktop's verified score snapshot.
     if mode in RANKERS:
         return RANKERS[mode]
     client = {"quick": "Quick", "local": "Qwen"}[mode]
     if criteria == "quality":
         return "Technical quality"
     return f"{client} · {criteria.title()}"
+
+
+def library_name(backend: str, weight: int) -> str:
+    """Keep the CLI and desktop identities identical for the same slider mix."""
+    if weight == 60 and backend in ("quick", "local"):
+        return ranking_name(backend, "portfolio")
+    name = {
+        "quick": "Local estimate",
+        "local": "Qwen",
+        "openrouter": "OpenRouter",
+        "cloud": "Cloud AI",
+    }[backend]
+    return f"Library · {name} · {weight}% aesthetic"
 
 
 def primary_hash(
@@ -72,7 +90,7 @@ def comparison_methods(
         methods.append("Quick estimates")
     if (
         include_builtins
-        and primary not in ("apple", "apple-curator")
+        and primary not in ("apple", "apple-curator", "apple-highlights")
         and apple.available()
     ):
         methods.append("Apple Vision")
@@ -207,6 +225,16 @@ def saved_scores(
             blend(complete[RANKERS["apple"]], complete[RANKERS["curator"]]),
         )
 
+    if vision := complete.get(RANKERS["apple"]):
+        scenes = {}
+        for key in vision:
+            scene = saved_scene(key, cache)
+            if scene is None:
+                break
+            scenes[key] = scene
+        else:
+            yield RANKERS["apple-highlights"], highlight_priorities(vision, scenes)
+
     technical = None
     for mode, client in (("quick", QuickClient), ("local", QwenLocalClient)):
         reviews = cached_reviews(records, cache, client)
@@ -245,6 +273,7 @@ def comparison_details(
     *,
     group_similar: bool = False,
     primary_order: tuple[str, list[str]] | None = None,
+    library_snapshot: bool = False,
 ) -> ComparisonDetails:
     """Return aggregate rows and each keeper's one-based rank by method."""
     if not keeper_ids:
@@ -257,7 +286,14 @@ def comparison_details(
     positions: dict[str, dict[str, int]] = {}
     combined: set[str] = set()
     groups = None
+    orders = []
+    # Custom weights and previously paid reviews have no standard cached
+    # comparison. Reuse the verified, already grouped desktop order verbatim.
+    if library_snapshot and primary_order and sorted(primary_order[1]) == ids:
+        orders.append(primary_order)
     for name, scores in saved_scores(records, cache):
+        if library_snapshot and primary_order and name == primary_order[0]:
+            continue
         order = sorted(ids, key=scores.get, reverse=True)
         if group_similar:
             if groups is None:
@@ -267,6 +303,8 @@ def comparison_details(
             # A concurrent review could have completed a skipped frame since
             # shortlisting. Never present that different order as the primary.
             continue
+        orders.append((name, order))
+    for name, order in orders:
         report = evaluate_keepers(ids, keeper_ids, order)
         combined.update(order[: report.budget])
         for key, rank in report.keeper_ranks.items():

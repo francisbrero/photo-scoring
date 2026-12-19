@@ -53,6 +53,9 @@ def test_native_orientation_honors_rotation_even_after_pillow_resets_exif(
             assert normalized.getexif().get(274) == 1
     assert apple._orientation(photo) == 6
     assert 0 <= apple.assess(photo).score <= 1
+    result = apple.scene(photo)
+    assert result.second is None and len(result.vector()) == 768
+    assert apple.Scene.model_validate(result.model_dump(mode="json")) == result
 
 
 def test_independent_cache_keys_and_comparable_inputs(tmp_path):

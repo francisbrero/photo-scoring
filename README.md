@@ -88,11 +88,18 @@ The first two steps need internet access to install the optional packages and we
 
 ### Shortlist a folder
 
-Choose **Create shortlist** on the welcome screen or **Triage** in the [desktop app](packages/desktop/README.md#triage-a-folder). On macOS 15 or newer, try **Apple Vision**. It works offline without a download. Keep the budget at **30%** to try the [keeper recovery goal](docs/plans/keeper-recall.md). To measure how well it finds *your* photos, choose **Check my picks** next to **Triage** in the top bar before looking at suggestions. [See how to record your picks](packages/desktop/README.md#check-a-shortlist-against-your-picks).
+Choose **Create shortlist** on the welcome screen or **Triage** in the [desktop app](packages/desktop/README.md#triage-a-folder).
+
+- After **Score All** finishes, **Library scores** follows the highest scores in your current grid, including the weight slider. Leave burst grouping and separate folder limits off to keep that order. Exact copies count once.
+- For a short trip edit on macOS 15+, choose **Travel highlights · Apple Vision** and **Top 5%**. It favors different scenes and moments. Open **similar frames** under a pick to compare nearby takes. The [travel edit evaluation](evals/selection/HIGHLIGHTS.md) separates variety from finding a photographer’s exact choices.
+- **Apple Vision** alone sorts by the Mac's visual appeal scores. Both Mac modes run offline without a download.
+
+To try the [keeper recovery goal](docs/plans/keeper-recall.md), choose **Check my picks** in the top bar before looking at suggestions and keep the budget at **30%**. [See how to record your picks](packages/desktop/README.md#check-a-shortlist-against-your-picks).
 
 From the CLI, use separate input and output directories. On macOS 15+ with dependencies installed, run
 
 ```sh
+uv run --frozen --offline photo-score triage -i ./photos -o ./highlights --top 5% --backend apple-highlights
 uv run --frozen --offline photo-score triage -i ./photos -o ./shortlist --top 30% --backend apple
 ```
 
@@ -128,10 +135,11 @@ The other offline choices use the library’s scoring criteria. For technical qu
 
 ```sh
 uv run --frozen photo-score triage -i ./photos -o ./keepers --top 20% -c portfolio
+uv run --frozen photo-score triage -i ./photos -o ./weighted --top 5% --backend quick --aesthetic-weight 40
 uv run --frozen --extra local photo-score triage -i ./photos -o ./ai-picks --top 12 --backend local -c standout
 ```
 
-All offline methods use the same ranking functions as desktop **Triage**. The CLI defaults to `quick` for pixel estimates. `local` uses downloaded Qwen. With these two, choose `standout` for aesthetics, `quality` for technical measurements or `portfolio` for the combined rating. Duplicate contents count once. The CLI creates symlinks in a dedicated output folder. See [triage evaluation](evals/triage/README.md) for the comparison with an AI editor.
+All offline methods use the same ranking functions as desktop **Triage**. The CLI defaults to `quick` for pixel estimates. `local` uses downloaded Qwen. With these two, choose `standout` for aesthetics (the CLI default), `quality` for technical measurements or `portfolio` for the combined rating. To match the grid, use `--aesthetic-weight` with the slider percentage. This selects Portfolio, assigns the remaining weight to technical quality and keeps the library's threshold penalties. Duplicate contents count once. The CLI creates symlinks in a dedicated output folder. See [triage evaluation](evals/triage/README.md) for the comparison with an AI editor.
 
 After running one or more modes, choose **Compare saved rankings** in a keeper test, or use the following commands. Each method gets its own budget at 10%, 20% and 30%. This uses complete saved scores, even after deleting a model. The desktop comparison follows the burst setting of the current run. To group frames in the CLI add `--group-similar`. Selecting a method on this test makes the results exploratory. Use a different shoot to measure how well it transfers.
 

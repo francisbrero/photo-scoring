@@ -374,6 +374,7 @@
     const sum = (rows,fn) => rows.reduce((v,r)=>v+fn(r),0);
     const text = (key,str) => { el(key).textContent = str; };
     const methods = Object.keys(data.shoots.bicycles.plain);
+    const personalRankers = personalMethods(methods);
     text('versions', Object.entries(data.versions).map(([name,value])=>name+' ('+value+')').join(' · '));
     methods.forEach(name => el('method').add(new Option(name,name)));
     methods.forEach(name => el('other').add(new Option(name,name)));
@@ -573,7 +574,7 @@
         const rows=[];
         for(const file of selected){
           if(file.size > 8192)throw new Error();
-          rows.push({...parseComparison(await file.text(),methods,curves),number:rows.length+1});
+          rows.push({...parseComparison(await file.text(),personalRankers,curves),number:rows.length+1});
         }
         files=rows;
         el('personalCurve').hidden=!curves;
@@ -585,7 +586,7 @@
         text('personalHelp',curves
           ? 'Choose a ranking to see its curve. “To 90%” is how many photos you would have to review to find at least 90% of your keepers.'
           : 'Choose a ranking to see how it did on each shoot. Only rankings present in every selected export appear here.');
-        if(primary && methods.includes(primary)){
+        if(primary && personalRankers.includes(primary)){
           if(initial && curves){
             const {hits,reviewed,shown,previews,changed}=initial, {total,picks,late}=files[0];
             if(![hits,reviewed,shown].every(Number.isSafeInteger) || hits<0 ||
@@ -610,7 +611,7 @@
         }
         const scope=el('personalScope');
         const sameGroup=files.every(r=>r.grouped===files[0].grouped);
-        const shared=compareCollections(files,methods,30);
+        const shared=compareCollections(files,personalRankers,30);
         if(files.length>1){
           if(shared.length)scope.add(new Option(`All ${files.length} collections`,''));
           text('fileWarning',!sameGroup?'The burst settings differ. Inspect the files separately.'
@@ -637,7 +638,7 @@
       const rows=files.filter(r=>!selected||r.number===selected);
       const live=!el('personalCurve').hidden;
       const budget=live?+el('testBudget').value:parseInt(el('personalBudget').value,10);
-      const options=compareCollections(rows,methods,budget);
+      const options=compareCollections(rows,personalRankers,budget);
       const result=options.find(r=>r.method===activeMethod) || options[0];
       activeMethod=result.method;
       const reviewed=r=>Math.floor(r.total*budget/100);
@@ -694,7 +695,7 @@
       document.body.classList.add('embedded');
       window.addEventListener('message',event=>{
         if(event.source!==parent || typeof event.data?.counts!=='string')return;
-        if(!methods.includes(event.data.primary) || event.data.counts.length>8192)return;
+        if(!personalRankers.includes(event.data.primary) || event.data.counts.length>8192)return;
         chooseSet('personal');
         openFiles([new Blob([event.data.counts])],event.data.primary,event.data.curves,event.data.initial);
       });

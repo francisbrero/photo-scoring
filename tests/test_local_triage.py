@@ -25,6 +25,7 @@ from photo_score.inference.local.qwen_client import QwenLocalClient
 from photo_score.inference.quick import QuickClient
 from photo_score.ingestion.discover import discover_images
 from photo_score.storage import cache
+from photo_score.storage.models import NormalizedAttributes
 from photo_score.triage.local import (
     CRITERIA,
     photo_scores,
@@ -203,6 +204,58 @@ def test_local_triage_uses_one_review_per_content_and_skips_a_bad_first_photo(
         assert (
             runner.invoke(app, [*args, "--criteria", "dramatic skies"]).exit_code != 0
         )
+
+
+@pytest.mark.parametrize(
+    "backend,model", [("quick", QuickClient), ("local", QwenLocalClient)]
+)
+def test_cli_can_match_the_weighted_library_from_cache(
+    tmp_path, monkeypatch, backend, model
+):
+    folder = tmp_path / "source"
+    folder.mkdir()
+    monkeypatch.setattr(cache, "DEFAULT_CACHE_DB", tmp_path / "test.db")
+    db = cache.Cache()
+    for i in range(2):
+        Image.new("RGB", (20, 20), (i, 0, 0)).save(folder / f"{i}.png")
+    for photo in discover_images(folder):
+        visual, technical = (0.9, 0.3) if photo.filename == "0.png" else (0.4, 0.9)
+        db.store_attributes(
+            NormalizedAttributes(
+                image_id=photo.image_id,
+                model_name=model.model_name,
+                model_version=model.model_version,
+                composition=visual,
+                subject_strength=visual,
+                visual_appeal=visual,
+                sharpness=technical,
+                exposure_balance=technical,
+                noise_level=technical,
+            )
+        )
+    runner = CliRunner()
+    dest = tmp_path / "out"
+    args = [
+        "triage",
+        "-i",
+        str(folder),
+        "-o",
+        str(dest),
+        "--top",
+        "1",
+        "--backend",
+        backend,
+        "--overwrite",
+        "--aesthetic-weight",
+    ]
+    with patch.object(httpx.Client, "send", side_effect=AssertionError):
+        for weight, winner in [(0, "1.png"), (60, "0.png"), (100, "0.png")]:
+            result = runner.invoke(app, [*args, str(weight)])
+            assert result.exit_code == 0, result.output
+            assert "Cached reviews: 2" in result.output
+            assert [p.resolve().name for p in dest.iterdir()] == [winner]
+        assert runner.invoke(app, [*args, "101"]).exit_code == 2
+        assert runner.invoke(app, [*args, "0", "-c", "quality"]).exit_code == 2
 
 
 def test_local_quality_matches_quick_and_errors_are_distinct(tmp_path):

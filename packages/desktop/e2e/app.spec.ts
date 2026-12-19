@@ -55,6 +55,111 @@ test('Check my picks stays in the toolbar when the library reopens', async () =>
   }
 });
 
+test('a scored folder shortlists exactly the library order, including custom weights', async () => {
+  const info = test.info();
+  const app = await launchDesktop(info);
+  try {
+    const window = await app.firstWindow();
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+    }, path.resolve('../webapp/public/samples'));
+    await window.getByTitle('Add folder').click({ timeout: 20000 });
+    await window.getByRole('button', { name: 'Score All (10)' }).click();
+    await expect(window.getByText('10/10 scored')).toBeVisible({ timeout: 20000 });
+    const triage = window.getByRole('dialog', { name: 'Photo Triage' });
+    const orders = [];
+    for (const weight of [60, 0]) {
+      if (weight === 0) {
+        await window.getByRole('button', { name: 'Weights' }).click();
+        await window.getByLabel('Aesthetic weight').press('Home');
+        await expect(window.getByText('Technical 100%')).toBeVisible();
+      }
+      const expected = await window.locator('main button[title]:has(img)').evaluateAll(
+        (cards) => cards.map((card) => card.getAttribute('title')),
+      );
+      expect(expected).toHaveLength(10);
+      orders.push(expected);
+      await window.getByTitle('Triage Photos').click();
+      await expect(triage.getByLabel('Triage mode')).toHaveValue('library');
+      await expect(triage.getByText(/Highest scores first/)).toContainText(weight + '% aesthetic');
+      await triage.getByRole('button', { name: 'Top 5%' }).click();
+      await expect(triage.getByLabel('Triage mode')).toHaveValue('library');
+      await triage.getByRole('button', { name: 'Top 30%' }).click();
+      await triage.getByRole('button', { name: 'Start Triage' }).click();
+      await expect(triage.getByText('3 of 3 selected')).toBeVisible({ timeout: 20000 });
+      const picks = triage.locator('button[aria-pressed][aria-label]');
+      expect(await picks.evaluateAll((cards) => cards.map((c) => c.getAttribute('aria-label'))))
+        .toEqual(expected.slice(0, 3));
+      if (weight === 0) {
+        await window.reload();
+        await expect(triage.getByText('3 of 3 selected')).toBeVisible({ timeout: 20000 });
+        await expect(triage.getByText(/0% aesthetic \/ 100% technical/)).toBeVisible();
+      }
+      await triage.getByTitle('Close triage').click();
+      await expect(window.getByText('10/10 scored')).toBeVisible();
+    }
+    expect(orders[0]).not.toEqual(orders[1]);
+  } finally {
+    await app.close();
+  }
+});
+
+test('Travel highlights spreads a small edit across scenes and reports exact picks', async () => {
+  test.skip(process.platform !== 'darwin' || parseInt(release()) < 24, 'Requires Apple Vision');
+  const info = test.info();
+  const folder = info.outputPath('travel');
+  const reference = info.outputPath('keepers');
+  await fs.mkdir(folder);
+  await fs.mkdir(reference);
+  for (let scene = 1; scene <= 4; scene++) {
+    const bytes = await fs.readFile(path.resolve('../webapp/public/samples', scene + '.webp'));
+    // Distinct files with identical pixels must not take both slots.
+    for (let i = 0; i < 10; i++) {
+      await fs.writeFile(
+        path.join(folder, scene + '-' + i + '.webp'),
+        Buffer.concat([bytes, Buffer.from([i])]),
+      );
+    }
+  }
+  await fs.copyFile(path.join(folder, '1-0.webp'), path.join(reference, 'keeper.webp'));
+  const app = await launchDesktop(info);
+  try {
+    const window = await app.firstWindow();
+    await app.evaluate(({ dialog }, folders) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folders.shift()!] });
+    }, [folder, reference]);
+    await window.getByTitle('Triage Photos').click({ timeout: 20000 });
+    const dialog = window.getByRole('dialog', { name: 'Photo Triage' });
+    const button = (name: string) => dialog.getByRole('button', { name, exact: true });
+    await button('Browse').click();
+    await expect(dialog.getByText('40 distinct photos')).toBeVisible();
+    await expect(dialog.getByLabel('Triage mode')).toHaveValue('apple-highlights');
+    await button('Top 5%').click();
+    await dialog.getByText('Check my picks', { exact: true }).click();
+    await button('Choose keeper folder').click();
+    await button('Start Triage').click();
+    await expect(dialog.getByText('2 of 2 selected')).toBeVisible({ timeout: 30000 });
+    const picks = dialog.locator('button[aria-pressed][aria-label$=".webp"]');
+    const files = await picks.evaluateAll((cards) => cards.map((c) => c.getAttribute('aria-label')!));
+    expect(new Set(files.map((file) => file.split('-')[0])).size).toEqual(2);
+    const siblings = button('9 similar frames');
+    await expect(siblings).toHaveCount(2);
+    await siblings.first().click();
+    await expect(dialog.getByText('Compare similar frames')).toBeVisible();
+    await expect(dialog.getByText(/Including extra frames opened/)).toContainText('11 of 40');
+    await button('Close comparison').click();
+    await button('Compare saved rankings').click();
+    const table = dialog.getByRole('table', { name: 'Saved rankings' });
+    await expect(table).toContainText('Travel highlights');
+    await expect(table).toContainText('Apple Vision');
+    await button('Explore results').click();
+    const frame = window.frameLocator('iframe[title="Selection results"]');
+    await expect(frame.locator('#personalMethod')).toHaveText('Travel highlights');
+  } finally {
+    await app.close();
+  }
+});
+
 test('desktop opens a folder, scores locally and shows the full review', async () => {
   const info = test.info();
   const folder = info.outputPath('photos');
@@ -229,10 +334,12 @@ test('desktop opens a folder, scores locally and shows the full review', async (
     );
     await window.getByTitle('Triage Photos').click();
     const appleVision = process.platform === 'darwin' && parseInt(release()) >= 24;
-    await expect(window.getByLabel('Triage mode')).toHaveValue(appleVision ? 'apple' : 'quick');
+    await expect(window.getByLabel('Triage mode')).toHaveValue('library');
     if (appleVision) {
+      await window.getByLabel('Triage mode').selectOption('apple');
       await expect(triage.getByText('Choose by')).toHaveCount(0);
       await expect(triage.getByText(/built into macOS/)).toBeVisible();
+      await expect(triage.getByText(/Choose Library scores/)).toBeVisible();
     }
     await window.getByRole('button', { name: 'Browse' }).click();
     await window.getByRole('button', { name: 'Start Triage' }).click();

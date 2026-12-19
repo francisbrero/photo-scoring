@@ -11,6 +11,17 @@ class ScoringReducer:
         """Initialize reducer with scoring configuration."""
         self.config = config
 
+    def weighted_score(
+        self, attrs: NormalizedAttributes, aesthetic_percent: int
+    ) -> float:
+        """Match a custom library slider value before display rounding."""
+        if not 0 <= aesthetic_percent <= 100:
+            raise ValueError("Aesthetic weight must be between 0 and 100.")
+        total = aesthetic_percent * self._compute_aesthetic_score(attrs) + (
+            100 - aesthetic_percent
+        ) * self._compute_technical_score(attrs)
+        return total * self._apply_thresholds(1.0, attrs)
+
     def compute_scores(
         self, image_id: str, image_path: str, attributes: NormalizedAttributes
     ) -> ScoringResult:
