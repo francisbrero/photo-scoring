@@ -129,4 +129,6 @@ uv run --offline --frozen --extra siglip python -m evals.selection.travel_regres
   --replay-folders build/recall-lab/editor/all-91-test > build/all-91.json
 ```
 
-The replay using local features matched all 36,400 saved positions. The offline gallery displayed the expected counts across all four rankings, three edits and six budgets. Each image preview decoded. We also checked the 84 combinations of batch, ranking and reference in the test guide. Those checks verify the guide and the recorded scores. The packaged app and CLI comparison above covers the newest 15 trips.
+The replay using local features matched all 36,400 saved positions. The offline gallery displayed the expected counts across all four rankings, three edits and six budgets. Each image preview decoded.
+
+We also ran all **84 combinations** of seven batches, four rankings and three AI edits in both the packaged 0.6.7 Mac app and the installed CLI. Each used a separate copy of the cached ratings for the 9,100 photos. Across 32,760 review slots per interface, the desktop displayed each expected file in order and the CLI exported exactly the expected files. All folder hit counts and the CLI ranks of the ninth choices matched the replay. We checked each reference copy against its original by content. This tests selection, presentation and export with saved ratings. The fresh scoring test above covers the newest 15 trips.
