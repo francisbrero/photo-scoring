@@ -67,7 +67,9 @@ from photo_score.triage.reference import (
 )
 from photo_score.triage.selection import (
     KEEPER_MODES,
+    QWEN_VISION_MODES,
     TRAVEL_MODES,
+    VISUAL_PASS_NAMES,
     check_visual_cache,
     keeper_ratings,
 )
@@ -77,7 +79,7 @@ from photo_score.triage.summary import SummaryGroup, keeper_summary
 from .auth import get_auth_token
 from .copying import CopyRequest, copy_originals
 from .inference import Backend, cached_attributes
-from .local_ai import curator, local_ai, qwen_vision, siglip
+from .local_ai import curator, local_ai, qwen_vision, scene_models, siglip
 from .review_session import DeliveredTest
 from .photos import display_image
 
@@ -127,6 +129,7 @@ class TriageConfig(BaseModel):
         "apple-editor",
         "apple-siglip",
         "apple-siglip-qwen",
+        "apple-scenes",
         "apple-curator",
         "curator",
         "account",
@@ -728,15 +731,17 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
         include_qwen=job.config.include_qwen,
     )
     size = len(job.records)
-    primary_passes = 2 if job.config.mode == "apple-siglip-qwen" else 1
+    uses_scenes = job.config.mode == "apple-scenes"
+    uses_qwen_vision = job.config.mode in QWEN_VISION_MODES
+    primary_passes = 1 + int(uses_qwen_vision) + int(uses_scenes)
 
     def progress(i: int, total: int, stage: int = 0) -> None:
         step = i
         if stage:
             label = f"Comparing {extra[stage - 1]}"
             step += (primary_passes + stage - 1) * size
-        elif primary_passes == 2:
-            label = "SigLIP · photo" if i < size else "Qwen Vision · photo"
+        elif uses_qwen_vision:
+            label = f"{VISUAL_PASS_NAMES[i // size]} · photo"
             i, total = i % size, size
         else:
             label = "Scoring photo"
@@ -755,15 +760,19 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
     if job.config.library:
         ratings = job.config.library.scores.copy()
     elif job.config.mode in KEEPER_MODES:
-        if job.config.mode == "apple-siglip-qwen" and not job.config.saved_only:
+        if uses_qwen_vision and not job.config.saved_only:
             await asyncio.to_thread(
                 check_visual_cache,
                 job.records,
                 cache,
                 has_siglip=siglip.status().state == "ready",
                 has_qwen=qwen_vision.status().state == "ready",
+                has_scene_models=not uses_scenes
+                or scene_models.status().state == "ready",
                 cancelled=cancelled,
             )
+            if cancelled():
+                return []
         ratings, _ = await asyncio.to_thread(
             keeper_ratings,
             job.records,
@@ -771,6 +780,7 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
             curator.assess,
             assess_siglip=siglip.assess,
             assess_qwen_vision=qwen_vision.assess,
+            assess_scene_models=scene_models.assess,
             mode=job.config.mode,
             saved_only=job.config.saved_only,
             per_folder=job.config.per_folder,
@@ -796,6 +806,8 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
             note=job.comparison_notes.append,
         )
 
+    if cancelled():
+        return []
     job.survivors = len(ratings)
     for stage, method in enumerate(extra, 1):
         if cancelled():

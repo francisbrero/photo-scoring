@@ -9,11 +9,13 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
-from photo_score.inference.local import apple, qwen_vision, siglip
+from photo_score.inference.local import apple, qwen_vision, scene_models, siglip
 
+from . import coverage
 from .editor import _inclusion, _rank
 from .opening import refine, relink
 
@@ -384,6 +386,12 @@ def _visual_fields(
     return np.column_stack(fields)
 
 
+class _Estimates(NamedTuple):
+    first: np.ndarray | None
+    readouts: np.ndarray
+    fields: np.ndarray
+
+
 def _estimates(
     model: _Model,
     vectors: list[np.ndarray],
@@ -391,7 +399,7 @@ def _estimates(
     people: np.ndarray,
     cancelled: Callable[[], bool] | None,
     qwen: list[np.ndarray] | None,
-) -> tuple[np.ndarray | None, np.ndarray] | None:
+) -> _Estimates | None:
     features = _features(model, vectors, ratings, people, cancelled)
     if features is None:
         return None
@@ -404,7 +412,20 @@ def _estimates(
     readouts = core @ model.readout
     if not np.isfinite(readouts).all():
         raise ValueError("Invalid travel editor estimate.")
-    return first, readouts
+    return _Estimates(first, readouts, core)
+
+
+def _combine(result: _Estimates) -> np.ndarray:
+    if result.first is None:
+        raise ValueError("Missing initial travel editor estimate.")
+    if result.readouts.ndim == 1:
+        scores = (result.first + _standard(result.readouts)) / 2
+    else:
+        absolute, relative = map(_standard, result.readouts.T)
+        scores = 0.25 * result.first + 0.375 * (absolute + relative)
+    if not np.isfinite(scores).all():
+        raise ValueError("Invalid travel editor score.")
+    return scores
 
 
 def _scores(
@@ -416,17 +437,7 @@ def _scores(
 ) -> np.ndarray | None:
     model = _model(visual=qwen is not None)
     result = _estimates(model, vectors, ratings, people, cancelled, qwen)
-    if result is None:
-        return None
-    first, readouts = result
-    if qwen is None:
-        scores = (first + _standard(readouts)) / 2
-    else:
-        absolute, relative = map(_standard, readouts.T)
-        scores = 0.25 * first + 0.375 * (absolute + relative)
-    if not np.isfinite(scores).all():
-        raise ValueError("Invalid travel editor score.")
-    return scores
+    return None if result is None else _combine(result)
 
 
 def priorities(
@@ -436,9 +447,14 @@ def priorities(
     cancelled: Callable[[], bool] | None,
     alternatives: dict[str, str] | None,
     qwen: Mapping[str, qwen_vision.Assessment] | None = None,
+    scene_features: Mapping[str, scene_models.Assessment] | None = None,
 ) -> dict[str, float]:
     """Rank from cached features alone. The caller supplies sorted, unique IDs."""
     n = len(keys)
+    if scene_features is not None and (
+        qwen is None or scene_features.keys() != scenes.keys()
+    ):
+        raise ValueError("Scene coverage requires every visual assessment.")
     vectors = [np.empty((n, width)) for width in _WIDTHS[1:5]]
     views = (
         [np.empty((n, 2048), np.float32) for _ in range(3)]
@@ -458,13 +474,21 @@ def priorities(
         return {keys[0]: 1.0}
     ratings = np.array([assessments[k].score for k in keys])
     people = np.array([scenes[k].people for k in keys])
-    scores = _scores(vectors, ratings, people, cancelled, views)
-    if scores is None:
+    baseline = _estimates(
+        _model(visual=views is not None), vectors, ratings, people, cancelled, views
+    )
+    if baseline is None:
         return {}
+    scores = _combine(baseline)
     visual, _, _, vision = vectors
     limit = (15 * n) // 100 if views is not None else 0
-    # Keep burst annotations private until the final order is known.
-    links = {} if alternatives is not None and limit >= 2 else alternatives
+    if scene_features is not None:
+        limit = max(1, limit)
+    # The scene model only needs the original opening. It will attach
+    # burst annotations to the final order after choosing the rest.
+    links = None
+    if scene_features is None and alternatives is not None:
+        links = {} if limit >= 2 else alternatives
     ranked = _rank(
         keys,
         scenes,
@@ -475,19 +499,45 @@ def priorities(
         cancelled,
         links,
         power=1.5,
+        stop_after=limit if scene_features is not None else None,
     )
-    if limit < 2 or not ranked:
+    if not ranked or (limit < 2 and scene_features is None):
         return ranked
     result = _estimates(_opening_model(), vectors, ratings, people, cancelled, views)
     if result is None:
         return {}
-    estimates = np.column_stack([_standard(row) for row in result[1].T])
+    estimates = np.column_stack([_standard(row) for row in result.readouts.T])
     index = {key: i for i, key in enumerate(keys)}
     original = [index[key] for key in ranked]
     order = refine(original, limit, estimates, visual, vision, cancelled)
     if not order:
         return {}
-    if alternatives is not None and links:
+    if scene_features is not None:
+        assert views is not None and baseline.first is not None
+        pe = np.empty((n, 1024), np.float32)
+        aesthetics = np.empty((n, 768), np.float32)
+        for i, key in enumerate(keys):
+            if cancelled and cancelled():
+                return {}
+            pe[i], aesthetics[i] = scene_features[key].vectors()
+        prediction = coverage.evaluate(
+            coverage.load(),
+            baseline.first,
+            result.fields,
+            [visual, vision, views[0], views[2], pe, aesthetics],
+            cancelled,
+        )
+        if prediction is None:
+            return {}
+        order = coverage.order(order, *prediction, visual, vision, cancelled)
+        if not order:
+            return {}
+        if alternatives is not None:
+            links = relink(keys, order, vision, scenes, {}, cancelled)
+            if links is None:
+                return {}
+            alternatives.update(links)
+    elif alternatives is not None and links:
         if order != original:
             links = relink(keys, order[:limit], vision, scenes, links, cancelled)
             if links is None:

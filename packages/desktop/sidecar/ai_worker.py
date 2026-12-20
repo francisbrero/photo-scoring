@@ -24,12 +24,17 @@ from photo_score.inference.local.qwen_vision import (  # noqa: E402
     QwenVision,
     QwenVisionManager,
 )
+from photo_score.inference.local.scene_models import (  # noqa: E402
+    SceneModels,
+    SceneModelsManager,
+)
 from photo_score.inference.local.siglip import Siglip, SiglipManager  # noqa: E402
 
 EDITORS = {
     "curator": (CuratorManager, Curator, "cpu"),
     "siglip": (SiglipManager, Siglip, "mps"),
     "qwen-vision": (QwenVisionManager, QwenVision, "mps"),
+    "scene-models": (SceneModelsManager, SceneModels, "mps"),
 }
 
 

@@ -94,7 +94,7 @@ const scoreRoutes = {
 };
 export type Backend = keyof typeof scoreRoutes;
 
-export type LocalModelId = 'qwen' | 'curator' | 'siglip' | 'qwen-vision';
+export type LocalModelId = 'qwen' | 'curator' | 'siglip' | 'qwen-vision' | 'scene-models';
 export type LocalAction = 'status' | 'install' | 'cancel' | 'remove';
 
 export interface LocalStatus {
@@ -319,6 +319,7 @@ export interface TriageConfig {
     | 'apple-editor'
     | 'apple-siglip'
     | 'apple-siglip-qwen'
+    | 'apple-scenes'
     | 'apple-curator'
     | 'curator'
     | 'account'

@@ -13,7 +13,13 @@ from photo_score.config import get_default_config
 from photo_score.inference.base import ReviewClient
 from photo_score.inference.errors import ModelNotAvailableError
 from photo_score.inference.factory import create_inference_client
-from photo_score.inference.local import apple, curator, qwen_vision, siglip
+from photo_score.inference.local import (
+    apple,
+    curator,
+    qwen_vision,
+    scene_models,
+    siglip,
+)
 from photo_score.inference.local.qwen_client import QwenLocalClient
 from photo_score.inference.quick import QuickClient
 from photo_score.scoring.pipeline import ScoringPipeline
@@ -40,6 +46,7 @@ RANKERS = {
     "apple-editor": "Travel editor",
     "apple-siglip": "Travel editor · SigLIP",
     "apple-siglip-qwen": "Travel editor · SigLIP + Qwen",
+    "apple-scenes": "Travel editor · Scene coverage",
     "curator": "Curator",
     "apple-curator": "Apple Vision + Curator",
 }
@@ -212,6 +219,26 @@ def _technical_from_both(
     return scores
 
 
+def _saved_visual_scores(
+    scenes: dict[str, apple.Scene], cache: Cache
+) -> Iterator[tuple[str, dict[str, float]]]:
+    """Each successive edit requires all the features of the previous one."""
+    features = {}
+    for mode, argument, model in (
+        ("apple-siglip", "assessments", siglip),
+        ("apple-siglip-qwen", "qwen", qwen_vision),
+        ("apple-scenes", "scene_features", scene_models),
+    ):
+        rows = {}
+        for key in scenes:
+            row = saved_prediction(key, cache, (model.MODEL, model.REVISION))
+            if not isinstance(row, model.Assessment):
+                return
+            rows[key] = row
+        features[argument] = rows
+        yield RANKERS[mode], siglip_priorities(scenes=scenes, **features)
+
+
 def saved_scores(
     records: list[ImageRecord], cache: Cache
 ) -> Iterator[tuple[str, dict[str, float]]]:
@@ -258,27 +285,7 @@ def saved_scores(
                     pass
                 else:
                     yield RANKERS["apple-editor"], priorities
-            siglip_rows = {}
-            for key in scenes:
-                row = saved_prediction(key, cache, (siglip.MODEL, siglip.REVISION))
-                if not isinstance(row, siglip.Assessment):
-                    break
-                siglip_rows[key] = row
-            else:
-                yield RANKERS["apple-siglip"], siglip_priorities(siglip_rows, scenes)
-                visuals = {}
-                for key in scenes:
-                    row = saved_prediction(
-                        key, cache, (qwen_vision.MODEL, qwen_vision.REVISION)
-                    )
-                    if not isinstance(row, qwen_vision.Assessment):
-                        break
-                    visuals[key] = row
-                else:
-                    yield (
-                        RANKERS["apple-siglip-qwen"],
-                        siglip_priorities(siglip_rows, scenes, qwen=visuals),
-                    )
+            yield from _saved_visual_scores(scenes, cache)
 
     technical = None
     for mode, client in (("quick", QuickClient), ("local", QwenLocalClient)):

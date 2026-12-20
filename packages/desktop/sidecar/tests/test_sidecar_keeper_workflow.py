@@ -16,7 +16,13 @@ from PIL import Image, ImageEnhance
 
 from handlers import review_session, triage
 from photo_score.inference.errors import InvalidReview, ModelNotAvailableError
-from photo_score.inference.local import apple, curator, qwen_vision, siglip
+from photo_score.inference.local import (
+    apple,
+    curator,
+    qwen_vision,
+    scene_models,
+    siglip,
+)
 from photo_score.inference.local.qwen_client import QwenLocalClient
 from photo_score.inference.quick import QuickClient
 from photo_score.models import CLI_REVISION, DEFAULT_VISION_MODEL
@@ -288,17 +294,20 @@ def test_travel_editor_uses_model_and_vision_features_without_raw_scores(
     }
 
 
-def test_qwen_vision_runs_two_passes_and_replays_the_same_edit(
-    client, album, monkeypatch
+@pytest.mark.parametrize("with_scenes", [False, True])
+def test_visual_passes_and_replay_of_the_same_edit(
+    client, album, monkeypatch, with_scenes
 ):
     (album / "bad.jpg").unlink()
+    if with_scenes:
+        _nested_album(album)
     ref = _reference(client, album)
     photos = ref["photos"]
     size = len(photos)
     keeper = photos[0]["image_id"]
     db = cache.Cache()
     db.save_keepers(ref["collection_id"], [keeper])
-    index = {p["filename"]: i for i, p in enumerate(photos)}
+    index = {p["relative_path"]: i for i, p in enumerate(photos)}
     calls = []
     steps = []
     advance = triage.Job.advance
@@ -310,7 +319,7 @@ def test_qwen_vision_runs_two_passes_and_replays_the_same_edit(
 
     def vector(path, width):
         values = np.zeros(width, dtype="<f4")
-        values[index[path.name]] = 1
+        values[index[str(path.relative_to(album))]] = 1
         return values
 
     def scene(path):
@@ -328,46 +337,93 @@ def test_qwen_vision_runs_two_passes_and_replays_the_same_edit(
         calls.append(("qwen-vision", path))
         return qwen_vision.Assessment.from_vectors(np.tile(vector(path, 2048), (3, 1)))
 
+    def coverage(path):
+        calls.append(("scene-models", path))
+        return scene_models.Assessment.from_vectors(
+            vector(path, 1024), vector(path, 768)
+        )
+
     monkeypatch.setattr(apple, "scene", scene)
     # Keep one extra comparison on every platform.
     monkeypatch.setattr(apple, "available", lambda: False)
     monkeypatch.setattr(triage.Job, "advance", progress)
     monkeypatch.setattr(triage.siglip, "assess", aesthetic)
     monkeypatch.setattr(triage.qwen_vision, "assess", vision)
-    state = {"siglip": "ready", "qwen": "ready"}
-    for model, worker in (("siglip", triage.siglip), ("qwen", triage.qwen_vision)):
+    monkeypatch.setattr(triage.scene_models, "assess", coverage)
+    workers = [triage.siglip, triage.qwen_vision]
+    if with_scenes:
+        workers.append(triage.scene_models)
+    else:
         monkeypatch.setattr(
-            worker, "status", lambda key=model: SimpleNamespace(state=state[key])
+            triage.scene_models, "status", lambda: pytest.fail("Unused scene models")
+        )
+    state = {worker.model: "ready" for worker in workers}
+    for worker in workers:
+        monkeypatch.setattr(
+            worker, "status", lambda key=worker.model: SimpleNamespace(state=state[key])
         )
     monkeypatch.setattr(
         triage.local_ai, "_review", lambda _: pytest.fail("Unused Qwen")
     )
-    opts = dict(mode="apple-siglip-qwen", check_blind=True, group_similar=False)
+    mode = "apple-scenes" if with_scenes else "apple-siglip-qwen"
+    opts = dict(mode=mode, check_blind=True, group_similar=False)
     fresh = _run(client, album, include_builtins=True, **opts)
-    assert [name for name, _ in calls] == ["siglip"] * size + ["qwen-vision"] * size
-    assert [path for _, path in calls[:size]] == [path for _, path in calls[size:]]
-    assert [(i, n) for i, n, _ in steps] == [(i, 3 * size) for i in range(3 * size)]
-    assert steps[0][2] == f"SigLIP · photo 1 of {size}"
-    assert steps[size][2] == f"Qwen Vision · photo 1 of {size}"
-    title = "Travel editor · SigLIP + Qwen"
+    paths = [path for _, path in calls[:size]]
+    assert calls == [(worker.model, path) for worker in workers for path in paths]
+    total = (len(workers) + 1) * size
+    assert [(i, n) for i, n, _ in steps] == [(i, total) for i in range(total)]
+    for phase, worker in enumerate(workers):
+        assert steps[phase * size][2] == f"{worker.label} · photo 1 of {size}"
+    assert steps[-size][2] == f"Comparing Quick estimates 1 of {size}"
+    combined = "Travel editor · SigLIP + Qwen"
+    title = "Travel editor · Scene coverage" if with_scenes else combined
     assert fresh["primary_ranking"] == title
-    assert {"Travel editor · SigLIP", title} <= set(fresh["saved_keeper_ranks"][keeper])
+    assert {"Travel editor · SigLIP", combined, title} <= set(
+        fresh["saved_keeper_ranks"][keeper]
+    )
     assert all(
         p["rating"] is None
         for p in fresh["selected_photos"] + fresh["remaining_photos"]
     )
     assert "embedding" not in str(fresh)
+    assert "perception" not in str(fresh)
     calls.clear()
     monkeypatch.setattr(
         apple, "scene", lambda _: pytest.fail("Unexpected scene lookup")
     )
-    saved = _run(client, album, saved_only=True, **opts)
+    with monkeypatch.context() as offline:
+        for worker in workers:
+            offline.setattr(
+                worker, "status", lambda: pytest.fail("Unexpected setup check")
+            )
+        saved = _run(client, album, saved_only=True, **opts)
+        if with_scenes:
+            split = _run(
+                client,
+                album,
+                mode=mode,
+                saved_only=True,
+                check_blind=True,
+                per_folder=True,
+            )
+            assert [row["target"] for row in split["folders"]] == [1, 0, 1, 2]
+            row = next(row for row in split["folders"] if keeper in row["image_ids"])
+            assert (
+                row["saved_keeper_ranks"][keeper][title]
+                == row["keeper_report"]["keeper_ranks"][keeper]
+            )
+    assert not calls
     assert saved["selected_photos"] == fresh["selected_photos"]
     assert saved["remaining_photos"] == fresh["remaining_photos"]
     assert saved["saved_keeper_ranks"] == fresh["saved_keeper_ranks"]
 
     # Even if one worker is available, a damaged cache must never start it.
-    db.store_inference(keeper, qwen_vision.MODEL, qwen_vision.REVISION, {})
+    final = scene_models if with_scenes else qwen_vision
+    damaged = {}
+    if with_scenes:
+        damaged = db.get_inference(keeper, final.MODEL, final.REVISION).raw_response
+        damaged["aesthetics"] = "A" * 2048  # Right size, invalid zero vector.
+    db.store_inference(keeper, final.MODEL, final.REVISION, damaged)
     config = {**opts, "directory": str(album), "saved_only": True}
     start = client.post(BASE + "/start", json=config).json()
     status = client.get(f"{BASE}/{start['job_id']}/status").json()
@@ -379,25 +435,74 @@ def test_qwen_vision_runs_two_passes_and_replays_the_same_edit(
 
     # Validate the absent pass before doing any work with the installed one.
     db.store_inference(keeper, siglip.MODEL, siglip.REVISION, {})
-    state["qwen"] = "missing"
+    state[workers[-1].model] = "missing"
     start = client.post(BASE + "/start", json={**config, "saved_only": False}).json()
     status = client.get(f"{BASE}/{start['job_id']}/status").json()
-    assert status["status"] == "failed" and "Qwen Vision" in status["error_message"]
+    assert status["status"] == "failed" and workers[-1].label in status["error_message"]
     assert not calls
     # Fill just the missing row in either direction, leaving the other model removed.
-    original = album / photos[0]["filename"]
+    original = album / photos[0]["relative_path"]
     db.store_inference(
         keeper, siglip.MODEL, siglip.REVISION, aesthetic(original).model_dump()
     )
     calls.clear()
-    state.update(siglip="missing", qwen="ready")
+    state[workers[-1].model] = "ready"
+    state["siglip"] = "missing"
     assert _run(client, album, **opts)["selected_photos"] == fresh["selected_photos"]
-    assert [name for name, _ in calls] == ["qwen-vision"]
+    assert [name for name, _ in calls] == [workers[-1].model]
     db.store_inference(keeper, siglip.MODEL, siglip.REVISION, {})
-    state.update(siglip="ready", qwen="missing")
+    state.update({worker.model: "missing" for worker in workers[1:]})
+    state["siglip"] = "ready"
     calls.clear()
     assert _run(client, album, **opts)["selected_photos"] == fresh["selected_photos"]
     assert [name for name, _ in calls] == ["siglip"]
+
+
+@pytest.mark.asyncio
+async def test_cancel_during_qwen_saves_progress_without_starting_scene_models(
+    client, album, monkeypatch
+):
+    (album / "bad.jpg").unlink()
+    entered, finish = threading.Event(), threading.Event()
+    calls = []
+
+    def vision(path):
+        calls.append(path)
+        entered.set()
+        assert finish.wait(5)
+        return qwen_vision.Assessment.from_vectors(np.tile(np.eye(1, 2048), (3, 1)))
+
+    for worker in (triage.siglip, triage.qwen_vision, triage.scene_models):
+        monkeypatch.setattr(worker, "status", lambda: SimpleNamespace(state="ready"))
+    scene = apple.Scene(
+        embedding=b64encode(np.eye(1, 768, dtype="<f4")), people=0, second=None
+    )
+    aesthetic = siglip.Assessment(
+        embedding=b64encode(np.eye(1, 1152, dtype="<f4").tobytes() * 3), score=0.7
+    )
+    monkeypatch.setattr(apple, "scene", lambda _: scene)
+    monkeypatch.setattr(triage.siglip, "assess", lambda _: aesthetic)
+    monkeypatch.setattr(triage.qwen_vision, "assess", vision)
+    monkeypatch.setattr(
+        triage.scene_models, "assess", lambda _: pytest.fail("Started the third pass")
+    )
+    tasks = BackgroundTasks()
+    config = triage.TriageConfig(directory=str(album), mode="apple-scenes")
+    start = await triage.start_triage(config, tasks)
+    job = triage._triage_jobs[start.job_id]
+    running = asyncio.create_task(tasks())
+    try:
+        assert await asyncio.to_thread(entered.wait, 5)
+        assert job.progress.message == "Qwen Vision · photo 1 of 6"
+        await triage.cancel_triage(start.job_id)
+    finally:
+        finish.set()
+        await running
+    assert len(calls) == 1
+    assert job.status == "cancelled" and not job.picks and not job.primary
+    assert not _reference(client, album)["previously_ranked"]
+    key = job.records[0].image_id
+    assert cache.Cache().get_inference(key, qwen_vision.MODEL, qwen_vision.REVISION)
 
 
 def test_local_qwen_saved_only_never_fills_missing_reviews(client, album, monkeypatch):

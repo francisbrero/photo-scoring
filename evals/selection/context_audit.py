@@ -34,6 +34,13 @@ VARIANTS = (
     "condition",
     "sequence",
     "combined",
+    "larger",
+    "topics",
+    "descriptor",
+    "rivals",
+    "five",
+    "eight",
+    "coverage",
 )
 
 

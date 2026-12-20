@@ -31,6 +31,7 @@ analysis = Analysis(
         (str(root / "photo_score" / "triage" / "_second_pass.npz"), "photo_score/triage"),
         (str(root / "photo_score" / "triage" / "_visual.npz"), "photo_score/triage"),
         (str(root / "photo_score" / "triage" / "_opening.npz"), "photo_score/triage"),
+        (str(root / "photo_score" / "triage" / "_coverage.npz"), "photo_score/triage"),
         *worker_files,
     ],
     hiddenimports=[

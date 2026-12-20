@@ -71,3 +71,10 @@ def test_paired_results_for_both_original_edits():
     assert (combined["slots"], combined["gained"], combined["lost"]) == (390, 87, 45)
     assert combined["fold_changes"] == [14, 18, 4, 1, 5]
     assert combined["interval_pp"] == [0.56, 2.39]
+
+    scene = runs["coverage"]
+    assert scene["completed"] == dict(primary=1216, repeat=1194, edits=155, both=53)
+    assert (scene["slots"], scene["gained"], scene["lost"]) == (570, 134, 75)
+    assert scene["fold_changes"] == [15, 16, 6, 6, 16]
+    assert scene["difference_pp"] == 2.08
+    assert scene["interval_pp"] == [0.95, 3.17]

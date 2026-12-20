@@ -37,6 +37,8 @@ from handlers.local_ai import (  # noqa: E402
     local_ai,
     qwen_vision,
     qwen_vision_router,
+    scene_models,
+    scene_models_router,
     siglip,
     siglip_router,
 )
@@ -61,6 +63,7 @@ async def lifespan(app: FastAPI):
         curator.close()
         siglip.close()
         qwen_vision.close()
+        scene_models.close()
 
 
 app = FastAPI(
@@ -107,6 +110,9 @@ app.include_router(triage_router, prefix="/api/triage", tags=["triage"])
 app.include_router(local_ai_router, prefix="/api/local-ai", tags=["local-ai"])
 app.include_router(siglip_router, prefix="/api/siglip", tags=["siglip"])
 app.include_router(qwen_vision_router, prefix="/api/qwen-vision", tags=["qwen-vision"])
+app.include_router(
+    scene_models_router, prefix="/api/scene-models", tags=["scene-models"]
+)
 app.include_router(curator_router, prefix="/api/curator", tags=["curator"])
 
 

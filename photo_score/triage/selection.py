@@ -7,7 +7,13 @@ from itertools import groupby
 from pathlib import Path
 
 from photo_score.inference.errors import InvalidReview, ModelNotAvailableError
-from photo_score.inference.local import apple, curator, qwen_vision, siglip
+from photo_score.inference.local import (
+    apple,
+    curator,
+    qwen_vision,
+    scene_models,
+    siglip,
+)
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord
 from photo_score.triage.editor import (
@@ -25,14 +31,20 @@ from photo_score.triage.highlights import highlight_priorities
 from photo_score.triage.local import folder_sets
 
 FINGERPRINT_MODEL = "local/visual-groups"
-SIGLIP_MODES = ("apple-siglip", "apple-siglip-qwen")
+VISUAL_PASS_NAMES = ("SigLIP", "Qwen Vision", "Scene models")
+QWEN_VISION_MODES = ("apple-siglip-qwen", "apple-scenes")
+SIGLIP_MODES = ("apple-siglip", *QWEN_VISION_MODES)
 EDITOR_MODES = ("apple-editor", *SIGLIP_MODES)
 TRAVEL_MODES = ("apple-highlights", *EDITOR_MODES)
 CURATOR_MODES = ("curator", "apple-curator", "apple-editor")
 KEEPER_MODES = ("apple", "apple-highlights", *SIGLIP_MODES, *CURATOR_MODES)
 
 Prediction = (
-    apple.VisionRating | curator.Assessment | siglip.Assessment | qwen_vision.Assessment
+    apple.VisionRating
+    | curator.Assessment
+    | siglip.Assessment
+    | qwen_vision.Assessment
+    | scene_models.Assessment
 )
 _MISSING = "Some saved reviews are missing or incomplete. Set up the required models and retry."
 
@@ -78,13 +90,16 @@ def saved_prediction(
             curator.MODEL: curator.Assessment,
             siglip.MODEL: siglip.Assessment,
             qwen_vision.MODEL: qwen_vision.Assessment,
+            scene_models.MODEL: scene_models.Assessment,
         }.get(key[0])
         if schema is None:
             return None
         result = schema.model_validate(previous.raw_response)
         if require_vector and isinstance(result, curator.Assessment):
             result.vector()
-        if isinstance(result, (siglip.Assessment, qwen_vision.Assessment)):
+        if isinstance(
+            result, (siglip.Assessment, qwen_vision.Assessment, scene_models.Assessment)
+        ):
             result.vectors()
         return result
     except (ValueError, TypeError):
@@ -99,12 +114,15 @@ def check_visual_cache(
     *,
     has_siglip: bool,
     has_qwen: bool,
+    has_scene_models: bool = True,
     cancelled: Callable[[], bool] | None = None,
 ) -> None:
-    """Check absent models before doing a potentially long pass with the other one."""
-    for installed, name, model in (
-        (has_siglip, "SigLIP", siglip),
-        (has_qwen, "Qwen Vision", qwen_vision),
+    """Check absent models before starting any potentially long inference pass."""
+    for installed, name, model in zip(
+        (has_siglip, has_qwen, has_scene_models),
+        VISUAL_PASS_NAMES,
+        (siglip, qwen_vision, scene_models),
+        strict=True,
     ):
         if installed:
             continue
@@ -121,7 +139,9 @@ def check_visual_cache(
 
 def saved_rating(image_id: str, cache: Cache, key: tuple[str, str]) -> float | None:
     previous = saved_prediction(image_id, cache, key)
-    if previous is None or isinstance(previous, qwen_vision.Assessment):
+    if previous is None or isinstance(
+        previous, (qwen_vision.Assessment, scene_models.Assessment)
+    ):
         return None
     return 100 * previous.score
 
@@ -178,6 +198,23 @@ def _scene(
     return result, False
 
 
+def _visual_predictor(
+    factory: Callable[
+        [], siglip.Siglip | qwen_vision.QwenVision | scene_models.SceneModels
+    ],
+) -> Callable[[Path], Prediction]:
+    """Create the local encoder only on the first cache miss in this pass."""
+    model = None
+
+    def predict(path: Path) -> Prediction:
+        nonlocal model
+        if model is None:
+            model = factory()
+        return model.assess(path)
+
+    return predict
+
+
 def keeper_ratings(
     records: list[ImageRecord],
     cache: Cache,
@@ -186,6 +223,7 @@ def keeper_ratings(
     mode: str = "curator",
     assess_siglip: Callable[[Path], siglip.Assessment] | None = None,
     assess_qwen_vision: Callable[[Path], qwen_vision.Assessment] | None = None,
+    assess_scene_models: Callable[[Path], scene_models.Assessment] | None = None,
     saved_only: bool = False,
     siglip_weights: SiglipWeights | None = None,
     per_folder: bool = False,
@@ -196,10 +234,26 @@ def keeper_ratings(
     """Return ratings, or order-only priorities for a travel edit, and cache hits."""
     if mode not in KEEPER_MODES:
         raise ValueError("Choose an offline keeper ranking.")
-    combined_edit = mode == "apple-siglip-qwen"
+    combined_edit = mode in QWEN_VISION_MODES
     if combined_edit and siglip_weights is not None:
         raise ValueError("The combined edit requires its own weights.")
-    total = len(records) * (2 if combined_edit else 1)
+    qwen = {}
+    scene_features = {}
+    extra_passes = []
+    if combined_edit:
+        extra_passes.append(
+            (qwen_vision, assess_qwen_vision, qwen_vision.QwenVision, qwen)
+        )
+    if mode == "apple-scenes":
+        extra_passes.append(
+            (
+                scene_models,
+                assess_scene_models,
+                scene_models.SceneModels,
+                scene_features,
+            )
+        )
+    total = len(records) * (1 + len(extra_passes))
     predictors = {}
     if mode in ("apple", "apple-curator", "apple-highlights"):
         predictors["apple"] = ((apple.MODEL, apple.revision()), apple.assess)
@@ -211,7 +265,7 @@ def keeper_ratings(
     if mode in SIGLIP_MODES:
         predictors["siglip"] = (
             (siglip.MODEL, siglip.REVISION),
-            assess_siglip or siglip.Siglip().assess,
+            assess_siglip or _visual_predictor(siglip.Siglip),
         )
     native = {}
     ratings = {}
@@ -220,6 +274,8 @@ def keeper_ratings(
     cached = set()
     for index, record in enumerate(records):
         if cancelled and cancelled():
+            if combined_edit:
+                return {}, 0
             break
         if progress:
             progress(index, total)
@@ -254,15 +310,17 @@ def keeper_ratings(
             assessments[record.image_id] = scores["siglip"][0]
         if scene_hit and all(hit for _, hit in scores.values()):
             cached.add(record.image_id)
-    # Release the CLI encoder before loading a second set of GPU weights.
+    # Release each CLI encoder before loading the next set of GPU weights.
     # The desktop does the equivalent with separate worker processes.
     predictors.clear()
-    extra = {}
-    if combined_edit:
-        predict = assess_qwen_vision or qwen_vision.QwenVision().assess
-        for index, record in enumerate(records, len(records)):
+    for phase, (model, assessor, factory, features) in enumerate(extra_passes, 1):
+        predict = assessor or _visual_predictor(factory)
+        for index, record in enumerate(records, phase * len(records)):
             if cancelled and cancelled():
-                return {}, len(extra.keys() & cached)
+                hits = (
+                    len(features.keys() & cached) if phase == len(extra_passes) else 0
+                )
+                return {}, hits
             if progress:
                 progress(index, total)
             key = record.image_id
@@ -270,16 +328,16 @@ def keeper_ratings(
                 continue
             record.require_current()
             try:
-                extra[key], hit = _prediction(
+                features[key], hit = _prediction(
                     record,
                     cache,
-                    (qwen_vision.MODEL, qwen_vision.REVISION),
+                    (model.MODEL, model.REVISION),
                     predict,
                     require_vector=False,
                     saved_only=saved_only,
                 )
             except InvalidReview:
-                # Never silently fill a missing result with the one-model edit.
+                # Never silently fill a missing result with a different edit.
                 del scenes[key]
                 cached.discard(key)
                 continue
@@ -289,6 +347,8 @@ def keeper_ratings(
     hits = len(cached)
     if mode in ("apple-curator", *TRAVEL_MODES):
         combined = {}
+        # A cancelled last folder must not publish the earlier folders' links.
+        links = alternatives.copy() if alternatives is not None else None
         folders = folder_sets(records).values() if per_folder else [records]
         for folder in folders:
             if cancelled and cancelled():
@@ -307,7 +367,10 @@ def keeper_ratings(
                     ranker = partial(
                         siglip_priorities,
                         weights=siglip_weights,
-                        qwen={k: extra[k] for k in keys} if combined_edit else None,
+                        qwen={k: qwen[k] for k in keys} if combined_edit else None,
+                        scene_features={k: scene_features[k] for k in keys}
+                        if mode == "apple-scenes"
+                        else None,
                     )
                 else:
                     ranker = (
@@ -316,14 +379,17 @@ def keeper_ratings(
                         else highlight_priorities
                     )
                 values = assessments if mode in EDITOR_MODES else native
-                combined.update(
-                    ranker(
-                        {k: values[k] for k in keys},
-                        {k: scenes[k] for k in keys},
-                        cancelled=cancelled,
-                        alternatives=alternatives,
-                    )
+                ranked = ranker(
+                    {k: values[k] for k in keys},
+                    {k: scenes[k] for k in keys},
+                    cancelled=cancelled,
+                    alternatives=links,
                 )
+                if keys and not ranked:
+                    return {}, hits
+                combined.update(ranked)
+        if alternatives is not None and links:
+            alternatives.update(links)
         return combined, hits
     return (native if mode == "apple" else ratings), hits
 

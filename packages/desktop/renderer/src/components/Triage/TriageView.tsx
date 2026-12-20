@@ -133,9 +133,11 @@ export function TriageView({
 
   const supportsSiglip = appleVision && showSetup(models.siglip);
   const supportsCombined = supportsSiglip && showSetup(models['qwen-vision']);
+  const supportsScenes = supportsCombined && showSetup(models['scene-models']);
   const hasScores = mode === 'quick' || mode === 'local';
-  const combined = mode === 'apple-siglip-qwen';
-  const usesSiglip = mode === 'apple-siglip' || combined;
+  const sceneCoverage = mode === 'apple-scenes';
+  const usesQwenVision = mode === 'apple-siglip-qwen' || mode === 'apple-scenes';
+  const usesSiglip = mode === 'apple-siglip' || usesQwenVision;
   const editorMode = mode === 'apple-editor' || usesSiglip;
   const travelMode = mode === 'apple-highlights' || editorMode;
   const usesCurator = mode === 'curator' || mode === 'apple-curator' || mode === 'apple-editor';
@@ -145,13 +147,17 @@ export function TriageView({
   if (mode === 'local') requiredModels.push(models.qwen);
   if (usesCurator) requiredModels.push(models.curator);
   if (usesSiglip) requiredModels.push(models.siglip);
-  if (combined) requiredModels.push(models['qwen-vision']);
-  const modelsReady = requiredModels.every((model) => model.available);
-  const canUseSaved =
-    (mode === 'local' || keeperMode) &&
-    requiredModels.every(({ status, pending }) => status && !pending && status.state !== 'installing');
+  if (usesQwenVision) requiredModels.push(models['qwen-vision']);
+  if (sceneCoverage) requiredModels.push(models['scene-models']);
+  const missingModels = requiredModels.filter((model) => !model.available);
+  const modelsReady = missingModels.length === 0;
+  const setupSettled = requiredModels.every(
+    ({ status, pending }) => status && !pending && status.state !== 'installing',
+  );
+  // Scene coverage can replay a complete folder even if setup checks are unavailable.
+  const canUseSaved = sceneCoverage || ((mode === 'local' || keeperMode) && setupSettled);
   const partialSetup =
-    combined && !modelsReady && canUseSaved && requiredModels.some((model) => model.available);
+    usesQwenVision && !modelsReady && setupSettled && requiredModels.some((model) => model.available);
   const canStart = modelsReady || partialSetup;
   const compareModels = onDevice && !!comparison && canStart;
   const source = mode === 'library' ? currentScores?.backend : mode;
@@ -193,6 +199,7 @@ export function TriageView({
     'apple-editor': 'Travel editor',
     'apple-siglip': 'Travel editor · SigLIP',
     'apple-siglip-qwen': 'Travel editor · SigLIP + Qwen',
+    'apple-scenes': 'Travel editor · Scene coverage',
     'apple-curator': 'Apple Vision + Curator',
     curator: 'Local AI · Curator',
   };
@@ -216,6 +223,8 @@ export function TriageView({
       'An experimental edit trained on blind AI picks from travel albums. SigLIP and Apple Vision rank the whole set offline without assigning library scores.',
     'apple-siglip-qwen':
       'Qwen Vision uses visual features to rank photos. It does not write critiques or library scores.',
+    'apple-scenes':
+      'PE-Core L14 and FGAesQ run together on this Mac. Your photos stay offline and your library scores stay unchanged.',
     'apple-editor':
       'An experimental ranking trained on blind AI picks from public travel albums. Curator and Apple Vision compare photos on this Mac. Your photos stay offline.',
     'apple-curator':
@@ -413,7 +422,7 @@ export function TriageView({
         event.preventDefault();
         if (!blind) close();
       }}
-      className={`m-auto rounded-2xl max-h-[92vh] overflow-y-auto bg-gray-800 text-white border border-gray-700 backdrop:bg-black/70 text-sm ${blind ? 'w-[940px]' : !results ? 'w-[650px]' : smallList ? 'w-[780px]' : 'w-[1000px]'}`}
+      className={`m-auto rounded-2xl max-h-[92vh] overflow-y-auto scroll-pb-24 bg-gray-800 text-white border border-gray-700 backdrop:bg-black/70 text-sm ${blind ? 'w-[940px]' : !results ? 'w-[650px]' : smallList ? 'w-[780px]' : 'w-[1000px]'}`}
     >
       {blind && directory ? (
         <BlindReview
@@ -701,8 +710,11 @@ export function TriageView({
                       {(supportsSiglip || mode === 'apple-siglip') && (
                         <option value="apple-siglip">{rankers['apple-siglip']}</option>
                       )}
-                      {(supportsCombined || combined) && (
+                      {(supportsCombined || mode === 'apple-siglip-qwen') && (
                         <option value="apple-siglip-qwen">{rankers['apple-siglip-qwen']}</option>
+                      )}
+                      {(supportsScenes || sceneCoverage) && (
+                        <option value="apple-scenes">{rankers['apple-scenes']}</option>
                       )}
                       {appleVision && (
                         <option value="apple-editor">{rankers['apple-editor']} · Curator</option>
@@ -726,7 +738,23 @@ export function TriageView({
                     </optgroup>
                   </select>
                 </label>
-                {travelMode && (
+                {sceneCoverage ? (
+                  <p className="-mt-2 text-sm leading-5 text-gray-300">
+                    Keeps the first 15% in SigLIP + Qwen order, then compares subjects and
+                    similar scenes. Try it at 30%. For 5% or 10%,{' '}
+                    <button
+                      type="button"
+                      className="text-violet-300 hover:underline"
+                      onClick={() => {
+                        setError('');
+                        setMode('apple-siglip-qwen');
+                      }}
+                    >
+                      use SigLIP + Qwen
+                    </button>{' '}
+                    alone.
+                  </p>
+                ) : travelMode && (
                   <p className="-mt-2 text-sm leading-5 text-gray-300">
                     The first 5% favors different scenes and moments. As you review more,
                     strong photos from the same scene can return.
@@ -757,9 +785,14 @@ export function TriageView({
                       <span className="font-medium text-violet-300">Experimental</span> ·{' '}
                       {partialSetup ? (
                         <>
-                          Start Triage needs saved {models.siglip.available ? 'Qwen Vision' : 'SigLIP'}{' '}
-                          reviews for every photo. It can run the installed model as needed.
+                          Start Triage needs saved reviews from{' '}
+                          {missingModels.map((model) => model.name).join(' and ')} for every photo.
+                          Only installed models can fill gaps.
                         </>
+                      ) : modelsReady ? (
+                        'Ready to rank offline with Apple Vision.'
+                      ) : sceneCoverage ? (
+                        'For new photos, set up all three to run offline with Apple Vision.'
                       ) : (
                         'New photos need both models. They run offline with Apple Vision.'
                       )}
@@ -771,8 +804,9 @@ export function TriageView({
                 )}
                 {canUseSaved && !modelsReady && (
                   <p className="-mt-2 text-sm text-gray-300">
-                    Choose “Use saved reviews” to skip new analysis and extra comparisons.
-                    Every photo needs {combined ? 'saved results from both models and Apple Vision.' : 'a saved review.'}
+                    {usesQwenVision
+                      ? '“Use saved reviews” needs results from every model and Apple Vision for each photo.'
+                      : 'Choose “Use saved reviews” to skip new analysis and extra comparisons. Every photo needs a saved review.'}
                   </p>
                 )}
                 <fieldset>
@@ -988,7 +1022,7 @@ export function TriageView({
                     </>
                   )}
                 </p>
-                {combined && (
+                {mode === 'apple-siglip-qwen' && (
                   <details className="-mt-3 text-gray-300">
                     <summary className="cursor-pointer text-violet-300">
                       How it did on 23 trips

@@ -316,6 +316,13 @@ test('desktop opens a folder, scores locally and shows the full review', async (
     await expect(visionDownload.or(unsupported)).toBeVisible();
     const visionSupported = await visionDownload.isVisible();
     if (packaged) expect(visionSupported).toBe(mac && compatibleBuild && parseInt(release()) >= 24);
+    const sceneSetup = settings.getByRole('region', { name: 'Scene models setup' });
+    if (visionSupported) {
+      await expect(sceneSetup).toContainText('1.87 GB');
+      await expect(sceneSetup.getByRole('button', { name: 'Download Scene models' })).toBeEnabled();
+    } else {
+      await expect(sceneSetup).toContainText('Scene models require native Apple silicon');
+    }
     await settings.getByRole('button', { name: 'Selection benchmarks' }).click();
     const report = window.getByRole('dialog', { name: 'Offline selection report' });
     await expect(report).toBeVisible();
@@ -351,10 +358,30 @@ test('desktop opens a folder, scores locally and shows the full review', async (
       await triage.getByRole('button', { name: 'Use saved reviews' }).click();
       await expect(triage.getByRole('alert')).toContainText('Some saved reviews are missing');
       await expect(triage.getByRole('button', { name: 'Download Qwen Vision' })).toBeEnabled();
+      await picker.selectOption('apple-scenes');
+      await expect(picker.locator('option:checked')).toHaveText('Travel editor · Scene coverage');
+      await expect(triage.getByText(/Keeps the first 15%/)).toBeVisible();
+      await expect(results).toHaveCount(0);
+      const scenes = triage.getByRole('region', { name: 'Scene models setup' });
+      await expect(scenes).toContainText('1.87 GB');
+      await expect(triage.getByRole('button', { name: /^Download / })).toHaveCount(3);
+      await expect(triage.getByRole('button', { name: 'Start Triage' })).toBeDisabled();
+      await window.screenshot({ path: info.outputPath('scene-models.png'), scale: 'css' });
+      await window.route('**/api/scene-models', (route) => route.abort(), { times: 1 });
+      await window.evaluate(() => globalThis.window.dispatchEvent(new Event('focus')));
+      await expect(scenes.getByRole('button', { name: 'Try again' })).toBeVisible();
+      await triage.getByRole('button', { name: 'Use saved reviews' }).click();
+      await expect(triage.getByText(/Some saved reviews are missing/)).toBeVisible();
+      await scenes.getByRole('button', { name: 'Try again' }).click();
+      await expect(scenes).toContainText('1.87 GB');
+      await triage.getByRole('button', { name: 'use SigLIP + Qwen' }).click();
+      await expect(picker).toHaveValue('apple-siglip-qwen');
+      await expect(scenes).toHaveCount(0);
       await picker.selectOption('apple-siglip');
       await expect(triage.getByRole('region', { name: 'Qwen Vision setup' })).toHaveCount(0);
     } else {
       await expect(picker.locator('option[value="apple-siglip-qwen"]')).toHaveCount(0);
+      await expect(picker.locator('option[value="apple-scenes"]')).toHaveCount(0);
     }
     await window.keyboard.press('Escape');
     await window.getByRole('button', { name: 'Score All (1)' }).click();

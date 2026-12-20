@@ -63,6 +63,17 @@ def test_context_changes_use_only_the_twelve_locked_top_tens():
     assert result["combined"]["hits"] == 1574
     assert result["combined"]["passed"] == 83
     assert result["combined"]["all_passed"] == 3
+    assert result["coverage"] == {
+        "changed": 75,
+        "edits": 192,
+        "hits": 1596,
+        "gained": 136,
+        "lost": 64,
+        "passed": 94,
+        "all_passed": 2,
+        "distinct": 242,
+        "unanimous": 51,
+    }
 
 
 def test_context_changes_reject_a_different_baseline(tmp_path):

@@ -22,9 +22,10 @@ from photo_score.inference.errors import (
     ModelNotAvailableError,
 )
 from photo_score.inference.local import qwen_vision as qwen_vision_model
+from photo_score.inference.local import scene_models as scene_model
 from photo_score.inference.local import siglip as siglip_model
 from photo_score.inference.local.artifacts import CheckpointManager
-from photo_score.inference.local.curator import TOTAL_BYTES, Assessment, CuratorManager
+from photo_score.inference.local.curator import Assessment, CuratorManager
 from photo_score.inference.local.model_manager import (
     LOCAL_MODEL_REVISION,
     WEIGHTS_SIZE,
@@ -41,6 +42,11 @@ WORKER = (PROJECT if FROZEN else HERE) / "ai_worker.py"
 UV_NAME = "uv.exe" if os.name == "nt" else "uv"
 IDLE_SECONDS = 180
 REVIEW_TIMEOUT = 600
+MLX_MODELS = {
+    "siglip": ("SigLIP", siglip_model.SiglipManager),
+    "qwen-vision": ("Qwen Vision", qwen_vision_model.QwenVisionManager),
+    "scene-models": ("Scene models", scene_model.SceneModelsManager),
+}
 
 # 0.5 adds an independent ONNX runtime. The entire Qwen environment (including
 # its wheel hashes) is unchanged. Existing 0.4 installs must still work offline.
@@ -64,9 +70,10 @@ def _installer() -> Path:
 
 def _unsupported_reason(model: str) -> str | None:
     """Check the frozen CPython 3.11 wheels before starting a new setup."""
-    if model in ("siglip", "qwen-vision") and not siglip_model.supported():
-        name = "SigLIP" if model == "siglip" else "Qwen Vision"
-        return f"{name} requires native Apple silicon and macOS 15 or later."
+    if model in MLX_MODELS and not siglip_model.supported():
+        name, _ = MLX_MODELS[model]
+        verb = "require" if model == "scene-models" else "requires"
+        return f"{name} {verb} native Apple silicon and macOS 15 or later."
     if platform.system() != "Darwin":
         return None
     intel = platform.machine() == "x86_64"
@@ -112,24 +119,20 @@ class _Worker:
 
     def __init__(self, base: Path, *, model: str = "local"):
         self.model = model
-        # Both MLX models use the same locked packages in independent environments.
-        self.extra = "siglip" if model == "qwen-vision" else model
-        self.label, self.total, manager = {
-            "local": ("Local AI", WEIGHTS_SIZE, ModelManager),
-            "curator": ("Curator", TOTAL_BYTES, CuratorManager),
-            "siglip": (
-                "SigLIP",
-                siglip_model.CHECKPOINT.size,
-                siglip_model.SiglipManager,
-            ),
-            "qwen-vision": (
-                "Qwen Vision",
-                qwen_vision_model.CHECKPOINT.size,
-                qwen_vision_model.QwenVisionManager,
-            ),
+        # All MLX models use the same locked packages in independent environments.
+        self.extra = "siglip" if model in MLX_MODELS else model
+        self.label, manager = {
+            "local": ("Local AI", ModelManager),
+            "curator": ("Curator", CuratorManager),
+            **MLX_MODELS,
         }[model]
         self.home = base / ("local-ai" if model == "local" else model)
         self.manager = manager(base / "models")
+        self.total = (
+            sum(item.size for item in self.manager.artifacts)
+            if isinstance(self.manager, CheckpointManager)
+            else WEIGHTS_SIZE
+        )
         self.python = (
             self.home
             / "venv"
@@ -505,32 +508,49 @@ class LocalCurator(_Worker):
             return Assessment.model_validate(self._call(path)["assessment"])
 
 
-class LocalSiglip(_Worker):
+class _VisualWorker(_Worker):
+    def _call(self, path: Path) -> dict:
+        # Any earlier pass may have been fully cached, including on a retry.
+        for peer in (siglip, qwen_vision, scene_models):
+            if peer is not self:
+                peer.release_if_unused()
+        return super()._call(path)
+
+
+class LocalSiglip(_VisualWorker):
     def __init__(self, base: Path):
         super().__init__(base, model="siglip")
 
     def assess(self, path: Path) -> siglip_model.Assessment:
-        qwen_vision.release_if_unused()
         with self._request_slot():
             return siglip_model.Assessment.model_validate(
                 self._call(path)["assessment"]
             )
 
 
-class LocalQwenVision(_Worker):
+class LocalQwenVision(_VisualWorker):
     def __init__(self, base: Path):
         super().__init__(base, model="qwen-vision")
 
     def assess(self, path: Path) -> qwen_vision_model.Assessment:
-        siglip.release_if_unused()
         with self._request_slot():
             return qwen_vision_model.Assessment.model_validate(
                 self._call(path)["assessment"]
             )
 
 
+class LocalSceneModels(_VisualWorker):
+    def __init__(self, base: Path):
+        super().__init__(base, model="scene-models")
+
+    def assess(self, path: Path) -> scene_model.Assessment:
+        with self._request_slot():
+            return scene_model.Assessment.model_validate(self._call(path)["assessment"])
+
+
 siglip = LocalSiglip(Path.home() / ".photo_score")
 qwen_vision = LocalQwenVision(Path.home() / ".photo_score")
+scene_models = LocalSceneModels(Path.home() / ".photo_score")
 local_ai = LocalAI(Path.home() / ".photo_score")
 curator = LocalCurator(Path.home() / ".photo_score")
 
@@ -543,6 +563,7 @@ def _routes(model: str) -> APIRouter:
             "curator": curator,
             "siglip": siglip,
             "qwen-vision": qwen_vision,
+            "scene-models": scene_models,
             "local": local_ai,
         }[model]
 
@@ -571,3 +592,4 @@ router = _routes("local")
 curator_router = _routes("curator")
 siglip_router = _routes("siglip")
 qwen_vision_router = _routes("qwen-vision")
+scene_models_router = _routes("scene-models")

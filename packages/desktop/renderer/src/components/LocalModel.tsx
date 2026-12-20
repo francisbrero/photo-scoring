@@ -5,8 +5,6 @@ import type { ModelSetup } from '../hooks/useLocalAI';
 const devices = { cpu: 'CPU', mps: 'Apple GPU', cuda: 'NVIDIA GPU' };
 const models = {
   qwen: {
-    name: 'Local AI',
-    heading: 'Qwen3-VL 2B',
     intro: 'Writes critiques and scores photos for your library.',
     download: '4.3 GB of weights plus AI libraries',
     details:
@@ -15,8 +13,6 @@ const models = {
       'Remove the app’s AI libraries and the Qwen download shared with the CLI? Your photos and saved reviews will stay.',
   },
   siglip: {
-    name: 'SigLIP',
-    heading: 'SigLIP',
     intro: 'Ranks travel photos with Apple Vision.',
     download: '1.72 GB plus supporting libraries',
     details:
@@ -25,8 +21,6 @@ const models = {
       'Remove SigLIP and its libraries? The CLI shares this model. Your photos, saved reviews and other models will stay.',
   },
   'qwen-vision': {
-    name: 'Qwen Vision',
-    heading: 'Qwen Vision',
     intro: 'Adds visual features to SigLIP for travel rankings. Runs separately from Qwen critiques.',
     download: '1.78 GB plus a small, separate runtime',
     details:
@@ -34,9 +28,15 @@ const models = {
     remove:
       'Remove Qwen Vision and its libraries? The CLI shares this model. Your photos, saved reviews and other models will stay.',
   },
+  'scene-models': {
+    intro: 'For Scene coverage at 30%. Also needs SigLIP, Qwen Vision and Apple Vision.',
+    download: '1.87 GB for PE-Core L14 and FGAesQ plus libraries',
+    details:
+      'Choose Travel editor · Scene coverage in Triage with SigLIP and Qwen Vision. The first 15% stays in SigLIP + Qwen order.',
+    remove:
+      'Remove both scene models and their libraries? The CLI shares these files. Your photos, saved reviews and other models will stay.',
+  },
   curator: {
-    name: 'Curator',
-    heading: 'Curator',
     intro: 'Ranks photos in Triage on your CPU.',
     download: '310 MB plus supporting libraries',
     details:
@@ -60,11 +60,11 @@ interface Props {
 }
 
 export function LocalModel({ setup, settings = false, paired = false, busy = false }: Props) {
-  const { status, pending, error, update } = setup;
+  const { name, status, pending, error, update } = setup;
   const compact = settings || paired;
   const curator = setup.model === 'curator';
   const model = models[setup.model];
-  const prefix = setup.model === 'qwen' ? '' : `${model.name} `;
+  const prefix = setup.model === 'qwen' ? '' : `${name} `;
   const [confirm, setConfirm] = useState(false);
   // A worker can fail to start after the last installation check.
   useEffect(() => {
@@ -79,21 +79,23 @@ export function LocalModel({ setup, settings = false, paired = false, busy = fal
   const label = status?.error
     ? `Retry ${prefix}setup`
     : progress === 1
-      ? `Set up ${model.name}`
+      ? `Set up ${name}`
       : progress
         ? `Resume ${prefix}download`
-        : `Download ${model.name}`;
+        : `Download ${name}`;
   const removing = settings && status?.can_remove && !downloading && confirm;
 
   return (
     <section
-      aria-label={`${model.name} setup`}
+      aria-label={`${name} setup`}
       className={
-        compact
-          ? 'py-3 text-sm'
-          : installed
-            ? 'text-sm'
-            : 'rounded-xl border border-gray-700 bg-gray-900 p-4 text-sm'
+        paired
+          ? 'py-2 text-sm'
+          : settings
+            ? 'py-3 text-sm'
+            : installed
+              ? 'text-sm'
+              : 'rounded-xl border border-gray-700 bg-gray-900 p-4 text-sm'
       }
     >
       <div className="flex items-center flex-wrap gap-3">
@@ -106,14 +108,14 @@ export function LocalModel({ setup, settings = false, paired = false, busy = fal
             ) : (
               <Cpu size={17} className="text-violet-300" />
             )}
-            {model.heading}
+            {setup.model === 'qwen' ? 'Qwen3-VL 2B' : name}
             {installed && (
               <span className="text-gray-400 font-normal">Ready · {device} · No uploads</span>
             )}
           </div>
           {downloading && status?.stage ? (
             <p className="mt-1 text-gray-300" role="status">
-              {prefix && status.stage === 'model' ? `Downloading ${model.name}…` : stages[status.stage]}
+              {prefix && status.stage === 'model' ? `Downloading ${name}…` : stages[status.stage]}
             </p>
           ) : !status ? (
             !error && <p className="text-gray-400 mt-1">Checking installation…</p>
@@ -124,14 +126,14 @@ export function LocalModel({ setup, settings = false, paired = false, busy = fal
             </p>
           ) : status.repair_required ? (
             <p className="leading-relaxed text-gray-300 mt-1">
-              {model.name} could not start. Repair may download libraries again. Your verified model
+              {name} could not start. Repair may download libraries again. Your verified model
               files and saved reviews stay in place.
             </p>
           ) : !installed ? (
             <p className="leading-5 text-gray-300 mt-1">
               {settings && <span className="block">{model.intro}</span>}
               {progress === 1
-                ? 'Model on disk. Set up the supporting libraries to use it here.'
+                ? 'Model files found. Set up the supporting libraries.'
                 : compact
                   ? model.download
                   : `One-time download of ${model.download}. Your photos stay on this device.`}
@@ -161,13 +163,13 @@ export function LocalModel({ setup, settings = false, paired = false, busy = fal
             onClick={() => update('install')}
           >
             <Download size={15} />
-            {status.repair_required ? `Repair ${model.name} setup` : label}
+            {status.repair_required ? `Repair ${name} setup` : label}
           </button>
         ) : null}
         {settings && status?.can_remove && !downloading && !confirm && (
           <button
             type="button"
-            title={`Remove ${model.name}`}
+            title={`Remove ${name}`}
             className="tool"
             disabled={busy || pending || status.in_use}
             onClick={() => setConfirm(true)}
@@ -179,7 +181,7 @@ export function LocalModel({ setup, settings = false, paired = false, busy = fal
       {status && downloading && status.stage === 'model' && (
         <div className="mt-3 flex items-center gap-3">
           <progress
-            aria-label={prefix ? `${model.name} download` : 'Model download'}
+            aria-label={prefix ? `${name} download` : 'Model download'}
             className="h-1.5 flex-1 accent-violet-300 rounded"
             value={status.downloaded}
             max={status.total}

@@ -5,10 +5,15 @@ import * as path from 'path';
 import { packagedPath } from './packaged';
 
 // Installation and removal must only touch private copies in a throwaway home.
-export async function exerciseTravelEditor(mode: 'apple-siglip' | 'apple-siglip-qwen') {
-  const combined = mode === 'apple-siglip-qwen';
-  test.setTimeout((combined ? 50 : 30) * 60 * 1000);
-  const title = combined ? 'Travel editor · SigLIP + Qwen' : 'Travel editor · SigLIP';
+export async function exerciseTravelEditor(mode: 'apple-siglip' | 'apple-siglip-qwen' | 'apple-scenes') {
+  const combined = mode !== 'apple-siglip';
+  const scenes = mode === 'apple-scenes';
+  test.setTimeout((scenes ? 75 : combined ? 50 : 30) * 60 * 1000);
+  const title = {
+    'apple-siglip': 'Travel editor · SigLIP',
+    'apple-siglip-qwen': 'Travel editor · SigLIP + Qwen',
+    'apple-scenes': 'Travel editor · Scene coverage',
+  }[mode];
   const info = test.info();
   const home = info.outputPath('profile');
   const folder = info.outputPath('album');
@@ -17,7 +22,7 @@ export async function exerciseTravelEditor(mode: 'apple-siglip' | 'apple-siglip-
       name: 'SigLIP',
       directory: path.join(home, '.photo_score/models/siglip-v1'),
       source: process.env.PHOTO_SCORE_TEST_SIGLIP_DIR,
-      filename: 'best.pt',
+      filenames: ['best.pt'],
     },
   ];
   if (combined) {
@@ -25,19 +30,29 @@ export async function exerciseTravelEditor(mode: 'apple-siglip' | 'apple-siglip-
       name: 'Qwen Vision',
       directory: path.join(home, '.photo_score/models/qwen3-vl-embedding-288-v1'),
       source: process.env.PHOTO_SCORE_TEST_QWEN_VISION_DIR,
-      filename: 'model.safetensors',
+      filenames: ['model.safetensors'],
+    });
+  }
+  if (scenes) {
+    models.push({
+      name: 'Scene models',
+      directory: path.join(home, '.photo_score/models/scene-models-v1'),
+      source: process.env.PHOTO_SCORE_TEST_SCENE_MODELS_DIR,
+      filenames: ['model.safetensors', 'FGAesQ.pt'],
     });
   }
   await fs.mkdir(home, { recursive: true });
   await fs.mkdir(folder);
-  for (const { source, directory, filename } of models) {
+  for (const { source, directory, filenames } of models) {
     if (!source) continue;
     await fs.mkdir(directory, { recursive: true });
-    await fs.copyFile(
-      path.join(source, filename),
-      path.join(directory, filename),
-      fs.constants.COPYFILE_FICLONE,
-    );
+    for (const filename of filenames) {
+      await fs.copyFile(
+        path.join(source, filename),
+        path.join(directory, filename),
+        fs.constants.COPYFILE_FICLONE,
+      );
+    }
   }
   for (let n = 1; n <= 10; n++) {
     const file = n + '.webp';
@@ -126,10 +141,11 @@ export async function exerciseTravelEditor(mode: 'apple-siglip' | 'apple-siglip-
       await expect(panel(dialog, 'Local AI')).toHaveCount(0);
       await window.screenshot({ path: info.outputPath('setup.png'), scale: 'css' });
     }
-    for (const { name, source } of models) {
-      if (name === 'Qwen Vision') {
+    for (const [index, { name, source }] of models.entries()) {
+      if (index > 0) {
         await expect(start).toBeEnabled();
-        await expect(dialog.getByText(/needs saved Qwen Vision reviews/)).toBeVisible();
+        const missing = models.slice(index).map((model) => model.name).join(' and ');
+        await expect(dialog.getByText(`needs saved reviews from ${missing}`)).toBeVisible();
       } else {
         await expect(start).toBeDisabled();
       }
@@ -147,9 +163,9 @@ export async function exerciseTravelEditor(mode: 'apple-siglip' | 'apple-siglip-
       await expect(dialog.getByLabel(/Compare with Quick estimates and Apple Vision/)).toBeChecked();
     }
     await start.click();
-    const first = await shortlist(dialog, combined ? 180000 : 90000);
+    const first = await shortlist(dialog, models.length * 90000);
     await window.screenshot({
-      path: info.outputPath(combined ? 'qwen-vision.png' : 'siglip.png'),
+      path: info.outputPath(scenes ? 'scene-models.png' : combined ? 'qwen-vision.png' : 'siglip.png'),
       scale: 'css',
     });
     if (combined) {
@@ -157,6 +173,9 @@ export async function exerciseTravelEditor(mode: 'apple-siglip' | 'apple-siglip-
       const table = dialog.getByRole('table', { name: 'Saved rankings' });
       await expect(table.getByText(title, { exact: true })).toBeVisible();
       await expect(table.getByText('Travel editor · SigLIP', { exact: true })).toBeVisible();
+      if (scenes) {
+        await expect(table.getByText('Travel editor · SigLIP + Qwen', { exact: true })).toBeVisible();
+      }
       await window.screenshot({ path: info.outputPath('comparison.png'), scale: 'css' });
       await dialog.getByRole('button', { name: 'Explore results' }).click();
       const report = window.frameLocator('iframe[title="Selection results"]');
@@ -177,14 +196,15 @@ export async function exerciseTravelEditor(mode: 'apple-siglip' | 'apple-siglip-
     if (combined) {
       // Hide each model in turn, retaining all its saved reviews. Remove one
       // review of the installed model from this test's private cache.
-      for (const [missing, installed] of [models, [...models].reverse()]) {
+      for (const [index, missing] of models.entries()) {
+        const installed = models[(index + 1) % models.length];
         const parked = missing.directory + '-parked';
         await fs.rename(missing.directory, parked);
         try {
           await next.window.reload();
           const partial = await openReview();
           await expect(ready(partial.dialog, installed.name)).toBeVisible();
-          await expect(partial.dialog.getByText(`needs saved ${missing.name} reviews`)).toBeVisible();
+          await expect(partial.dialog.getByText(`needs saved reviews from ${missing.name}`)).toBeVisible();
           await expect(partial.start).toBeEnabled();
           await blindReview(partial.dialog, true);
           await expect(partial.dialog.getByLabel(/Compare with Quick estimates/)).toBeChecked();
@@ -213,7 +233,7 @@ export async function exerciseTravelEditor(mode: 'apple-siglip' | 'apple-siglip-
       await next.window.reload();
     }
 
-    // Replay with just Qwen Vision missing, then with both models removed.
+    // Replay after removing each setup, down to a completely model-free profile.
     for (const { name, directory } of [...models].reverse()) {
       await next.window.getByTitle('Settings').click();
       const settings = next.window.getByRole('dialog', { name: 'Settings' });
@@ -228,12 +248,12 @@ export async function exerciseTravelEditor(mode: 'apple-siglip' | 'apple-siglip-
       await expect(fs.access(directory)).rejects.toThrow();
       if (name === 'Qwen Vision') {
         await expect(ready(settings, 'SigLIP')).toBeVisible();
-        await fs.access(path.join(models[0].directory, models[0].filename));
+        await fs.access(path.join(models[0].directory, models[0].filenames[0]));
         await next.window.screenshot({ path: info.outputPath('settings.png'), scale: 'css' });
       }
       await next.window.keyboard.press('Escape');
       const saved = await openReview();
-      if (name === 'Qwen Vision') await expect(saved.start).toBeEnabled();
+      if (name !== 'SigLIP') await expect(saved.start).toBeEnabled();
       else await expect(saved.start).toBeDisabled();
       if (combined) await blindReview(saved.dialog, true);
       await replaySaved(saved);

@@ -639,7 +639,7 @@ def triage(
         str,
         typer.Option(
             "--backend",
-            help="Use quick estimates, apple, apple-highlights, apple-editor (Curator), apple-siglip, apple-siglip-qwen, apple-curator, curator, local Qwen, or paid cloud grids.",
+            help="Use quick estimates, apple, apple-highlights, apple-editor (Curator), apple-siglip, apple-siglip-qwen, apple-scenes, apple-curator, curator, local Qwen, or paid cloud grids.",
         ),
     ] = "quick",
     saved_only: Annotated[
@@ -736,6 +736,12 @@ def triage(
         photo-score triage -i ./vacation -o ./edit --top 30% --backend apple-siglip
         photo-score triage -i ./vacation -o ./combined --top 30% --backend apple-siglip-qwen
 
+        # Set up scene coverage once on Apple silicon, then rank offline
+        photo-score models download --siglip
+        photo-score models download --qwen-vision
+        photo-score models download --scene-models
+        photo-score triage -i ./vacation -o ./scenes --top 30% --backend apple-scenes
+
         # Check the offline Curator against previously chosen originals
         photo-score triage -i ./vacation -o ./best --top 30% --backend curator --keepers ./chosen
 
@@ -761,6 +767,8 @@ def triage(
     )
     from photo_score.triage.selection import (
         KEEPER_MODES,
+        QWEN_VISION_MODES,
+        VISUAL_PASS_NAMES,
         check_visual_cache,
         keeper_ratings,
     )
@@ -771,7 +779,7 @@ def triage(
 
     if backend not in ("quick", "local", *KEEPER_MODES, "cloud"):
         raise typer.BadParameter(
-            "Choose quick, local, apple, apple-highlights, apple-editor, apple-siglip, apple-siglip-qwen, apple-curator, curator or cloud."
+            "Choose quick, local, apple, apple-highlights, apple-editor, apple-siglip, apple-siglip-qwen, apple-scenes, apple-curator, curator or cloud."
         )
     if saved_only and backend not in ("local", *KEEPER_MODES):
         raise typer.BadParameter(
@@ -907,8 +915,8 @@ def triage(
             reference = reference_for(images, cache, folder=keepers, sealed=check_blind)
 
             def progress(i: int, n: int) -> None:
-                if backend == "apple-siglip-qwen":
-                    label = "SigLIP" if i < len(images) else "Qwen Vision"
+                if backend in QWEN_VISION_MODES:
+                    label = VISUAL_PASS_NAMES[i // len(images)]
                     typer.echo(
                         f"{label} · Reviewing {i % len(images) + 1}/{len(images)}"
                     )
@@ -916,9 +924,12 @@ def triage(
                     typer.echo(f"Reviewing {i + 1}/{n}")
 
             if backend in KEEPER_MODES:
-                if backend == "apple-siglip-qwen" and not saved_only:
+                if backend in QWEN_VISION_MODES and not saved_only:
                     from photo_score.inference.local.qwen_vision import (
                         QwenVisionManager,
+                    )
+                    from photo_score.inference.local.scene_models import (
+                        SceneModelsManager,
                     )
                     from photo_score.inference.local.siglip import SiglipManager
 
@@ -927,6 +938,8 @@ def triage(
                         cache,
                         has_siglip=SiglipManager().is_model_available(),
                         has_qwen=QwenVisionManager().is_model_available(),
+                        has_scene_models=backend != "apple-scenes"
+                        or SceneModelsManager().is_model_available(),
                     )
                 ratings, hits = keeper_ratings(
                     images,
@@ -1562,23 +1575,40 @@ def models_cmd(
             "--qwen-vision", help="Manage the additional image model for SigLIP + Qwen."
         ),
     ] = False,
+    scene_models: Annotated[
+        bool,
+        typer.Option(
+            "--scene-models",
+            help="Manage both additional image models for scene coverage.",
+        ),
+    ] = False,
 ) -> None:
     """Manage local inference models."""
     from photo_score.inference.local.curator import TOTAL_BYTES, CuratorManager
     from photo_score.inference.local.model_manager import ModelManager
-
     from photo_score.inference.local.qwen_vision import (
         CHECKPOINT as QWEN_CHECKPOINT,
         QwenVisionManager,
     )
+    from photo_score.inference.local.scene_models import (
+        CHECKPOINTS,
+        SceneModelsManager,
+    )
     from photo_score.inference.local.siglip import CHECKPOINT, SiglipManager, supported
 
-    if sum((curator, siglip, qwen_vision)) > 1:
-        raise typer.BadParameter("Choose either --curator, --siglip or --qwen-vision.")
+    if sum((curator, siglip, qwen_vision, scene_models)) > 1:
+        raise typer.BadParameter(
+            "Choose either --curator, --siglip, --qwen-vision or --scene-models."
+        )
     editors = {
         "Curator": (curator, CuratorManager, TOTAL_BYTES),
         "SigLIP": (siglip, SiglipManager, CHECKPOINT.size),
         "Qwen Vision": (qwen_vision, QwenVisionManager, QWEN_CHECKPOINT.size),
+        "Scene models": (
+            scene_models,
+            SceneModelsManager,
+            sum(item.size for item in CHECKPOINTS),
+        ),
     }
     selected = next(
         (name for name, (enabled, _, _) in editors.items() if enabled), None
@@ -1598,7 +1628,7 @@ def models_cmd(
         if not installed:
             typer.echo("No local models downloaded.")
             typer.echo(
-                "Run photo-score models download with --curator, --siglip, --qwen-vision or no flag for Qwen."
+                "Run photo-score models download with --curator, --siglip, --qwen-vision, --scene-models or no flag for Qwen."
             )
         for m in models_list:
             typer.echo(f"  {m.model_id} ({m.size_gb:.1f} GB) - {m.path}")
@@ -1606,10 +1636,11 @@ def models_cmd(
         if not selected and manager.is_model_available():
             typer.echo("Model already downloaded.")
             return
-        if siglip or qwen_vision:
+        if siglip or qwen_vision or scene_models:
             if not supported():
+                verb = "require" if scene_models else "requires"
                 raise typer.BadParameter(
-                    f"{selected} requires native Apple silicon and macOS 15 or later."
+                    f"{selected} {verb} native Apple silicon and macOS 15 or later."
                 )
             typer.echo(
                 f"Installing {selected} ({editors[selected][2] / 1e9:.2f} GB)..."

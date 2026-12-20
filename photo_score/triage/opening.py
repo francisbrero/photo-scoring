@@ -18,7 +18,9 @@ def refine(
     cancelled: Callable[[], bool] | None,
 ) -> list[int]:
     """Apply the two standardized preferences in hash order for stable ties."""
-    n = len(original)
+    # A later pass may request only the opening. Its size and penalties
+    # still refer to the full collection.
+    n = len(vision)
     first = max(1, (5 * n) // 100)
     candidates = np.array(sorted(original[:limit]))
     visual = pooled[candidates]

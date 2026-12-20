@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from math import exp, expm1, fsum, sqrt
 from operator import mul
 
-from photo_score.inference.local import qwen_vision, siglip
+from photo_score.inference.local import qwen_vision, scene_models, siglip
 from photo_score.inference.local.apple import Scene
 from photo_score.inference.local.curator import Assessment
 from photo_score.triage.similarity import cosine_rows
@@ -153,6 +153,7 @@ def siglip_priorities(
     alternatives: dict[str, str] | None = None,
     weights: SiglipWeights | None = None,
     qwen: Mapping[str, qwen_vision.Assessment] | None = None,
+    scene_features: Mapping[str, scene_models.Assessment] | None = None,
 ) -> dict[str, float]:
     """Use the current travel edit unless replaying a frozen linear model."""
     if assessments.keys() != scenes.keys():
@@ -161,12 +162,28 @@ def siglip_priorities(
         raise ValueError(
             "The combined edit needs Qwen features for every candidate and its own weights."
         )
+    if scene_features is not None and (
+        qwen is None or scene_features.keys() != scenes.keys()
+    ):
+        raise ValueError(
+            "Scene coverage needs Qwen and scene features for every candidate."
+        )
     keys = sorted(scenes)
     if not keys or (cancelled and cancelled()):
         return {}
     if weights is None:
         from .second_pass import priorities
 
+        if scene_features is not None:
+            return priorities(
+                keys,
+                assessments,
+                scenes,
+                cancelled,
+                alternatives,
+                qwen,
+                scene_features=scene_features,
+            )
         return priorities(keys, assessments, scenes, cancelled, alternatives, qwen)
     vision = [array("f", scenes[k].vector()) for k in keys]
     features = ([], [], [])
@@ -242,6 +259,7 @@ def _rank(
     alternatives: dict[str, str] | None,
     *,
     power: float = 2.0,
+    stop_after: int | None = None,
 ) -> dict[str, float]:
     n = len(keys)
     # Store only two running penalties per candidate, even for large albums.
@@ -249,7 +267,7 @@ def _rank(
     nearest = [0.0] * n
     remaining = dict.fromkeys(range(n))
     priorities = {}
-    while remaining:
+    while remaining and (stop_after is None or len(priorities) < stop_after):
         if cancelled and cancelled():
             return {}
         # Stronger duplicate protection in the opening 5% of the edit.
