@@ -8,9 +8,46 @@ import pytest
 
 from evals.selection import contender_audit, editor, editor_albums, expansion
 from evals.selection import expansion_albums as albums
-from evals.selection import reserve
+from evals.selection import reserve, supplement, visual_audit
 
 IDS = [str(i).zfill(3) for i in range(1, 101)]
+
+
+def test_frozen_folds_survive_reordered_edits_and_manifests(monkeypatch):
+    pytest.importorskip("scipy")
+    from evals.selection import fit_contenders as fit
+
+    # Reverse the edits independently of the matching region manifest.
+    for module, name in (
+        (editor, "choices"),
+        (expansion, "choices"),
+        (supplement, "manifest"),
+    ):
+        rows = getattr(module, name)()
+        monkeypatch.setattr(
+            module, name, lambda rows=rows: dict(reversed(rows.items()))
+        )
+    records = [SimpleNamespace(image_id=key) for key in IDS]
+    monkeypatch.setattr(
+        editor, "load_trips", lambda trips: dict.fromkeys(trips, records)
+    )
+    monkeypatch.setattr(fit, "Cache", lambda _: None)
+    monkeypatch.setattr(fit, "cached_album", lambda *args, **kwargs: ({}, {}))
+    monkeypatch.setattr(fit.Album, "from_cache", lambda *_: None)
+    monkeypatch.setattr(fit, "_choices", lambda *_: ())
+    examples = fit.development(extra_training=True)
+    folds = {key: example.fold for key, example in examples.items()}
+    # Commit to every assignment from the original 0.6.3 development run.
+    assert hashlib.sha256(json.dumps(folds, sort_keys=True).encode()).hexdigest() == (
+        "1213b0ceec0856248785043114a5880071d9b582fdc3995443f24476077b2bf1"
+    )
+    regions = {row["region"]: folds[key] for key, row in albums.manifest().items()}
+    extra = supplement.manifest()
+    for key, row in extra.items():
+        assert folds[key] == regions.setdefault(row["region"], folds[key])
+    reversed_trips = dict(reversed(albums.manifest().items()))
+    monkeypatch.setattr(albums, "manifest", lambda: reversed_trips)
+    assert supplement.folds(extra) == {key: folds[key] for key in extra}
 
 
 def test_new_development_set_has_two_independent_edits_and_no_overlap():
@@ -499,10 +536,35 @@ def test_second_pass_needs_more_exact_hits_at_the_same_cost_and_no_short_edit_lo
         assert not accepts(**{metric: before[metric] - 1})
 
 
-def test_new_benchmark_locks_rankings_before_accessing_reference(tmp_path, monkeypatch):
-    from evals.selection import contender_audit as audit
+@pytest.mark.parametrize("source", ["development", "audit_trips"])
+def test_visual_audit_rejects_reused_city_contributors(monkeypatch, source):
+    trip = next(iter(visual_audit.manifest().values()))
+    old = {"city": {"credit": trip["credit"], "collection": "other"}}
+    monkeypatch.setattr(editor_albums, source, lambda: old)
+    with pytest.raises(ValueError, match="contributor"):
+        visual_audit.manifest()
 
-    trips = {"z017": [SimpleNamespace(image_id=key) for key in IDS]}
+
+def test_visual_audit_rejects_reused_collections_and_source_rows(monkeypatch):
+    trip = next(iter(visual_audit.manifest().values()))
+    with monkeypatch.context() as patch:
+        patch.setattr(visual_audit, "BLIND", {"city": ("old", trip["collection"])})
+        with pytest.raises(ValueError, match="collection"):
+            visual_audit.manifest()
+    earlier = supplement.manifest()
+    next(iter(earlier.values()))["rows"][0] = trip["rows"][0]
+    monkeypatch.setattr(supplement, "manifest", lambda: earlier)
+    with pytest.raises(ValueError, match="source rows"):
+        visual_audit.manifest()
+
+
+@pytest.mark.parametrize(
+    "audit, key", [(contender_audit, "z017"), (visual_audit, "z033")]
+)
+def test_new_benchmark_locks_rankings_before_accessing_reference(
+    tmp_path, monkeypatch, audit, key
+):
+    trips = {key: [SimpleNamespace(image_id=photo) for photo in IDS]}
     events = []
     monkeypatch.setattr(audit, "manifest", lambda: {})
     monkeypatch.setattr(editor, "load_trips", lambda _: trips)
@@ -510,14 +572,14 @@ def test_new_benchmark_locks_rankings_before_accessing_reference(tmp_path, monke
     def rank(*_):
         events.append("all ranked")
         return {
-            audit.BASELINE: {"z017": IDS[::-1]},
-            audit.CANDIDATE: {"z017": IDS},
-            audit.CONTROL: {"z017": IDS[::-1]},
+            audit.BASELINE: {key: IDS[::-1]},
+            audit.CANDIDATE: {key: IDS},
+            audit.CONTROL: {key: IDS[::-1]},
         }
 
     def reveal():
         assert events == ["all ranked"]
-        return {"z017": {"primary": list(range(1, 11))}}
+        return {key: {"primary": list(range(1, 11))}}
 
     monkeypatch.setattr(audit, "orders", rank)
     monkeypatch.setattr(audit, "answers", reveal)

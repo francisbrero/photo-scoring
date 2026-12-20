@@ -70,7 +70,16 @@ def development(
     root = expansion_albums.EXPANSION
     extra = expansion_albums.folders(root, expansion_albums.manifest())
     added = supplement.manifest() if extra_training else {}
-    added_folds = supplement.folds(added)
+    validation = old.keys() | extra.keys()
+    if (
+        validation != supplement.VALIDATION_FOLDS.keys()
+        or not old.keys().isdisjoint(extra)
+        or not validation.isdisjoint(added)
+    ):
+        raise ValueError(
+            "Expected the frozen validation trips and separate training trips."
+        )
+    folds = supplement.VALIDATION_FOLDS | supplement.folds(added)
     trips = editor.load_trips(old | extra | expansion_albums.folders(root, added))
     repeats = json.loads(Path(__file__).with_name("editor-repeat.json").read_text())
     edits = {
@@ -88,7 +97,8 @@ def development(
     original = Cache(editor_albums.ROOT / "eval.db")
     more = Cache(root / "eval.db")
     samples = {}
-    for i, (name, labels) in enumerate(edits.items()):
+    for name in folds:
+        labels = edits[name]
         ids = sorted(p.image_id for p in trips[name])
         for edit in labels.values():
             editor.reference(ids, edit)
@@ -104,7 +114,7 @@ def development(
             Album.from_cache(*pair),
             labels,
             steps,
-            added_folds.get(name, i % 5),
+            folds[name],
             name in added,
         )
     return samples

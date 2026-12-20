@@ -7,7 +7,15 @@ from pathlib import Path
 from photo_score.storage.cache import Cache
 from photo_score.triage.second_pass import VISUAL_WEIGHTS
 
-from . import contender_audit, editor, expansion, expansion_albums, supplement
+from . import (
+    contender_audit,
+    editor,
+    editor_albums,
+    expansion,
+    expansion_albums,
+    supplement,
+)
+from .albums import BLIND
 from .editor_gallery import album, write_gallery
 from .expansion_albums import EXPANSION
 from .ranking import rank_collections
@@ -23,25 +31,37 @@ MODEL = VISUAL_WEIGHTS
 def manifest() -> dict:
     file = Path(__file__).with_name("visual-trips.json")
     rows = json.loads(file.read_text(encoding="utf-8"))
+    names = {f"z{i:03}" for i in range(33, 33 + len(rows))}
+    if not 0 < len(rows) <= 16 or names != rows.keys():
+        raise ValueError("Invalid reserve albums for the visual experiment.")
+
+    development = expansion_albums.manifest() | supplement.manifest()
     earlier = (
-        expansion_albums.manifest()
+        editor_albums.development()
+        | editor_albums.audit_trips()
+        | development
         | expansion_albums.manifest(reserve=True)
         | contender_audit.manifest()
-        | supplement.manifest()
     )
-    prior = {row["credit"] for row in earlier.values()}
-    names = {f"z{i:03}" for i in range(33, 33 + len(rows))}
-    contributors = {row["credit"] for row in rows.values()}
-    regions = {row["region"] for row in rows.values()}
-    if (
-        not 0 < len(rows) <= 16
-        or names != rows.keys()
-        or contributors & prior
-        or len(contributors) != len(rows)
-        or len(regions) != len(rows)
-        or any(int(region[:8], 16) % 5 for region in regions)
-    ):
-        raise ValueError("Invalid reserve albums for the visual experiment.")
+    contributors = {row["credit"] for row in earlier.values()}
+    collections = {row["collection"] for row in earlier.values()}
+    collections.update(digest for _, digest in BLIND.values())
+    indices = {i for row in earlier.values() for i in row.get("rows", ())}
+    # A previous test may share a reserve region with one new contributor.
+    regions = {row["region"] for row in development.values()}
+    for row in rows.values():
+        region = row["region"]
+        if region in regions or int(region[:8], 16) % 5:
+            raise ValueError("Expected distinct reserve regions in this trial.")
+        if row["credit"] in contributors or row["collection"] in collections:
+            raise ValueError("Each visual trip needs a new contributor and collection.")
+        sources = set(row["rows"])
+        if len(row["rows"]) != 100 or len(sources) != 100 or sources & indices:
+            raise ValueError("Each visual trip needs 100 distinct, unused source rows.")
+        regions.add(region)
+        contributors.add(row["credit"])
+        collections.add(row["collection"])
+        indices.update(sources)
     return rows
 
 
@@ -85,6 +105,7 @@ def run(
     report: bool = False,
 ) -> dict:
     trips = editor.load_trips(expansion_albums.folders(root, manifest()))
+    ranked = orders(root, model, trips)
     edits = answers()
     if trips.keys() != edits.keys() or any(
         set(row) != {"primary"} for row in edits.values()
@@ -92,7 +113,6 @@ def run(
         raise ValueError("Each test trip needs a single frozen reference.")
     ids = {k: [r.image_id for r in photos] for k, photos in trips.items()}
     picks = {k: editor.reference(ids[k], row["primary"]) for k, row in edits.items()}
-    ranked = orders(root, model, trips)
     scores = {
         label: expansion.evaluate(ids, rows, edits)["primary"]
         for label, rows in ranked.items()
