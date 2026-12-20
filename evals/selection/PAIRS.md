@@ -10,3 +10,18 @@ A [general-purpose vision model](LEARNING.md#can-a-local-language-model-settle-c
 - Use the first 24 additional training albums after the original 142 to check the procedure. Record agreement under swapping, answer format and preference for the chosen picture when one of the two received more votes. Use both original votes for the first five or the first ten as appropriate. These checks are descriptive. Carry a comparison to the 142 trips only if the output is valid A or B at least 95% of the time, the preferred photo stays the same at least 70% of the time and the model favors the photo with more votes more often than chance on the pilot.
 - For each photograph take the average of `tanh(difference / 4)` over its three opponents. Also try the closest pairing alone. Standardize within the window, add 0.05, 0.125, 0.25 or 0.5 times that correction to the respective original estimate and keep other estimates unchanged. Reapply the same scene penalties. This gives eight comparisons at each budget. For the opening, change only the estimate used through place five. Keep the 30 photographs unchanged. For coverage leave the first 15 untouched.
 - Keep the [decision criteria](ALTERNATIVES.md#how-to-check-a-candidate) including exact identities, both reference sets and the fixed review budget. No model or adapter from this experiment is required by the app. A new prospective test would still require an eligible candidate and a separate, frozen plan.
+
+## Pilot on 24 training albums
+
+The model kept the same preference after swapping on **1,442 of 1,656 pairs (87.1%)**. It passed the three checks for both windows. The original ranking was a stronger guide than the model when the two editors gave one photo more votes. The next comparison tests the model as a small adjustment to that ranking.
+
+| Comparison | Valid responses | Same photo after swap | Different votes | Model wins | Model ties | Earlier rank wins |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| First 16 | 1,152/1,152 | 507/576 | 288 | 173 | 1 | 220 |
+| Positions 16–45 | 2,160/2,160 | 935/1,080 | 298 | 171 | 2 | 215 |
+
+The validity check uses the highest logit over the full vocabulary. Stability requires strictly opposite signs for the two margins. Count a tie after subtracting the reversed margin as half a win against the reference. These are comparisons among candidates at different ranks, with repeated photos. They do not measure shortlist recall.
+
+We ran the model locally in bfloat16 with the adapter merged into 186 projections. After upright resizing to about 74,000 pixels per image, we checked the input IDs, mask and grid against the original processor on twelve pairs. The largest pixel difference was below 0.000001. Evaluating each image alone introduced small numerical changes that sometimes grew across layers. We encoded each pair together and checked that a reversed pass gave the same visual tokens in reverse image order. Evaluating the language model in groups of four or eight layers to save memory gave identical final vectors on the twelve probe prompts.
+
+Run `uv run --offline --frozen python -m evals.selection.pair_pilot` to reproduce the decision without photos or models. Each [saved record](pair-pilot.json) contains the two photo numbers in digest order starting at one, the A minus B logit difference for each presentation, and a mask with one bit per valid response. The three rounds use different opponents. Only the original two votes in the [training edits](training-edits.json) decide which photo received more votes.
