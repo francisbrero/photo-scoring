@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from collections.abc import Callable
 from itertools import combinations_with_replacement
 from pathlib import Path
 
@@ -45,7 +46,9 @@ def readout(x: np.ndarray, y: np.ndarray) -> np.ndarray:
     )
 
 
-def order(album: Album, original: list[str], estimates: np.ndarray) -> list[str]:
+def order(
+    album: Album, original: list[str], estimates: np.ndarray, *, protect: bool = False
+) -> list[str]:
     """Reorder a fixed prefix, resolving ties by the hash of each file."""
     if len(original) != 100 or sorted(original) != album.ids:
         raise ValueError("Expected the complete ranking for this 100-frame album.")
@@ -58,6 +61,8 @@ def order(album: Album, original: list[str], estimates: np.ndarray) -> list[str]
     covered = np.zeros(100)
     nearest = np.zeros(100)
     shared = np.zeros(100)
+    previous = np.isin(album.ids, original[:5])
+    repeated = np.zeros(100, dtype=bool)
     for position in range(1, 16):
         score = (first if position <= 5 else rest).copy()
         score -= (0.25 if position <= 5 else 0.4) * covered ** (1 / 1.5)
@@ -68,10 +73,15 @@ def order(album: Album, original: list[str], estimates: np.ndarray) -> list[str]
             score -= 6 * np.clip(
                 np.maximum(shared - 0.85, nearest - 0.86) / 0.075, 0, 1
             )
+            if protect:
+                score[repeated] -= 6
         pick = max(candidates, key=score.__getitem__)
         candidates.remove(pick)
         chosen.append(album.ids[pick])
         joint = (pooled[pick] + vision[pick]) / 2
+        if protect and position < 5:
+            similar = (joint > 0.80) | (vision[pick] > 0.80)
+            repeated |= similar & ~(previous[pick] & previous)
         covered += np.maximum((joint - 0.70) / 0.30, 0) ** 1.5
         nearest = np.maximum(nearest, vision[pick])
         shared = np.maximum(shared, joint)
@@ -82,15 +92,18 @@ def fit(
     data: dict[str, Example],
     fields: dict[frozenset[int], Projection],
     votes: dict[str, np.ndarray],
-    holdout: int,
+    holdout: int | None,
+    *,
+    learn: Callable[[np.ndarray, np.ndarray], np.ndarray] = readout,
 ) -> np.ndarray:
-    train = fit_contenders.training_items(data, {holdout})
+    excluded = {holdout} if holdout is not None else set()
+    train = fit_contenders.training_items(data, excluded)
     rows = []
     for key, sample in train.items():
         # Both the outer fold and the training example's fold stay out of this fit.
-        projection = fields[frozenset((holdout, sample.fold))]
+        projection = fields[frozenset(excluded | {sample.fold})]
         rows.append(projection.features(sample, fit_visual.vectors(key, sample)))
-    return readout(np.stack(rows), np.stack([votes[k] for k in train]))
+    return learn(np.stack(rows), np.stack([votes[k] for k in train]))
 
 
 def validate(
