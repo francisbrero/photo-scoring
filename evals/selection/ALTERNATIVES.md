@@ -71,3 +71,18 @@ The measurements of color, contrast, layout and detail did little to distinguish
 1. Use the whole image at 196 by 196 after correcting orientation. Compute image vectors and summaries of the 14 by 14 grid after blocks 4, 8, 10 and 12 and after final normalization. Keep the final grid to test predictions that depend on the layout of the photograph. Verify the encoder numerically against the published checkpoint.
 2. Compare corrections from the whole-frame summaries with predictions that can also use the grid. Check the five- and ten-slot counts when only the first 30 change order. Separately, keep the first 15 fixed and try changing the next 15. Use only development measurements to decide whether to test further.
 3. Keep the experiment out of the installation. Any additional model would require evidence on a prospective test and its own optional download.
+
+### Results on the same 142 development trips
+
+None of the changes qualified. With 30 slots, the strongest neural adjustment gained **36 choices and displaced 33**. Giving the network a grid of local features as well as a summary of the photograph brought the best observed result back to 2,410. The extra detail did little to distinguish the exact choices.
+
+| Adjustment | Settings per column | Best five / 1,420 | Ten with that opening | Best 30 / 2,840 | First and repeat in 30 | Edits at nine | Trips at nine twice |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Scene coverage | 1 | 657 | 1,419 | 2,410 | 1,216 + 1,194 | 155 | 53 |
+| Linear corrections | 240 | 669 | 1,425 | 2,412 | 1,214 + 1,198 | 155 | 55 |
+| Network using whole-frame summaries | 24 | 668 | 1,431 | 2,413 | 1,217 + 1,196 | 156 | 53 |
+| Network with summaries and a grid | 24 | 667 | 1,431 | 2,410 | 1,215 + 1,195 | 153 | 53 |
+
+The two experiments in each row are separate. At five we adjusted the [678-match opening](#what-the-alternative-model-measures). At 30 we kept the released first fifteen fixed. The table shows the largest match count at each target, breaking ties at 30 by edits reaching nine. The 2,413 total came from 207 replacements. Its changes by fold were −1, −2, +5, +1 and 0. The best grid result made 106 replacements with 21 gains and 21 losses.
+
+We verified the encoder on six development photos. All fifteen summary vectors and each of the 201 tokens per photo had cosine similarity above 0.99999 with the reference implementation. The compact eight-bit patch representation retained a minimum cosine of 0.99997. Each of the 43,000 images produced 31 summaries, including different ways of weighting regions of the photo. The linear comparison used individual summaries and nine combinations. The networks learned a correction to predicted inclusion at five, ten and thirty, plus inclusion in the two original ten-photo edits. Both versions averaged three initializations in each fold. One also used four attention heads over a seven-by-seven grid, with two-by-two pooling of the original patches. No extra model is installed by the app.
