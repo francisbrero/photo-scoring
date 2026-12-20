@@ -66,3 +66,5 @@ uv run --offline --frozen --with scipy==1.17.1 python -m evals.selection.reliabi
 VECLIB_MAXIMUM_THREADS=1 uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.fit_visual --validation-orders build/validation-orders.json
 uv run --offline --frozen --with scipy==1.17.1 python -m evals.selection.reliability --orders build/validation-orders.json
 ```
+
+With the development albums available locally, add `--gallery build/recall-lab/editor/AGREEMENT.html` to the first command. In that private file, choose **View 7 shared misses** at 30%. Use the arrow keys to step through the seven photographs and **Open this trip** to see a photo alongside the other selections. Switching between all twelve AI edits changes which photos count as matches. The app order stays fixed.

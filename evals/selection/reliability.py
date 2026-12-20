@@ -120,7 +120,51 @@ def run(orders: Path = ORDERS) -> dict:
     return {"summary": summary, "trips": trips}
 
 
+def gallery(destination: Path, orders: Path = ORDERS) -> None:
+    """Make an offline visual check using the exact same numbered cells."""
+    from . import editor, editor_gallery, expansion_albums
+
+    panels = json.loads(EDITS.read_text(encoding="utf-8"))
+    ranks = json.loads(orders.read_text(encoding="utf-8"))
+    manifest = expansion_albums.manifest()
+    folders = expansion_albums.folders(
+        expansion_albums.EXPANSION, {k: manifest[k] for k in sample()}
+    )
+    albums = []
+    for key, frames in editor.load_trips(folders).items():
+        ids = sorted(p.image_id for p in frames)
+        _check(ranks[key], 100)
+        panel = panels[key]
+        if len(panel) != 12:
+            raise ValueError("Expected twelve independent edits.")
+        for edit in panel:
+            _check(edit, 30)
+        item = editor_gallery.album(
+            key,
+            frames,
+            editor.reference(ids, panel[0][:10]),
+            {"SigLIP + Qwen · Withheld folds": [ids[i - 1] for i in ranks[key]]},
+            preview_size=400,
+        )
+        item["panel"] = [[i - 1 for i in edit[:10]] for edit in panel]
+        albums.append(item)
+    editor_gallery.write_gallery(
+        destination,
+        albums,
+        "Development study. Twelve independent AI edits per album, all in the "
+        "same photo order. Every app ranking was fitted without this album’s "
+        "fold. The edit selector changes only the reference.",
+    )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--orders", type=Path, default=ORDERS)
-    print(json.dumps(run(parser.parse_args().orders), indent=2))
+    parser.add_argument(
+        "--gallery", type=Path, help="Embed local previews in a new HTML file."
+    )
+    args = parser.parse_args()
+    result = run(args.orders)
+    if args.gallery:
+        gallery(args.gallery, args.orders)
+    print(json.dumps(result, indent=2))

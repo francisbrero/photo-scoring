@@ -121,3 +121,33 @@ def test_validation_exports_only_out_of_fold_display_positions(tmp_path, monkeyp
     for k, order in numbered.items():
         expected = list(range(100, 0, -1))
         assert order == expected[int(k) :] + expected[: int(k)]
+
+
+def test_gallery_aligns_edits_and_ranks_without_embedding_full_answers(
+    tmp_path, monkeypatch
+):
+    from evals.selection import editor, editor_gallery
+
+    frames = [
+        SimpleNamespace(image_id=f"id-{i:03d}", filename=f"file-{i}.jpg")
+        for i in range(100, 0, -1)
+    ]
+    monkeypatch.setattr(
+        editor, "load_trips", lambda folders: {k: frames for k in folders}
+    )
+    monkeypatch.setattr(editor_gallery, "_preview", lambda photo, size: "preview")
+    file = tmp_path / "study.html"
+    reliability.gallery(file)
+    encoded = file.read_text().split("const data=", 1)[1].split(";\n", 1)[0]
+    albums = json.loads(encoded)["albums"]
+    panels = json.loads(reliability.EDITS.read_text())
+    ranks = json.loads(reliability.ORDERS.read_text())
+    assert [a["name"] for a in albums] == reliability.sample()
+    for album in albums:
+        key = album["name"]
+        assert album["files"][0] == "file-1.jpg"
+        assert album["panel"] == [[i - 1 for i in row[:10]] for row in panels[key]]
+        assert album["picks"] == album["panel"][0]
+        assert list(album["orders"].values()) == [[i - 1 for i in ranks[key]]]
+    with pytest.raises(FileExistsError):
+        reliability.gallery(file)

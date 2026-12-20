@@ -101,6 +101,7 @@
     </div>
     <p id="status"></p>
     <p id="summary" aria-live="polite" hidden></p>
+    <p id="panel" hidden></p>
     <div id="agreement" class="row" hidden>
       <p id="sharedCount"></p>
       <button id="inspect">View shared misses</button>
@@ -145,7 +146,11 @@
     const el=id=>document.getElementById(id);
     const set=(id,value)=>{el(id).textContent=value};
     const percent=v=>Number((100*v).toFixed(1))+'%';
-    const hasRepeats=data.albums.every(a=>a.repeats);
+    const hasPanel=data.albums.every(a=>a.panel);
+    const hasRepeats=hasPanel||data.albums.every(a=>a.repeats);
+    if(hasPanel){
+      el('reviewer').replaceChildren(...data.albums[0].panel.map((_,i)=>new Option('Blind edit '+(i+1),i)));
+    }
     el('reviewerSelect').hidden=!hasRepeats;
     el('albums').classList.toggle('many',!data.replay&&data.albums.length>=16);
     el('compare').hidden=!data.replay;
@@ -157,13 +162,17 @@
     }
     function targets(a){
       const key=el('reviewer').value;
+      if(hasPanel)return a.panel[Number(key)];
       return !hasRepeats||key==='primary'?a.picks:a.repeats[key];
+    }
+    function edits(a){
+      return a.panel||[a.picks,...Object.values(a.repeats)];
     }
     function votes(a,i){
       if(!hasRepeats)return '';
-      const lists=[a.picks,...Object.values(a.repeats)];
+      const lists=edits(a);
       const n=lists.filter(row=>row.includes(i)).length;
-      return '  ·  '+n+' of 3 editors chose this frame';
+      return '  ·  '+n+' of '+lists.length+' editors chose this frame';
     }
     let album, budget=30, selected='', viewing=[], position=0;
     set('note',data.note);
@@ -248,6 +257,7 @@
       if(!hasRepeats&&!data.replay)return;
       if(data.replay)compare();
       let total=0,hits=0,passed=0,topFive=0,sharedCount=0;
+      let comparisons=0, panelHits=0, panelPassed=0;
       const missed=[];
       for(const a of data.albums){
         const order=a.orders[selected], picks=targets(a);
@@ -257,9 +267,18 @@
         total+=picks.length;
         passed+=Number(found>=Math.ceil(picks.length*.9));
         topFive+=picks.slice(0,5).filter(k=>first.includes(k)).length;
+        if(hasPanel){
+          for(const row of a.panel){
+            const count=row.filter(i=>first.includes(i)).length;
+            comparisons++;
+            panelHits+=count;
+            panelPassed+=Number(count>=9);
+          }
+        }
         if(hasRepeats){
+          const lists=edits(a);
           for(const index of a.picks){
-            if(!a.repeats.same.includes(index)||!a.repeats.shuffled.includes(index))continue;
+            if(!lists.every(row=>row.includes(index)))continue;
             sharedCount++;
             if(!first.includes(index))missed.push({trip:a,index,shared:true});
           }
@@ -270,10 +289,16 @@
       const pass=budget>30?'Over the review limit':passed+' of '+all+' trips met both goals';
       el('summary').hidden=false;
       set('summary','All trips at '+budget+'% review · '+hits+' of '+total+' found ('+Number((100*hits/total).toFixed(2))+'%)'+subset+' · '+pass);
+      if(hasPanel){
+        el('panel').hidden=false;
+        const label=budget>30?'Over the review limit':panelPassed+' of '+comparisons+' edits reached nine';
+        set('panel','All '+album.panel.length+' edits per trip · '+panelHits+' of '+comparisons*10+' found ('+percent(panelHits/(comparisons*10))+') · '+label);
+      }
       if(hasRepeats){
         set('editorName',el('reviewer').selectedOptions[0].text+' · AI picks');
         el('agreement').hidden=!sharedCount;
-        set('sharedCount','Of the '+sharedCount+' photos all three editors chose, the app found '+(sharedCount-missed.length)+'.');
+        const group=hasPanel?album.panel.length:'three';
+        set('sharedCount','Of the '+sharedCount+' photos all '+group+' editors chose, the app found '+(sharedCount-missed.length)+'.');
         el('inspect').hidden=!missed.length;
         set('inspect','View '+missed.length+' shared '+(missed.length===1?'miss':'misses'));
         el('inspect').onclick=()=>{viewing=missed;show(0)};
@@ -302,7 +327,7 @@
       const ranks=picks.map(k=>order.indexOf(k)+1).sort((a,b)=>a-b);
       const hits=ranks.filter(i=>i<=n).length;
       const needed=ranks[Math.ceil(picks.length*.9)-1];
-      set('title',album.name+' · Travel edits');
+      set('title',album.name+(hasPanel?' · Development edits':' · Travel edits'));
       el('albums').replaceChildren();
       if(data.replay)navigate();
       else if(data.albums.length>1)for(const a of data.albums)control('albums',a.name,a===album,()=>choose(a));
@@ -332,7 +357,7 @@
           tag.textContent=reference?(found?'Found':'Missed'):'App #'+rank;
           const line=document.createElement('span');
           const name=document.createElement('small');
-          name.textContent=album.files[id];
+          name.textContent=hasPanel?album.panel.filter(row=>row.includes(id)).length+' / '+album.panel.length+' votes':album.files[id];
           const badge=document.createElement('strong');
           badge.textContent=reference?'App #'+rank:pick?'AI pick #'+pick:'';
           line.append(name,badge);
