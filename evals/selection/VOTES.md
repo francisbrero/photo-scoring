@@ -37,3 +37,20 @@ Replay the [positions on the 142 trips](vote-pilot-orders.json) without the phot
 ```sh
 uv run --offline --frozen python -m evals.selection.validation_screen --paired evals/selection/vote-pilot-orders.json
 ```
+
+## What independent editors recover
+
+The [576 additional edits](more-edits.json) were frozen before comparison. Six fresh assistant contexts each edited 96 albums, seeing only two numbered sheets per album. Each editor chose the first ten before adding twenty alternatives. The first and third edits saw the same order. The second and fourth used different shuffles. The table counts exact photographs. In the last two columns, the first number uses the left editor’s ten as the reference and the right editor’s 30 as the shortlist. The second number reverses those roles.
+
+| Edits | Shared in 5 of 1,440 | Shared in 10 of 2,880 | Shared in 30 of 8,640 | Found in 30 of 2,880 | Trips at nine of 288 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First and second | 874 | 1,766 | 6,311 | 2,608 / 2,622 | 215 / 221 |
+| First and third | 973 | 1,937 | 6,531 | 2,718 / 2,717 | 259 / 251 |
+| First and fourth | 872 | 1,774 | 6,241 | 2,595 / 2,619 | 214 / 219 |
+| Second and third | 830 | 1,719 | 6,161 | 2,597 / 2,593 | 208 / 216 |
+| Second and fourth | 869 | 1,756 | 6,198 | 2,596 / 2,600 | 211 / 212 |
+| Third and fourth | 886 | 1,730 | 6,253 | 2,609 / 2,605 | 210 / 221 |
+
+With the same layout the two directions together recovered 5,435/5,760 (94.36%). The other five pairings together recovered 26,044/28,800 (90.43%). The per-trip rule is harder. The first comparison reached nine for 510/576 edits (88.54%), the other comparisons for 2,147/2,880 (74.55%). The same albums and some answers enter several comparisons. Order and editor both vary, so these numbers alone cannot isolate a layout effect.
+
+Run `uv run --offline --frozen python -m evals.selection.votes` to reproduce these counts. There is no app prediction in this table. It compares independent applications of the same travel brief.
