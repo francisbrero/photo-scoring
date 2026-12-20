@@ -27,6 +27,8 @@ We still need to recover more exact frames and to improve the first five. The tw
 - For a change to the first 30, require at least 2,467 of 2,840 exact matches (up 57), at least 155 edits reaching nine, at least 53 trips reaching nine on both edits and improvement in exact hits on each reference. Retain the five- and ten-slot counts or improve them.
 - Use only a qualifying candidate in another prospective trial. Commit the method and sampling procedure before acquiring new test photographs. The 91 test trips so far are reserved for reporting. Do not select a candidate using them.
 
+The [next development comparison](../../evals/selection/ALTERNATIVES.md) reached 679 at five and 2,414 at 30 with different candidates. Neither qualifies. The [validation script](../../evals/selection/validation_screen.py) checks both decisions against the same 142 trips and both original edits without needing photos or models.
+
 ## What remains after 0.6.5
 
 A [five-edit check](../../evals/selection/COMPLETION.md#do-the-five-edits-fit-in-30-slots) found that the first 15 suggestions left enough slots for every edit to reach nine on all 141 development trips with five references. The app achieved that on 21 trips. At least 130 misses with support from at most one of three additional editors must be recovered for both original edits to pass on every trip.

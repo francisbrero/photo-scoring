@@ -33,9 +33,10 @@ def repeat_edits(
 
 def _check(cells: list[int], size: int) -> None:
     if (
-        len(cells) != size
-        or len(set(cells)) != size
+        not isinstance(cells, list)
+        or len(cells) != size
         or any(type(i) is not int or not 1 <= i <= 100 for i in cells)
+        or len(set(cells)) != size
     ):
         raise ValueError(f"Expected {size} distinct positions from 1 to 100.")
 
