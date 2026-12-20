@@ -96,7 +96,7 @@ cmp build/coverage-results.json evals/selection/coverage-results.json
 
 Open `START.html` inside `coverage-test`. In **Check my picks** choose the batch’s **Photos** folder and **AI picks** reference folder, **Rank each folder separately**, **Travel editor · Scene coverage** and **Top 30%**. Leave burst grouping off. The guide includes the CLI equivalent. After the initial offline analysis, the packaged app and CLI independently replayed the saved features. We checked all 5,400 review positions across four methods, three references and fifteen trips. We compared the desktop order, CLI selection links, exact counts and the CLI’s ninth ranks against the frozen trial.
 
-### Run the sample in Photo Scorer 0.6.9
+### Running the installed sample
 
 After verifying the public photos above, install the example once. The command creates `~/.photo_score/examples/travel-15` with author credits and three sets of independent choices. It refuses to overwrite an existing sample. The app and CLI can also open the `coverage-test` folder directly.
 
@@ -109,6 +109,10 @@ Choose **Check my picks → Load sample trips → First AI edit**. Check **Trave
 We checked 1,500 originals and 450 copies by content. With saved measurements, the packaged Mac app showed every expected file in order and the CLI exported exactly the same files across 1,350 review slots. All 45 trip counts and the CLI ranks of the ninth choices matched. The first edit found 126/150 in 30 slots per trip, with 8 of 15 trips reaching nine. The second and shuffled edits each found 131, with 10 and 9 trips reaching nine respectively. Repeating this test checks the software. These trips remain excluded from fitting and model selection.
 
 In 0.6.10, the counts above the folders separate the overall match rate from the number of folders that reach 90% within budget. The first trip scored 9/10. Use **Next folder below 90%** to inspect the seven shortfalls. We verified all seven jumps, all 1,350 previews and all three exported CLI summaries against the same references. A synthetic pair of trips scoring 10/10 and 8/10 checks that a 90% average cannot make the second trip pass.
+
+We also extracted the 0.6.10 Mac ZIP into a separate directory and started with an empty database, the sample and the installed local models. On one Apple M4 Pro, **Start Triage** took 368 seconds to show the first results. **Use saved reviews** took 4.69 and 4.70 seconds on the other two edits. Each measurement starts at the button click and ends when the folder results appear. Download and setup times are excluded.
+
+The cold run reproduced all 6,000 saved responses byte for byte. There were 1,500 each for Apple Vision scene features, SigLIP, Qwen Vision and the combined scene encoders. The earlier comparison also stored 1,500 standalone Apple aesthetic ratings. Scene coverage does not use them. The CLI repeated all three edits from a copy of the clean run’s database. It matched every selection, keeper count and ninth-pick rank without recomputing a response.
 
 ## Replaying all 91 trips
 
