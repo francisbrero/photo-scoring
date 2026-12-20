@@ -38,6 +38,12 @@ def validate(rows: dict[str, dict]) -> None:
         | contender_audit.manifest()
         | visual_audit.manifest()
     )
+    validate_sources(rows, prior)
+    supplement.folds(rows)  # Reject reserve regions before reading any image.
+
+
+def validate_sources(rows: dict[str, dict], prior: dict[str, dict]) -> None:
+    """Keep the 90-day training and test samples disjoint by owner and photo."""
     credits = {row["credit"] for row in prior.values()}
     digests = {row["collection"] for row in prior.values()}
     digests.update(digest for _, digest in BLIND.values())
@@ -61,7 +67,6 @@ def validate(rows: dict[str, dict]) -> None:
         credits.add(row["credit"])
         digests.add(row["collection"])
         indices.update(row["rows"])
-    supplement.folds(rows)  # Reject reserve regions before reading any image.
 
 
 def training(count: int | None = None) -> tuple[dict, dict]:
