@@ -203,6 +203,29 @@ def test_gallery_embeds_only_previews_and_exact_frame_positions(tmp_path, monkey
         repeats={"same": ["key-b"], "shuffled": ["key-a"]},
     )
     assert alternatives == result | {"repeats": {"same": [1], "shuffled": [0]}}
+    panel = gallery.album(
+        "Example",
+        frames[::-1],
+        ["key-a"],
+        {"Example method": ["key-b", "key-a"]},
+        panel=[["key-a"], ["key-b"], ["key-b"]],
+    )
+    assert panel == result | {"panel": [[0], [1], [1]]}
+    for invalid in (
+        [],
+        [["key-a"]],
+        [["key-b"], ["key-a"]],
+        [["key-a"], []],
+        [["key-a"], ["key-c"]],
+    ):
+        with pytest.raises(ValueError, match="panel"):
+            gallery.album(
+                "Example",
+                frames,
+                ["key-a"],
+                {"Example method": ["key-a", "key-b"]},
+                panel=invalid,
+            )
     with pytest.raises(ValueError, match="Both repeat editors"):
         gallery.album(
             "Example",

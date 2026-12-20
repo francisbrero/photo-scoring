@@ -139,14 +139,15 @@ def gallery(destination: Path, orders: Path = ORDERS) -> None:
             raise ValueError("Expected twelve independent edits.")
         for edit in panel:
             _check(edit, 30)
+        choices = [editor.reference(ids, edit[:10]) for edit in panel]
         item = editor_gallery.album(
             key,
             frames,
-            editor.reference(ids, panel[0][:10]),
-            {"SigLIP + Qwen · Withheld folds": [ids[i - 1] for i in ranks[key]]},
+            choices[0],
+            {"SigLIP + Qwen · Development": [ids[i - 1] for i in ranks[key]]},
+            panel=choices,
             preview_size=400,
         )
-        item["panel"] = [[i - 1 for i in edit[:10]] for edit in panel]
         albums.append(item)
     editor_gallery.write_gallery(
         destination,

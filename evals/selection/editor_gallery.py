@@ -34,6 +34,7 @@ def album(
     rankings: dict[str, list[str]],
     *,
     repeats: dict[str, list[str]] | None = None,
+    panel: list[list[str]] | None = None,
     preview_size: int = 580,
 ) -> dict:
     """Replace identifiers with local indices before embedding any data."""
@@ -58,6 +59,20 @@ def album(
             for method, order in rankings.items()
         },
     }
+    if panel is not None:
+        if (
+            repeats is not None
+            or len(panel) < 2
+            or panel[0] != picks
+            or any(
+                len(row) != len(picks)
+                or len(set(row)) != len(row)
+                or not set(row) <= indexes.keys()
+                for row in panel
+            )
+        ):
+            raise ValueError("A panel must start with the first edit and use one size.")
+        item["panel"] = [[indexes[key] for key in row] for row in panel]
     if repeats is not None:
         if repeats.keys() != {"same", "shuffled"} or any(
             len(row) != len(picks)

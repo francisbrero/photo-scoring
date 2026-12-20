@@ -254,10 +254,10 @@
       }));
     }
     function summarize(){
-      if(!hasRepeats&&!data.replay)return;
+      if(!hasRepeats&&!data.replay&&data.albums.length>1)return;
       if(data.replay)compare();
-      let total=0,hits=0,passed=0,topFive=0,sharedCount=0;
-      let comparisons=0, panelHits=0, panelPassed=0;
+      let total=0,hits=0,passed=0,top=0,topTotal=0,sharedCount=0;
+      let comparisons=0, panelHits=0, panelTotal=0, panelPassed=0;
       const missed=[];
       for(const a of data.albums){
         const order=a.orders[selected], picks=targets(a);
@@ -266,13 +266,16 @@
         hits+=found;
         total+=picks.length;
         passed+=Number(found>=Math.ceil(picks.length*.9));
-        topFive+=picks.slice(0,5).filter(k=>first.includes(k)).length;
+        const strongest=picks.slice(0,first.length);
+        top+=strongest.filter(k=>first.includes(k)).length;
+        topTotal+=strongest.length;
         if(hasPanel){
           for(const row of a.panel){
             const count=row.filter(i=>first.includes(i)).length;
             comparisons++;
             panelHits+=count;
-            panelPassed+=Number(count>=9);
+            panelTotal+=row.length;
+            panelPassed+=Number(count>=Math.ceil(row.length*.9));
           }
         }
         if(hasRepeats){
@@ -285,14 +288,14 @@
         }
       }
       const all=data.albums.length;
-      const subset=budget===5?' · '+topFive+' of '+(all*5)+' strongest picks found':'';
+      const subset=topTotal<total?top+' of '+topTotal+' strongest picks found':'';
       const pass=budget>30?'Over the review limit':passed+' of '+all+' trips met both goals';
-      el('summary').hidden=false;
-      set('summary','All trips at '+budget+'% review · '+hits+' of '+total+' found ('+Number((100*hits/total).toFixed(2))+'%)'+subset+' · '+pass);
+      el('summary').hidden=all===1&&!subset;
+      set('summary',all===1?subset:'All trips at '+budget+'% review · '+hits+' of '+total+' found ('+Number((100*hits/total).toFixed(2))+'%)'+(subset?' · '+subset:'')+' · '+pass);
       if(hasPanel){
         el('panel').hidden=false;
-        const label=budget>30?'Over the review limit':panelPassed+' of '+comparisons+' edits reached nine';
-        set('panel','All '+album.panel.length+' edits per trip · '+panelHits+' of '+comparisons*10+' found ('+percent(panelHits/(comparisons*10))+') · '+label);
+        const label=budget>30?'Over the review limit':panelPassed+' of '+comparisons+' edits reached 90%';
+        set('panel','All '+album.panel.length+' edits'+(all===1?'':' per trip')+' · '+panelHits+' of '+panelTotal+' found ('+percent(panelHits/panelTotal)+') · '+label);
       }
       if(hasRepeats){
         set('editorName',el('reviewer').selectedOptions[0].text+' · AI picks');
@@ -327,7 +330,7 @@
       const ranks=picks.map(k=>order.indexOf(k)+1).sort((a,b)=>a-b);
       const hits=ranks.filter(i=>i<=n).length;
       const needed=ranks[Math.ceil(picks.length*.9)-1];
-      set('title',album.name+(hasPanel?' · Development edits':' · Travel edits'));
+      set('title',album.name+(hasPanel?' · Blind edits':' · Travel edits'));
       el('albums').replaceChildren();
       if(data.replay)navigate();
       else if(data.albums.length>1)for(const a of data.albums)control('albums',a.name,a===album,()=>choose(a));
