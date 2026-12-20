@@ -92,3 +92,98 @@ def tasks(editor: int) -> list[tuple[str, str, int]]:
             rows[0], rows[1] = rows[1], rows[0]
         result.extend(rows)
     return result
+
+
+def verify_from_cache() -> None:
+    """Check all saved group assignments against the four local encoders."""
+    import numpy as np
+
+    from . import fit_coverage as fit
+
+    data = fit.fit_contenders.development()
+    samples = {k: data[k] for k in KEYS}
+    expected = partitions()
+    for key, images in fit.images(samples).items():
+        views = images.views(fit.fit_visual.vectors(key, samples[key]))
+        scores = np.stack([views[i] @ views[i].T for i in (0, 1, 2, 4)])
+        if partition(key, scores) != expected[key]:
+            raise ValueError(f"Different partition for {key}.")
+
+
+def combine(groups: list[int], votes: list[list[int]]) -> list[int]:
+    """Recover 5, 15 and 30 photos from successive levels of support."""
+    repeatability._check(groups, 100)
+    if not isinstance(votes, list) or len(votes) != 5:
+        raise ValueError("Expected five groups of twenty.")
+    for row in votes:
+        repeatability._check(row, 6)
+        if max(row) > 20:
+            raise ValueError("Group positions run from 1 to 20.")
+    return [
+        groups[20 * i + index - 1]
+        for lo, hi in ((0, 1), (1, 3), (3, 6))
+        for i, row in enumerate(votes)
+        for index in row[lo:hi]
+    ]
+
+
+def selections() -> dict:
+    file = Path(__file__).with_name("group-edits.json")
+    data = json.loads(file.read_text(encoding="utf-8"))
+    parts = partitions()
+    if data.keys() != parts.keys() or any(
+        set(row) != set(METHODS) for row in data.values()
+    ):
+        raise ValueError("Expected all trips and both sets of judgments.")
+    return {
+        method: {key: combine(parts[key][method], data[key][method]) for key in KEYS}
+        for method in METHODS
+    }
+
+
+def compare() -> dict:
+    """Compare with both original references on the common non-pilot sample."""
+    from . import validation_screen
+
+    references = repeatability.development_edits()
+    control = validation_screen.reference_order()
+    totals = {}
+    for method, ranks in {"release": control, **selections()}.items():
+        result = {}
+        for n in (5, 15, 30):
+            by_editor = dict.fromkeys(validation_screen.EDITORS, 0)
+            gained = lost = passed = both = 0
+            for key in KEYS:
+                before = set(control[key][:n])
+                proposed = set(ranks[key][:n])
+                passing = 0
+                for name in by_editor:
+                    reference = set(references[key][name][:n])
+                    hits = len(reference & proposed)
+                    by_editor[name] += hits
+                    passing += hits >= 9
+                    gained += len(reference & (proposed - before))
+                    lost += len(reference & (before - proposed))
+                passed += passing
+                both += passing == 2
+            result[n] = dict(
+                hits=sum(by_editor.values()),
+                by_editor=by_editor,
+                gained=gained,
+                lost=lost,
+            )
+            if n == 30:
+                result[n].update(edits_at_nine=passed, trips_both_at_nine=both)
+        totals[method] = result
+    return totals
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verify-from-cache", action="store_true")
+    args = parser.parse_args()
+    if args.verify_from_cache:
+        verify_from_cache()
+    print(json.dumps(compare(), indent=2))
