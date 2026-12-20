@@ -107,3 +107,47 @@ A close view of an animal might distinguish itself on a city tour. Among a hundr
 - Compare four contexts. Average over the full album, or favor its strongest pictures. Separately, average over the visual neighborhood of each picture, or favor the strongest pictures in this neighborhood. For local estimates exclude the frame itself and use the mean of the four existing image similarity matrices divided by 0.04. For the strongest estimates use the preliminary logit for a top-ten choice from the unmodified direct path. Use softmax over frames, adding the two inputs in the combined case.
 - Project the 64 summary values through one learned 64 × 64 matrix initialized at zero. Apply the hyperbolic tangent. Half of the first 32 outputs changes the gain on the original channel from 1 by up to ±0.5. Half of each remaining value is an additive change. Use these adjusted features in both the direct scores and the existing comparisons.
 - Check zero initialization, direct calculation and invariance to shuffling the input. Verify the unchanged fit against saved weights and predictions. Keep the 429 original training trips, folds, exclusions, labels, optimizer, seeds and dropout unchanged. Compare each method and the equal mixture of its predictions with the released estimates. Use the same [checks for five and thirty](#how-to-check-a-candidate), log loss for ten and the number of the 604 unanimous picks recovered. Keep personal photos, extra votes and test trips out of training and model choice.
+
+### Results · 21 December 2026
+
+None of the eight variants improved on the control at five or thirty. The closest at both budgets combined the stronger-neighbor estimate with the released networks. It missed six additional choices at five and five at thirty. It lost four [unanimous](SUPPORT.md) choices without rescuing any. Keep the existing ranking.
+
+The first line uses the released networks inside the experimental opening at five and ten and inside the released ranking at thirty. Each new network uses three starts for each of five folds, for 60 fits across the four changes. The unchanged training run reproduced the earlier weights and predictions exactly. The last two columns report withheld estimates from the 288 additional training trips. Each combination with the control averages the network estimates before ranking.
+
+| Trial | In 5 | Editors at 5 | In 10 | In 30 | Editors at 30 | Edits at nine | Trips twice | Other trips in 5 | Other trips in 30 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Released networks | 678 | 342 + 336 | 1,431 | 2,410 | 1,216 + 1,194 | 155 | 53 | 1,309 | 4,879 |
+| Whole trip | 655 | 331 + 324 | 1,433 | 2,392 | 1,205 + 1,187 | 144 | 50 | 1,292 | 4,867 |
+| Whole trip + control | 660 | 332 + 328 | 1,428 | 2,403 | 1,212 + 1,191 | 151 | 52 | 1,307 | 4,882 |
+| Stronger frames | 659 | 331 + 328 | 1,428 | 2,391 | 1,206 + 1,185 | 148 | 50 | 1,310 | 4,887 |
+| Stronger frames + control | 664 | 334 + 330 | 1,430 | 2,397 | 1,210 + 1,187 | 147 | 51 | 1,310 | 4,890 |
+| Neighbors | 651 | 330 + 321 | 1,425 | 2,389 | 1,200 + 1,189 | 142 | 50 | 1,302 | 4,880 |
+| Neighbors + control | 663 | 336 + 327 | 1,427 | 2,398 | 1,206 + 1,192 | 147 | 51 | 1,308 | 4,881 |
+| Stronger neighbors | 650 | 329 + 321 | 1,428 | 2,385 | 1,200 + 1,185 | 142 | 47 | 1,297 | 4,879 |
+| Stronger neighbors + control | 672 | 340 + 332 | 1,432 | 2,405 | 1,213 + 1,192 | 149 | 52 | 1,310 | 4,879 |
+
+| Log loss at ten | 142 development trips | 288 other training trips |
+| --- | ---: | ---: |
+| Released networks | 0.239583 | 0.235076 |
+| Whole trip | 0.241079 | 0.235030 |
+| Stronger frames | 0.240988 | 0.235692 |
+| Neighbors | 0.242257 | 0.235776 |
+| Stronger neighbors | 0.240827 | 0.236064 |
+
+| Trial | Of 604 unanimous choices | Gained | Displaced |
+| --- | ---: | ---: | ---: |
+| Released networks | 579 | 0 | 0 |
+| Whole trip | 576 | 4 | 7 |
+| Whole trip + control | 576 | 1 | 4 |
+| Stronger frames | 575 | 3 | 7 |
+| Stronger frames + control | 575 | 0 | 4 |
+| Neighbors | 571 | 1 | 9 |
+| Neighbors + control | 575 | 2 | 6 |
+| Stronger neighbors | 573 | 4 | 10 |
+| Stronger neighbors + control | 575 | 0 | 4 |
+
+Recompute the exact-frame checks from the stored positions.
+
+```sh
+uv run --offline --frozen python -m evals.selection.validation_screen --paired evals/selection/modulation-orders.json
+```
