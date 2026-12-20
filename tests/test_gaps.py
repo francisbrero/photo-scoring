@@ -45,6 +45,29 @@ def test_assignment_keeps_all_candidates_and_shuffles_repeats():
     assert counts == {0: 138, 1: 18}
 
 
+def test_frozen_judgments_account_for_every_exact_miss():
+    result = gaps.run()
+    assert result["distinct_misses"] == [289, 96, 31]
+    assert result["missed_selections"] == [346, 108, 35]
+    assert sum(result["missed_selections"]) == 2840 - 2351
+    assert result["missed_strongest"] == [96, 41, 14]
+    assert result["repeat_table"] == [[45, 1, 0], [1, 5, 2], [0, 1, 4]]
+    assert result["same_grade"] == 54
+    assert result["agree_on_presence"] == 57
+    assert result["edits_missing_multiple_stories"] == 91
+    assert result["needed_beyond_substitutions"] == 136
+
+
+def test_gallery_refuses_overwrite_before_reading_any_photos(tmp_path):
+    dest = tmp_path / "review.html"
+    dest.write_text("existing work")
+    with pytest.raises(FileExistsError):
+        gaps.gallery(dest, {}, {}, {})
+    assert dest.read_text() == "existing work"
+    with pytest.raises(ValueError):
+        gaps.gallery(tmp_path / "text.txt", {}, {}, {})
+
+
 def test_miss_in_both_lists_counts_twice_even_for_a_substitute():
     edits = {"a": {"primary": [34, 38], "repeat": [34]}}
     result = gaps.report({"a": [[34, 2, 1, 1, 3], [38, 0, 0, 0, 0]]}, edits)

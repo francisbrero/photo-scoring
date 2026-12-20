@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+  <title>What the shortlist missed · Photo Scorer</title>
+  <style>
+    :root{color-scheme:dark;--line:#39393f;--sub:#bcbbc4;--ink:#f4f3f5;--violet:#c3afff;--gold:#ffbf91}
+    *{box-sizing:border-box}
+    body{margin:0;color:var(--ink);background:#121315;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+    main{max-width:1400px;margin:auto;padding:20px clamp(14px,4vw,48px) 36px}
+    header,nav,footer,.line,.buttons,.filters,.dialogTitle{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    header,nav,footer,.line,.dialogTitle{justify-content:space-between}
+    header{padding-bottom:14px;border-bottom:1px solid var(--line);font-size:14px}
+    header strong{font-size:17px}
+    p,small,header span,footer{margin:0;color:var(--sub)}
+    h1{font-size:clamp(28px,3.8vw,42px);letter-spacing:-.043em;font-weight:650;margin:17px 0 2px}
+    h2{font-size:18px;font-weight:600;letter-spacing:-.02em;margin:0}
+    button,select{cursor:pointer;background:#202125;border:1px solid var(--line);color:var(--ink);font:inherit;border-radius:9px;padding:8px 13px}
+    button:hover,select:hover{border-color:var(--violet)}
+    :focus-visible{outline:3px solid var(--violet);outline-offset:3px}
+    button[aria-pressed=true]{color:#150d29;background:var(--violet);border-color:transparent;font-weight:600}
+    button:disabled{opacity:.55;cursor:default}
+    nav{margin:20px 0 16px}
+    .filters{gap:6px}
+    .buttons button{padding-inline:15px}
+    #position{min-width:76px;text-align:center;font-size:14px}
+    #view{display:grid;grid-template-columns:1fr 1.12fr;gap:24px;padding-top:16px;border-top:1px solid var(--line)}
+    .line{margin-bottom:10px;font-size:14px}
+    #rank{color:var(--gold);font-weight:550}
+    #picture,.thumb,dialog img{background:#090a0d;border-radius:8px;display:block;width:100%;object-fit:contain}
+    #picture{aspect-ratio:1.26}
+    #grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+    .thumb{padding:0;position:relative;overflow:hidden;border:1px solid #25252c;aspect-ratio:1.16}
+    .thumb img{object-fit:contain;display:block;width:100%;height:100%}
+    .thumb span{position:absolute;bottom:0;left:0;padding:1px 5px;background:#08090bce;color:white;font-size:11px;border-top-right-radius:4px}
+    .thumb.near{outline:2px solid var(--violet)}
+    .near span{color:#160e28;background:var(--violet);font-weight:650}
+    #decision{margin:13px 0 3px;color:var(--ink)}
+    #edit,#explain{font-size:14px}
+    #explain{margin-top:11px}
+    footer{border-top:1px solid var(--line);padding-top:13px;margin-top:20px;font-size:13px}
+    dialog{width:min(1290px,96%);padding:16px;background:#18191c;color:var(--ink);border:1px solid var(--line);border-radius:14px}
+    dialog::backdrop{background:#050608db}
+    .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+    dialog img{height:min(64vh,560px)}
+    @media(max-width:940px){#view{grid-template-columns:1fr 1fr;gap:14px}.line small{display:none}.filters button{padding:7px 10px}}
+    @media(max-width:740px){#view,.pair{grid-template-columns:1fr}#view{gap:20px}dialog img{height:31vh}header{gap:4px}.line small{display:block}#grid{gap:5px}.thumb span{font-size:10px}#position{min-width:55px}.buttons{gap:5px}.buttons button{padding-inline:10px}.filters{width:100%}.filters button{flex:1 1 43%}#editFilter{max-width:54%}}
+  </style>
+</head>
+<body>
+  <main>
+    <header><strong>Photo Scorer</strong><span>Development · 142 trips · SigLIP + Qwen</span></header>
+    <h1>What the shortlist missed</h1>
+    <p id="summary"></p>
+    <nav aria-label="Browse missed frames">
+      <div class="filters" id="filters" role="group" aria-label="Story coverage"></div>
+      <select id="editFilter" aria-label="Reference picks">
+        <option value="all">Either editor</option>
+        <option value="both">Both editors</option>
+        <option value="best">Strongest five</option>
+        <option value="double">Checked twice</option>
+      </select>
+      <div class="buttons">
+        <button id="previous" type="button" aria-label="Previous missed photo">←</button>
+        <span id="position" aria-live="polite"></span>
+        <button id="next" type="button" aria-label="Next missed photo">→</button>
+      </div>
+    </nav>
+    <div id="view">
+      <section>
+        <div class="line"><h2>Missed photo</h2><span id="rank"></span></div>
+        <img id="picture" alt="Missed reference photo">
+        <p id="decision"></p>
+        <p id="edit"></p>
+      </section>
+      <section>
+        <div class="line"><h2 id="album"></h2><small>In rank order</small></div>
+        <div id="grid"></div>
+        <p id="explain">Select any thumbnail to compare the two frames. A violet outline marks the closest match named by the first reviewer, when there was one.</p>
+      </section>
+    </div>
+    <footer>
+      <span>Each edit has ten picks. Only exact frames in the first 30 count.</span>
+      <span>Use ← and → to browse. Press Esc to close a comparison.</span>
+    </footer>
+  </main>
+  <dialog aria-labelledby="heading">
+    <div class="dialogTitle"><h2 id="heading"></h2><button id="close" type="button">Close</button></div>
+    <div class="pair"><img id="left" alt="Missed photo"><img id="right" alt="Shortlisted photo"></div>
+    <p id="match"></p>
+  </dialog>
+  <script>
+    'use strict'
+    const {items,albums}=__DATA__
+    const $=id=>document.getElementById(id)
+    const dialog=document.querySelector('dialog')
+    const names=['Story missing','Another view','Near substitute','All']
+    const notes=['The reviewer found no shot telling the same story.','The reviewer found another view of this story.','The reviewer found a near substitute.']
+    const sortWeight=i=>i.positions.reduce((s,n)=>s+(n===0?0:n<=5?3:2),0)
+    items.sort((a,b)=>sortWeight(b)-sortWeight(a)||b.rank-a.rank||a.trip.localeCompare(b.trip))
+    const count=items.reduce((s,i)=>s+i.positions.filter(Boolean).length,0)
+    $('summary').textContent=`Two AI edits per trip. The app missed ${count} picks across ${items.length} distinct photos. An independent AI reviewer compared each one with all 30 suggestions.`
+    const buttons=names.map((name,i)=>{
+      const b=document.createElement('button')
+      b.type='button'
+      b.onclick=()=>{group=i;filter()}
+      $('filters').append(b)
+      return b
+    })
+    let index=0,group=3,shown=[]
+    function filter(){
+      const view=$('editFilter').value
+      const pool=items.filter(i=>view==='all'||(view==='best'&&i.positions.some(n=>n>0&&n<=5))||
+        (view==='both'&&i.positions.every(Boolean))||(view==='double'&&i.second!==null))
+      const sets=names.map((_,n)=>n===3?pool:pool.filter(i=>i.grade===n))
+      if(!sets[group].length)group=3
+      buttons.forEach((b,n)=>{
+        b.textContent=`${names[n]} · ${sets[n].length}`
+        b.disabled=!sets[n].length
+        b.setAttribute('aria-pressed',String(group===n))
+      })
+      index=0
+      shown=sets[group]
+      render()
+    }
+    function compare(item,n){
+      $('heading').textContent=`Missed at ${item.rank} and shortlisted at ${n}`
+      $('left').src=$('picture').src
+      $('right').src='data:image/jpeg;base64,'+albums[item.trip][n-1]
+      $('match').textContent=item.other===n?notes[item.grade]:'The first reviewer did not name this frame as a match.'
+      dialog.showModal()
+    }
+    function render(){
+      const item=shown[index]
+      $('picture').src='data:image/jpeg;base64,'+item.image
+      $('position').textContent=`${index+1} / ${shown.length}`
+      $('previous').disabled=$('next').disabled=shown.length<=1
+      $('rank').textContent=`App rank ${item.rank} of 100`
+      $('album').textContent=`Trip ${item.trip} · Shortlist`
+      $('decision').textContent=notes[item.grade]+(item.other?` See #${item.other}.`:'')
+      const edits=item.positions.map((p,j)=>p?`Edit ${j+1} · ${p<=5?"strongest five":"next five"}`:'').filter(Boolean)
+      if(item.second!==null)edits.push('Second review · '+names[item.second].toLowerCase())
+      $('edit').textContent=edits.join('   /   ')
+      $('grid').replaceChildren(...albums[item.trip].map((src,j)=>{
+        const thumb=document.createElement('button'),img=new Image(),tag=document.createElement('span')
+        const nearby=item.other===j+1
+        thumb.className=nearby?'thumb near':'thumb'
+        thumb.type='button'
+        thumb.setAttribute('aria-label',`Compare photo ${j+1}${nearby?", closest match":""}`)
+        thumb.onclick=()=>compare(item,j+1)
+        img.alt=''
+        img.src='data:image/jpeg;base64,'+src
+        tag.textContent=j+1
+        thumb.append(img,tag)
+        return thumb
+      }))
+    }
+    function go(shift){index=(index+shift+shown.length)%shown.length;render()}
+    $('editFilter').onchange=filter
+    $('previous').onclick=()=>go(-1)
+    $('next').onclick=()=>go(1)
+    $('close').onclick=()=>dialog.close()
+    document.addEventListener('keydown',e=>{
+      if(dialog.open||e.target.tagName==='SELECT'||e.metaKey||e.ctrlKey||e.altKey)return
+      if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();go(e.key==='ArrowRight'?1:-1)}
+    })
+    filter()
+  </script>
+</body>
+</html>

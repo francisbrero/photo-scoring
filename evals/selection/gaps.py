@@ -1,7 +1,9 @@
 """Audit which stories appeared in the shortlist when the exact frame did not."""
 
+import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 
 from .repeatability import _check, development_edits
@@ -83,6 +85,11 @@ def report(data: dict, edits: dict) -> dict:
             for label, picks in edits[key].items():
                 refs[label][grade] += frame in picks
                 strongest[grade] += frame in picks[:5]
+    missing = [
+        sum(row[1] == 0 and row[0] in picks for row in data.get(key, ()))
+        for key, pair in edits.items()
+        for picks in pair.values()
+    ]
     return {
         "trips_with_misses": len(data),
         "distinct_misses": unique,
@@ -93,16 +100,78 @@ def report(data: dict, edits: dict) -> dict:
         "double_reviewed": sum(map(sum, table)),
         "same_grade": sum(table[i][i] for i in range(3)),
         "agree_on_presence": table[0][0] + sum(sum(row[1:]) for row in table[1:]),
+        "edits_missing_multiple_stories": sum(n > 1 for n in missing),
+        "needed_beyond_substitutions": sum(max(0, n - 1) for n in missing),
     }
 
 
-def run(path: Path = DECISIONS) -> dict:
+def gallery(destination: Path, data: dict, orders: dict, edits: dict) -> None:
+    """Include just the missed frames and the 30 suggestions from each trip."""
+    from . import editor, editor_albums, expansion_albums
+    from .editor_gallery import _preview
+
+    if destination.suffix.lower() != ".html" or destination.is_symlink():
+        raise ValueError("Choose a new HTML file for this local review.")
+    if destination.exists():
+        raise FileExistsError(destination)
+    paths = editor_albums.folders() | expansion_albums.folders(
+        expansion_albums.EXPANSION, expansion_albums.manifest()
+    )
+    albums = {}
+    items = []
+    for key, images in editor.load_trips(paths).items():
+        if key not in data:
+            continue
+        frames = sorted(images, key=lambda p: p.image_id)
+        order = orders[key]
+        nearby = {row[2] for row in data[key]}
+        albums[key] = [
+            _preview(frames[i - 1], 500 if i in nearby else 300) for i in order[:30]
+        ]
+        for frame, grade, other, *extra in data[key]:
+            positions = [
+                picks.index(frame) + 1 if frame in picks else 0
+                for picks in (edits[key]["primary"], edits[key]["repeat"])
+            ]
+            items.append(
+                dict(
+                    trip=key,
+                    image=_preview(frames[frame - 1], 560),
+                    rank=order.index(frame) + 1,
+                    grade=grade,
+                    other=order.index(other) + 1 if other else 0,
+                    second=extra[0] if extra else None,
+                    positions=positions,
+                )
+            )
+    if albums.keys() != data.keys():
+        raise ValueError("Missing development albums.")
+    template = Path(__file__).with_name("gaps.html").read_text(encoding="utf-8")
+    payload = json.dumps({"items": items, "albums": albums}).replace("<", r"\u003c")
+    destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with open(
+        destination,
+        "x",
+        encoding="utf-8",
+        opener=lambda p, flags: os.open(p, flags, 0o600),
+    ) as f:
+        f.write(template.replace("__DATA__", payload))
+
+
+def run(path: Path = DECISIONS, destination: Path | None = None) -> dict:
     edits = development_edits()
     orders = json.loads(ORDERS.read_text(encoding="utf-8"))
     data = json.loads(path.read_text(encoding="utf-8"))
     validate(data, orders, missed(orders, edits))
+    if destination:
+        gallery(destination, data, orders, edits)
     return report(data, edits)
 
 
 if __name__ == "__main__":
-    print(json.dumps(run(), indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--gallery", type=Path, help="New HTML file with local previews."
+    )
+    args = parser.parse_args()
+    print(json.dumps(run(destination=args.gallery), indent=2))
