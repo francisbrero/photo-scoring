@@ -34,3 +34,23 @@ The [new reviewers](completion-edits.json) recovered **2,394 of 2,820** independ
 In the last three rows the editor first chose ten standouts and then twenty more without seeing any app suggestions. We took the first fifteen pictures they chose outside the fixed set. The layout, brief and editors also differed, so these rows cannot isolate the effect of showing prior selections. Even the strongest result still missed the per-trip goal on 51 trips for at least one of the two edits. This supports trying a separate ranking of the whole trip before combining suggestions. These comparisons require an external editor and do not change the app’s measured recall.
 
 The [plan and scoring code](https://github.com/francisbrero/photo-scoring/commit/b84a726) preceded the new reviews. Reproduce the counts from the anonymous ballots with `uv run --offline --frozen python -m evals.selection.completion`. Each reviewer has one array of 50 pages, each with fifteen one-based positions among the 85 candidates.
+
+## Do the five edits fit in 30 slots?
+
+**Yes, with advance knowledge of the answers.** On each of the 141 non-pilot development trips, keeping the app’s first 15 left room to include nine picks from each of five independent edits. Even the hardest trip needed only 27 slots in total. The app actually reached nine on all five edits on **21 of 141 trips**.
+
+Keep the two original edits as the evaluation targets. For each of their ten choices, count how many of three additional editors chose the same frame in their first ten. The additional edits used [two presentation orders](LEARNING.md#two-independent-long-edits) and [one shuffled sheet](mosaic.py). A photograph chosen by both targets contributes twice.
+
+| Other editors choosing the frame | Original picks | Found in 30 | Missed | Recall |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 454 | 271 | 183 | 59.69% |
+| 1 | 539 | 384 | 155 | 71.24% |
+| 2 | 649 | 558 | 91 | 85.98% |
+| 3 | 1,178 | 1,120 | 58 | 95.08% |
+| **Total** | **2,820** | **2,333** | **487** | **82.73%** |
+
+The app found 502 of the 522 distinct photos chosen by all five. Even recovering every missed pick with two or three additional votes, without losing a single existing match, would raise pooled recall only to **88.01%**. To reach nine on every original edit, at least **130** misses with zero or one additional vote must also be recovered. The ranking needs to recognize pictures that appeal to some editors and slip past others.
+
+The [offline calculation](compatibility.py) starts with the first 15 and the union of all five sets of picks. A frame outside the opening can be omitted if every editor choosing it still has their one allowed miss. Try both keeping and omitting each frame, retaining the largest saving for each set of editors who have used that allowance. We checked every trip against a separate integer program. This measures feasibility given the answers. It supplies no choices to the app.
+
+Run `uv run --offline --frozen python -m evals.selection.compatibility` to reproduce the table without photos or models.
