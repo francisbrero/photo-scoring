@@ -471,6 +471,75 @@ def test_travel_controls_and_visual_replay_use_the_same_trips(
         assert row["picks"] == list(range(10))
         assert row["previews"] == ["320"] * 100
         assert row["orders"].keys() == extra.keys()
+        assert "repeats" not in row
+
+    def follow_ups(*, visual):
+        ballots = {"same": list(range(1, 31)), "shuffled": list(range(21, 51))}
+        return dict.fromkeys(keys[: 53 if visual else 40], ballots)
+
+    monkeypatch.setattr(replay, "follow_up_edits", follow_ups)
+    gallery = tmp_path / "follow-ups.html"
+    repeated = replay.run(repeats=True, gallery=gallery, visual=visual)
+    for method, result in repeated.items():
+        assert result["repeats"]["app_against_each"]["primary"] == plain[method]["all"]
+    payload = gallery.read_text().split("const data=", 1)[1]
+    data, _ = json.JSONDecoder().raw_decode(payload)
+    for row in data["albums"]:
+        assert row["repeats"]["same"] == list(range(10))
+        assert row["repeats"]["shuffled"] == list(range(20, 30))
+
+
+def test_locked_follow_up_edits_cover_all_trips():
+    from evals.selection.travel_regression import follow_up_edits, summarize_repeats
+
+    original = {
+        k: {"primary": v}
+        for k, v in (editor.choices(test=True) | editor.audit_choices()).items()
+    }
+    original.update(expansion.choices(reserve=True))
+    original.update(contender_audit.answers())
+    assert len(original) == 40
+    assert follow_up_edits(visual=False).keys() == original.keys()
+    original.update(visual_audit.answers())
+    repeats = follow_up_edits(visual=True)
+    assert len(repeats) == 53 and repeats.keys() == original.keys()
+    ids = dict.fromkeys(original, IDS)
+    result = summarize_repeats(ids, ids, original, repeats)
+    assert result["other_editors_against_primary"]["same"]["hits"] == 504
+    assert result["other_editors_against_primary"]["shuffled"]["hits"] == 467
+    assert result["primary_by_other_votes"][2]["picks"] == 265
+
+
+def test_repeated_travel_replay_keeps_every_exact_primary_choice():
+    from evals.selection.travel_regression import summarize_repeats
+
+    albums = {"a": IDS[::-1], "b": IDS}
+    rankings = {"a": IDS, "b": IDS}
+    choices = {"primary": [1, 2, 3, 4, 5, 6, 7, 8, 30, 31]}
+    primary = {"a": choices, "b": choices}
+    repeats = {
+        "a": {"same": list(range(1, 31)), "shuffled": list(range(2, 32))},
+        "b": {"same": list(range(1, 31)), "shuffled": list(range(25, 55))},
+    }
+    stats = summarize_repeats(albums, rankings, primary, repeats)
+    each = stats["app_against_each"]
+    assert each["primary"]["hits_in_30"] == 18
+    assert each["same"]["hits_in_30"] == 20
+    assert each["shuffled"]["hits_in_30"] == 16
+    assert stats["passed_all_three"] == 1
+    assert stats["primary_by_other_votes"] == {
+        0: {"picks": 2, "hits": 1},
+        1: {"picks": 11, "hits": 10},
+        2: {"picks": 7, "hits": 7},
+    }
+    comparison = stats["other_editors_against_primary"]
+    assert comparison["same"]["hits"] == 18
+    assert comparison["shuffled"]["hits"] == 11
+    with pytest.raises(ValueError, match="same trips"):
+        summarize_repeats(albums, rankings, primary, {"a": repeats["a"]})
+    repeats["b"]["same"][-1] = 1
+    with pytest.raises(ValueError, match="30 distinct"):
+        summarize_repeats(albums, rankings, primary, repeats)
 
 
 def test_same_app_order_against_all_three_edits():

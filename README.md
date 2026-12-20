@@ -135,6 +135,8 @@ Install [AestheticSigLIP](https://huggingface.co/somepago/AestheticSigLIP) once 
 
 The 0.6.4 desktop build uses the same ranking as 0.6.3. If one model is already installed and the other model has complete saved reviews, **Start Triage** fills any gaps with the installed model. Choose **Use saved reviews** or add `--saved-only` to an offline keeper ranking or `--backend local` to skip new model runs entirely. A missing review stops that request and leaves the saved work intact.
 
+The [53-trip replay](evals/selection/VISUAL.md#results-across-three-edits-of-each-trip) compares the same ranking with three independent AI edits per trip. At 30% review, SigLIP + Qwen recovered 444, 428 and 419 of 530 selections. The offline gallery lets you switch editors and inspect the 27 photos the app missed that all three chose. Only 13 trips were new for this ranking.
+
 ```sh
 uv run --frozen --extra siglip photo-score models download --siglip
 uv run --frozen --offline --extra siglip photo-score triage \

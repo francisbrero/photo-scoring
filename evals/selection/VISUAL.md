@@ -160,3 +160,31 @@ Keep all 53 primary edits and the released rankings fixed. The 45 most recent tr
 2. Display the first set in file digest order. Sort the second by the SHA-256 digest of `repeat-1/{trip}/{j}` where `j` is the zero-based file digest position. Each editor locks ten in order of five strongest then five others. Once the ten on every trip are fixed, ask for 20 additional alternatives without changing the ten.
 3. Use the same frozen 30-photo shortlist for three separate comparisons per trip. Show recall against each editor, agreement at equal list sizes, trips passing for all three and the number of primary misses that the other two editors also selected. Report trip counts without treating the three edits as independent albums. Compare with the repeat editors’ own thirty against the primary ten.
 4. Preserve the earlier eight-trip results. The historical replay for SigLIP + Qwen still has just thirteen prospective trials. None of the repeat comparisons is a fresh trip test.
+
+### Results across three edits of each trip
+
+The app missed **27 photographs that all three editors picked**. This points to a selection problem even where individual taste played a smaller role. SigLIP + Qwen reached nine against all three edits on only **7/53 trips**. On 19 trips it fell short on all three.
+
+| Independent reference | Strongest in five / 265 | Matches in ten / 530 | In 30 / 530 | Recall | Trips with 9+ / 53 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original test | 124 | 258 | 444 | 83.77% | 23 |
+| Repeat A, same order | 122 | 250 | 428 | 80.75% | 19 |
+| Repeat B, shuffled | 114 | 248 | 419 | 79.06% | 16 |
+
+Across all three edits, 1,291 of 1,590 choices appeared in the first 30 (81.2%). A descriptive 95% interval was 78.4–83.9% in 20,000 bootstrap resamples of the 53 trips, keeping all three edits together (NumPy default generator, seed 20261220). This describes sensitivity to which trips we sampled. It does not account for shared destinations or for having seen earlier results.
+
+| Other editors who also picked each original choice | Original choices | Found | Missed |
+| --- | ---: | ---: | ---: |
+| Both | 265 | 238 | 27 |
+| One | 154 | 129 | 25 |
+| Neither | 111 | 77 | 34 |
+
+Repeat A’s own shortlist of 30 recovered 504 of the original 530, with 50 trips reaching nine. Repeat B recovered 467 with 32 reaching nine. With ten choices on each side they shared 360 and 324 with the originals. Both the presentation order and the AI session changed between repeats. The primary metric still counts every original choice.
+
+The [first eight follow-ups](original-repeats.json) use the same schema as the other three trials. Running the following after [preparing the 53 trips](#replay-across-all-53-public-test-trips) adds both follow-up edits to the offline gallery. Changing **AI edit** never changes the ranking. **View shared misses** opens the exact photographs that all three chose and the current shortlist omitted. Use the arrow keys to browse and **Open this trip** to see a miss in context.
+
+```sh
+uv run --offline --frozen --extra siglip --extra curator --with scipy==1.17.1 python -m evals.selection.travel_regression --visual --controls --repeats --gallery build/recall-lab/editor/ALL-53-REPEATS.html
+```
+
+An independent count from the embedded gallery matched every table, including the review counts needed for 90%. The original gallery and the repeat comparison agreed on all 63,600 ranking positions across the twelve methods. We checked every editor, method and trip combination in an offline browser.

@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from collections import Counter
 from pathlib import Path
 
 from photo_score.triage.comparison import ranking_name
@@ -14,6 +15,7 @@ from . import (
     editor_gallery,
     expansion,
     expansion_albums,
+    repeatability,
     visual_audit,
 )
 from .ranking import rank_060, rank_collections
@@ -39,8 +41,59 @@ def summarize(rows: dict[str, dict]) -> dict:
     }
 
 
+def follow_up_edits(*, visual: bool) -> dict:
+    """Load both independent lists for every trip in the requested replay."""
+    file = Path(__file__).with_name("original-repeats.json")
+    earliest = json.loads(file.read_text(encoding="utf-8"))
+    if (
+        earliest.keys()
+        != editor.choices(test=True).keys() | editor.audit_choices().keys()
+    ):
+        raise ValueError("Incomplete follow-up edits for the first eight trips.")
+    edits = (
+        earliest
+        | repeatability.repeat_edits()
+        | repeatability.repeat_edits(second_pass=True)
+    )
+    if visual:
+        edits.update(repeatability.repeat_edits(visual=True))
+    return edits
+
+
+def summarize_repeats(ids: dict, orders: dict, edits: dict, repeats: dict) -> dict:
+    """Score one ranking against three edits. Keep the primary denominator fixed."""
+    if edits.keys() != repeats.keys():
+        raise ValueError("Expected follow-up edits on the same trips.")
+    scores = repeatability.app_comparison(ids, orders, edits, repeats)
+    stats = {label: summarize(row["trips"]) for label, row in scores.items()}
+    shared = {order: Counter() for order in repeatability.ORDERS}
+    votes = {n: {"picks": 0, "hits": 0} for n in range(3)}
+    for key, row in scores["primary"]["trips"].items():
+        primary = edits[key]["primary"]
+        comparison = repeatability.compare(primary, repeats[key], row["ranks"])
+        for order, summary in shared.items():
+            summary.update(comparison[order])
+        for pick, rank in zip(primary, row["ranks"], strict=True):
+            other_votes = sum(pick in cells[:10] for cells in repeats[key].values())
+            votes[other_votes]["picks"] += 1
+            votes[other_votes]["hits"] += rank <= 30
+    return {
+        "app_against_each": stats,
+        "passed_all_three": sum(
+            all(item["hits_by_trip"][key] >= 9 for item in stats.values())
+            for key in ids
+        ),
+        "primary_by_other_votes": votes,
+        "other_editors_against_primary": shared,
+    }
+
+
 def run(
-    *, controls: bool = False, visual: bool = False, gallery: Path | None = None
+    *,
+    controls: bool = False,
+    visual: bool = False,
+    gallery: Path | None = None,
+    repeats: bool = False,
 ) -> dict:
     early = editor.inputs(test=True) | editor.load_trips(
         editor_albums.folders(audit=True)
@@ -94,6 +147,7 @@ def run(
     edits.update(contender_audit.answers())
     if visual:
         edits.update(visual_audit.answers())
+    follow_ups = follow_up_edits(visual=visual) if repeats else None
     groups = {
         "all": ids,
         "first_eight": early,
@@ -109,6 +163,8 @@ def run(
             label: summarize({k: scores[k] for k in group})
             for label, group in groups.items()
         }
+        if follow_ups is not None:
+            results[name]["repeats"] = summarize_repeats(ids, rows, edits, follow_ups)
     if gallery:
         # The newest trial opens first. Keep each label consistent with its
         # individual report, and number the original eight separately.
@@ -122,6 +178,14 @@ def run(
                 photos[k],
                 editor.reference(ids[k], edits[k]["primary"]),
                 {name: rankings[name][k] for name in names},
+                repeats=(
+                    {
+                        order: editor.reference(ids[k], cells[:10])
+                        for order, cells in follow_ups[k].items()
+                    }
+                    if follow_ups is not None
+                    else None
+                ),
                 preview_size=320,
             )
             for k in [*newest, *second, *reserve, *early]
@@ -131,13 +195,19 @@ def run(
             if visual
             else ""
         )
+        note = (
+            " Switch AI edit to compare two more independent edits of the same photos. "
+            "The shared picks are a diagnostic. Every test uses all ten choices."
+            if follow_ups is not None
+            else ""
+        )
         editor_gallery.write_gallery(
             gallery,
             albums,
             "The original eight trips came first. Trips 1–16 tested version 0.6.1. "
             "Trips 17–32 tested version 0.6.2. "
             f"{latest}Each trip has 100 "
-            "distinct photographs and ten independent AI selections, strongest five first.",
+            f"distinct photographs and ten AI selections, strongest five first.{note}",
             replay=True,
         )
     return results
@@ -156,6 +226,11 @@ if __name__ == "__main__":
         help="Also rank with heuristics, Travel highlights and Curator. Requires Curator.",
     )
     parser.add_argument(
+        "--repeats",
+        action="store_true",
+        help="Also compare the same orders against two independent follow-up edits.",
+    )
+    parser.add_argument(
         "--gallery",
         type=Path,
         help="Write a private offline comparison to a new HTML file.",
@@ -163,7 +238,12 @@ if __name__ == "__main__":
     args = parser.parse_args()
     print(
         json.dumps(
-            run(controls=args.controls, visual=args.visual, gallery=args.gallery),
+            run(
+                controls=args.controls,
+                visual=args.visual,
+                gallery=args.gallery,
+                repeats=args.repeats,
+            ),
             indent=2,
         )
     )

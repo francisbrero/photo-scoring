@@ -36,6 +36,9 @@
     #recall{color:var(--violet)}
     #status{font-size:14px;margin-top:8px}
     #summary{color:var(--text);margin:14px 0 0;padding-left:13px;border-left:3px solid var(--violet)}
+    #agreement{margin:8px 0 0 16px;justify-content:flex-start}
+    #inspect{padding:5px 9px;color:var(--miss);font-size:14px}
+    #caption{overflow-wrap:anywhere;min-width:0}
     #compare{margin:16px 0;border:1px solid var(--edge);border-radius:12px;padding:12px 16px}
     #compare summary{cursor:pointer;font-weight:600}
     #compare p{font-size:14px;margin:6px 0}
@@ -98,6 +101,10 @@
     </div>
     <p id="status"></p>
     <p id="summary" aria-live="polite" hidden></p>
+    <div id="agreement" class="row" hidden>
+      <p id="sharedCount"></p>
+      <button id="inspect">View shared misses</button>
+    </div>
     <details id="compare" hidden>
       <summary id="compareTitle">Compare rankings</summary>
       <p>Choose a ranking to see its photos below. Each trip must reach nine exact matches within 30 reviews.</p>
@@ -125,7 +132,12 @@
     <img id="large" alt="">
     <form method="dialog">
       <span id="caption"></span>
-      <nav><button type="button" id="prev" aria-label="Previous photo">←</button><button type="button" id="next" aria-label="Next photo">→</button><button>Close</button></nav>
+      <nav>
+        <button type="button" id="prev" aria-label="Previous photo">←</button>
+        <button type="button" id="next" aria-label="Next photo">→</button>
+        <button type="button" id="jump" hidden>Open this trip</button>
+        <button>Close</button>
+      </nav>
     </form>
   </dialog>
   <script>
@@ -147,9 +159,9 @@
       const key=el('reviewer').value;
       return !hasRepeats||key==='primary'?a.picks:a.repeats[key];
     }
-    function votes(i){
+    function votes(a,i){
       if(!hasRepeats)return '';
-      const lists=[album.picks,...Object.values(album.repeats)];
+      const lists=[a.picks,...Object.values(a.repeats)];
       const n=lists.filter(row=>row.includes(i)).length;
       return '  ·  '+n+' of 3 editors chose this frame';
     }
@@ -172,12 +184,21 @@
     }
     function show(i){
       position=(i+viewing.length)%viewing.length;
-      const index=viewing[position];
+      const {trip,index,shared}=viewing[position];
       const img=el('large');
-      img.alt=album.files[index];
-      img.src='data:image/jpeg;base64,'+album.previews[index];
-      const rank=album.orders[selected].indexOf(index)+1, pick=targets(album).indexOf(index)+1;
-      set('caption',img.alt+'  ·  App #'+rank+(pick?'  ·  AI pick #'+pick:'')+votes(index));
+      img.alt=trip.files[index];
+      img.src='data:image/jpeg;base64,'+trip.previews[index];
+      const rank=trip.orders[selected].indexOf(index)+1, pick=targets(trip).indexOf(index)+1;
+      const context=shared?(position+1)+' / '+viewing.length+' · '+trip.name+' · ':'';
+      set('caption',context+img.alt+'  ·  App #'+rank+(pick?'  ·  AI pick #'+pick:'')+votes(trip,index));
+      el('jump').hidden=!shared;
+      el('jump').onclick=()=>{
+        el('detail').close();
+        choose(trip);
+        const card=el('reference').children[pick-1];
+        card.focus({preventScroll:true});
+        card.scrollIntoView({block:'center'});
+      };
       if(!el('detail').open)el('detail').showModal();
     }
     el('method').onchange=e=>{selected=e.target.value;render()};
@@ -226,7 +247,8 @@
     function summarize(){
       if(!hasRepeats&&!data.replay)return;
       if(data.replay)compare();
-      let total=0,hits=0,passed=0,topFive=0;
+      let total=0,hits=0,passed=0,topFive=0,sharedCount=0;
+      const missed=[];
       for(const a of data.albums){
         const order=a.orders[selected], picks=targets(a);
         const first=order.slice(0,Math.floor(order.length*budget/100));
@@ -235,13 +257,27 @@
         total+=picks.length;
         passed+=Number(found>=Math.ceil(picks.length*.9));
         topFive+=picks.slice(0,5).filter(k=>first.includes(k)).length;
+        if(hasRepeats){
+          for(const index of a.picks){
+            if(!a.repeats.same.includes(index)||!a.repeats.shuffled.includes(index))continue;
+            sharedCount++;
+            if(!first.includes(index))missed.push({trip:a,index,shared:true});
+          }
+        }
       }
       const all=data.albums.length;
       const subset=budget===5?' · '+topFive+' of '+(all*5)+' strongest picks found':'';
       const pass=budget>30?'Over the review limit':passed+' of '+all+' trips met both goals';
       el('summary').hidden=false;
       set('summary','All trips at '+budget+'% review · '+hits+' of '+total+' found ('+Number((100*hits/total).toFixed(2))+'%)'+subset+' · '+pass);
-      if(hasRepeats)set('editorName',el('reviewer').selectedOptions[0].text+' · AI picks');
+      if(hasRepeats){
+        set('editorName',el('reviewer').selectedOptions[0].text+' · AI picks');
+        el('agreement').hidden=!sharedCount;
+        set('sharedCount','Of the '+sharedCount+' photos all three editors chose, the app found '+(sharedCount-missed.length)+'.');
+        el('inspect').hidden=!missed.length;
+        set('inspect','View '+missed.length+' shared '+(missed.length===1?'miss':'misses'));
+        el('inspect').onclick=()=>{viewing=missed;show(0)};
+      }
     }
     function navigate(){
       const current=data.albums.indexOf(album),count=data.albums.length;
@@ -301,7 +337,7 @@
           badge.textContent=reference?'App #'+rank:pick?'AI pick #'+pick:'';
           line.append(name,badge);
           card.append(img,tag,line);
-          card.onclick=()=>{viewing=items;show(i)};
+          card.onclick=()=>{viewing=items.map(index=>({trip:album,index}));show(i)};
           return card;
         });
         el(target).replaceChildren(...cards);
