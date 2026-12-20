@@ -146,3 +146,33 @@ We collected one-sheet edits for the other 205 development trips with the same o
 The [ballots](editor-mosaic.json) contain the cell numbers as shown to the editors. The individual grades are in display order. To validate the records, undo the shuffles and reproduce these counts, run `uv run --offline --frozen python -m evals.selection.mosaic`. No images or model weights are needed.
 
 Keeping the visual features fixed, we fitted both final readouts again in each of the five folds. A photo's target was the fraction of all three editors who included it in their top ten. The training fold excluded every annotation of each withheld trip. The original two references remained the only evaluation targets. This recovered **2,346 of 2,840** choices and passed 132 edits, below 2,351 and 136 with the original fit. At five and ten it recovered 619 and 1,382, down from 627 and 1,387. Using just the new edit to fit these readouts recovered 2,333 and passed 125. We kept the existing weights.
+
+### What gets lost?
+
+Among the 141 validation albums eligible for three edits, all three editors put the same 660 photographs in their respective lists of ten. The original model recovered 627 of these in 30 slots, including 303 of 313 that all three considered among the strongest five. Of 1,054 photos chosen by only one editor, 670 appeared in the first 30. A consensus-only test would therefore give a much easier result. All official scores continue to count every exact choice on each original edit.
+
+### Does the order inside each group matter?
+
+The brief specifies five strongest, five more and twenty alternatives. It leaves the order within a group open. The original loss treats each edit as a sequence. We fitted an alternative projection that gives all members of a group equal probability, with only the preceding groups removed. We also tried predicting each member given the other members, and charging half of the same-group similarity cost without removing any of them. The projections used the same fold exclusions as the original.
+
+Replacing the original Qwen projection with these three versions gave **2,340**, **2,336** and **2,344** matches respectively. Adding the first version's scores and their normalized components alongside the existing features gave 2,354 with 137 passes. This gained three matches but lost four at ten. Adding the corresponding SigLIP projection gave 2,346 and 133 passes. Separately, learning the Qwen projection from all three edits and keeping the original final targets gave 2,337 as a replacement or 2,354 as extra inputs. None reached the [development threshold](../../docs/plans/keeper-recall.md#what-remains-after-063).
+
+### Additional visual cues
+
+These are exploratory measurements on the fixed development references. All training and comparisons used the original five folds. The optional experiments ran in separate local environments. None changes the app’s downloads.
+
+| Method | Strongest in five | In ten | In 30 | Edits with 9+ |
+| --- | ---: | ---: | ---: | ---: |
+| Released visual model | 627 | 1,387 | 2,351 | 136 |
+| [Q-ReAlign Mini](https://huggingface.co/q-future/Q-ReAlign-Mini-0.8B) aesthetic score alone | 259 | 718 | 1,605 | 11 |
+| Add its aesthetic predictions to the final fit | 631 | 1,388 | 2,361 | 132 |
+| [SAMP-Net](https://github.com/bcmi/Image-Composition-Assessment-Dataset-CADB#testing) composition score alone | 120 | 426 | 1,149 | 1 |
+| Add its composition score to the final fit | 628 | 1,385 | 2,348 | 133 |
+
+For Q-ReAlign Mini we used the expected rating, log odds of excellent versus fair and the log probability of each extreme. Standardize these per album before fitting. The 10 additional matches were split evenly across the original and repeat references, with fold changes of +3, +12, +1, −3 and −3. Fewer edits reached nine. For SAMP-Net we added one standardized expected composition score. In a separate pilot on just the first 30 development trips, [MemCoach](https://github.com/laitifranz/MemCoach) memorability recovered 252/600 against 523/600 for the visual model. Giving memorability 4% of the score gained two matches and lost one of the strongest five.
+
+### Short edits
+
+We froze the 30 selected photos and trained two additional readouts for membership among the strongest five. The input features and fold exclusions stayed the same. We used the inclusion and preference losses with 200 as the L2 coefficient and 95 as the alternative mass. We averaged the new and original scores, then greedily chose ten within the fixed 30. The coverage coefficient was 0.6 with no extra penalty based on Vision alone. Preserve the existing order within the resulting first five, second five and remaining twenty.
+
+The two ten-slot lists shared **1,404/2,840**, up 17. The five-slot comparison gained eight to reach **635/1,420**. The first 30 were identical by construction. In 20,000 paired trip bootstrap samples with seed 20261220, the 95% intervals for the gains were −2 to +37 and −4 to +20 respectively. Fourteen of the seventeen additional matches at ten came from one fold. We kept this as a development experiment.
