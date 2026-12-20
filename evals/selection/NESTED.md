@@ -1,0 +1,15 @@
+# Which uncertain photographs should cross the review cutoff?
+
+## Plan before building the nested predictions · 21 December 2026
+
+[Learning from preferences](PREFERENCE.md) gave better predictions over all 100 photos but recovered fewer of the ten choices in thirty slots. Train a second decision on examples where the first models already made predictions, including their mistakes. An album must never help fit its own predictors at any level. The second model will have to work on a new trip without votes, labels or feedback.
+
+### Splits
+
+Use the [same five regional folds](TRAIN-COVERAGE.md#what-is-learned) of the 430 development and training trips. Keep Amsterdam out of fitting. Do not include additional seasons, the repeatability panel, development repetition grades, test trips or personal photographs. Preserve the existing [decision criteria](ALTERNATIVES.md#how-to-check-a-candidate) and the original two reference edits. Keep the two questions separate. Change only positions inside the first thirty to study the opening, and keep the first fifteen fixed when assessing coverage.
+
+1. For evaluation fold A, use only models whose visual projections, input normalization, readouts, networks and any correction training all excluded A. Reconstruct the existing single-fold predictions as a check.
+2. For each training album in fold B outside A, generate the same model inputs using predictions fitted outside **both A and B**. Use ten unordered pairs of excluded folds. This includes the linear estimates of inclusion and pairwise preferences, the extra opening estimates, and the five-, ten- and thirty-photo logits from each of the three album networks. Keep the original three random initializations shifted by 171 times the smaller excluded fold. Use each album's existing ballots for its role in the fit. Do not use any of the later votes.
+3. When fitting those first predictors on a trip in a third fold C, its visual projections must also exclude C. Build the ten additional sets of five projections with three folds withheld. This leaves two training folds. Calculate projection inputs in bounded batches and compare with the original single- and double-exclusion process. The earliest quadratic estimate is held fixed at evaluation and excluded from the new training features.
+4. Save the membership of each fitting and prediction set. Recheck all masks, including the pilot, and reconstruct held-out predictions from the saved inputs and weights before using them. Hashes identify photographs and break exact ties. They are never features. At evaluation no correction sees the current trip's answers.
+5. Predeclare the correction features, losses, ranking settings and checks before measuring the new decisions. Measure the effect on both the original 142 trips and the other 288 trips with their own folds held out. Report gains and losses at the real discrete limits as well as loss on inclusion probabilities. This study can qualify a future test. It cannot certify 90% recall.
