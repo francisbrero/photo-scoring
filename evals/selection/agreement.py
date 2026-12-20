@@ -15,7 +15,6 @@ from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
 
-import h5py
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, milp
 
@@ -24,6 +23,8 @@ CITIES = ("Amsterdam", "Istanbul", "New York", "Paris", "Tokyo", "Venice")
 
 
 def choices(archive: ZipFile, city: str) -> np.ndarray:
+    import h5py
+
     names = [row["name"] for row in json.loads(archive.read(city + ".json"))]
     key = city.replace(" ", "") + "_humansummary.mat"
     with h5py.File(BytesIO(archive.read(key)), "r") as source:

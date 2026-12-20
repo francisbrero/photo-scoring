@@ -146,8 +146,17 @@ def fit(
 
 
 def run(
-    dest: Path | None, *, additional: int = 0, extend_quadratic: bool = False
+    dest: Path | None,
+    *,
+    additional: int = 0,
+    extend_quadratic: bool = False,
+    validation_orders: Path | None = None,
 ) -> dict:
+    if validation_orders is not None:
+        if dest is not None:
+            raise ValueError("Validation orders require five withheld folds.")
+        if validation_orders.exists():
+            raise FileExistsError(validation_orders)
     data = fit_contenders.development(
         extra_training=True, paired=True, additional=additional
     )
@@ -169,7 +178,15 @@ def run(
                 orders[k] = model.order(s.album, vectors(k, s))
     ids = {k: s.album.ids for k, s in validation.items()}
     edits = {k: s.edits for k, s in validation.items()}
-    return expansion.evaluate(ids, orders, edits)
+    scores = expansion.evaluate(ids, orders, edits)
+    if validation_orders is not None:
+        numbered = {}
+        for key, frames in ids.items():
+            numbers = {frame: n for n, frame in enumerate(sorted(frames), 1)}
+            numbered[key] = [numbers[frame] for frame in orders[key]]
+        with validation_orders.open("x", encoding="utf-8") as file:
+            json.dump(numbered, file)
+    return scores
 
 
 if __name__ == "__main__":
@@ -187,8 +204,16 @@ if __name__ == "__main__":
         action="store_true",
         help="Also include those trips in the memory-intensive quadratic fit.",
     )
+    parser.add_argument(
+        "--validation-orders",
+        type=Path,
+        help="Save each withheld ranking as one-based cell numbers in a new JSON file.",
+    )
     args = parser.parse_args()
     result = run(
-        args.out, additional=args.additional, extend_quadratic=args.extend_quadratic
+        args.out,
+        additional=args.additional,
+        extend_quadratic=args.extend_quadratic,
+        validation_orders=args.validation_orders,
     )
     print(json.dumps(result, indent=2))

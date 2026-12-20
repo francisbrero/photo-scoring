@@ -10,3 +10,59 @@ The [replay on 53 trips](VISUAL.md#results-across-three-edits-of-each-trip) foun
 4. Calculate the highest possible pooled agreement in 30 slots, given all twelve new edits in advance. Count the minimum slots needed to cover at least nine of every edit simultaneously on each trip. This calculation has access to the answers. It measures the compatibility of the responses and cannot be used to claim prospective performance.
 5. Compare the existing 0.6.3 development predictions, made with each album’s entire fold withheld, against these new answers. Also check how often the top 30 photos ranked by votes from the other eleven editors recover the left-out editor’s choices. Count one vote per top-ten pick. Break ties with the app order. Check that rule against the original first edit using all twelve new votes. These votes require seeing the entire album and are for diagnosis only.
 6. Treat whole trips as the units of comparison. The many pairings share photos and answers. Keep this study separate from the [release criteria](../../docs/plans/keeper-recall.md#what-remains-after-063). The goal remains nine of ten exact frames in the first 30 photos on each new trip.
+
+## Results on 16 development trips
+
+**At the same size, two independent edits shared 6.98 of ten photographs on average. With 30 slots, one recovered 92.95% of the other’s picks. The app recovered 79.38%.** The first result puts a ten-against-ten comparison in context. The second shows why a budget of 30 is worth pursuing. The per-trip goal remains harder. Even another independent edit reached nine in only 84.33% of comparisons.
+
+We used fresh contexts of the same AI assistant. All saw the same images and brief. Each new edit provided ten locked choices, then twenty alternatives. Comparisons among new edits examine both directions of every pair. The first ten serve as the reference and the other edit supplies the shortlist. At five slots the reference contains only the five strongest choices.
+
+| Reference | Shortlist | Strongest in 5 | In 10 | In 30 | Edits with 9+ |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Each new edit | Another new edit | 7,234/10,560 | 14,748/21,120 | 19,632/21,120 | 1,781/2,112 |
+| Each new edit | App | 344/960 | 845/1,920 | 1,524/1,920 | 69/192 |
+| Each new edit | Other eleven votes | 626/960 | 1,460/1,920 | 1,875/1,920 | 185/192 |
+| Original | Each new edit | 620/960 | 1,343/1,920 | 1,778/1,920 | 158/192 |
+| Original | App | 31/80 | 73/160 | 125/160 | 6/16 |
+| Original | All twelve votes | 51/80 | 120/160 | 158/160 | 15/16 |
+
+The app row uses the released ranking recipe trained separately with each trip’s fold withheld. The average fresh edit beat that ranking on all 16 albums. The gap was 13.58 percentage points. A paired bootstrap resampling whole albums 20,000 times with seed 20261220 gave a 95% interval of 9.91–17.75 points. The 2,112 comparisons share the same 16 albums. They cannot establish generalization to new albums or photographers.
+
+Voting shows how repeatable the choices could be with extra editors. A vote counts only when the editor chose the photo in the first ten. The person or model being predicted contributes no votes. Break ties with the app’s withheld ranking. The other eleven recovered 97.66% of the left-out choices. That requires eleven entire album reviews and is a diagnostic only. The offline app receives no votes.
+
+### Can one shortlist satisfy all twelve edits?
+
+Yes on this sample, given the answers in advance. On every trip the union of the twelve ten-photo edits fit in 30 slots. The smallest possible shortlist that could meet nine for all twelve simultaneously took between 12 and 19 photos. We computed the minimum by integer programming and checked it independently by finding the largest set of photos we could omit without omitting two choices from any edit.
+
+Across the 1,600 photos, twelve editors unanimously chose 54 frames. The app found 47 in 30 slots per trip. It showed 236 of the 336 distinct photos anyone picked, leaving 244 of its 480 slots for photos outside the twelve top tens. Those photos can still be good alternatives. This measurement counts only exact matches.
+
+| Trip | Distinct picks | Minimum slots for 9 each | App hits /120 | App passes /12 | Other eleven hits /120 | Other eleven passes /12 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| x008 | 18 | 13 | 93 | 2 | 119 | 12 |
+| x052 | 25 | 19 | 90 | 1 | 116 | 11 |
+| x051 | 20 | 14 | 105 | 9 | 119 | 12 |
+| x084 | 18 | 12 | 115 | 12 | 119 | 12 |
+| x005 | 21 | 16 | 87 | 1 | 118 | 12 |
+| x018 | 20 | 15 | 103 | 6 | 117 | 11 |
+| x070 | 20 | 13 | 106 | 10 | 118 | 12 |
+| x098 | 25 | 19 | 97 | 2 | 114 | 10 |
+| x072 | 20 | 15 | 99 | 6 | 117 | 12 |
+| x094 | 21 | 14 | 91 | 1 | 115 | 12 |
+| x020 | 23 | 17 | 74 | 0 | 117 | 12 |
+| x044 | 22 | 17 | 102 | 6 | 117 | 11 |
+| x101 | 16 | 13 | 111 | 12 | 120 | 12 |
+| x026 | 23 | 17 | 88 | 1 | 116 | 11 |
+| x032 | 23 | 16 | 75 | 0 | 115 | 11 |
+| x107 | 21 | 14 | 88 | 0 | 118 | 12 |
+
+## Reproduce
+
+The [192 edits](reliability-edits.json) and [16 rankings](reliability-orders.json) contain only one-based photo numbers. Run the first command for the counts without any images or model weights. The last two commands regenerate the five withheld folds from the [local development features](VISUAL.md#how-it-works) and repeat the comparison. The orders file must be new.
+
+We refitted all five folds locally and checked all 14,200 positions against the earlier development run. They matched exactly. An independent count using photo positions reproduced the six comparisons on all 16 trips.
+
+```sh
+uv run --offline --frozen --with scipy==1.17.1 python -m evals.selection.reliability
+VECLIB_MAXIMUM_THREADS=1 uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.fit_visual --validation-orders build/validation-orders.json
+uv run --offline --frozen --with scipy==1.17.1 python -m evals.selection.reliability --orders build/validation-orders.json
+```
