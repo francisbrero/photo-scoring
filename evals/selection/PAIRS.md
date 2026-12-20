@@ -25,3 +25,32 @@ The validity check uses the highest logit over the full vocabulary. Stability re
 We ran the model locally in bfloat16 with the adapter merged into 186 projections. After upright resizing to about 74,000 pixels per image, we checked the input IDs, mask and grid against the original processor on twelve pairs. The largest pixel difference was below 0.000001. Evaluating each image alone introduced small numerical changes that sometimes grew across layers. We encoded each pair together and checked that a reversed pass gave the same visual tokens in reverse image order. Evaluating the language model in groups of four or eight layers to save memory gave identical final vectors on the twelve probe prompts.
 
 Run `uv run --offline --frozen python -m evals.selection.pair_pilot` to reproduce the decision without photos or models. Each [saved record](pair-pilot.json) contains the two photo numbers in digest order starting at one, the A minus B logit difference for each presentation, and a mask with one bit per valid response. The three rounds use different opponents. Only the original two votes in the [training edits](training-edits.json) decide which photo received more votes.
+
+## Results on all 142 development trips
+
+The model returned A or B **19,596 times in 19,596 attempts**. Reversing the images preserved the preferred photo in 8,613 of 9,798 pairs (87.91%). Where the original two editors gave one photo more votes, the adjusted margin agreed with them 61.50% of the time in the opening and 54.90% around the boundary for 30. Following the previous rank alone gave 80.51% and 74.06% respectively. Each tie is worth half a win for these percentages.
+
+| Window | Pairs | Same after swap | Unequal votes | Model wins | Model ties | Earlier rank wins |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1–16 | 3,408 | 3,014 | 1,791 | 1,094 | 15 | 1,442 |
+| 16–45 | 6,390 | 5,599 | 1,866 | 1,015 | 19 | 1,382 |
+
+The [experimental opening](ALTERNATIVES.md#results-on-development-trips) gave the first 16. The [released Scene coverage model](COVERAGE.md) supplied the separate comparison at 30. Each trial kept the same 30 for the opening and the same first 15 for coverage. “One opponent” uses only the closest of the three assignments. The two editor columns give primary and repeat exact matches. The totals cover 1,420 strongest choices and 2,840 full choices. The last column counts trips where both edits reached nine.
+
+| Comparison | Weight | In 5 | Editors at 5 | In 10 | In 30 | Editors at 30 | Edits at nine | Trips twice |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Controls | 0 | 678 | 342 + 336 | 1,431 | 2,410 | 1,216 + 1,194 | 155 | 53 |
+| Three opponents | 0.05 | 671 | 337 + 334 | 1,427 | 2,395 | 1,207 + 1,188 | 147 | 50 |
+| Three opponents | 0.125 | 657 | 334 + 323 | 1,424 | 2,394 | 1,202 + 1,192 | 149 | 48 |
+| Three opponents | 0.25 | 644 | 326 + 318 | 1,424 | 2,368 | 1,186 + 1,182 | 135 | 42 |
+| Three opponents | 0.5 | 617 | 308 + 309 | 1,414 | 2,335 | 1,174 + 1,161 | 126 | 36 |
+| One opponent | 0.05 | 674 | 338 + 336 | 1,428 | 2,393 | 1,207 + 1,186 | 146 | 48 |
+| One opponent | 0.125 | 661 | 331 + 330 | 1,422 | 2,386 | 1,197 + 1,189 | 142 | 47 |
+| One opponent | 0.25 | 639 | 319 + 320 | 1,421 | 2,357 | 1,179 + 1,178 | 129 | 42 |
+| One opponent | 0.5 | 628 | 314 + 314 | 1,415 | 2,316 | 1,156 + 1,160 | 118 | 41 |
+
+Every adjustment lost matches at both limits. At 30 the best of eight was 15 picks below the control. Giving aesthetic preferences more weight generally reduced agreement with the travel edits. The app does not download the additional model. We checked the recorded opponent assignments and margins for every trip, then replayed [the 16 changes of order](pair-orders.json) directly against both edits.
+
+```sh
+uv run --offline --frozen python -m evals.selection.validation_screen --paired evals/selection/pair-orders.json
+```
