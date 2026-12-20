@@ -9,3 +9,11 @@
 - Check that the unmodified calculation reconstructs the existing pooled image directions before fitting. Check the compressed version separately against uncompressed calculations on development data. Keep the original ranking and measurements as the control.
 - Fit a fixed-pooling control and a variant with trainable attention using the same inputs and loss. Also test varying attention with the content of the frame. Use a held-fold fit in every case. Report the two editors separately. Track log loss for individual inclusion in ten alongside the main counts. Compare both independent predictions and combinations with the existing models. For the short comparison keep the same set of 30. For the 30-photo comparison keep the first 15 fixed.
 - Do not use any new checkpoint or app download. An exploratory improvement requires verification from the original photos and must pass the [previously fixed criteria](../../docs/plans/keeper-recall.md#what-remains-after-067) before a new test.
+
+### Comparison settings
+
+For each frame scale the keys in each head by the root mean square of their variation between regions. Add the dot product of those keys and a learned vector to the log attention mass, then normalize across the 17 regions. The fixed control keeps the vector at zero. The second version learns one vector per head. The last version adds a change predicted from the original weighted average of all eight heads through a 16-unit hidden layer. Start all three with the original attention.
+
+Use the pooled values before the final projection, normalized to unit length both as a whole and after subtracting their trip average. Supply them in place of the usual six image vectors to the [album network](fit_coverage_network.py). Keep the existing hints, four similarity matrices, three targets and loss weights. Match the optimizer, masks, data order and random seed between the three comparisons. Check that the trainable versions change the attention on previously unseen frames, even if the rankings stay similar.
+
+Combine the three seeds at 22 epochs in each fold. Compare the resulting prediction alone and averaged equally with the release network prediction before the existing linear estimates and scene penalties. Use the same opening and coverage comparisons as in the [training vote study](VOTES.md#is-there-a-signal-in-a-second-vote).
