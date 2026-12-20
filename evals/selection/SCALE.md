@@ -31,6 +31,37 @@ Two independent AI editors viewed two pages of 50 numbered photos each. Both pic
 
 This comparison measures the repeatability of a blind edit. The app supplied neither list. Pooling both directions gives exactly 90% while 101 of the 384 individual comparisons missed the target.
 
+## What changed when we added the trips?
+
+**Keep the released ranking.** More training trips helped the first ten. The combined recall in 30 stayed close to 83%, with fewer edits reaching nine. We measured the same 142 development trips twice each and counted every choice in both edits. The maximum possible score at five is 1,420. At ten and thirty it is 2,840.
+
+| Additional training trips | Five in five | Ten in ten | First edit in 30 | Repeat in 30 | Combined in 30 | Edits with 9+ | Hits in each fold |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 0 | 627 | 1,387 | 1,172 | 1,179 | 2,351 | 136 | 464, 472, 465, 482, 468 |
+| 48 | 618 | 1,386 | 1,156 | 1,172 | 2,328 | 124 | 456, 469, 460, 477, 466 |
+| 96 | 629 | 1,390 | 1,165 | 1,176 | 2,341 | 121 | 466, 472, 458, 477, 468 |
+| 192 | 640 | 1,416 | 1,167 | 1,182 | 2,349 | 126 | 461, 473, 461, 482, 472 |
+
+With all 192 extra trips, 3,950 of the original 4,260 shortlisted photos stayed in the first 30. Across both edits together, 32 trips improved, 79 tied and 31 lost matches. The difference in recall was −0.07 percentage points. A descriptive 95% interval from 20,000 paired trip resamples with seed 20261220 was −0.92 to +0.74 points. The mean position of the ninth pick fell from 35.26 to 34.86. Reaching nine on both edits dropped from 43 to 40 trips.
+
+No larger fit cleared the [development screen](../../docs/plans/keeper-recall.md#what-remains-after-063). We opened no new reserve albums.
+
+### Would the extra data help a shorter edit?
+
+We kept the original 30 photos and let the larger fit reorder just those frames. We kept coverage at 0.4. This preserved the gains of 13 in five slots and 29 in ten slots. In the paired resamples above the 95% intervals for those gains were −7 to +34 and +1 to +58 matches. The five fold changes at ten were −3, +7, +7, +9 and +9. At 25 slots the method found 2,207 choices, up 35. At 30 the score stayed at 2,351 by construction. We also tried reordering shorter prefixes and increasing the coverage penalty. This experiment remains separate from the released ranking.
+
+## How did the existing app rank these 192 albums?
+
+We also applied the already released models to the new training albums, without fitting anything to them. Each method used one list per trip. We checked that list separately against each editor’s first ten. The twenty alternatives earned no credit. These are training data for the experiment above, separate from the [13-trip test](VISUAL.md#fresh-result--20-december-2026).
+
+| Released ranking | Strongest in five | Matches in ten | First edit in 30 | Repeat in 30 | Combined in 30 | Edits with 9+ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple Vision | 200 | 586 | 732 | 716 | 1,448/3,840 | 0/384 |
+| Travel editor · SigLIP | 768 | 1,777 | 1,536 | 1,501 | 3,037/3,840 | 130/384 |
+| Travel editor · SigLIP + Qwen | 827 | 1,860 | 1,574 | 1,554 | 3,128/3,840 | 156/384 |
+
+The combined model recovered **81.46%** of both editors’ choices in 30 slots, with 84 trips reaching nine on the first edit and 72 on the repeat. The same list reached nine against both editors on 44 trips. Within that budget it found 1,711 of their 1,920 strongest picks and 1,417 of their remaining 1,920. Its research implementation and desktop ranking function agreed at all 19,200 positions. Each photo had a score in all three rankings.
+
 ## Reproduce the training comparison
 
 Use the [original visual experiment](VISUAL.md#reproduce-the-development-comparison) to prepare the first 238 albums, the Python environment and both encoders on Apple Silicon. On a new machine, run `uv run --frozen --with pyarrow==26.0.1 python -m evals.selection.scale --download-from /path/to/metadata.parquet` with the [pinned metadata](EDITOR-EXPANSION.md#reproduce-this-comparison). Some public photos may later become unavailable. An incomplete collection fails verification.
@@ -40,6 +71,7 @@ export VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 uv run --offline --frozen python -m evals.selection.scale
 uv run --offline --frozen --extra siglip python -m evals.selection.scale --cache siglip
 uv run --offline --frozen --extra siglip python -m evals.selection.scale --cache qwen
+uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.scale --replay
 uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.fit_visual --additional 48
 ```
 

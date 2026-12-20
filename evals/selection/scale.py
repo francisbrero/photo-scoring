@@ -9,6 +9,7 @@ from . import (
     contender_audit,
     editor,
     editor_albums,
+    expansion,
     expansion_albums,
     supplement,
     visual_audit,
@@ -85,10 +86,30 @@ def agreement(edits: dict) -> dict[str, int]:
     return counts
 
 
+def replay(root: Path, albums: dict, edits: dict) -> dict:
+    """Evaluate the frozen rankings once per album against both ten-photo edits."""
+    supplement.validate_edits(albums, edits)
+    trips = editor.load_trips(expansion_albums.folders(root, albums))
+    orders = visual_audit.orders(root, visual_audit.MODEL, trips)
+    ids = {k: [image.image_id for image in photos] for k, photos in trips.items()}
+    picks = {
+        k: {label: sequence[:10] for label, sequence in pair.items()}
+        for k, pair in edits.items()
+    }
+    return {
+        method: expansion.evaluate(ids, rows, picks) for method, rows in orders.items()
+    }
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--count", type=int, help="Use only this many training trips.")
     parser.add_argument("--download-from", type=Path, metavar="METADATA")
+    parser.add_argument(
+        "--replay",
+        action="store_true",
+        help="Check the released rankings on these training trips without fitting.",
+    )
     parser.add_argument(
         "--cache", choices=["siglip", "qwen"], help="Prepare one local feature cache."
     )
@@ -104,4 +125,15 @@ if __name__ == "__main__":
 
         visual_features.prepare(
             editor.load_trips(expansion_albums.folders(root, albums))
+        )
+    if args.replay:
+        results = replay(root, albums, edits)
+        print(
+            json.dumps(
+                {
+                    method: {key: data["total"] for key, data in comparisons.items()}
+                    for method, comparisons in results.items()
+                },
+                indent=2,
+            )
         )

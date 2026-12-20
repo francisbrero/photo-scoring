@@ -89,6 +89,34 @@ def test_extra_training_prefixes_are_always_in_sample_order():
             scale.training(invalid)
 
 
+def test_training_replay_shares_one_ranking_and_excludes_alternatives(
+    tmp_path, monkeypatch
+):
+    trips, _ = scale.training(1)
+    photos = [SimpleNamespace(image_id=h) for h in reversed(IDS)]
+    monkeypatch.setattr(editor, "load_trips", lambda _: {"v001": photos})
+    calls = []
+
+    def frozen(root, model, records):
+        calls.append((root, model, records))
+        return {"frozen": {"v001": IDS}}
+
+    monkeypatch.setattr(visual_audit, "orders", frozen)
+    edits = {
+        "v001": {
+            "primary": list(range(22, 52)),
+            "repeat": list(range(31, 41)) + list(range(1, 21)),
+        }
+    }
+    results = scale.replay(tmp_path, trips, edits)["frozen"]
+    assert calls == [(tmp_path, visual_audit.MODEL, {"v001": photos})]
+    assert results["primary"]["total"]["hits"] == 9
+    assert results["primary"]["total"]["passed"] == 1
+    assert results["repeat"]["total"]["hits"] == 0
+    assert results["repeat"]["total"]["passed"] == 0
+    assert results["repeat"]["trips"]["v001"]["ranks"] == list(range(31, 41))
+
+
 def test_extra_training_rejects_reuse_and_incomplete_edits():
     trips, edits = scale.training(2)
     prior = visual_audit.manifest()["z033"]
