@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import stories, validation_screen
+from . import repeatability, stories, validation_screen
 
 
 def _load(file: str) -> dict:
@@ -22,14 +22,25 @@ def methods() -> dict[str, dict[str, list[int]]]:
     }
 
 
-def compare(answers: dict) -> dict:
+def references() -> dict[str, dict[str, list[int]]]:
+    edits = repeatability.development_edits()
+    return {
+        name: {k: row[name][:5] for k, row in edits.items()}
+        for name in ("primary", "repeat")
+    }
+
+
+def compare(answers: dict, reference_answers: dict | None = None) -> dict:
     """Each unique pair of pictures within a trip gets just two grades."""
     variants = methods()
     keys = sorted(variants["released"])
+    if reference_answers is not None:
+        if sorted(reference_answers) != keys or sorted(answers) != keys:
+            raise ValueError("Expected the same trips for both sets of judgments.")
+        variants.update(references())
+        answers = {k: answers[k] + reference_answers[k] for k in keys}
     if sorted(answers) != keys or any(sorted(v) != keys for v in variants.values()):
-        raise ValueError(
-            "Expected the same trips in all three rankings and both reviews."
-        )
+        raise ValueError("Expected the same trips in all rankings and both reviews.")
     result = {}
     lookup = {}
     for key in keys:
@@ -45,8 +56,10 @@ def compare(answers: dict) -> dict:
     result["agreement"] = stories.agreement(*zip(*lookup.values(), strict=True))
     used = set()
     counts = {}
+    pair_sets = {}
     for name, ranking in variants.items():
         grades = []
+        pair_sets[name] = set()
         for key in keys:
             pairs = [
                 (key, i, j)
@@ -54,8 +67,9 @@ def compare(answers: dict) -> dict:
             ]
             if len(set(pairs)) != 10 or not set(pairs).issubset(lookup):
                 raise ValueError(f"Incomplete pair judgments on {key}.")
-            used.update(pairs)
+            pair_sets[name].update(pairs)
             grades.append([[int(code[0]) for code in lookup[p]] for p in pairs])
+        used.update(pair_sets[name])
         scores = np.array(grades)
         strongest = scores.max(axis=1)
         repeated = strongest >= 1
@@ -68,7 +82,17 @@ def compare(answers: dict) -> dict:
             "shared": int(((scores >= 1).all(axis=2)).any(axis=1).sum()),
         }
     if used != lookup.keys():
-        raise ValueError("Unexpected pair outside the three sets.")
+        raise ValueError("Unexpected pair outside the measured sets.")
+    if reference_answers is not None:
+        flagged = {
+            p for p, votes in lookup.items() if all(code[0] != "0" for code in votes)
+        }
+        first, second = pair_sets["primary"], pair_sets["repeat"]
+        for name, pairs in pair_sets.items():
+            repeated_pairs = pairs & flagged
+            result[name]["shared_pairs"] = len(repeated_pairs)
+            result[name]["in_either_edit"] = len(repeated_pairs & (first | second))
+            result[name]["in_both_edits"] = len(repeated_pairs & first & second)
     rng = np.random.default_rng(20261221)
     samples = rng.integers(len(keys), size=(20_000, len(keys)))
     for base, new in itertools.combinations(counts, 2):
@@ -83,4 +107,8 @@ def compare(answers: dict) -> dict:
 
 
 if __name__ == "__main__":
-    print(json.dumps(compare(_load("story-check.json")), indent=2))
+    print(
+        json.dumps(
+            compare(_load("story-check.json"), _load("story-references.json")), indent=2
+        )
+    )

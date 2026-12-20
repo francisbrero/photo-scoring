@@ -143,3 +143,17 @@ All five- and ten-slot results use only the original 30 photos and a change to t
 ```sh
 uv run --offline --frozen python -m evals.selection.validation_screen --paired evals/selection/story-orders.json
 ```
+
+## What the reference edits repeat
+
+The two original AI edits contain about as much repetition by this measure as the released shortlist. The reviewers saw 2,367 distinct pairs from the reference edits. Of these, 533 had already been rated. We kept both grades for each of those and collected 3,668 [new judgments](story-references.json) on the other 1,834 pairs. The columns count the same things as the [opening check](#repetition-in-the-first-five--21-december-2026).
+
+| Ranking | Repeated pairs | Trips with repetition | Mean trips | Trips with a near substitute | Trips with a shared flag |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Released | 153 / 148 | 76 / 74 | 75 | 3 / 3 | 66 |
+| Primary edit | 170 / 196 | 67 / 80 | 73.5 | 4 / 2 | 67 |
+| Repeat edit | 158 / 185 | 77 / 83 | 80 | 0 / 1 | 73 |
+
+Compared with the released opening, the primary edit averaged 1.5 fewer trips with a repeat (paired 95% interval −13.5 to +10.5), while the second edit averaged five more (−7 to +17). The same two photographs did not usually recur. Of 124 released pairs flagged by both reviewers, 27 appeared together in at least one original edit and ten appeared in both. The two original edits shared 35 flagged pairs out of 149 and 138 respectively.
+
+This is why the reports keep agreement and variety separate. A model could match every exact choice and still show repeated stories. Two photos can each be strong, yet add little when seen together. The same replay command above checks all 3,788 pairs and both original edits.

@@ -44,3 +44,23 @@ def test_missing_repeated_or_unused_answers_are_rejected():
     rows[key].append([1, num, "0L", "0R"])
     with pytest.raises(ValueError, match="Unexpected"):
         story_audit.compare(rows)
+
+
+def test_reference_check_reuses_all_shared_grades():
+    extra = json.loads(
+        Path(story_audit.__file__).with_name("story-references.json").read_text()
+    )
+    current = answers()
+    combined = story_audit.compare(current, extra)
+    base = story_audit.compare(current)
+    assert combined["agreement"]["pairs"] == 3788
+    for name in story_audit.methods():
+        for key, value in base[name].items():
+            assert combined[name][key] == value
+    for name in ("primary", "repeat"):
+        assert combined[name]["shared_pairs"] == combined[name]["in_either_edit"]
+    assert combined["primary"]["in_both_edits"] == combined["repeat"]["in_both_edits"]
+    key = next(iter(current))
+    extra[key].append(current[key][0])
+    with pytest.raises(ValueError, match="uplicate"):
+        story_audit.compare(current, extra)
