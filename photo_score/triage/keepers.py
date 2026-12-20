@@ -2,7 +2,7 @@
 
 from decimal import ROUND_HALF_UP, Decimal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
 
 
 def keeper_percent(fraction: float | None) -> str:
@@ -54,6 +54,20 @@ class KeeperReport(BaseModel):
     feasible: bool | None
     passed: bool | None
     grouping: GroupingEffect | None = None
+
+    @computed_field
+    @property
+    def same_size_hits(self) -> int | None:
+        """Exact overlap if the app chose as many photos as the editor did."""
+        if (
+            not self.keeper_count
+            or self.total_input - self.unscored < self.keeper_count
+        ):
+            return None
+        return sum(
+            rank is not None and rank <= self.keeper_count
+            for rank in self.keeper_ranks.values()
+        )
 
 
 def _unique_ids(ids: list[str], name: str) -> set[str]:

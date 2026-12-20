@@ -25,6 +25,7 @@ from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.scoring.reducer import ScoringReducer
 from photo_score.storage.cache import Cache, TestIssue
 from photo_score.storage.models import ImageRecord, PhotoChangedError
+from photo_score.triage import blind
 from photo_score.triage.collections import (
     Collection,
     collections,
@@ -307,6 +308,90 @@ def check_keeper_folder(request: KeeperFolderRequest):
         "keeper_count": len(keepers),
         "keeper_folder_id": _folder_id(records, keepers),
     }
+
+
+class SheetRequest(BaseModel):
+    directory: Path
+    count: int = Field(ge=4, le=2000)
+
+
+class PrepareSheets(SheetRequest):
+    destination: Path
+    shuffle: bool = False
+
+
+class OpenSheets(SheetRequest):
+    packet: Path
+
+    def folder(self) -> Path:
+        if (
+            self.packet.name == "sheets"
+            and not (self.packet / "manifest.json").exists()
+        ):
+            return self.packet.parent
+        return self.packet
+
+
+class SealSheets(OpenSheets):
+    reply: str
+
+
+@router.post("/reference/sheets")
+def prepare_sheets(request: PrepareSheets):
+    """Make an isolated folder. Never put source names or ratings on the sheets."""
+    if not request.destination.is_dir():
+        raise HTTPException(400, "Choose where to save the new test folder.")
+    packet = request.destination / f"Blind edit {uuid.uuid4().hex[:8]}"
+    try:
+        blind.prepare(
+            request.directory,
+            packet,
+            shuffle=request.shuffle,
+            expected_count=request.count,
+        )
+    except blind.EDIT_ERRORS as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"packet": packet, "brief": packet / "sheets" / "BRIEF.md"}
+
+
+@router.post("/reference/sheets/open")
+def open_sheets(request: OpenSheets):
+    """Reopen an unfinished test or reuse its verified keeper copies."""
+    packet = request.folder()
+    try:
+        records, ids = blind.reopen(
+            request.directory, packet, expected_count=request.count
+        )
+    except blind.EDIT_ERRORS as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if ids is None:
+        return {"packet": packet, "brief": packet / "sheets" / "BRIEF.md"}
+    return {
+        "keeper_folder": packet / "edit" / "keepers",
+        "total_input": len(records),
+        "keeper_count": len(ids),
+        "keeper_folder_id": _folder_id(records, ids),
+    }
+
+
+@router.post("/reference/sheets/seal")
+def seal_sheets(request: SealSheets):
+    """Seal the first reply separately from the owner's saved choices."""
+    try:
+        code, numbers = blind.parse_reply(request.reply)
+        folder = blind.seal(
+            request.directory,
+            request.folder(),
+            code,
+            numbers,
+            expected_count=request.count,
+        )
+    except blind.EDIT_ERRORS as exc:
+        raise HTTPException(400, str(exc)) from exc
+    matched = check_keeper_folder(
+        KeeperFolderRequest(directory=request.directory, keeper_folder=folder)
+    )
+    return {"keeper_folder": folder, **matched}
 
 
 @router.get("/reference")

@@ -8,9 +8,10 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from evals.selection import blind
+from evals.selection import blind as standalone
 from photo_score.ingestion.discover import discover_images
 from photo_score.storage.models import PhotoChangedError
+from photo_score.triage import blind
 from photo_score.triage.reference import folder_keepers
 
 
@@ -160,8 +161,76 @@ def test_pasted_reply(tmp_path, monkeypatch):
     args = ["blind", "seal", str(source), str(packet)]
     monkeypatch.setattr(sys, "argv", [*args, f"{code} 4 and 11"])
     with pytest.raises(SystemExit) as exc:
-        blind.main()
+        standalone.main()
     assert exc.value.code == 2 and not (packet / "edit").exists()
     monkeypatch.setattr(sys, "argv", [*args, f" {code}\n4 11\n"])
-    blind.main()
+    with pytest.raises(SystemExit) as exc:
+        standalone.main()
+    assert exc.value.code == 0
     assert json.loads((packet / "edit" / "edit.json").read_text())["numbers"] == [4, 11]
+
+
+def test_cli_supports_reopening_from_finder_and_rejects_repeat_edits(tmp_path):
+    from typer.testing import CliRunner
+
+    from photo_score.cli import app
+
+    runner = CliRunner()
+    source = _album(tmp_path)
+    packet = tmp_path / "Blind edit"
+    args = [str(source), str(packet)]
+    result = runner.invoke(app, ["blind", "prepare", *args, "--shuffle"])
+    assert result.exit_code == 0 and str(packet / "sheets") in result.stdout
+    manifest = json.loads((packet / "manifest.json").read_text())
+    assert manifest["shuffle"] is True
+    code = blind._code(manifest)
+    finder = packet / "sheets" / ".DS_Store"
+    finder.write_bytes(b"Finder")
+    arguments = ["blind", "seal", *args, code, "3", "7"]
+    result = runner.invoke(app, arguments)
+    assert result.exit_code == 0
+    assert str(packet / "edit" / "keepers") in result.stdout
+    assert runner.invoke(app, arguments).exit_code == 2
+    assert finder.read_bytes() == b"Finder"
+
+
+@pytest.mark.parametrize("changed", ["record", "copy", "keep-order", "folder-link"])
+def test_verify_saved_numbers_and_original_copies(tmp_path, changed):
+    source = _album(tmp_path)
+    packet = tmp_path / "blind"
+    code = blind.prepare(source, packet, shuffle=True)
+    records, ids = blind.reopen(source, packet)
+    assert ids is None
+    folder = blind.seal(source, packet, code, [4, 10])
+    _, saved = blind.reopen(source, packet)
+    assert saved == [records[i].image_id for i in (3, 9)]
+    record = packet / "edit" / "edit.json"
+    if changed == "copy":
+        next(folder.iterdir()).write_bytes(records[0].file_path.read_bytes())
+    elif changed == "folder-link":
+        edit = folder.parent
+        edit.rename(tmp_path / "other")
+        edit.symlink_to(tmp_path / "other", target_is_directory=True)
+    elif changed == "keep-order":
+        data = json.loads(record.read_text())
+        data["numbers"].reverse()
+        data["strongest"] = data["numbers"][:1]
+        record.write_text(json.dumps(data))
+    else:
+        record.unlink()
+    with pytest.raises(ValueError):
+        blind.reopen(source, packet)
+
+
+def test_rejects_finder_symlink_or_stale_count(tmp_path):
+    source = _album(tmp_path)
+    packet = tmp_path / "test"
+    with pytest.raises(ValueError, match="number of photos"):
+        blind.prepare(source, packet, expected_count=14)
+    code = blind.prepare(source, packet, expected_count=16)
+    with pytest.raises(ValueError, match="number of photos"):
+        blind.seal(source, packet, code, [1, 2], expected_count=17)
+    (packet / "sheets" / ".DS_Store").symlink_to(source / "private-name-1.png")
+    with pytest.raises(ValueError, match="folder has changed"):
+        blind.seal(source, packet, code, [1, 2])
+    assert not (packet / "edit").exists()

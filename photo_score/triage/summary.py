@@ -115,4 +115,9 @@ def keeper_summary(
                     f"Photos needed for 90% recall  {needed if needed is not None else 'unreachable in the scored list'}.",
                 ]
             )
+            if report.same_size_hits is not None:
+                lines.append(
+                    f"Equal-size overlap  {report.same_size_hits}/{report.keeper_count} "
+                    f"in the top {report.keeper_count}."
+                )
     return "\n".join(lines) + "\n"

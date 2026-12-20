@@ -19,6 +19,7 @@ from photo_score.scoring.composite import CompositeResult
 from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord, PhotoChangedError, ScoringResult
+from photo_score.triage import blind
 from photo_score.triage.comparison import ComparisonDetails
 from photo_score.triage.keepers import KeeperReport
 from photo_score.triage.keepers import keeper_percent as _test_percent
@@ -29,6 +30,42 @@ app = typer.Typer(
     help="Score photo collections using vision models.",
     add_completion=False,
 )
+blind_app = typer.Typer(
+    help="Compare with an independent edit using local contact sheets.",
+    add_completion=False,
+)
+app.add_typer(blind_app, name="blind")
+
+
+@blind_app.command("prepare")
+def prepare_edit(
+    source: Path,
+    packet: Path,
+    shuffle: Annotated[bool, typer.Option(help="Use the second fixed order.")] = False,
+) -> None:
+    """Make numbered sheets in a new folder, without scoring or uploading."""
+    try:
+        blind.prepare(source, packet, shuffle=shuffle)
+    except blind.EDIT_ERRORS as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    typer.echo(f"Show the independent editor only {packet / 'sheets'}")
+
+
+@blind_app.command("seal")
+def seal_edit(
+    source: Path,
+    packet: Path,
+    reply: Annotated[
+        list[str], typer.Argument(help="Reply code followed by the photo numbers.")
+    ],
+) -> None:
+    """Verify an independent reply and save original copies for triage --keepers."""
+    try:
+        code, numbers = blind.parse_reply(" ".join(reply))
+        keepers = blind.seal(source, packet, code, numbers)
+    except blind.EDIT_ERRORS as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    typer.echo(f"Keeper folder {keepers}")
 
 
 def setup_logging(verbose: bool) -> None:
@@ -1084,6 +1121,11 @@ def _print_keeper_report(
         f"({_test_percent(report.recall)}) in {report.reviewed}/{report.total_input} "
         f"photos ({_test_percent(report.review_fraction)}). Precision: {precision}."
     )
+    if report.same_size_hits is not None:
+        typer.echo(
+            f"Equal-size overlap: {report.same_size_hits}/{report.keeper_count} "
+            f"in the top {report.keeper_count}."
+        )
     verdict = "met" if report.passed else "missed"
     if issue:
         verdict = "exploratory"

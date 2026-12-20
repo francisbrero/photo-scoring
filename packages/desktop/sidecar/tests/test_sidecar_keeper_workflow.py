@@ -1,8 +1,10 @@
 """Exercise blind reviews and exact keeper comparisons through the desktop API."""
 
 import asyncio
+import json
 import threading
 from base64 import b64decode, b64encode
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
@@ -1479,6 +1481,69 @@ def test_lazy_results_and_previews_never_show_a_replaced_original(client, album)
     (album / first["filename"]).write_bytes((album / "flat-1.png").read_bytes())
     assert client.get(url).status_code == 409
     assert client.get("/api/photos/preview", params=params).status_code == 409
+
+
+@pytest.mark.parametrize("shuffle", [False, True])
+def test_separate_editor_reply_becomes_a_verified_folder(
+    client, album, tmp_path, shuffle
+):
+    (album / "bad.jpg").unlink()
+    photos = {p.name: p.read_bytes() for p in album.iterdir()}
+    args = {"directory": str(album), "count": 6}
+    make = {**args, "destination": str(tmp_path), "shuffle": shuffle}
+    response = client.post(REFERENCE + "/sheets", json=make)
+    assert response.status_code == 200
+    packet = Path(response.json()["packet"])
+    brief = Path(response.json()["brief"])
+    assert packet.parent == tmp_path
+    assert brief == packet / "sheets" / "BRIEF.md"
+    code = brief.read_text().split("Reply with ")[1].split()[0]
+    assert json.loads((packet / "manifest.json").read_text())["shuffle"] is shuffle
+    assert not _reference(client, album)["previously_ranked"]
+    seal = REFERENCE + "/sheets/seal"
+    answer = {**args, "packet": str(brief.parent if shuffle else packet)}
+    open_test = REFERENCE + "/sheets/open"
+    reopened = client.post(open_test, json=answer)
+    assert reopened.json() == {"packet": str(packet), "brief": str(brief)}
+    for error in ["wrong 2", f"{code} 2 2", f"{code} 7", ""]:
+        response = client.post(seal, json={**answer, "reply": error})
+        assert response.status_code == 400
+        assert not (packet / "edit").exists()
+    actual = {**answer, "reply": f" {code}\n2 "}
+    response = client.post(seal, json=actual)
+    assert response.status_code == 200
+    saved = response.json()
+    assert saved["total_input"] == 6 and saved["keeper_count"] == 1
+    assert Path(saved["keeper_folder"]) == packet / "edit" / "keepers"
+    assert client.post(open_test, json=answer).json() == saved
+    assert client.post(seal, json=actual).status_code == 400
+    assert _reference(client, album)["saved_count"] is None
+    assert not _reference(client, album)["previously_ranked"]
+    result = _run(
+        client,
+        album,
+        mode="quick",
+        keeper_folder=saved["keeper_folder"],
+        keeper_folder_id=saved["keeper_folder_id"],
+    )
+    assert result["keeper_report"]["keeper_count"] == 1
+    assert photos == {p.name: p.read_bytes() for p in album.iterdir()}
+    (packet / "edit" / "edit.json").write_text("{}")
+    assert client.post(open_test, json=answer).status_code == 400
+
+
+def test_sheet_preparation_rejects_bad_sources_and_destinations(
+    client, album, tmp_path
+):
+    url = REFERENCE + "/sheets"
+    make = {"directory": str(album), "count": 7, "destination": str(tmp_path)}
+    assert client.post(url, json=make).status_code == 400  # damaged photo
+    (album / "bad.jpg").unlink()
+    assert client.post(url, json=make).status_code == 400  # count changed
+    for target in [album, tmp_path / "missing"]:
+        req = {**make, "count": 6, "destination": str(target)}
+        assert client.post(url, json=req).status_code == 400
+    assert not list(tmp_path.rglob("Blind edit *"))
 
 
 @pytest.mark.parametrize("changed", ["input", "keeper"])

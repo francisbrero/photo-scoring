@@ -29,6 +29,16 @@ def test_grouping_counts_crossings_at_the_actual_cutoff_even_when_recall_ties():
         evaluate_keepers(ids, keepers, grouped, before_grouping=ids)
 
 
+def test_equal_size_agreement_depends_on_order_not_review_size():
+    ids = list("abcdefghijklmnopqrst")
+    keepers = [ids[i] for i in (0, 3, 7)]
+    short = evaluate_keepers(ids, keepers, ids, reviewed=1)
+    long = evaluate_keepers(ids, keepers, ids, reviewed=8)
+    assert short.same_size_hits == long.same_size_hits == 1
+    assert short.hits == 1 and long.hits == 3
+    assert evaluate_keepers(ids, keepers, ids[:2]).same_size_hits is None
+
+
 def test_exact_goal_boundary_and_cost_of_an_extra_frame():
     inputs = [str(i) for i in range(190)]
     keepers = inputs[:50]
@@ -36,6 +46,7 @@ def test_exact_goal_boundary_and_cost_of_an_extra_frame():
     exact = evaluate_keepers(inputs, keepers, ranked)
     assert exact.passed and exact.feasible
     assert exact.hits == exact.needed_hits == 45
+    assert exact.same_size_hits == 44
     assert exact.reviewed == exact.budget == exact.min_review_for_90 == 57
     assert exact.misses == 5 and exact.missed_ids == keepers[45:]
     assert exact.keeper_ranks[keepers[44]] == 57
@@ -86,6 +97,7 @@ def test_no_positives_and_no_scores_have_distinct_meanings():
     empty = evaluate_keepers(inputs, [], inputs)
     assert empty.keeper_count == 0 and empty.reviewed == 1
     assert empty.precision is empty.recall is empty.min_review_for_90 is None
+    assert empty.same_size_hits is None
     assert empty.feasible is empty.passed is None
     assert "unmeasured" in table({"Empty": [empty]})
 
