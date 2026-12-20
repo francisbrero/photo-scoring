@@ -74,6 +74,30 @@ The two editors agreed on the stronger photo in 1,187 of 1,521 pairs that both c
 uv run --offline --frozen python -m evals.selection.stories
 ```
 
+## Repetition in the first five · 21 December 2026
+
+**Both reviewers saw a repeated story in the released first five on 66 of the 142 trips.** There were only three trips per reviewer with a near substitute. The problem is mostly a second picture doing the same job, even when it looks different.
+
+The reviewers saw 1,954 distinct pairs in 98 pages each. They agreed on the binary decision for 1,879 pairs (96.16%), both flagging 174. Positive agreement was 348/423 (82.27%). Each row below includes 1,420 pairs, ten per trip. The two counts in a cell give the judgments from the two independent reviews. The last column requires at least one pair in the trip that both flagged.
+
+| Ranking | Repeated pairs | Trips with repetition | Mean trips | Trips with a near substitute | Trips with a shared flag |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Released | 153 / 148 | 76 / 74 | 75 | 3 / 3 | 66 |
+| Opening alternative | 136 / 150 | 67 / 69 | 68 | 3 / 2 | 59 |
+| Additional penalty at 0.25 | 136 / 150 | 67 / 69 | 68 | 3 / 2 | 59 |
+
+The opening alternative had seven fewer trips with a repeat on average. The paired 95% interval runs from 16 fewer to two more. Adding the penalty changed the five-photo membership on only **one** trip. It made no further change to the repetition counts. Among the 174 pairs flagged by both editors the median score before squaring (the mean of the two predicted probabilities) was 0.101. Squaring that and multiplying by 0.25 gives just 0.0026. An adjustment that detects very close neighbors often leaves two different views of the same story untouched.
+
+This question concerns two pictures **in isolation**. An editor looking at the complete set of five might accept both. Never mix these counts with [grades of entire sets](OPENING.md#what-did-the-reviewers-prefer). Recompute the table and intervals using the [blind answers](story-check.json). Each entry gives the smaller and larger frame numbers followed by the two answers as seen. The second reviewer saw exchanged sides.
+
+```sh
+uv run --offline --frozen python -m evals.selection.story_audit
+```
+
+## Reference check fixed before reviewing more pairs
+
+The first five are intended to match a travel editor. How often do the two original edits themselves contain a pair that a blind reviewer would call a repeat? Count all ten combinations in the first five for each original reference on the same 142 development trips. Reuse the two locked grades whenever the same pair has already been reviewed for the three methods above. For every other distinct pair use the same brief, sheet format, independent reviewers, SHA-256 permutation and swap rules, changing the prefix to `reference-test/v1/`. The judges see neither names nor method identities. No pair is presented twice in the same review. Summarize with the same metrics and paired intervals against the released opening. Also report how often both frames of a shared repetition flag belong to either original five. No reference pair judgments enter fitting or serve as image-level inputs to a ranking.
+
 ## Withheld predictions on pairs
 
 The full classifier predicted both judgments better than mean visual similarity alone. The table gives log loss across all votes, separately for both reviewers, and on the subject neighbors. Lower is better. The last column uses a probability threshold of 0.5. These pairs were sampled to contain many repetitions. The measured accuracy does not estimate how well a classifier will work on the first five.
