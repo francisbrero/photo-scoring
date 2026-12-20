@@ -221,6 +221,16 @@ def siglip_priorities(
     )
 
 
+def _is_burst_pair(similarity: float, left: Scene, right: Scene) -> bool:
+    """A very close match, or similar photos taken up to 30 seconds apart."""
+    return similarity >= 0.97 or (
+        similarity >= 0.87
+        and left.second is not None
+        and right.second is not None
+        and abs(left.second - right.second) <= 30
+    )
+
+
 def _rank(
     keys: list[str],
     scenes: Mapping[str, Scene],
@@ -262,9 +272,6 @@ def _rank(
                 covered[i] += ((similarity - 0.70) / 0.30) ** power
             nearest[i] = max(nearest[i], v[i])
             if alternatives is not None and v[i] >= 0.87:
-                t1, t2 = scenes[key].second, scenes[keys[i]].second
-                if v[i] >= 0.97 or (
-                    t1 is not None and t2 is not None and abs(t1 - t2) <= 30
-                ):
+                if _is_burst_pair(v[i], scenes[key], scenes[keys[i]]):
                     alternatives.setdefault(keys[i], key)
     return priorities

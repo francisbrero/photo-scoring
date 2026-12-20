@@ -10,11 +10,13 @@ import numpy as np
 from scipy.optimize import minimize
 from scipy.special import expit
 
+from photo_score.triage.second_pass import OPENING_WEIGHTS
+
 from . import fit_contenders, fit_visual, opening, shortlist
 from .contenders import Album
 from .fit_visual import Projection
 
-MODEL = Path(__file__).with_name("opening.npz")
+MODEL = OPENING_WEIGHTS
 
 
 def _center(scores: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

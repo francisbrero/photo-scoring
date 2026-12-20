@@ -76,6 +76,46 @@ def test_numpy_two_encoder_ranking_reproduces_the_locked_research_model(example,
     assert album.rank(scores, 0.4) == model.order(album, vectors)
 
 
+def test_combined_edit_reproduces_the_locked_opening_and_full_order(example, views):
+    from evals.selection.fit_opening import Opening
+    from evals.selection.visual_edit import VisualEdit
+    from photo_score.triage import second_pass
+    from photo_score.triage.editor import siglip_priorities
+
+    album = example.album
+    baseline = VisualEdit.load(second_pass.VISUAL_WEIGHTS)
+    opening = Opening.load(second_pass.OPENING_WEIGHTS)
+    vectors = np.random.default_rng(42).standard_normal(
+        (100, 3, 2048), dtype=np.float32
+    )
+    vectors /= np.linalg.norm(vectors, axis=-1, keepdims=True)
+    before = baseline.order(album, vectors)
+    expected = opening.order(album, vectors, before)
+    assert expected[:5] != before[:5]
+    estimates = second_pass._estimates(
+        second_pass._opening_model(),
+        views,
+        album.quality,
+        album.people,
+        None,
+        list(np.moveaxis(vectors, 1, 0)),
+    )
+    np.testing.assert_allclose(
+        estimates[1], opening.describe(album, vectors) @ opening.readout, atol=1e-5
+    )
+
+    images, scenes, qwen = {}, {}, {}
+    for i, key in enumerate(album.ids):
+        images[key] = SimpleNamespace(
+            score=album.quality[i], vectors=lambda j=i: tuple(v[j] for v in views[:3])
+        )
+        scenes[key] = SimpleNamespace(
+            people=album.people[i], vector=lambda j=i: views[3][j]
+        )
+        qwen[key] = SimpleNamespace(vectors=lambda j=i: vectors[j])
+    assert list(siglip_priorities(images, scenes, qwen=qwen)) == expected
+
+
 def test_later_choices_condition_on_the_first_ten_without_labeling_them_again(example):
     chosen, mask, _, weight = example.steps
     assert np.argmax(chosen, axis=1).tolist() == [

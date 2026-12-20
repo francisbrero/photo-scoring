@@ -15,6 +15,7 @@ import numpy as np
 from photo_score.inference.local import apple, qwen_vision, siglip
 
 from .editor import _inclusion, _rank
+from .opening import refine, relink
 
 # Keep these in the order used in evals.selection.fit_expansion.
 _WIDTHS = (1, 1152, 1152, 1152, 768, 1152, 768)
@@ -23,13 +24,14 @@ _VIEWS = (4, 1, 3, 2)  # Vision, pooled, late, early
 _BATCH = 64
 WEIGHTS = Path(__file__).with_name("_second_pass.npz")
 VISUAL_WEIGHTS = Path(__file__).with_name("_visual.npz")
+OPENING_WEIGHTS = Path(__file__).with_name("_opening.npz")
 
 
 @dataclass(frozen=True)
 class _Model:
     projections: list[np.ndarray]
     basis: list[np.ndarray]
-    signs: np.ndarray
+    signs: np.ndarray | None
     readout: np.ndarray
     visual: np.ndarray | None
 
@@ -64,6 +66,22 @@ def _model(visual: bool = False) -> _Model:
     )
 
 
+@cache
+def _opening_model() -> _Model:
+    """The short edit has two linear projections and no quadratic term."""
+    with np.load(OPENING_WEIGHTS, allow_pickle=False) as data:
+        w = np.column_stack((data["wide"], data["original"]))
+        visual, head = data["visual"], data["readout"]
+    if (
+        w.shape != (sum(_WIDTHS), 2)
+        or visual.shape != (6145,)
+        or head.shape != (381, 2)
+        or not all(np.isfinite(v).all() for v in (w, visual, head))
+    ):
+        raise ValueError("Invalid opening edit weights.")
+    return _Model(np.split(w, np.cumsum(_WIDTHS)[:-1]), [], None, head, visual)
+
+
 def _standard(x: np.ndarray) -> np.ndarray:
     return (x - x.mean()) / max(1e-8, x.std())
 
@@ -96,10 +114,10 @@ def _project(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
     """Project one view at a time instead of concatenating 6,145 features."""
     n = len(quality)
-    parts = np.empty((7, n, 3))
+    parts = np.empty((7, n, model.projections[0].shape[1]))
     parts[0] = quality[:, None] * model.projections[0] * (_SCALES[0] / np.sqrt(2))
     norms = np.empty((4, n))
-    hidden = np.zeros((n, 128))
+    hidden = np.zeros((n, len(model.signs))) if model.signs is not None else None
     for k, view in enumerate(vectors, 1):
         if cancelled and cancelled():
             return None
@@ -108,8 +126,9 @@ def _project(
         norms[k - 1] = np.linalg.norm(centered, axis=1)
         centered *= _SCALES[k] / np.sqrt(2)
         parts[k] = centered @ model.projections[k]
-        centered /= np.maximum(1e-8, np.linalg.norm(centered, axis=1))[:, None]
-        hidden += centered @ model.basis[k - 1] * 0.5
+        if hidden is not None:
+            centered /= np.maximum(1e-8, np.linalg.norm(centered, axis=1))[:, None]
+            hidden += centered @ model.basis[k - 1] * 0.5
     for k, view in enumerate((vectors[0], vectors[3]), 5):
         # The projection is linear, so compare three numbers per neighbor
         # rather than making a second copy of every visual feature.
@@ -121,7 +140,8 @@ def _project(
             sim = _others(view[b] @ view.T, start)
             parts[k, b] = raw[b] - _softmax(sim / 0.035 + quality) @ raw
     logits = parts.sum(axis=0)
-    logits[:, 2] += (hidden**2) @ model.signs
+    if hidden is not None:
+        logits[:, 2] += (hidden**2) @ model.signs
     return parts, norms, logits
 
 
@@ -217,16 +237,16 @@ def _features(
     ratings: np.ndarray,
     people: np.ndarray,
     cancelled: Callable[[], bool] | None,
-) -> tuple[np.ndarray, np.ndarray] | None:
+) -> tuple[np.ndarray | None, np.ndarray] | None:
     n = len(ratings)
     quality = _standard(ratings)
     projected = _project(vectors, _standard(100 * ratings), model, cancelled)
     if projected is None:
         return None
     parts, norms, logits = projected
-    wide, short, quadratic = logits.T
+    wide, short = logits.T[:2]
     chances = np.column_stack([_inclusion(col.tolist()) for col in logits.T])
-    penalties = np.empty((2, n, 3))
+    penalties = np.empty((2, n, logits.shape[1]))
     summaries = np.empty((5, 7, n))
     rivals = np.empty((3, 30, n))
     neighbors = np.empty((4, 13, n))
@@ -266,7 +286,7 @@ def _features(
     for h in neighbors:
         h[-2] = _standard(h[-2])
     costs = penalties.sum(axis=0) * 0.25
-    wide_z, short_z, quad_z = map(_standard, (wide, short, quadratic))
+    wide_z, short_z = _standard(wide), _standard(short)
     # Keep the exact column order of the fitted logistic readout.
     fields = [
         wide,
@@ -295,7 +315,9 @@ def _features(
             *neighbors.reshape(-1, n),
         ]
     )
-    first = _standard(quad_z - 0.8 * costs[:, 2])
+    first = None
+    if model.signs is not None:
+        first = _standard(_standard(logits[:, 2]) - 0.8 * costs[:, 2])
     return first, np.column_stack(fields)
 
 
@@ -362,6 +384,29 @@ def _visual_fields(
     return np.column_stack(fields)
 
 
+def _estimates(
+    model: _Model,
+    vectors: list[np.ndarray],
+    ratings: np.ndarray,
+    people: np.ndarray,
+    cancelled: Callable[[], bool] | None,
+    qwen: list[np.ndarray] | None,
+) -> tuple[np.ndarray | None, np.ndarray] | None:
+    features = _features(model, vectors, ratings, people, cancelled)
+    if features is None:
+        return None
+    first, core = features
+    if qwen is not None:
+        extra = _visual_fields(qwen, model.visual, ratings, core, cancelled)
+        if extra is None:
+            return None
+        core = np.column_stack((core, extra))
+    readouts = core @ model.readout
+    if not np.isfinite(readouts).all():
+        raise ValueError("Invalid travel editor estimate.")
+    return first, readouts
+
+
 def _scores(
     vectors: list[np.ndarray],
     ratings: np.ndarray,
@@ -370,17 +415,13 @@ def _scores(
     qwen: list[np.ndarray] | None = None,
 ) -> np.ndarray | None:
     model = _model(visual=qwen is not None)
-    features = _features(model, vectors, ratings, people, cancelled)
-    if features is None:
+    result = _estimates(model, vectors, ratings, people, cancelled, qwen)
+    if result is None:
         return None
-    first, core = features
+    first, readouts = result
     if qwen is None:
-        scores = (first + _standard(core @ model.readout)) / 2
+        scores = (first + _standard(readouts)) / 2
     else:
-        extra = _visual_fields(qwen, model.visual, ratings, core, cancelled)
-        if extra is None:
-            return None
-        readouts = np.column_stack((core, extra)) @ model.readout
         absolute, relative = map(_standard, readouts.T)
         scores = 0.25 * first + 0.375 * (absolute + relative)
     if not np.isfinite(scores).all():
@@ -421,7 +462,10 @@ def priorities(
     if scores is None:
         return {}
     visual, _, _, vision = vectors
-    return _rank(
+    limit = (15 * n) // 100 if views is not None else 0
+    # Keep burst annotations private until the final order is known.
+    links = {} if alternatives is not None and limit >= 2 else alternatives
+    ranked = _rank(
         keys,
         scenes,
         scores.tolist(),
@@ -429,6 +473,24 @@ def priorities(
         lambda i: (vision @ vision[i]).tolist(),
         0.4,
         cancelled,
-        alternatives,
+        links,
         power=1.5,
     )
+    if limit < 2 or not ranked:
+        return ranked
+    result = _estimates(_opening_model(), vectors, ratings, people, cancelled, views)
+    if result is None:
+        return {}
+    estimates = np.column_stack([_standard(row) for row in result[1].T])
+    index = {key: i for i, key in enumerate(keys)}
+    original = [index[key] for key in ranked]
+    order = refine(original, limit, estimates, visual, vision, cancelled)
+    if not order:
+        return {}
+    if alternatives is not None and links:
+        if order != original:
+            links = relink(keys, order[:limit], vision, scenes, links, cancelled)
+            if links is None:
+                return {}
+        alternatives.update(links)
+    return {keys[i]: float(n - j) for j, i in enumerate(order)}
