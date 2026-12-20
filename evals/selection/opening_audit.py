@@ -193,7 +193,39 @@ def agreement(trips: dict, edits: dict) -> dict:
     }
 
 
-def run(root: Path = EXPANSION, gallery: Path | None = None, *, curves=False) -> dict:
+def export_replay(root: Path, dest: Path, trips: dict, ranked: dict) -> None:
+    """Make a Check my picks batch at 30%, where both combined models agree."""
+    from . import replay_folders
+    from .ranking import rank_collections
+
+    orders = {
+        visual_audit.CANDIDATE: ranked[BASELINE],
+        contender_audit.CANDIDATE: ranked[CONTROL],
+        visual_audit.CONTROL: rank_collections(root, trips.items(), "apple", "keepers"),
+    }
+    replay_folders.write(
+        dest,
+        dict(
+            zip(
+                replay_folders.OPENING,
+                (list(trips)[:12], list(trips)[12:]),
+                strict=True,
+            )
+        ),
+        trips,
+        _read("edits"),
+        _read("repeats"),
+        orders,
+    )
+
+
+def run(
+    root: Path = EXPANSION,
+    gallery: Path | None = None,
+    *,
+    curves: bool = False,
+    replay: Path | None = None,
+) -> dict:
     trips = editor.load_trips(expansion_albums.folders(root, manifest()))
     ranked, close = orders(root, trips)
     edits = answers(set(trips))
@@ -201,6 +233,8 @@ def run(root: Path = EXPANSION, gallery: Path | None = None, *, curves=False) ->
     result = compare(ids, ranked, edits, close)
     if curves:
         return contender_audit.curves(root, trips, ranked, edits)
+    if replay:
+        export_replay(root, replay, trips, ranked)
     result["changes"] = changes(result["scores"])
     result["agreement"] = agreement(
         result["scores"][CANDIDATE]["primary"]["trips"], edits
@@ -239,6 +273,7 @@ if __name__ == "__main__":
     mode.add_argument("--export-picks", action="store_true")
     mode.add_argument("--download-from", type=Path)
     mode.add_argument("--gallery", type=Path)
+    mode.add_argument("--replay-folders", type=Path)
     args = parser.parse_args()
     if args.export_picks:
         expansion_albums.copy_picks(
@@ -249,4 +284,6 @@ if __name__ == "__main__":
     elif args.curves:
         print(serialize(run(curves=True)))
     else:
-        print(json.dumps(run(gallery=args.gallery), indent=2))
+        print(
+            json.dumps(run(gallery=args.gallery, replay=args.replay_folders), indent=2)
+        )

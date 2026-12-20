@@ -65,3 +65,72 @@ The 429-trip model has three arrays of 6,145 numbers and two columns of 381 coef
 2. Freeze the trip manifest before viewing photos. I will choose ten, strongest five first, from two numbered sheets in file hash order using the [same brief](EDITOR.md#protocol-fixed-before-reviewing-photos). I will see no filenames, metadata, rankings or other edits. Obtain two more independent edits, one in the same order and one in the [usual shuffle](LEARNING.md#additional-training-data-plan). Use the first ten of each for separate sensitivity checks. Lock choices before running either ranking. Never train or select further settings on these trips.
 3. Use exactly the 0.6.4 SigLIP + Qwen order as the control, with grouping off. Give the candidate only the first 15 to reorder, with the frozen coefficients and rule above. Require more exact matches on my first five in five, no loss at ten in ten, and identical sets at every budget from 15 on every trip. Also require no increase in the total count of close pairs above 0.80 in the first five. Verify both interfaces before shipping. Keep 0.6.4's ranking if the candidate misses the checks.
 4. Report each trip and both repeat comparisons separately. Use 20,000 paired resamples of whole trips with seed 20261220 for descriptive 95% intervals on the differences at five and ten. Contributors are distinct but regions can repeat. The main test is still **at least nine of ten exact picks per trip in 30 slots**. A short-edit gain cannot satisfy it.
+
+## New trips · 20 December 2026
+
+**The first five cleared the short-edit checks by one photo. The main goal was missed.** At five slots the new order matched 49 of 115 strongest choices against 48 previously. At ten it matched 111 of 230 against 107. Close pairs in the first five fell from 11 to six. All 1,978 comparisons of the sets from 15 through 100 slots matched exactly. At 30 the two orders recovered **184/230 (80%)** in 690 reviews. Only **7 of 23** trips reached nine. All 2,300 frames were scored.
+
+| Ranking and reference | Strongest five in five | Ten in ten | Ten in thirty | Reached nine |
+| --- | ---: | ---: | ---: | ---: |
+| New opening · primary | 49/115 | 111/230 | 184/230 | 7/23 |
+| 0.6.4 · primary | 48/115 | 107/230 | 184/230 | 7/23 |
+| SigLIP alone · primary | 41/115 | 104/230 | 173/230 | 7/23 |
+| Apple Vision · primary, replay | 9/115 | 41/230 | 96/230 | 0/23 |
+| New opening · second edit | 49/115 | 105/230 | 179/230 | 7/23 |
+| 0.6.4 · second edit | 46/115 | 103/230 | 179/230 | 7/23 |
+| New opening · shuffled edit | 49/115 | 105/230 | 179/230 | 8/23 |
+| 0.6.4 · shuffled edit | 50/115 | 108/230 | 179/230 | 8/23 |
+
+Five improved on four trips, tied on sixteen and lost on three. The gain of 0.87 percentage points has a 95% resampling interval from −3.48 to +5.22. Ten improved on six, tied on fourteen and lost on three. The gain of 1.74 points has an interval from −0.87 to +4.78. Both include zero. The shuffled editor favored the old order by both measures. Treat the improvement as tentative. The close-pair count measures visual similarity, which is an imperfect indicator of whether the story repeats.
+
+Of my strongest 115, the app found 97 at 30. It found 87 of the other 115. Reaching 90% in aggregate would require 43 reviews per trip. To reach nine on every trip with one fixed budget would require **72**. The second editor independently included 150 of my ten-per-trip choices among their ten, and 219 among their 30, reaching nine on 20 trips. For the shuffled editor these numbers were 125, 204 and 15. All three of us picked 107 of the same frames. The app recovered 97 of those. The ten unanimous misses count as misses, just like the other 36.
+
+### Which trips changed?
+
+Each arrow runs from 0.6.4 to the new order. The five column measures the five strongest choices in five slots. Ten compares equal ten-photo edits. Thirty counts exact hits in 30 for both versions. Ninth is the first position where nine of my picks have appeared.
+
+| Trip | Five | Ten | Thirty | Ninth | Second five | Second ten | Second thirty | Shuffled five | Shuffled ten | Shuffled thirty |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 46 | 1→1 | 4→4 | 6 | 72 | 2→2 | 4→4 | 6 | 2→2 | 4→4 | 7 |
+| 47 | 2→3 | 4→4 | 8 | 40 | 2→3 | 4→4 | 9 | 2→3 | 5→5 | 7 |
+| 48 | 2→2 | 7→6 | 9 | 17 | 2→2 | 6→5 | 9 | 2→2 | 6→5 | 8 |
+| 49 | 1→2 | 2→4 | 8 | 39 | 1→1 | 3→4 | 6 | 1→1 | 4→4 | 7 |
+| 50 | 4→4 | 6→6 | 7 | 35 | 4→4 | 6→6 | 10 | 3→3 | 6→6 | 9 |
+| 51 | 2→2 | 3→3 | 6 | 45 | 3→3 | 5→4 | 7 | 3→2 | 6→7 | 9 |
+| 52 | 2→3 | 6→6 | 8 | 33 | 2→3 | 5→5 | 8 | 2→3 | 7→6 | 7 |
+| 53 | 3→3 | 7→6 | 9 | 18 | 1→1 | 5→4 | 9 | 0→0 | 5→4 | 9 |
+| 54 | 1→1 | 3→4 | 6 | 52 | 1→1 | 3→4 | 6 | 1→1 | 1→1 | 6 |
+| 55 | 3→2 | 5→5 | 10 | 20 | 1→1 | 4→4 | 8 | 2→2 | 4→4 | 9 |
+| 56 | 3→2 | 5→4 | 8 | 45 | 3→2 | 5→4 | 8 | 3→2 | 5→4 | 6 |
+| 57 | 2→2 | 3→3 | 8 | 33 | 2→2 | 2→3 | 7 | 2→2 | 3→4 | 8 |
+| 58 | 1→1 | 2→3 | 6 | 45 | 1→1 | 3→3 | 5 | 2→1 | 4→5 | 7 |
+| 59 | 2→2 | 6→6 | 10 | 15 | 4→4 | 7→8 | 10 | 4→4 | 6→6 | 8 |
+| 60 | 2→2 | 6→6 | 8 | 38 | 2→2 | 5→5 | 7 | 3→3 | 4→4 | 7 |
+| 61 | 3→3 | 4→4 | 9 | 30 | 1→1 | 3→3 | 8 | 2→2 | 3→2 | 7 |
+| 62 | 2→3 | 5→6 | 9 | 21 | 2→3 | 5→6 | 9 | 3→4 | 7→6 | 10 |
+| 63 | 1→1 | 5→6 | 8 | 34 | 2→2 | 4→5 | 7 | 2→3 | 5→5 | 6 |
+| 64 | 3→3 | 6→6 | 8 | 36 | 2→2 | 5→5 | 8 | 3→3 | 5→5 | 7 |
+| 65 | 2→2 | 4→4 | 8 | 46 | 3→3 | 6→6 | 8 | 1→1 | 4→4 | 9 |
+| 66 | 2→2 | 5→5 | 8 | 40 | 2→3 | 6→6 | 9 | 3→2 | 5→5 | 10 |
+| 67 | 3→2 | 6→6 | 9 | 30 | 2→2 | 4→4 | 8 | 2→2 | 5→5 | 9 |
+| 68 | 1→1 | 3→4 | 8 | 46 | 1→1 | 3→3 | 7 | 2→1 | 4→4 | 7 |
+
+### Reproduce this trial
+
+The [decision](https://github.com/francisbrero/photo-scoring/commit/dd92659) preceded sampling. Of 26 contributors three had incomplete sets, leaving [23 trips](https://github.com/francisbrero/photo-scoring/commit/5ce8ff7) across 15 of the previously tested reserve regions. No replacements were made. All 2,300 source rows, contributor links, licenses, original digests and oriented 48-pixel thumbnail digests were checked. Thirteen trips use CC BY and ten use CC BY-SA. See the [credits and source rows](opening-trips.json) and [sampling limitations](SCALE.md#sampling-and-assumptions). The first [230 choices](https://github.com/francisbrero/photo-scoring/commit/d5584cf) and the [independent edits](https://github.com/francisbrero/photo-scoring/commit/d80fbe8) were committed before any model scored these trips. Each independent editor locked ten before extending to thirty.
+
+Use the [visual runtime and metadata](VISUAL.md) with the pinned local checkpoints. The gallery and replay commands require new destinations. The two replay batches fit the desktop limit of 2,000 distinct photos each. They use 12 and 11 trips. Run **Check my picks** on each with **Rank each folder separately** and grouping off. Exact copies of the ten choices are included for all three references. At 30% the primary reference gives 93/120 and 91/110, with three and four trips reaching nine.
+
+```sh
+# Restore missing trips from the same public metadata if needed.
+uv run --frozen --with pyarrow python -m evals.selection.opening_audit --download-from "$METADATA"
+uv run --offline --frozen python -m evals.selection.opening_audit --verify
+export VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+audit() {
+  uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.opening_audit "$@"
+}
+audit --gallery build/opening-review.html
+audit --replay-folders build/opening-test
+audit --curves > build/opening-results.json
+cmp build/opening-results.json evals/selection/opening-results.json
+```

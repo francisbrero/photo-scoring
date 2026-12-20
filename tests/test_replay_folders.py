@@ -65,6 +65,30 @@ def test_failed_replay_does_not_publish_partial_data(tmp_path):
     assert sorted(tmp_path.iterdir()) == [tmp_path / "source"]
 
 
+def test_new_replay_can_stand_alone_and_skips_aggregate_group(tmp_path):
+    output = tmp_path / "test"
+    _, photos, edits, repeats, rankings = sample(tmp_path)
+
+    def rename(rows):
+        return {"z046": rows["z033"]}
+
+    trips = rename(photos)
+    replay_folders.write(
+        output,
+        {"trips_46_to_57": trips, "all": trips},
+        trips,
+        rename(edits),
+        rename(repeats),
+        {name: rename(row) for name, row in rankings.items()},
+    )
+    assert sorted(p.name for p in output.iterdir()) == ["START.html", "Trips 46-57"]
+    assert len(list((output / "Trips 46-57/Photos/Trip-46").glob("*.jpg"))) == 100
+    with pytest.raises(ValueError, match="2,000-photo"):
+        replay_folders.write(
+            tmp_path / "too-big", {"trips_46_to_57": list(range(21))}, {}, {}, {}, {}
+        )
+
+
 def test_replay_refuses_incomplete_or_reused_trips(tmp_path):
     output = tmp_path / "test"
     args = sample(tmp_path)

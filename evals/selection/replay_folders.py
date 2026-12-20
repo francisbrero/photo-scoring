@@ -17,6 +17,7 @@ GROUPS = {
     "trips_1_to_16": "Trips 01-16",
     "first_eight": "Original eight",
 }
+OPENING = {"trips_46_to_57": "Trips 46-57", "trips_58_to_68": "Trips 58-68"}
 ANSWERS = {"primary": "AI picks", "same": "Second edit", "shuffled": "Shuffled edit"}
 METHODS = {
     visual_audit.CANDIDATE: "apple-siglip-qwen",
@@ -64,9 +65,16 @@ def write(
     """Publish a complete replay only after validating every input and reference."""
     if output.exists() or output.is_symlink():
         raise FileExistsError("Choose a new folder for the private replay.")
-    keys = [key for group in GROUPS for key in groups[group]]
+    labels = GROUPS | OPENING
+    if not groups or not groups.keys() <= labels.keys() | {"all"}:
+        raise ValueError("Expected known travel tests.")
+    folders = {k: v for k, v in labels.items() if k in groups}
+    if any(len(groups[k]) > 20 for k in folders):
+        raise ValueError("Each desktop batch must fit the 2,000-photo limit.")
+    keys = [key for group in folders for key in groups[group]]
     if (
-        len(keys) != len(photos)
+        not keys
+        or len(keys) != len(photos)
         or set(keys) != photos.keys()
         or set(keys) != edits.keys()
         or set(keys) != repeats.keys()
@@ -91,7 +99,7 @@ def write(
         root = Path(stage) / "replay"
         root.mkdir(mode=0o700)
         index = {}
-        for group, folder in GROUPS.items():
+        for group, folder in folders.items():
             albums = {}
             for i, key in enumerate(groups[group], 1):
                 label = (
