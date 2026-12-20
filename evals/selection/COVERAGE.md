@@ -114,6 +114,18 @@ We also extracted the 0.6.10 Mac ZIP into a separate directory and started with 
 
 The cold run reproduced all 6,000 saved responses byte for byte. There were 1,500 each for Apple Vision scene features, SigLIP, Qwen Vision and the combined scene encoders. The earlier comparison also stored 1,500 standalone Apple aesthetic ratings. Scene coverage does not use them. The CLI repeated all three edits from a copy of the clean run’s database. It matched every selection, keeper count and ninth-pick rank without recomputing a response.
 
+### Checking the opening in 0.6.11
+
+The first five and the full ten in each edit are frozen separately. We now save the strongest group with each answer folder, independent of the order of its copies. The app and CLI read it only for comparison. The displayed overlap counts exact photos in both sets, in any order. Keep the 30-slot decision tied to the full ten.
+
+| Scene coverage | Five vs five | Ten vs ten | Strongest five in 30 | All ten in 30 | Trips reaching nine |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First AI edit | 30/75 | 77/150 | 70/75 | 126/150 | 8/15 |
+| Second edit | 38/75 | 78/150 | 68/75 | 131/150 | 10/15 |
+| Shuffled edit | 36/75 | 78/150 | 69/75 | 131/150 | 9/15 |
+
+We extracted the updated app and portable sample, then checked all four rankings on all three edits using saved measurements. All 5,400 desktop positions agreed with the frozen orders. The CLI exported the same photos. All 180 per-trip reports matched the four columns of counts and the rank of the ninth choice. The 7,500 cached measurements stayed unchanged. This verifies the comparison and leaves the selection algorithm unchanged.
+
 ## Replaying all 91 trips
 
 The [earlier 76 trips](OPENING.md#replaying-76-trips) and the [15 new ones](#fresh-result--20-december-2026) give 9,100 photos from 91 public albums. Only the last 15 were fresh for version 0.6.7. This replay measures the same four rankings on all 91 using the original ten picks for each album. It cannot replace a new trial.
