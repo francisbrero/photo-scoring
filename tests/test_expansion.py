@@ -517,6 +517,71 @@ def test_travel_controls_and_visual_replay_use_the_same_trips(
         assert row["repeats"]["shuffled"] == list(range(20, 30))
 
 
+def test_opening_replay_keeps_new_batches_and_historical_orders_separate(
+    monkeypatch, tmp_path
+):
+    from evals.selection import travel_regression as replay
+
+    early = list(editor.choices(test=True) | editor.audit_choices())
+
+    def fake_trips(keys):
+        return {
+            k: [
+                SimpleNamespace(image_id=f"{k}-{i:03}", filename=str(i))
+                for i in range(100)
+            ]
+            for k in keys
+        }
+
+    def controls(root, model, photos):
+        return {
+            contender_audit.CANDIDATE: {
+                k: [p.image_id for p in v] for k, v in photos.items()
+            }
+        }
+
+    def combined(root, photos, *, control):
+        assert control.keys() == photos.keys()
+        return {
+            replay.opening_audit.BASELINE: control,
+            replay.opening_audit.CANDIDATE: {
+                k: row[14::-1] + row[15:] for k, row in control.items()
+            },
+        }, {}
+
+    monkeypatch.setattr(editor, "inputs", lambda test: fake_trips(early))
+    monkeypatch.setattr(editor_albums, "folders", lambda audit: {})
+    monkeypatch.setattr(editor, "load_trips", fake_trips)
+    monkeypatch.setattr(contender_audit, "orders", controls)
+    monkeypatch.setattr(replay.opening_audit, "orders", combined)
+    monkeypatch.setattr(
+        replay,
+        "rank_060",
+        lambda root, items, *_: controls(root, None, dict(items))[
+            contender_audit.CANDIDATE
+        ],
+    )
+    monkeypatch.setattr(replay.editor_gallery, "_preview", lambda *_: "")
+    path = tmp_path / "replay.html"
+    result = replay.run(opening=True, gallery=path)
+    current = result[visual_audit.CANDIDATE]
+    original = result[replay.opening_audit.BASELINE]
+    assert current["all"]["trips"] == 76
+    assert current["trips_46_to_57"]["trips"] == 12
+    assert current["trips_58_to_68"]["trips"] == 11
+    assert current["all"]["hits_by_trip"] == original["all"]["hits_by_trip"]
+    repeated = current["repeats"]
+    assert repeated["other_editors_against_primary"]["same"]["hits"] == 723
+    assert repeated["other_editors_against_primary"]["shuffled"]["hits"] == 671
+    assert repeated["primary_by_other_votes"][2]["picks"] == 372
+    page, _ = json.JSONDecoder().raw_decode(path.read_text().split("const data=", 1)[1])
+    assert len(page["albums"]) == 76
+    album = page["albums"][0]
+    assert album["name"] == "Trip 46"
+    assert album["orders"][visual_audit.CANDIDATE][0] == 14
+    assert album["orders"][replay.opening_audit.BASELINE][0] == 0
+
+
 def test_locked_follow_up_edits_cover_all_trips():
     from evals.selection.travel_regression import follow_up_edits, summarize_repeats
 

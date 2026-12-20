@@ -137,6 +137,17 @@ The following is retrospective. It combines the [previous 53 trips](VISUAL.md#re
 
 Nine trips reached nine on all three references. Of 372 frames all three editors chose, 335 appeared in the first 30. For the primary choices with only one other vote it was 175/215. For those with neither other vote it was 118/173. Every primary choice counts equally.
 
+The second editor saw the photos in the same order as the primary editor. Their own extended list of 30 recovered 723/760 primary choices, reaching nine on 70 of 76 trips. Showing the photos in a different order to a third editor gave 671/760 and 47 of 76. These are independent AI comparisons, with no change to the references or to the app’s score.
+
+For comparison, 0.6.4 recovered 172/380 at five, 365/760 at ten and the same 628/760 at 30. The two versions chose different sets of five on 56 trips. At 30 the SigLIP-only method recovered 599/760 and Apple Vision found 313/760.
+
+With the earlier [53-trip data](VISUAL.md#results-across-three-edits-of-each-trip) and the [23 new trips](#reproduce-this-trial) prepared, run the following command. The gallery holds 7,600 previews, all three reference edits and six rankings. Keep it private. Add `--replay-folders build/all-76-test` for a local guide with six batches, each small enough to run through **Check my picks**. Supply new destinations.
+
+```sh
+uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.travel_regression \
+  --opening --gallery build/all-76.html > build/all-76.json
+```
+
 ### Reproduce this trial
 
 The [decision](https://github.com/francisbrero/photo-scoring/commit/dd92659) preceded sampling. Of 26 contributors three had incomplete sets, leaving [23 trips](https://github.com/francisbrero/photo-scoring/commit/5ce8ff7) across 15 of the previously tested reserve regions. No replacements were made. All 2,300 source rows, contributor links, licenses, original digests and oriented 48-pixel thumbnail digests were checked. Thirteen trips use CC BY and ten use CC BY-SA. See the [credits and source rows](opening-trips.json) and [sampling limitations](SCALE.md#sampling-and-assumptions). The first [230 choices](https://github.com/francisbrero/photo-scoring/commit/d5584cf) and the [independent edits](https://github.com/francisbrero/photo-scoring/commit/d80fbe8) were committed before any model scored these trips. Each independent editor locked ten before extending to thirty.

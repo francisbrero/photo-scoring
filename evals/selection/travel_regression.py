@@ -15,6 +15,7 @@ from . import (
     editor_gallery,
     expansion,
     expansion_albums,
+    opening_audit,
     repeatability,
     visual_audit,
 )
@@ -92,10 +93,13 @@ def run(
     *,
     controls: bool = False,
     visual: bool = False,
+    opening: bool = False,
     gallery: Path | None = None,
     repeats: bool = False,
     replay_folders: Path | None = None,
 ) -> dict:
+    if opening:
+        visual = repeats = True
     if replay_folders is not None:
         visual = repeats = True
         if replay_folders.exists() or replay_folders.is_symlink():
@@ -107,9 +111,12 @@ def run(
     reserve = expansion_albums.manifest(reserve=True)
     second = contender_audit.manifest()
     newest = visual_audit.manifest() if visual else {}
-    extra = editor.load_trips(expansion_albums.folders(root, reserve | second | newest))
+    recent = opening_audit.manifest() if opening else {}
+    extra = editor.load_trips(
+        expansion_albums.folders(root, reserve | second | newest | recent)
+    )
     ids = {k: [r.image_id for r in photos] for k, photos in (early | extra).items()}
-    count = 40 + len(newest)
+    count = 40 + len(newest) + len(recent)
     if (
         len(ids) != count
         or any(len(group) != 100 for group in ids.values())
@@ -122,7 +129,13 @@ def run(
     rankings = {}
     for folder, photos in ((editor_albums.ROOT, early), (root, extra)):
         orders = contender_audit.orders(folder, None, photos)
-        if visual:
+        if opening:
+            combined, _ = opening_audit.orders(
+                folder, photos, control=orders[contender_audit.CANDIDATE]
+            )
+            orders[visual_audit.CANDIDATE] = combined[opening_audit.CANDIDATE]
+            orders[opening_audit.BASELINE] = combined[opening_audit.BASELINE]
+        elif visual:
             orders[visual_audit.CANDIDATE] = visual_audit.visual_order(
                 folder, visual_audit.MODEL, photos
             )
@@ -161,6 +174,11 @@ def run(
     }
     if visual:
         groups["trips_33_to_45"] = newest
+    if opening:
+        groups.update(opening_audit.batches(recent))
+        primary, others = opening_audit.references(set(recent))
+        edits.update(primary)
+        follow_ups.update(others)
     results = {}
     for name, rows in rankings.items():
         scores = expansion.evaluate(ids, rows, edits)["primary"]["trips"]
@@ -197,13 +215,18 @@ def run(
                 ),
                 preview_size=320,
             )
-            for k in [*newest, *second, *reserve, *early]
+            for k in [*recent, *newest, *second, *reserve, *early]
         ]
         latest = (
             "Only trips 33–45 were a fresh comparison for SigLIP + Qwen in 0.6.3. "
             if visual
             else ""
         )
+        if opening:
+            latest = (
+                "Trips 33–45 tested 0.6.3. SigLIP + Qwen uses 0.6.5 here. "
+                "Only trips 46–68 were new for that version. "
+            )
         note = (
             " Switch AI edit to compare two more independent edits of the same photos. "
             "The shared picks are a diagnostic. Every test uses all ten choices."
@@ -230,6 +253,11 @@ if __name__ == "__main__":
         help="Add trips 33–45 and replay SigLIP + Qwen on all 53 trips. Requires the visual features or a local checkpoint.",
     )
     parser.add_argument(
+        "--opening",
+        action="store_true",
+        help="Replay 0.6.5 and 0.6.4 on all 76 trips with all three edits. Includes --visual and --repeats.",
+    )
+    parser.add_argument(
         "--controls",
         action="store_true",
         help="Also rank with heuristics, Travel highlights and Curator. Requires Curator.",
@@ -249,7 +277,7 @@ if __name__ == "__main__":
         type=Path,
         metavar="NEW_DIRECTORY",
         help="Create separate input and keeper folders for the desktop app and CLI. "
-        "Includes all three edits of the 53 public test trips.",
+        "Includes all three edits of 53 trips, or 76 with --opening.",
     )
     args = parser.parse_args()
     print(
@@ -257,6 +285,7 @@ if __name__ == "__main__":
             run(
                 controls=args.controls,
                 visual=args.visual,
+                opening=args.opening,
                 gallery=args.gallery,
                 repeats=args.repeats,
                 replay_folders=args.replay_folders,

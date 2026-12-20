@@ -61,21 +61,27 @@ def manifest() -> dict:
     return dict(sorted(rows.items()))
 
 
-def answers(keys: set[str]) -> dict:
+def references(keys: set[str]) -> tuple[dict, dict]:
+    """Validate all three edits before using any part of the follow-up lists."""
     primary = _read("edits")
     others = _read("repeats")
     if primary.keys() != keys or others.keys() != keys:
         raise ValueError("A reference is missing or belongs to a different trip.")
-    result = {}
     for key in primary:
         if set(primary[key]) != {"primary"} or set(others[key]) != {"same", "shuffled"}:
             raise ValueError("Expected the frozen primary, same and shuffled edits.")
         repeatability._check(primary[key]["primary"], 10)
-        result[key] = primary[key].copy()
-        for name, row in others[key].items():
+        for row in others[key].values():
             repeatability._check(row, 30)
-            result[key][name] = row[:10]
-    return result
+    return primary, others
+
+
+def answers(keys: set[str]) -> dict:
+    primary, others = references(keys)
+    return {
+        key: edit | {name: row[:10] for name, row in others[key].items()}
+        for key, edit in primary.items()
+    }
 
 
 def pairs(views, order: list[int]) -> int:
@@ -90,7 +96,9 @@ def pairs(views, order: list[int]) -> int:
     )
 
 
-def orders(root: Path, trips: dict) -> tuple[dict, dict]:
+def orders(
+    root: Path, trips: dict, *, control: dict | None = None
+) -> tuple[dict, dict]:
     """The two orders use the same local encoders and no keeper decisions."""
     from . import fit_opening, visual_features as vf
     from .contenders import Album
@@ -98,7 +106,8 @@ def orders(root: Path, trips: dict) -> tuple[dict, dict]:
     from .ranking import rank_collections
     from .visual_edit import VisualEdit
 
-    control = rank_collections(root, trips.items(), "apple-siglip", "keepers")
+    if control is None:
+        control = rank_collections(root, trips.items(), "apple-siglip", "keepers")
     vf.prepare(trips)
     cache = Cache(root / "eval.db")
     baseline = VisualEdit.load(visual_audit.MODEL)
@@ -193,28 +202,29 @@ def agreement(trips: dict, edits: dict) -> dict:
     }
 
 
+def batches(trips: dict) -> dict[str, list[str]]:
+    """Keep the CLI and desktop batch boundaries stable across replays."""
+    from .replay_folders import OPENING
+
+    keys = sorted(trips)
+    return dict(zip(OPENING, (keys[:12], keys[12:]), strict=True))
+
+
 def export_replay(root: Path, dest: Path, trips: dict, ranked: dict) -> None:
     """Make a Check my picks batch at 30%, where both combined models agree."""
     from . import replay_folders
     from .ranking import rank_collections
 
     orders = {
-        visual_audit.CANDIDATE: ranked[BASELINE],
+        visual_audit.CANDIDATE: ranked[CANDIDATE],
         contender_audit.CANDIDATE: ranked[CONTROL],
         visual_audit.CONTROL: rank_collections(root, trips.items(), "apple", "keepers"),
     }
     replay_folders.write(
         dest,
-        dict(
-            zip(
-                replay_folders.OPENING,
-                (list(trips)[:12], list(trips)[12:]),
-                strict=True,
-            )
-        ),
+        batches(trips),
         trips,
-        _read("edits"),
-        _read("repeats"),
+        *references(set(trips)),
         orders,
     )
 
