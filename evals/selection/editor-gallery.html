@@ -218,8 +218,13 @@
       if(e.key==='ArrowRight')show(position+1);
       if(e.key==='ArrowLeft')show(position-1);
     };
+    function slots(total){
+      // Single-folder Triage always shows one photo. Keep the 30% cap for tiny tests.
+      const minimum=data.albums.length===1 && total>=4 ? 1 : 0;
+      return Math.max(minimum,Math.floor(total*budget/100));
+    }
     function matches(a,m){
-      const first=a.orders[m].slice(0,Math.floor(a.orders[m].length*budget/100));
+      const first=a.orders[m].slice(0,slots(a.orders[m].length));
       return targets(a).filter(k=>first.includes(k)).length;
     }
     function compare(){
@@ -261,7 +266,7 @@
       const missed=[];
       for(const a of data.albums){
         const order=a.orders[selected], picks=targets(a);
-        const first=order.slice(0,Math.floor(order.length*budget/100));
+        const first=order.slice(0,slots(order.length));
         const found=picks.filter(k=>first.includes(k)).length;
         hits+=found;
         total+=picks.length;
@@ -326,7 +331,7 @@
     }
     function render(){
       const picks=targets(album), order=album.orders[selected];
-      const n=Math.floor(order.length*budget/100);
+      const n=slots(order.length);
       const ranks=picks.map(k=>order.indexOf(k)+1).sort((a,b)=>a-b);
       const hits=ranks.filter(i=>i<=n).length;
       const needed=ranks[Math.ceil(picks.length*.9)-1];
@@ -342,8 +347,9 @@
       set('hits',hits+' of '+picks.length);
       set('size',n+' of '+order.length);
       set('needed',needed+' photos');
+      const minimum=n>order.length*budget/100?' · Single-folder minimum of one photo':'';
       set('status',(budget>30?'Over the review limit':needed<=n?'Both thresholds met':'Below 90% recall')+
-        ' · '+(picks.length-hits)+' missed · Only the exact frame counts.');
+        ' · '+(picks.length-hits)+' missed'+minimum+' · Only the exact frame counts.');
       set('heading','App shortlist · '+n);
       set('precision',n?percent(hits/n)+' of the shortlist matched the AI edit.':'No review slots.');
       summarize();

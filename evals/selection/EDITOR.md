@@ -99,6 +99,8 @@ uv run --offline --frozen --extra siglip --extra curator python -m evals.selecti
 
 **Other collection sizes.** A 100-photo trip still uses ten picks, five strongest first, and two sheets of 50. For other sizes take the nearest 10% as reference, rounding half up, and floor 5% for the opening, each with a minimum of one. Round the review budget down. A 16-photo folder therefore has two reference frames and four review slots. Both must match to reach 90%. Report small tests separately from the 100-photo benchmark.
 
+The private gallery follows single-folder Triage when a small percentage rounds down to zero. For 16 photos, **5%** shows one frame and reports the one-photo minimum. The **30%** test still allows four. Multi-folder comparisons keep the strict per-folder limit at every size.
+
 ## Protocol fixed before reviewing photos
 
 Use the [travel albums](ALBUMS.md) with one contributor per trip. Amsterdam is for development. Istanbul and New York are separate tests. The earlier plan to ask the owner for a blind review has been superseded. Do not use any of the three albums’ public votes, personal choices, file captions, timestamps or prior app rankings to choose the reference. Keep the original files unchanged and use an isolated app profile.
