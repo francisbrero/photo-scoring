@@ -68,13 +68,13 @@ def _links(index: bytes, city: str) -> list[str]:
     return links
 
 
-def verify(folder: Path, digest: str) -> None:
+def verify(folder: Path, digest: str, *, size: int = 100) -> None:
     if folder.is_symlink() or not folder.is_dir():
         raise ValueError(f"Expected a local album at {folder}.")
     photos = discover_images(folder, strict=True)
     ids = [p.image_id for p in photos]
     if (
-        len(photos) != 100
+        len(photos) != size
         or ids != sorted(set(ids))
         or collection_digest(ids) != digest
         or any(
@@ -85,7 +85,7 @@ def verify(folder: Path, digest: str) -> None:
         raise ValueError(f"Missing, extra, renamed or altered photos in {folder}.")
 
 
-def _install(folder: Path, links: list[str], digest: str) -> None:
+def _install(folder: Path, links: list[str], digest: str, *, size: int = 100) -> None:
     # Publish only a complete album. Never merge with an existing collection.
     folder.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with TemporaryDirectory(dir=folder.parent) as stage:
@@ -99,7 +99,7 @@ def _install(folder: Path, links: list[str], digest: str) -> None:
             photo.chmod(0o600)
             # Download order and timestamps must not suggest a sequence.
             os.utime(photo, (946684800, 946684800))
-        verify(Path(stage), digest)
+        verify(Path(stage), digest, size=size)
         if folder.is_symlink() or folder.exists():
             raise FileExistsError(folder)
         Path(stage).rename(folder)

@@ -65,17 +65,19 @@ def _url(trip: dict, row: dict) -> str:
     return "https://live.staticflickr.com/" + match[1] + ".jpg"
 
 
-def links(metadata: Path, trips: dict[str, dict]) -> dict[str, list[str]]:
+def links(
+    metadata: Path, trips: dict[str, dict], *, size: int = 100
+) -> dict[str, list[str]]:
     index = {i: name for name, trip in trips.items() for i in trip["rows"]}
-    if any(len(t["rows"]) != 100 for t in trips.values()) or len(index) != 100 * len(
+    if any(len(t["rows"]) != size for t in trips.values()) or len(index) != size * len(
         trips
     ):
-        raise ValueError("Each contributor must have 100 distinct source rows.")
+        raise ValueError(f"Each contributor must have {size} distinct source rows.")
     result: dict[str, list[str]] = {name: [] for name in trips}
     for i, row in _rows(metadata, set(index)):
         name = index[i]
         result[name].append(_url(trips[name], row))
-    if any(len(set(urls)) != 100 for urls in result.values()):
+    if any(len(set(urls)) != size for urls in result.values()):
         raise ValueError("Missing or repeated source URLs.")
     return result
 
@@ -111,18 +113,20 @@ def prepare(root: Path, *, reserve: bool, download_from: Path | None) -> None:
     prepare_albums(root, manifest(reserve=reserve), download_from)
 
 
-def prepare_albums(root: Path, trips: dict, download_from: Path | None) -> None:
+def prepare_albums(
+    root: Path, trips: dict, download_from: Path | None, *, size: int = 100
+) -> None:
     targets = folders(root, trips)
     missing = {}
     for key, (folder, digest) in targets.items():
         if download_from and not folder.exists() and not folder.is_symlink():
             missing[key] = trips[key]
         else:
-            verify(folder, digest)
+            verify(folder, digest, size=size)
     if download_from and missing:
-        for name, urls in links(download_from, missing).items():
+        for name, urls in links(download_from, missing, size=size).items():
             folder, digest = targets[name]
-            _install(folder, urls, digest)
+            _install(folder, urls, digest, size=size)
     print(f"Verified {len(trips)} complete travel albums.")
 
 

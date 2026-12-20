@@ -17,3 +17,16 @@ The [main benchmark](EDITOR.md) always has 100 photos per trip. In practice a fo
 | 168 | 8 | 17 | 50 | 16 |
 
 Both the number of competitors and the reference choices can change with size. Larger public albums can span several outings. This comparison will tell us how the released method behaves on these folders. It cannot isolate the effect of adding photos from the effect of changing the edit.
+
+## Frozen sample
+
+All 30 extensions were complete. Each of the five folds has six contributors from different regions. Of the [original albums](scale-trips.json), 22 had CC BY photographs and eight had CC BY-SA photographs. The 2,040 additional photographs came from the same license, contributor and time window as the corresponding original 100. We compared full content hashes and upright 48-pixel thumbnail hashes against 74,700 earlier public photographs and the other additions.
+
+The [extension manifest](size-sample.json) records the 68 new metadata row indices and both new content digests for each original key. A local scan verified the author, license, URL, region, camera and date range against the [pinned metadata](EDITOR-EXPANSION.md#reproduce-this-comparison). All windows were at most 90 days. The local sheets come from the same [blind test helper](../../photo_score/triage/blind.py) as desktop and CLI.
+
+To check the manifest alone, run `uv run --offline --frozen python -m evals.selection.folder_sizes`. To check all 90 local folders, append `--verify`. With an empty data directory, use the commands below to restore the public images and make new sheets. Previously published images may become unavailable. All folders must match the original checksums.
+
+```sh
+uv run --frozen --with pyarrow==26.0.1 python -m evals.selection.folder_sizes --download-from "$METADATA"
+uv run --offline --frozen python -m evals.selection.folder_sizes --sheets build/new-folder-size-test
+```
