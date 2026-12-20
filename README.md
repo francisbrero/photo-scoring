@@ -2,6 +2,8 @@
 
 Turn a folder of photos into a shortlist. Review the strongest frames, inspect six ratings and change the balance between aesthetics and technical quality without repeating the analysis.
 
+**Try a real selection test without making any picks.** In desktop 0.6.9 open **Check my picks → Load sample trips**. The [optional sample](#run-the-15-trip-test) has 1,500 public photos and three independent AI edits. Select **Travel editor · Scene coverage** and check for **30%** per folder with grouping off. Click **Start Triage** to rank the actual photos. No uploads or account are required.
+
 **Testing a shoot for the first time?** In the [desktop app](packages/desktop/README.md#check-a-shortlist-against-your-picks), choose **Check my picks** before scoring the folder. Supply exact copies of your keepers or mark them blind. A 30% shortlist missed many of the photographers’ choices on our [public tests](evals/selection/REPORT.md#four-new-shoots). Keep the originals and use **Create shortlist** for a first pass.
 
 For a test that needs no personal labels, open **Selection benchmarks → AI travel edits**. On [15 new trips](evals/selection/COVERAGE.md#fresh-result--20-december-2026), **Travel editor · Scene coverage** in 0.6.7 found **126 of 150** independent AI choices in the first 30 of 100 photographs per trip. Eight trips reached nine exact matches. With five slots each, the app and editor shared 30 of 75 strongest choices. At ten they shared 77 of 150. Keep the originals.
@@ -126,6 +128,21 @@ uv run --frozen --extra curator photo-score models download --curator
 uv run --frozen --offline --extra curator photo-score triage \
   -i ./photos -o ./curator-picks --top 30% --backend curator
 ```
+
+### Run the 15-trip test
+
+The sample is separate from the app and the optional [travel models](#travel-editor). To install the sample from [verified public originals](evals/selection/COVERAGE.md), run the first command once. It copies 15 albums and their independent selections into `~/.photo_score/examples/travel-15`. It includes author credits, leaves existing folders intact and needs no ranking cache. Skip installation when the sample is already present.
+
+```sh
+uv run --offline --frozen python -m evals.selection.coverage_audit --install-sample
+uv run --offline --frozen --extra siglip photo-score triage \
+  -i "$HOME/.photo_score/examples/travel-15" --travel-edit primary \
+  --backend apple-scenes --top 30% -o ./travel-shortlist
+```
+
+Choose **First AI edit** or `--travel-edit primary` for the recorded test. **Second edit** (`same`) and **Shuffled edit** (`shuffled`) check how different edits of the same photographs affect recall. Use separate output folders. Rankings can be reused with **Use saved reviews** or `--saved-only` once all required measurements have been cached. Repeating the test checks the implementation. A new performance claim requires new trips and independent choices.
+
+Use **Open test folder** or pass `-i` the folder that contains `Photos` and the selected answer folder (`AI picks`, `Second edit` or `Shuffled edit`). One batch holds up to 20 trips, each with 100 distinct photos and ten picks. Each trip has its own budget. Use a regular keeper folder for other collection sizes.
 
 ### Compare with an independent AI edit
 

@@ -2,10 +2,13 @@ import { useState } from 'react';
 import { ArrowLeft, FolderOpen, Images } from 'lucide-react';
 import {
   openEditorSheets,
+  openTravelTest,
   prepareEditorSheets,
   sealEditorReply,
   type EditorSheets,
   type MatchedFolder,
+  type TravelEdit,
+  type TravelTest,
 } from '../../services/sidecar';
 
 interface Props {
@@ -15,13 +18,21 @@ interface Props {
   onReview: () => Promise<void>;
   onFolder: () => Promise<void>;
   onMatch: (match: MatchedFolder) => void;
+  onTravel: (test: TravelTest) => void;
   onSkip: () => void;
 }
 
 export function ReferenceOptions({
-  directory, count, run, onReview, onFolder, onMatch, onSkip,
+  directory, count, run, onReview, onFolder, onMatch, onTravel, onSkip,
 }: Props) {
   const [editing, setEditing] = useState(false);
+  const [edit, setEdit] = useState<TravelEdit>('primary');
+
+  async function loadTravel(pickFolder: boolean) {
+    const root = pickFolder ? await window.electron.dialog.openDirectory('travel') : undefined;
+    if (root === null) return;
+    onTravel(await openTravelTest(edit, root));
+  }
 
   if (!editing) {
     return (
@@ -44,6 +55,35 @@ export function ReferenceOptions({
             Skip test
           </button>
         </div>
+        <section className="mt-4 border-t border-gray-700 pt-3" aria-label="Travel test">
+          <h3 className="font-medium">Travel test</h3>
+          <p className="mt-1 text-gray-300 leading-5">
+            Try the ranker on sample photos with an independent AI edit. The goal is
+            to find 9 of 10 picks in 30 reviews on each trip.
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Travel reference"
+              className="control"
+              value={edit}
+              onChange={(event) => setEdit(event.target.value as TravelEdit)}
+            >
+              <option value="primary">First AI edit</option>
+              <option value="same">Second edit</option>
+              <option value="shuffled">Shuffled edit</option>
+            </select>
+            <button type="button" className="control" onClick={() => run(() => loadTravel(false))}>
+              Load sample trips
+            </button>
+            <button
+              type="button"
+              className="flex items-center gap-1.5 px-2 text-violet-300 hover:underline"
+              onClick={() => run(() => loadTravel(true))}
+            >
+              <FolderOpen size={15} /> Open test folder
+            </button>
+          </div>
+        </section>
       </>
     );
   }

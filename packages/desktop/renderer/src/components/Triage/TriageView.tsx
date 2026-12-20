@@ -22,13 +22,20 @@ import {
   type BlindCollection,
   type LibraryScores,
   type MatchedFolder,
+  type TravelTest,
   type TriageConfig,
 } from '../../services/sidecar';
 
 type LocalMode = 'quick' | 'local';
 type Comparison =
   | { kind: 'blind'; count: number; collectionId: string }
-  | { kind: 'folder'; count: number; path: string; folderId: string };
+  | {
+      kind: 'folder';
+      count: number;
+      path: string;
+      folderId: string;
+      travel?: { trips: number; layoutId: string };
+    };
 interface TriageViewProps {
   resumed: ResumedTriage | null;
   startTest: boolean;
@@ -169,6 +176,7 @@ export function TriageView({
     .filter(Boolean)
     .join(' and ');
   const testing = testOpen || comparison !== null;
+  const travelTest = comparison?.kind === 'folder' ? comparison.travel : undefined;
   const needsReference = testing && !comparison;
   const offerCurator = models.curator.available && !usesCurator;
   const offerQwen = models.qwen.available && source !== 'local';
@@ -180,7 +188,8 @@ export function TriageView({
   );
   const validTarget = targetSize(target, count) > 0;
   const keep = split ? layout.slots : targetSize(target, count);
-  const ready = validTarget && (!split || !!layout.id) && (keep > 0 || !!comparison);
+  const changedTrips = !!travelTest && !!layout.id && layout.id !== travelTest.layoutId;
+  const ready = validTarget && (!split || !!layout.id) && !changedTrips && (keep > 0 || !!comparison);
   const warning = split
     ? layout.folders.some(({ total, slots }) => slots * 10 > total * 3) &&
       'At least one folder would exceed its 30% limit.'
@@ -258,6 +267,7 @@ export function TriageView({
     if (needsReference) return 'Add your picks before ranking.';
     if (!validTarget) return 'Enter a positive count or a percentage up to 100%.';
     if (split && !layout.id) return layout.error ? 'Check the folders above.' : 'Checking folders…';
+    if (changedTrips) return 'Trip contents changed. Reopen the test.';
     if (!ready) return 'Choose a larger target to review at least one photo.';
     return `Review ${keep} of ${split ? layout.total : count}`;
   }
@@ -316,14 +326,32 @@ export function TriageView({
     applyMatch(await checkKeeperFolder(directory, folder));
   }
 
-  function applyMatch(matched: MatchedFolder) {
+  function applyMatch(matched: MatchedFolder, travel?: { trips: number; layoutId: string }) {
     setCount(matched.total_input);
     setComparison({
       kind: 'folder',
       path: matched.keeper_folder,
       count: matched.keeper_count,
       folderId: matched.keeper_folder_id,
+      travel,
     });
+  }
+
+  function loadTravel(test: TravelTest) {
+    layout.refresh();
+    setDirectory(test.directory);
+    setTesting(true);
+    applyMatch(test, { trips: test.trips, layoutId: test.layout_id });
+    setTarget('30%');
+    setPerFolder(true);
+    setGroupSimilar(false);
+    setMode(supportsScenes ? 'apple-scenes' : appleVision ? 'apple' : 'quick');
+    setCriteria('standout');
+    setCustomCriteria('');
+    setIncludeBuiltins(false);
+    setIncludeCurator(false);
+    setIncludeQwen(false);
+    dialog.current?.scrollTo(0, 0);
   }
 
   async function start(useSaved = false) {
@@ -624,7 +652,9 @@ export function TriageView({
                   <FolderOpen className="shrink-0 text-gray-400" size={18} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium" title={directory || undefined}>
-                      {directory?.split(/[\\/]/).pop() || 'Choose a folder'}
+                      {travelTest
+                        ? `Travel test · ${travelTest.trips} ${travelTest.trips === 1 ? 'trip' : 'trips'}`
+                        : directory?.split(/[\\/]/).pop() || 'Choose a folder'}
                     </p>
                     <p className="text-gray-400 text-xs mt-1">
                       {count
@@ -689,6 +719,7 @@ export function TriageView({
                         onReview={beginReview}
                         onFolder={useFolder}
                         onMatch={applyMatch}
+                        onTravel={loadTravel}
                         onSkip={() => setTesting(false)}
                       />
                     </details>
@@ -837,6 +868,7 @@ export function TriageView({
                         type="checkbox"
                         className="accent-violet-300"
                         checked={perFolder}
+                        disabled={!!travelTest}
                         onChange={(e) => {
                           layout.refresh();
                           setPerFolder(e.target.checked);

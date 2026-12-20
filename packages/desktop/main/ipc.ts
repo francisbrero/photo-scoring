@@ -8,6 +8,7 @@ const titles: Record<DirectoryPurpose, string> = {
   keepers: 'Choose a folder of original keepers',
   saveEdit: 'Save a new blind edit outside the photo folder',
   openEdit: 'Choose the blind edit folder or its sheets folder',
+  travel: 'Choose the test folder containing Photos and AI picks',
 };
 
 export function setupIpcHandlers(sidecar: SidecarManager): void {

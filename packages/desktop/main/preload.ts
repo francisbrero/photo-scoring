@@ -8,7 +8,7 @@ function subscribe(event: 'menu:open-folder' | 'sidecar:ready', callback: () => 
   };
 }
 
-export type DirectoryPurpose = 'photos' | 'copy' | 'keepers' | 'saveEdit' | 'openEdit';
+export type DirectoryPurpose = 'photos' | 'copy' | 'keepers' | 'saveEdit' | 'openEdit' | 'travel';
 
 const electronAPI = {
   sidecar: {

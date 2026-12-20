@@ -19,7 +19,7 @@ from photo_score.scoring.composite import CompositeResult
 from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord, PhotoChangedError, ScoringResult
-from photo_score.triage import blind
+from photo_score.triage import blind, travel
 from photo_score.triage.comparison import ComparisonDetails
 from photo_score.triage.keepers import KeeperReport
 from photo_score.triage.keepers import keeper_percent as _test_percent
@@ -682,6 +682,13 @@ def triage(
             resolve_path=True,
         ),
     ] = None,
+    travel_edit: Annotated[
+        str | None,
+        typer.Option(
+            "--travel-edit",
+            help="Open a travel test batch from --input. Choose primary, same or shuffled. Sets --per-folder.",
+        ),
+    ] = None,
     check_blind: Annotated[
         bool,
         typer.Option(
@@ -797,6 +804,20 @@ def triage(
         method, label = "library", library_name(backend, aesthetic_weight)
     if backend in KEEPER_MODES and criteria != "keepers":
         raise typer.BadParameter("This model ranks for keepers. Omit --criteria.")
+    if travel_edit is not None:
+        if keepers or check_blind:
+            raise typer.BadParameter("Use a single reference with --travel-edit.")
+        if backend == "cloud":
+            raise typer.BadParameter("Travel tests require an offline mode.")
+        if contains_directory(input_dir, output_dir) or (
+            test_summary and contains_directory(input_dir, test_summary)
+        ):
+            raise typer.BadParameter("Save results outside the travel test batch.")
+        try:
+            input_dir, keepers = travel.directories(input_dir, travel_edit)
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc)) from exc
+        per_folder = True
     if backend == "cloud" and per_folder:
         raise typer.BadParameter("Per-folder shortlists require an offline mode.")
     if backend == "cloud" and (group_similar or keepers or check_blind):
@@ -913,6 +934,9 @@ def triage(
                 )
         else:
             reference = reference_for(images, cache, folder=keepers, sealed=check_blind)
+            if travel_edit is not None:
+                travel.validate_trips(images, reference or [])
+                typer.echo(f"Travel test against {keepers.name}")
 
             def progress(i: int, n: int) -> None:
                 if backend in QWEN_VISION_MODES:

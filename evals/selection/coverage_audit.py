@@ -3,9 +3,11 @@
 import argparse
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from photo_score.storage.cache import Cache
 from photo_score.triage.selection import keeper_ratings, rank_photos
+from photo_score.triage.travel import sample_directory
 
 from . import (
     contender_audit,
@@ -207,6 +209,37 @@ def frozen() -> dict:
     return report(ids, ranked, answers(set(trips)))
 
 
+def install_sample(root: Path = EXPANSION) -> Path:
+    """Install verified photographs and three independent references without scoring."""
+    from .replay_folders import copy_album
+
+    output = sample_directory()
+    if output.exists() or output.is_symlink():
+        raise FileExistsError(f"Travel sample already exists at {output}.")
+    sources = manifest()
+    trips = editor.load_trips(expansion_albums.folders(root, sources))
+    edits = answers(set(trips))
+    credits = [
+        "Photo Scorer travel test",
+        "Unaltered photo files with new filenames. Each edit holds copies of its ten picks.",
+        "The credits below cover all four folders. License names follow YFCC14M metadata.",
+        "https://huggingface.co/datasets/ARKseal/YFCC14M_subset_webdataset",
+        "",
+    ]
+    output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output.parent) as stage:
+        batch = Path(stage) / "sample"
+        batch.mkdir(mode=0o700)
+        for key, photos in trips.items():
+            label = f"Trip-{int(key[1:]):02}"
+            copy_album(batch, label, photos, edits[key])
+            row = sources[key]
+            credits.append(f"{label}  {row['credit']}  {row['license']}")
+        (batch / "CREDITS.txt").write_text("\n".join(credits) + "\n", encoding="utf-8")
+        batch.rename(output)
+    return output
+
+
 def run(
     root: Path = EXPANSION,
     gallery: Path | None = None,
@@ -275,9 +308,16 @@ if __name__ == "__main__":
     mode.add_argument("--download-from", type=Path)
     mode.add_argument("--gallery", type=Path)
     mode.add_argument("--replay-folders", type=Path)
+    mode.add_argument(
+        "--install-sample",
+        action="store_true",
+        help="Install the 15 verified trips and three edits in the local app profile.",
+    )
     args = parser.parse_args()
     if args.frozen:
         print(json.dumps(frozen(), indent=2))
+    elif args.install_sample:
+        print(install_sample())
     elif args.verify or args.download_from:
         expansion_albums.prepare_albums(EXPANSION, manifest(), args.download_from)
     elif args.curves:

@@ -4,6 +4,12 @@ Work directly with folders, review a shortlist and copy full-resolution original
 
 With a [local Mac package](#local-apple-silicon-package), open `packages/release/Photo Scorer.app`. For a first pass, choose [Create shortlist](#triage-a-folder). For a test, choose [Check my picks](#check-a-shortlist-against-your-picks) **before** scoring. On macOS 15+ you can try Apple Vision at 30% with no model download. Keep the rest of the shoot. [Public tests](../../evals/selection/REPORT.md) show that every ranking can miss important frames.
 
+## Changes in 0.6.9
+
+Use **Check my picks → Load sample trips** to test a ranker on the [optional 15-trip sample](../../README.md#run-the-15-trip-test). No personal photos or decisions are needed. **Open test folder** accepts a separate batch with a `Photos` folder and a folder of independent selections. The app checks every trip before ranking. An extra keeper on one trip cannot make up for a missing keeper on another.
+
+Start with **First AI edit**. On a supported Mac the test selects **Travel editor · Scene coverage** when available, sets 30% per trip and turns off burst grouping. Check the mode before running. The app shows any required downloads separately. **Start Triage** runs the ranking, and **Use saved reviews** can repeat it with complete cached measurements. Both use the same test. **Selection benchmarks → Replay 91 trips** opens saved results and requires no models or photos.
+
 ## Changes in 0.6.8
 
 Choose **Selection benchmarks → Replay 91 trips** or open the replay directly from **Travel editor · Scene coverage** in Triage. Compare three independent AI edits of 9,100 photographs without downloading any photos or models. Each edit uses the same four rankings. Change the budget or open one of the trips with the fewest matches. **Original picks** is the benchmark. The other edits show how much results can vary. The 0.6.7 ranking and default settings are unchanged.

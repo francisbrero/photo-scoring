@@ -401,6 +401,12 @@ interface KeeperMatch {
 }
 
 export type MatchedFolder = KeeperMatch & { keeper_folder: string };
+export type TravelEdit = 'primary' | 'same' | 'shuffled';
+export interface TravelTest extends MatchedFolder {
+  directory: string;
+  trips: number;
+  layout_id: string;
+}
 
 export interface EditorSheets {
   packet: string;
@@ -426,6 +432,10 @@ export async function checkKeeperFolder(
 ): Promise<MatchedFolder> {
   const match = await referenceRequest<KeeperMatch>('folder', { directory, keeper_folder });
   return { ...match, keeper_folder };
+}
+
+export function openTravelTest(edit: TravelEdit, directory?: string): Promise<TravelTest> {
+  return referenceRequest('travel', { edit, directory });
 }
 
 export function prepareEditorSheets(

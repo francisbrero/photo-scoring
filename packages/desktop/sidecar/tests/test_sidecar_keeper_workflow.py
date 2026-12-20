@@ -1693,6 +1693,53 @@ def test_folder_preview_requires_the_same_picks_before_reveal(
     assert result["keeper_report"]["keeper_count"] == 1
 
 
+def test_travel_test_loads_an_independent_edit_without_scoring(
+    client, tmp_path, monkeypatch
+):
+    root = tmp_path / "example"
+    monkeypatch.setattr(triage.travel, "sample_directory", lambda: root)
+    endpoint = REFERENCE + "/travel"
+    assert client.post(endpoint, json={}).status_code == 400
+    assert client.post(endpoint, json={"edit": "../Photos"}).status_code == 422
+    photos = root / "Photos" / "Trip 1"
+    photos.mkdir(parents=True)
+    for name in triage.travel.EDIT_FOLDERS.values():
+        (root / name).mkdir()
+    for i in range(100):
+        image = photos / f"{i}.png"
+        Image.new("RGB", (25, 30), (i, 1, 0)).save(image)
+        if i < 30:
+            edit = ("AI picks", "Second edit", "Shuffled edit")[i // 10]
+            (root / edit / f"pick-{i}.png").write_bytes(image.read_bytes())
+    primary = client.post(endpoint, json={})
+    assert primary.status_code == 200
+    data = primary.json()
+    assert data["directory"] == str(root / "Photos")
+    assert data["keeper_folder"] == str(root / "AI picks")
+    assert (data["trips"], data["total_input"], data["keeper_count"]) == (1, 100, 10)
+    assert set(data) == {
+        "directory",
+        "keeper_folder",
+        "trips",
+        "total_input",
+        "keeper_count",
+        "keeper_folder_id",
+        "layout_id",
+    }
+    stamps = {data["keeper_folder_id"]}
+    for edit in ("same", "shuffled"):
+        alternate = client.post(endpoint, json={"directory": str(root), "edit": edit})
+        assert alternate.status_code == 200
+        assert alternate.json()["layout_id"] == data["layout_id"]
+        stamps.add(alternate.json()["keeper_folder_id"])
+    assert len(stamps) == 3
+    (root / "AI picks" / "pick-1.png").unlink()
+    invalid = client.post(endpoint, json={})
+    assert invalid.status_code == 400
+    assert "10 matching picks" in invalid.json()["detail"]
+    assert cache.Cache().get_stats()["total_entries"] == 0
+
+
 def test_copy_cannot_change_a_keeper_folder_or_its_subfolders(client, album, tmp_path):
     keepers = tmp_path / "previous"
     keepers.mkdir()

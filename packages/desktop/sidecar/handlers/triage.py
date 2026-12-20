@@ -25,7 +25,7 @@ from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.scoring.reducer import ScoringReducer
 from photo_score.storage.cache import Cache, TestIssue
 from photo_score.storage.models import ImageRecord, PhotoChangedError
-from photo_score.triage import blind
+from photo_score.triage import blind, travel
 from photo_score.triage.collections import (
     Collection,
     collections,
@@ -292,9 +292,41 @@ class KeeperFolderRequest(BaseModel):
     keeper_folder: Path
 
 
+class TravelRequest(BaseModel):
+    directory: Path | None = None
+    edit: travel.Edit = "primary"
+
+
 def _folder_id(records: list[ImageRecord], keepers: list[str]) -> str:
     """Bind the preview to both sets of contents, allowing moves and renames."""
     return f"{collection_id(records)}:{collection_digest(keepers)}"
+
+
+@router.post("/reference/travel")
+def open_travel_test(request: TravelRequest):
+    """Prepare an offline test without exposing choices or running a ranker."""
+    root = request.directory or travel.sample_directory()
+    if request.directory is None and not root.is_dir():
+        raise HTTPException(
+            400,
+            "No sample installed. Open a test folder containing Photos and AI picks.",
+        )
+    try:
+        photos, folder = travel.directories(root, request.edit)
+        records = _records(photos, per_folder=True)
+        keepers = folder_keepers(records, folder)
+        trips = travel.validate_trips(records, keepers)
+    except (OSError, ValueError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {
+        "directory": photos,
+        "keeper_folder": folder,
+        "trips": trips,
+        "total_input": len(records),
+        "keeper_count": len(keepers),
+        "keeper_folder_id": _folder_id(records, keepers),
+        "layout_id": layout_id(records),
+    }
 
 
 @router.post("/reference/folder")

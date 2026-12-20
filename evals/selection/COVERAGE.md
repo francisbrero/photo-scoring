@@ -96,6 +96,18 @@ cmp build/coverage-results.json evals/selection/coverage-results.json
 
 Open `START.html` inside `coverage-test`. In **Check my picks** choose the batch’s **Photos** folder and **AI picks** reference folder, **Rank each folder separately**, **Travel editor · Scene coverage** and **Top 30%**. Leave burst grouping off. The guide includes the CLI equivalent. After the initial offline analysis, the packaged app and CLI independently replayed the saved features. We checked all 5,400 review positions across four methods, three references and fifteen trips. We compared the desktop order, CLI selection links, exact counts and the CLI’s ninth ranks against the frozen trial.
 
+### Run the sample in Photo Scorer 0.6.9
+
+After verifying the public photos above, install the example once. The command creates `~/.photo_score/examples/travel-15` with author credits and three sets of independent choices. It refuses to overwrite an existing sample. The app and CLI can also open the `coverage-test` folder directly.
+
+```sh
+uv run --offline --frozen python -m evals.selection.coverage_audit --install-sample
+```
+
+Choose **Check my picks → Load sample trips → First AI edit**. Check **Travel editor · Scene coverage**, **30%** per trip and grouping off, then choose **Start Triage**. The first run may need to analyze all 1,500 photos locally. Once the measurements are cached, **Use saved reviews** repeats the test without running any models. The [CLI equivalent](../../README.md#run-the-15-trip-test) uses `--travel-edit primary`.
+
+We checked 1,500 originals and 450 copies by content. With saved measurements, the packaged Mac app showed every expected file in order and the CLI exported exactly the same files across 1,350 review slots. All 45 trip counts and the CLI ranks of the ninth choices matched. The first edit found 126/150 in 30 slots per trip, with 8 of 15 trips reaching nine. The second and shuffled edits each found 131, with 10 and 9 trips reaching nine respectively. Repeating this test checks the software. These trips remain excluded from fitting and model selection.
+
 ## Replaying all 91 trips
 
 The [earlier 76 trips](OPENING.md#replaying-76-trips) and the [15 new ones](#fresh-result--20-december-2026) give 9,100 photos from 91 public albums. Only the last 15 were fresh for version 0.6.7. This replay measures the same four rankings on all 91 using the original ten picks for each album. It cannot replace a new trial.

@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from photo_score.storage.models import ImageRecord
+from photo_score.triage.travel import EDIT_FOLDERS
 
 from . import contender_audit, editor, repeatability, visual_audit
 
@@ -19,7 +20,7 @@ GROUPS = {
 }
 OPENING = {"trips_46_to_57": "Trips 46-57", "trips_58_to_68": "Trips 58-68"}
 COVERAGE = {"trips_69_to_83": "Trips 69-83"}
-ANSWERS = {"primary": "AI picks", "same": "Second edit", "shuffled": "Shuffled edit"}
+ANSWERS = EDIT_FOLDERS
 METHODS = {
     visual_audit.CANDIDATE: "apple-siglip-qwen",
     contender_audit.CANDIDATE: "apple-siglip",
