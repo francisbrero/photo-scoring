@@ -1,0 +1,11 @@
+# How often does a photo belong in a strong five?
+
+## Development plan · 21 December 2026
+
+[Choosing the strongest set of five](FIVE.md) can miss a photo that appears in many good sets. When two photos compete for the same slot, each may appear in only a fraction of those sets. Our measure rewards each exact frame separately. Estimate the chance of including each photo under a distribution over complete edits, and then choose five to maximize the expected number of agreements.
+
+- Use the existing [development folds](ALTERNATIVES.md#how-to-check-a-candidate), two original edits, frozen 30, opening estimates, and base pair costs from [the previous search](FIVE.md). No new photos or annotations. Do not use any test results, private images or development repetition grades in this calculation.
+- Give each admissible set of five a weight proportional to `exp(utility / T)`. Set utility is the sum of opening estimates less all ten pair costs. A forbidden pair has zero weight. Sum the normalized weights of sets containing each photo. These probabilities must sum to five, including when many sets tie.
+- Select the admissible five with the largest sum of individual probabilities. Forbid the same pairs as in the original search. Use ascending file digests to resolve ties, then keep the previous opening order inside and outside the selected five. Do not change membership in the 30. Compare temperatures 0.15, **0.30** (primary), 0.60 and 1.20 in the same units as the standardized scores. Check the original maximizer and compare the probabilities, maximizer and decision with an independent, direct calculation on small albums.
+- Report all four results at five and ten and the number of close pairs. Separately replace the original three fitted networks with the five [other initializations](ALTERNATIVES.md#results-on-development-trips) and then all eight. Keep the rest of the calculation unchanged. Report the other 288 training trips separately with their region excluded.
+- This is a development study. For a fresh test keep the original [five-photo requirements](ALTERNATIVES.md#how-to-check-a-candidate), at most 21 flagged pairs and no new flagged pairs at five. Require a gain over the released five on both edits with the other five networks as well. This study cannot change recall at 30.
