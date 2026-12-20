@@ -20,6 +20,18 @@ On the original two edits of each withheld trip, this gave **657/1,420** in five
 
 **Why keep investigating?** We reviewed pairs among the five picks with similarity above 0.80 in Apple Vision or the mean of Apple Vision and SigLIP. There were 67 distinct pairs across the two methods. Without seeing which method produced each pair, the assistant marked 24 as repeating the same story. Twelve occurred in the original rankings and 20 in the new ones. Some new pairs showed almost the same subject and composition, including a train entering the snow and two drifting cars. This is a material drawback for a short edit. Keep the existing app unchanged while testing stronger protection against repeats.
 
+### Reproduce the short comparison
+
+Prepare the [visual caches](VISUAL.md#reproduce-the-development-comparison) and the [extra training data](SCALE.md#reproduce-the-training-comparison). The first command writes a new file with the ranking of each development trip from a model that excluded that trip's fold. The second command uses these rankings as its starting point and makes a separate fit for each fold. Use a fresh output path.
+
+```sh
+export VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.fit_visual --validation-orders build/validation-orders.json
+uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.shortlist build/validation-orders.json
+```
+
+At prediction time the [experiment](shortlist.py) uses the first model for positions 1–5 with coverage 0.25, and the second model for positions 6–15 with coverage 0.4. The first five retain the existing duplicate penalty and add a penalty of up to six points as either mean similarity rises from 0.85 to 0.925 or Apple Vision similarity rises from 0.86 to 0.935. The same scores and penalties apply regardless of the requested budget. Positions 16–100 keep their original order.
+
 ## Study plan for repeated scenes
 
 1. Use only the 429 permitted training trips. On each, sort the 4,950 unordered pairs by decreasing mean Apple Vision and SigLIP cosine similarity. Break ties in file hash order. Sample two distinct pairs from each rank range of 1–10, 11–40, 41–100, 101–250 and 251–600 inclusive. Exclude all rankings, filenames, edit decisions, dates and test pictures from the presentation.

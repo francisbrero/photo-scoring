@@ -11,6 +11,7 @@ from scipy.optimize import minimize
 from scipy.special import expit
 
 from . import expansion, fit_contenders, supplement, visual_edit, visual_features
+from .contenders import Album
 from .fit_contenders import Example
 from .fit_editor import coefficients
 from .visual_edit import VisualEdit
@@ -40,7 +41,9 @@ class Projection:
     visual: np.ndarray
 
     def features(self, example: Example, views: np.ndarray) -> np.ndarray:
-        a = example.album
+        return self.describe(example.album, views)
+
+    def describe(self, a: Album, views: np.ndarray) -> np.ndarray:
         parts = visual_edit.project(visual_edit.design(a.quality, views), self.visual)
         return visual_edit.context(a.context(self.wide, self.original), parts, views)
 

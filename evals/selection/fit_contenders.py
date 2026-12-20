@@ -144,7 +144,7 @@ def projections(samples: list[Example]) -> tuple[np.ndarray, np.ndarray]:
     )
 
 
-def calibrate(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+def calibrate(x: np.ndarray, y: np.ndarray, *, l2: float = 25.0) -> np.ndarray:
     """Logistic readout from cross-fitted predictions of the two prior edits."""
     scale = np.maximum(1e-7, x.std(axis=0))
     x = (x - x.mean(axis=0)) / scale
@@ -153,8 +153,8 @@ def calibrate(x: np.ndarray, y: np.ndarray) -> np.ndarray:
         value = x @ w[:-1] + w[-1]
         objective = (np.logaddexp(value, 0) - y * value).sum()
         residual = expit(value) - y
-        gradient = np.r_[residual @ x + 25 * w[:-1], residual.sum()]
-        return objective + 12.5 * (w[:-1] @ w[:-1]), gradient
+        gradient = np.r_[residual @ x + l2 * w[:-1], residual.sum()]
+        return objective + 0.5 * l2 * (w[:-1] @ w[:-1]), gradient
 
     initial = np.zeros(x.shape[1] + 1)
     initial[-1] = np.log(1 / 9)
