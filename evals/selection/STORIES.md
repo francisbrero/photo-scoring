@@ -73,3 +73,49 @@ The two editors agreed on the stronger photo in 1,187 of 1,521 pairs that both c
 ```sh
 uv run --offline --frozen python -m evals.selection.stories
 ```
+
+## Withheld predictions on pairs
+
+The full classifier predicted both judgments better than mean visual similarity alone. The table gives log loss across all votes, separately for both reviewers, and on the subject neighbors. Lower is better. The last column uses a probability threshold of 0.5. These pairs were sampled to contain many repetitions. The measured accuracy does not estimate how well a classifier will work on the first five.
+
+| Task | Fit | Overall | First | Second | Subject neighbors | Accuracy |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Repeat | cosine | 0.19336 | 0.19827 | 0.18845 | 0.32831 | 92.22% |
+| Repeat | logistic | 0.17669 | 0.18048 | 0.17291 | 0.31763 | 93.02% |
+| Repeat | boosted | 0.17228 | 0.17779 | 0.16678 | 0.31136 | 92.99% |
+| Repeat | ensemble | 0.17081 | 0.17550 | 0.16612 | 0.30984 | 93.02% |
+| Substitute | cosine | 0.29452 | 0.29010 | 0.29895 | 0.32248 | 86.03% |
+| Substitute | logistic | 0.26055 | 0.25644 | 0.26465 | 0.28712 | 88.08% |
+| Substitute | boosted | 0.25886 | 0.25518 | 0.26255 | 0.28102 | 87.99% |
+| Substitute | ensemble | 0.25659 | 0.25274 | 0.26043 | 0.27938 | 87.98% |
+
+The two preference fits chose between the pictures without knowing whether either was a keeper. These counts give one point per non-tie vote. Among near substitutes the more accurate model agreed with only two thirds of the votes.
+
+| Preference input | All 11,506 votes | Both flagged repetition, 7,402 votes | Both flagged substitutes, 3,050 votes |
+| --- | ---: | ---: | ---: |
+| summary | 8,271 (71.88%) | 5,069 (68.48%) | 1,959 (64.23%) |
+| image | 8,448 (73.42%) | 5,242 (70.82%) | 2,030 (66.56%) |
+| mean | 8,439 (73.34%) | 5,191 (70.13%) | 2,015 (66.07%) |
+
+## Exact matches on shortlists
+
+**No setting qualified at five or thirty.** On the 142 development trips the smallest additional penalty matched the 678 strongest choices of the [opening alternative](ALTERNATIVES.md). The separate test after position fifteen lost twelve choices at the same weight. The preference signal on its own had little success distinguishing which similar frames were worth a review slot.
+
+| Trial | In 5 | Editors at 5 | In 10 | In 30 | Editors at 30 | Edits at nine | Trips twice | Other trips in 5 | Other trips in 30 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control | 678 | 342 + 336 | 1,431 | 2,410 | 1,216 + 1,194 | 155 | 53 | 1,309 | 4,879 |
+| repetition × 0.125 | 678 | 342 + 336 | 1,430 | 2,398 | 1,208 + 1,190 | 149 | 52 | 1,306 | 4,879 |
+| repetition × 0.25 | 677 | 342 + 335 | 1,431 | 2,388 | 1,200 + 1,188 | 142 | 47 | 1,304 | 4,865 |
+| repetition × 0.5 | 675 | 340 + 335 | 1,433 | 2,369 | 1,186 + 1,183 | 132 | 40 | 1,302 | 4,843 |
+| preference × 0.125 | 672 | 339 + 333 | 1,432 | 2,392 | 1,207 + 1,185 | 147 | 49 | 1,307 | 4,886 |
+| preference × 0.25 | 670 | 339 + 331 | 1,434 | 2,390 | 1,205 + 1,185 | 148 | 49 | 1,306 | 4,882 |
+| preference × 0.5 | 660 | 332 + 328 | 1,425 | 2,391 | 1,201 + 1,190 | 143 | 47 | 1,307 | 4,876 |
+| both × 0.125 | 672 | 339 + 333 | 1,429 | 2,388 | 1,203 + 1,185 | 143 | 47 | 1,301 | 4,884 |
+| both × 0.25 | 669 | 338 + 331 | 1,424 | 2,381 | 1,196 + 1,185 | 138 | 45 | 1,305 | 4,867 |
+| both × 0.5 | 663 | 333 + 330 | 1,421 | 2,374 | 1,189 + 1,185 | 133 | 43 | 1,302 | 4,846 |
+
+All five- and ten-slot results use only the original 30 photos and a change to the opening. The thirty-slot results keep the entire released opening through position fifteen. The last two columns report withheld predictions for the 288 training trips, with the whole region excluded from the fits for each prediction.
+
+```sh
+uv run --offline --frozen python -m evals.selection.validation_screen --paired evals/selection/story-orders.json
+```
