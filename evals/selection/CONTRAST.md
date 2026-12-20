@@ -1,0 +1,14 @@
+# Which channels make a frame stand out?
+
+## Development plan before fitting · 20 December 2026
+
+Of the 25 development photographs missed despite four votes, only one enters the first 30 when we remove both scene penalties. Many show something distinctive about a familiar subject. A bird feeding a chick placed 65th in a trip full of birds. Can we recover these specific differences by changing the inputs to the model?
+
+The [current inputs](TRAIN-COVERAGE.md#what-is-learned) subtract a trip average from each image and preserve a fraction of its original representation. A quality that varies little across a trip can be lost when we compress the image to 35 values. Compare four ways of changing the image vectors **before** the learned projection.
+
+- Use the existing six vectors concatenated as in the released network. Work on one trip at a time. Call the mean vector `m` and the centered rows `X`. Scale the output of each transformation to the same total length as `X` and add `m` back. Keep the same half precision as the release.
+- For **per channel**, divide each column of `X` by the square root of its variance plus one quarter of the average column variance. For **per direction**, use the matrix of dot products `X Xᵀ` divided by its mean diagonal. Multiply `X` by the inverse square root of that matrix plus 0.25 times the identity. Both changes should reduce the influence of frequently varying details.
+- For **nearby frames**, subtract a weighted average of the other rows from each row of `X`. Set weights proportional to the exponential of mean similarity divided by 0.04, using the four existing network similarities and excluding the frame itself. For **nearby channels**, also divide each resulting entry by the square root of that column’s variance among the neighbors plus one quarter of the average column variance for the trip.
+- Check the transformations on ties, constant values, shuffled rows and changed input scale. Check the direction transform against a direct calculation in feature coordinates. Check that the unchanged model reproduces a previous fit.
+- Reuse the original 429 eligible albums outside each validation fold. Keep the original annotations, hints, projections, attention inputs, loss, seeds and optimizer fixed. Use neither Amsterdam for fitting nor any personal or test photographs. Average the three seeds. Compare each method on its own and in an equal mixture with the original network estimates, using the two [fixed comparisons](VOTES.md#is-there-a-signal-in-a-second-vote). Report exact matches at five, ten and thirty, per-trip performance, log loss at ten and the number of the 604 unanimous choices recovered on the 141 non-pilot trips.
+- The [same criteria](ALTERNATIVES.md#how-to-check-a-candidate) determine whether a prospective test is warranted. The unanimous cases explain the motivation. They have no effect on a frame’s score, and the ten original choices retain equal weight.
