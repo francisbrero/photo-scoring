@@ -1,6 +1,6 @@
 # Owner-rated album selection
 
-For the [current AI editor comparison](EDITOR.md), use the [travel benchmark](VISUAL.md) or [replay whole trips](VISUAL.md#run-a-whole-test-set-in-photo-scorer) with the supplied reference folders. The owner ratings on this page answer a different question about personal preferences.
+For the [blind AI editor comparison](EDITOR.md), start with [Scene coverage on 15 new trips](COVERAGE.md#fresh-result--20-december-2026). In Photo Scorer 0.6.8 open **Selection benchmarks → Replay 91 trips** for the [historical comparison](COVERAGE.md#replaying-all-91-trips). The owner ratings on this page answer a separate question about personal preferences.
 
 The [offline selection report](REPORT.md) covers these seven held-out albums, the first sixteen published shoots, four new shoots and two separate tests of frame preferences. It can also read counts exported by the desktop and CLI.
 
