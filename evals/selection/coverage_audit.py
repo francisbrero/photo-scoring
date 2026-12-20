@@ -64,19 +64,26 @@ def manifest() -> dict:
     return dict(sorted(rows.items()))
 
 
-def answers(keys: set[str]) -> dict:
+def references(keys: set[str]) -> tuple[dict, dict]:
+    """Keep the repeat editors' twenty additional choices available for replays."""
     primary, others = _read("edits"), _read("repeats")
     if primary.keys() != keys or others.keys() != keys:
         raise ValueError("Missing or unexpected trips.")
-    edits = {}
     for key, row in primary.items():
         if set(row) != {"primary"} or set(others[key]) != {"same", "shuffled"}:
             raise ValueError("Expected the primary, same and shuffled edits.")
         repeatability._check(row["primary"], 10)
         for numbers in others[key].values():
             repeatability._check(numbers, 30)
-        edits[key] = row | {name: v[:10] for name, v in others[key].items()}
-    return edits
+    return primary, others
+
+
+def answers(keys: set[str]) -> dict:
+    primary, others = references(keys)
+    return {
+        k: row | {name: v[:10] for name, v in others[k].items()}
+        for k, row in primary.items()
+    }
 
 
 def orders(root: Path, trips: dict, *, progress=None) -> dict:
@@ -178,13 +185,11 @@ def report(ids: dict, ranked: dict, edits: dict) -> dict:
     return result
 
 
-def frozen() -> dict:
-    """Recalculate all ungrouped scores from public indices without images."""
-    trips = manifest()
-    indices = _read("orders")
-    if indices.keys() != trips.keys():
+def decode(indices: dict, keys: set[str]) -> tuple[dict, dict]:
+    """Recover complete orders from one-based positions in file digest order."""
+    if indices.keys() != keys:
         raise ValueError("Missing or unexpected saved trips.")
-    ids = {k: [f"{i:03}" for i in range(1, 101)] for k in trips}
+    ids = {k: [f"{k}/{i:03}" for i in range(1, 101)] for k in indices}
     ranked = {name: {} for name in METHODS}
     for key, row in indices.items():
         if row.keys() != METHODS.keys():
@@ -192,6 +197,13 @@ def frozen() -> dict:
         for name, cells in row.items():
             repeatability._check(cells, 100)
             ranked[name][key] = [ids[key][i - 1] for i in cells]
+    return ids, ranked
+
+
+def frozen() -> dict:
+    """Recalculate all ungrouped scores from public indices without images."""
+    trips = manifest()
+    ids, ranked = decode(_read("orders"), set(trips))
     return report(ids, ranked, answers(set(trips)))
 
 

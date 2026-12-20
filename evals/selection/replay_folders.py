@@ -68,7 +68,8 @@ def write(
     """Publish a complete replay only after validating every input and reference."""
     if output.exists() or output.is_symlink():
         raise FileExistsError("Choose a new folder for the private replay.")
-    labels = GROUPS | OPENING | COVERAGE
+    # The first option should reproduce the newest study, as in the gallery.
+    labels = COVERAGE | OPENING | GROUPS
     modes = METHODS if methods is None else methods
     if set(modes.values()) not in (
         set(METHODS.values()),
@@ -79,7 +80,7 @@ def write(
         )
     if not groups or not groups.keys() <= labels.keys() | {"all"}:
         raise ValueError("Expected known travel tests.")
-    folders = {k: v for k, v in labels.items() if k in groups}
+    folders = {k: v for k, v in labels.items() if groups.get(k)}
     if any(len(groups[k]) > 20 for k in folders):
         raise ValueError("Each desktop batch must fit the 2,000-photo limit.")
     keys = [key for group in folders for key in groups[group]]

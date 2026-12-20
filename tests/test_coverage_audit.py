@@ -49,6 +49,66 @@ def test_scene_calibration_is_frozen():
     )
 
 
+def test_frozen_rankings_cannot_skip_a_trip_or_count_a_photo_twice():
+    indices = audit._read("orders")
+    keys = set(audit.manifest())
+    with pytest.raises(ValueError, match="saved trips"):
+        audit.decode(indices, keys - {"z069"})
+    corrupt = indices["z069"]
+    method = corrupt.pop(audit.BASELINE)
+    with pytest.raises(ValueError, match="four frozen"):
+        audit.decode(indices, keys)
+    corrupt[audit.BASELINE] = method[:-1] + method[:1]
+    with pytest.raises(ValueError, match="100 distinct"):
+        audit.decode(indices, keys)
+
+
+def test_full_replay_never_uses_synthetic_ids_for_exports(tmp_path):
+    from evals.selection import travel_regression
+
+    for option in ("gallery", "replay_folders"):
+        with pytest.raises(ValueError, match="real photographs"):
+            travel_regression.run(frozen=True, **{option: tmp_path / "output"})
+    with pytest.raises(ValueError, match="four fixed"):
+        travel_regression.run(coverage=True, controls=True)
+    assert not list(tmp_path.iterdir())
+
+
+def test_history_includes_the_same_fifteen_new_trips_once(monkeypatch):
+    from evals.selection import travel_regression
+
+    def no_photos(*args, **kwargs):
+        pytest.fail("A frozen replay must not read photos or use the ranking model.")
+
+    monkeypatch.setattr(audit.editor, "inputs", no_photos)
+    monkeypatch.setattr(audit.editor, "load_trips", no_photos)
+    monkeypatch.setattr(audit, "orders", no_photos)
+    result = travel_regression.run(frozen=True)
+    expected = {
+        audit.CANDIDATE: (770, 46, 126, 8),
+        audit.BASELINE: (751, 36, 123, 6),
+        "SigLIP": (715, 31, 116, 5),
+        "Apple Vision": (365, 0, 52, 0),
+    }
+    assert result.keys() == expected.keys()
+    for method, row in result.items():
+        all_trips, fresh = row["all"], row["trips_69_to_83"]
+        assert all_trips["trips"] == 91 and fresh["trips"] == 15
+        assert (
+            all_trips["hits_in_30"],
+            all_trips["passed"],
+            fresh["hits_in_30"],
+            fresh["passed"],
+        ) == expected[method]
+        assert all_trips == row["repeats"]["app_against_each"]["primary"]
+        batches = [v for k, v in row.items() if k not in ("all", "repeats")]
+        assert sum(v["trips"] for v in batches) == len(all_trips["hits_by_trip"])
+        assert {
+            k: n for batch in batches for k, n in batch["hits_by_trip"].items()
+        } == all_trips["hits_by_trip"]
+    assert result[audit.CANDIDATE]["repeats"]["passed_all_three"] == 27
+
+
 def test_more_hits_do_not_establish_nine_on_every_trip():
     pytest.importorskip("numpy")
     frames = {k: [f"{k}{i:03}" for i in range(1, 101)] for k in ("a", "b")}

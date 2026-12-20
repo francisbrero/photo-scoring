@@ -10,6 +10,7 @@ from photo_score.triage.local import CRITERIA
 
 from . import (
     contender_audit,
+    coverage_audit,
     editor,
     editor_albums,
     editor_gallery,
@@ -89,44 +90,12 @@ def summarize_repeats(ids: dict, orders: dict, edits: dict, repeats: dict) -> di
     }
 
 
-def run(
-    *,
-    controls: bool = False,
-    visual: bool = False,
-    opening: bool = False,
-    gallery: Path | None = None,
-    repeats: bool = False,
-    replay_folders: Path | None = None,
+def historical_orders(
+    early: dict, extra: dict, *, controls: bool, visual: bool, opening: bool
 ) -> dict:
-    if opening:
-        visual = repeats = True
-    if replay_folders is not None:
-        visual = repeats = True
-        if replay_folders.exists() or replay_folders.is_symlink():
-            raise FileExistsError("Choose a new folder for the private replay.")
-    early = editor.inputs(test=True) | editor.load_trips(
-        editor_albums.folders(audit=True)
-    )
-    root = expansion_albums.EXPANSION
-    reserve = expansion_albums.manifest(reserve=True)
-    second = contender_audit.manifest()
-    newest = visual_audit.manifest() if visual else {}
-    recent = opening_audit.manifest() if opening else {}
-    extra = editor.load_trips(
-        expansion_albums.folders(root, reserve | second | newest | recent)
-    )
-    ids = {k: [r.image_id for r in photos] for k, photos in (early | extra).items()}
-    count = 40 + len(newest) + len(recent)
-    if (
-        len(ids) != count
-        or any(len(group) != 100 for group in ids.values())
-        or len({i for group in ids.values() for i in group}) != count * 100
-    ):
-        raise ValueError(
-            f"Expected {count} disjoint trips of 100 distinct photos each."
-        )
-
+    """Keep earlier version comparisons independent of the scene models."""
     rankings = {}
+    root = expansion_albums.EXPANSION
     for folder, photos in ((editor_albums.ROOT, early), (root, extra)):
         orders = contender_audit.orders(folder, None, photos)
         if opening:
@@ -158,8 +127,89 @@ def run(
                 )
         for name, rows in orders.items():
             rankings.setdefault(name, {}).update(rows)
+    return rankings
+
+
+def run(
+    *,
+    controls: bool = False,
+    visual: bool = False,
+    opening: bool = False,
+    coverage: bool = False,
+    frozen: bool = False,
+    gallery: Path | None = None,
+    repeats: bool = False,
+    replay_folders: Path | None = None,
+) -> dict:
+    if frozen and (gallery or replay_folders):
+        raise ValueError("Gallery and replay folders require the real photographs.")
+    if frozen:
+        coverage = True
+    if coverage:
+        if controls:
+            raise ValueError("Scene coverage compares four fixed travel methods.")
+        opening = True
+    if opening or replay_folders is not None:
+        visual = repeats = True
+    if replay_folders is not None and (
+        replay_folders.exists() or replay_folders.is_symlink()
+    ):
+        raise FileExistsError("Choose a new folder for the private replay.")
 
     first = editor.choices(test=True) | editor.audit_choices()
+    reserve = expansion_albums.manifest(reserve=True)
+    second = contender_audit.manifest()
+    newest = visual_audit.manifest() if visual else {}
+    recent = opening_audit.manifest() if opening else {}
+    scenes = coverage_audit.manifest() if coverage else {}
+    other = reserve | second | newest | recent | scenes
+    if frozen:
+        prior = coverage_audit._read("history")
+        if prior.keys() != (first | other).keys() - scenes.keys():
+            raise ValueError(
+                "Expected the preceding 76 trips in the historical replay."
+            )
+        ids, rankings = coverage_audit.decode(
+            prior | coverage_audit._read("orders"), first.keys() | other.keys()
+        )
+    else:
+        early = editor.inputs(test=True) | editor.load_trips(
+            editor_albums.folders(audit=True)
+        )
+        extra = editor.load_trips(
+            expansion_albums.folders(expansion_albums.EXPANSION, other)
+        )
+        photos = early | extra
+        ids = {k: [r.image_id for r in group] for k, group in photos.items()}
+    count = 40 + len(newest) + len(recent) + len(scenes)
+    if (
+        len(ids) != count
+        or ids.keys() != first.keys() | other.keys()
+        or any(len(group) != 100 for group in ids.values())
+        or len({i for group in ids.values() for i in group}) != count * 100
+    ):
+        raise ValueError(
+            f"Expected {count} disjoint trips of 100 distinct photos each."
+        )
+    if not frozen:
+        rankings = (
+            coverage_audit.orders(editor_albums.ROOT / "coverage-history", photos)
+            if coverage
+            else historical_orders(
+                early, extra, controls=controls, visual=visual, opening=opening
+            )
+        )
+    if coverage and (
+        rankings.keys() != coverage_audit.METHODS.keys()
+        or any(
+            rankings[coverage_audit.CANDIDATE].get(k, [])[:15]
+            != rankings[coverage_audit.BASELINE].get(k, [])[:15]
+            for k in ids
+        )
+    ):
+        raise ValueError(
+            "Expected all four rankings and the original first 15 choices."
+        )
     edits = {k: {"primary": v} for k, v in first.items()}
     edits.update(expansion.choices(reserve=True))
     edits.update(contender_audit.answers())
@@ -168,7 +218,7 @@ def run(
     follow_ups = follow_up_edits(visual=visual) if repeats else None
     groups = {
         "all": ids,
-        "first_eight": early,
+        "first_eight": first,
         "trips_1_to_16": reserve,
         "trips_17_to_32": second,
     }
@@ -177,6 +227,11 @@ def run(
     if opening:
         groups.update(opening_audit.batches(recent))
         primary, others = opening_audit.references(set(recent))
+        edits.update(primary)
+        follow_ups.update(others)
+    if coverage:
+        groups["trips_69_to_83"] = scenes
+        primary, others = coverage_audit.references(set(scenes))
         edits.update(primary)
         follow_ups.update(others)
     results = {}
@@ -191,13 +246,20 @@ def run(
     if replay_folders is not None and follow_ups is not None:
         from .replay_folders import write
 
-        write(replay_folders, groups, early | extra, edits, follow_ups, rankings)
+        write(
+            replay_folders,
+            groups,
+            photos,
+            edits,
+            follow_ups,
+            rankings,
+            methods=coverage_audit.METHODS if coverage else None,
+        )
     if gallery:
         # The newest trial opens first. Keep each label consistent with its
         # individual report, and number the original eight separately.
         labels = {k: f"Original {i}" for i, k in enumerate(early, 1)}
         labels.update({k: f"Trip {int(k[1:])}" for k in extra})
-        photos = early | extra
         names = sorted(rankings, key=lambda name: -results[name]["all"]["hits_in_30"])
         albums = [
             editor_gallery.album(
@@ -215,7 +277,7 @@ def run(
                 ),
                 preview_size=320,
             )
-            for k in [*recent, *newest, *second, *reserve, *early]
+            for k in [*scenes, *recent, *newest, *second, *reserve, *early]
         ]
         latest = (
             "Only trips 33–45 were a fresh comparison for SigLIP + Qwen in 0.6.3. "
@@ -226,6 +288,11 @@ def run(
             latest = (
                 "Trips 33–45 tested 0.6.3. SigLIP + Qwen uses 0.6.5 here. "
                 "Only trips 46–68 were new for that version. "
+            )
+        if coverage:
+            latest = (
+                "Only trips 69–83 were new for Scene coverage in 0.6.7. "
+                "All 91 trips use the current rankings here. "
             )
         note = (
             " Switch AI edit to compare two more independent edits of the same photos. "
@@ -258,6 +325,16 @@ if __name__ == "__main__":
         help="Replay 0.6.5 and 0.6.4 on all 76 trips with all three edits. Includes --visual and --repeats.",
     )
     parser.add_argument(
+        "--coverage",
+        action="store_true",
+        help="Replay Scene coverage, SigLIP + Qwen, SigLIP and Apple Vision on 91 trips with three independent edits.",
+    )
+    parser.add_argument(
+        "--frozen",
+        action="store_true",
+        help="Recompute the 91-trip Scene coverage comparison without photos or models.",
+    )
+    parser.add_argument(
         "--controls",
         action="store_true",
         help="Also rank with heuristics, Travel highlights and Curator. Requires Curator.",
@@ -277,7 +354,7 @@ if __name__ == "__main__":
         type=Path,
         metavar="NEW_DIRECTORY",
         help="Create separate input and keeper folders for the desktop app and CLI. "
-        "Includes all three edits of 53 trips, or 76 with --opening.",
+        "Includes all three edits of 53 trips, 76 with --opening or 91 with --coverage.",
     )
     args = parser.parse_args()
     print(
@@ -286,6 +363,8 @@ if __name__ == "__main__":
                 controls=args.controls,
                 visual=args.visual,
                 opening=args.opening,
+                coverage=args.coverage,
+                frozen=args.frozen,
                 gallery=args.gallery,
                 repeats=args.repeats,
                 replay_folders=args.replay_folders,

@@ -95,3 +95,38 @@ cmp build/coverage-results.json evals/selection/coverage-results.json
 ```
 
 Open `START.html` inside `coverage-test`. In **Check my picks** choose the batch’s **Photos** folder and **AI picks** reference folder, **Rank each folder separately**, **Travel editor · Scene coverage** and **Top 30%**. Leave burst grouping off. The guide includes the CLI equivalent. After the initial offline analysis, the packaged app and CLI independently replayed the saved features. We checked all 5,400 review positions across four methods, three references and fifteen trips. We compared the desktop order, CLI selection links, exact counts and the CLI’s ninth ranks against the frozen trial.
+
+## Replaying all 91 trips
+
+The [earlier 76 trips](OPENING.md#replaying-76-trips) and the [15 new ones](#fresh-result--20-december-2026) give 9,100 photos from 91 public albums. Only the last 15 were fresh for version 0.6.7. This replay measures the same four rankings on all 91 using the original ten picks for each album. It cannot replace a new trial.
+
+| Ranking | Strongest five in five | Ten in ten | Ten in 30 | Trips reaching nine in 30 | Reviews for 90% pooled | For every trip |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Scene coverage | 208/455 | 447/910 | 770/910 | 46/91 | 38 | 87 |
+| SigLIP + Qwen | 208/455 | 447/910 | 751/910 | 36/91 | 42 | 83 |
+| SigLIP | 181/455 | 417/910 | 715/910 | 31/91 | 46 | 95 |
+| Apple Vision | 41/455 | 152/910 | 365/910 | 0/91 | 87 | 99 |
+
+Scene coverage preserved the first 15 positions on every trip. It replaced 391 slots across 90 trips, gaining 48 picks and losing 29. It found more on 30 trips, the same number on 45 and fewer on 16. Thirteen trips crossed nine matches and three fell below nine. In the first 76 alone it found 644/760, with 38 trips reaching nine. The full set includes 19 perfect trips, 27 with nine, 28 with eight, 12 with seven and five with fewer than seven. All trips get the same 30 slots, even if a different limit would bring overall recall to 90%.
+
+**How repeatable is that result?** With the same shortlist and a second independent AI edit, Scene coverage recovered 759/910 and passed 48 trips. The editor who saw the photos in shuffled order gave 752/910 and 39 passing trips. Only 27 trips passed on all three edits. The app found 420/460 unanimous choices, 210/249 primary choices shared with one other editor and 140/201 chosen by the primary editor alone. The unanimous count leaves out almost half the target choices.
+
+The second editor’s own 30 choices recovered 868/910 primary picks and reached nine on 84 trips. The shuffled editor’s 30 recovered 808/910 and reached nine on 58 trips. The ten-photo edits alone shared 620/910 and 549/910 with the primary. Presentation and editorial variation matter even when the editor uses the same brief.
+
+### Reproduce the replay
+
+Recompute every score from the [first 76 complete rankings](coverage-history.json), the [last 15](coverage-orders.json) and the fixed edits. The saved numbers are positions from 1 to 100 in ascending file digest order within each trip. This command needs no images, model weights or Apple hardware.
+
+```sh
+uv run --offline --frozen python -m evals.selection.travel_regression --frozen
+```
+
+For an actual rerun, prepare the two sets of albums linked above and install the models. The command below uses a separate `coverage-history/eval.db` in the local evaluation directory. It keeps the photos and the results on this computer. Use new destinations for both outputs. The HTML gallery includes previews, and each of the seven batches in the test guide fits in a single desktop run.
+
+```sh
+uv run --offline --frozen --extra siglip python -m evals.selection.travel_regression \
+  --coverage --gallery build/recall-lab/editor/ALL-91.html \
+  --replay-folders build/recall-lab/editor/all-91-test > build/all-91.json
+```
+
+The replay using local features matched all 36,400 saved positions. The offline gallery displayed the expected counts across all four rankings, three edits and six budgets. Each image preview decoded. We also checked the 84 combinations of batch, ranking and reference in the test guide. Those checks verify the guide and the recorded scores. The packaged app and CLI comparison above covers the newest 15 trips.

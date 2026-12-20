@@ -582,6 +582,44 @@ def test_opening_replay_keeps_new_batches_and_historical_orders_separate(
     assert album["orders"][replay.opening_audit.BASELINE][0] == 0
 
 
+def test_full_replay_receives_only_photos_and_keeps_each_test_separate(
+    monkeypatch, tmp_path
+):
+    from evals.selection import travel_regression as replay
+
+    def photos(keys):
+        return {
+            k: [
+                SimpleNamespace(image_id=f"{k}-{i:03}", filename=str(i))
+                for i in range(100)
+            ]
+            for k in keys
+        }
+
+    def orders(root, trips):
+        assert root == editor_albums.ROOT / "coverage-history"
+        assert len(trips) == 91
+        frames = {k: [p.image_id for p in v] for k, v in trips.items()}
+        return {name: frames for name in replay.coverage_audit.METHODS}
+
+    early = editor.choices(test=True) | editor.audit_choices()
+    monkeypatch.setattr(editor, "inputs", lambda test: photos(early))
+    monkeypatch.setattr(editor_albums, "folders", lambda audit: {})
+    monkeypatch.setattr(editor, "load_trips", photos)
+    monkeypatch.setattr(replay.coverage_audit, "orders", orders)
+    monkeypatch.setattr(replay.editor_gallery, "_preview", lambda *_: "")
+    path = tmp_path / "all.html"
+    result = replay.run(coverage=True, gallery=path)
+    assert result.keys() == replay.coverage_audit.METHODS.keys()
+    for stats in result.values():
+        assert stats["all"]["trips"] == 91
+        assert stats["trips_69_to_83"]["trips"] == 15
+        assert stats["all"] == stats["repeats"]["app_against_each"]["primary"]
+    page, _ = json.JSONDecoder().raw_decode(path.read_text().split("const data=", 1)[1])
+    assert len(page["albums"]) == 91
+    assert page["albums"][0]["name"] == "Trip 69"
+
+
 def test_locked_follow_up_edits_cover_all_trips():
     from evals.selection.travel_regression import follow_up_edits, summarize_repeats
 
