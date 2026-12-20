@@ -216,7 +216,8 @@ def calibrate(fields: np.ndarray, targets: np.ndarray) -> np.ndarray:
             args=(pair,),
             jac=True,
             method="L-BFGS-B",
-            options={"maxiter": 120, "ftol": 1e-10, "maxls": 40},
+            # The larger, 654-album experiment can take more than 120 steps.
+            options={"maxiter": 320, "ftol": 1e-10, "maxls": 40},
         )
         if not result.success:
             raise ValueError(result.message)

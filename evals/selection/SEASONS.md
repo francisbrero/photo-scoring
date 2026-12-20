@@ -30,12 +30,31 @@ We checked the order of the contributors, all source links, dates, licenses and 
 
 The independent second edit found **2,064 of 2,240 picks (92.1%)** with 30 slots, yet missed the target on 36 albums. In the reverse direction, 46 albums fell short. These counts describe the editors and the order in which they saw the pictures. They give no credit to the app.
 
+## What changed when we added the photographs?
+
+We tested two separate changes with each fit. At five and ten, try to improve the [678-match opening](ALTERNATIVES.md#what-the-alternative-model-measures) within the same 30 photographs. At 30, keep the first fifteen from Scene coverage and choose the next fifteen from the rest of the album. Never let the outcome of one comparison affect the other. The 142 evaluation albums, their two reference edits and the five folds stay fixed.
+
+| Training set | First five / 1,420 | First ten / 2,840 | Found in 30 / 2,840 | First edit | Repeat edit | Edits at nine / 284 | Both edits at nine / 142 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Released Scene coverage | 657 | 1,419 | 2,410 | 1,216 | 1,194 | 155 | 53 |
+| Opening experiment, original 429 eligible albums | 678 | 1,431 | 2,410 | 1,216 | 1,194 | 155 | 53 |
+| Add 112 albums from the 180-day group | 649 | 1,425 | 2,384 | 1,199 | 1,185 | 144 | 48 |
+| Add both groups, 224 albums | 653 | 1,429 | 2,389 | 1,196 | 1,193 | 142 | 48 |
+| Both groups, refit visual projections too | 646 | 1,429 | 2,398 | 1,202 | 1,196 | 145 | 50 |
+
+The first two larger fits kept the original visual projections and retrained the final linear models and three networks with the [existing recipe](TRAIN-COVERAGE.md). With both groups added, the new second fifteen replaced 240 photos across the 142 trips. It recovered 34 choices and displaced 55. Retaining the three original networks and refitting only the linear models brought the total to 2,405. Averaging the larger fit with the original yielded 2,397. We raised the iteration limit for the linear fit from 120 to 320 after one of the optimizers required 123 iterations to converge. Tolerance and regularization stayed fixed.
+
+The final row repeats all fifteen nested visual fits, including the SigLIP, Qwen and scene projections, before fitting the two readouts and three networks in each fold. It replaced 318 photos in 30 slots, gaining 48 picks and losing 60. At five it found 324 primary and 322 repeat choices. The two fits above it found 328 and 321, then 328 and 325. None of the larger fits cleared either [threshold](ALTERNATIVES.md#how-to-check-a-candidate). Keep the released ranking.
+
+**Sensitivity to the sample.** On the [twelve other edits per trip](RELIABILITY.md#do-new-shortlists-hold-up-across-editors) of 16 development trips, the three larger fits recovered 1,552, 1,549 and 1,584 of 1,920 choices. Scene coverage found 1,596. On the other 288 training albums, with each album’s fold excluded, the direction reversed. Scene coverage found 4,879 of 5,760. Adding 112 albums yielded 4,905 and adding both groups yielded 4,911. Refitting the projections as well yielded 4,931. These checks stay separate from the 142-trip decision.
+
 ### Reproduction
 
-The first command checks the sample, its separation from earlier data and the two edits. It needs no downloads. The second also verifies the local files. To restore missing photographs, replace `--verify` with `--download-from /path/to/metadata.parquet` and add `--with pyarrow==26.0.1` before `python`. Public files can disappear. Verification requires every file in an album to match.
+The first command checks the sample, its separation from earlier data and the two edits. It needs no downloads. The second replays the [three comparisons](seasons-orders.json) from one-based photo numbers alone. Each trip records the reordered ten and the replacement second fifteen separately. The third checks local photos. To restore missing photographs, replace `--verify` with `--download-from /path/to/metadata.parquet` and add `--with pyarrow==26.0.1` before `python`. Public files can disappear. Verification requires every file in an album to match.
 
 ```sh
 uv run --offline --frozen python -m evals.selection.seasons
+uv run --offline --frozen python -m evals.selection.seasons --rankings
 uv run --offline --frozen python -m evals.selection.seasons --verify
 ```
 

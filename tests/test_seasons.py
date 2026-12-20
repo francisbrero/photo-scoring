@@ -4,7 +4,13 @@ from collections import Counter
 
 import pytest
 
-from evals.selection import coverage_audit, scale, seasons, supplement
+from evals.selection import (
+    coverage_audit,
+    scale,
+    seasons,
+    supplement,
+    validation_screen,
+)
 
 
 def test_seasons_are_complete_paired_and_grouped():
@@ -55,3 +61,56 @@ def test_seasons_reject_partial_data():
     del trips["h012"]
     with pytest.raises(ValueError, match="complete"):
         seasons.validate(trips)
+
+
+def test_two_independent_changes_cannot_share_slots_or_change_the_opening_pool():
+    original = validation_screen.reference_order()
+    pairs = {k: [r[:10], r[15:]] for k, r in original.items()}
+    control = validation_screen.compare(original)
+    assert seasons.compare_orders(pairs) == {"opening": control, "coverage": control}
+    pairs["ams"][1][0] = original["ams"][0]
+    with pytest.raises(ValueError, match="distinct"):
+        seasons.compare_orders(pairs)
+    pairs["ams"][0][0] = next(i for i in range(1, 101) if i not in original["ams"])
+    with pytest.raises(ValueError, match="30-photo"):
+        seasons.compare_orders(pairs)
+    del pairs["ams"]
+    with pytest.raises(ValueError, match="142"):
+        seasons.compare_orders(pairs)
+
+
+def test_additional_edits_match_existing_reliability_study():
+    assert seasons.additional_edits(validation_screen.reference_order()) == {
+        "hits": 1596,
+        "edits_at_nine": 94,
+        "trips_all_at_nine": 2,
+        "unanimous": 51,
+    }
+
+
+def test_saved_comparisons_recover_both_votes_and_preserve_the_other_budget():
+    runs = seasons.rankings()
+    expected = {
+        "half_year": (649, 1425, 1199, 1185, 144, 48, 1552),
+        "both": (653, 1429, 1196, 1193, 142, 48, 1549),
+        "refit": (646, 1429, 1202, 1196, 145, 50, 1584),
+    }
+    assert runs.keys() == expected.keys()
+    for name, result in runs.items():
+        opening = result["opening"]
+        full = result["coverage"]
+        short = opening["budgets"]
+        long = full["budgets"]["30"]
+        assert short["30"]["slots_replaced"] == 0
+        assert full["budgets"]["10"]["slots_replaced"] == 0
+        assert (
+            short["5"]["hits"],
+            short["10"]["hits"],
+            long["by_editor"]["primary"],
+            long["by_editor"]["repeat"],
+            long["edits_at_nine"],
+            long["trips_both_at_nine"],
+            result["additional_edits"]["hits"],
+        ) == expected[name]
+        assert not opening["passes_short_screen"]
+        assert not full["passes_full_screen"]
