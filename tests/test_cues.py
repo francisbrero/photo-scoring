@@ -78,9 +78,16 @@ def test_fixed_sample_and_app_counts():
     assert sum(map(len, marks.values())) == 150
     agreement = cues.agreement(marks)
     assert agreement["photos"] == 900
+    assert agreement["identical"] == 711
+    assert agreement["tables"] == {
+        "moment": [[719, 48], [31, 102]],
+        "setting": [[229, 31], [43, 597]],
+        "form": [[755, 20], [36, 89]],
+    }
     edits = development_edits()
     rankings = json.loads(gaps.ORDERS.read_text())
     rows = cues.compare(marks, edits, rankings)["combinations"]
+    assert [row["missed"] for row in rows] == [47, 30, 236, 48, 43, 1, 73, 9]
     assert sum((Counter(row) for row in rows), Counter()) == {
         "photos": 14100,
         "reviewed": 4230,
