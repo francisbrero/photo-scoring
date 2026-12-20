@@ -770,6 +770,7 @@ def triage(
     from photo_score.triage.reference import (
         check_separate_folders,
         contains_directory,
+        read_strongest,
         reference_for,
     )
     from photo_score.triage.selection import (
@@ -934,8 +935,13 @@ def triage(
                 )
         else:
             reference = reference_for(images, cache, folder=keepers, sealed=check_blind)
+            strongest = (
+                read_strongest(keepers, images, reference)
+                if keepers and reference
+                else None
+            )
             if travel_edit is not None:
-                travel.validate_trips(images, reference or [])
+                travel.validate_trips(images, reference or [], strongest=strongest)
                 typer.echo(f"Travel test against {keepers.name}")
 
             def progress(i: int, n: int) -> None:
@@ -1013,7 +1019,10 @@ def triage(
                 typer.echo(f"Groups of similar photos: {count}")
             if reference is not None:
                 keys = set(reference)
-                reports = [(row.scope, row.evaluate(keys)) for row in shortlists]
+                reports = [
+                    (row.scope, row.evaluate(keys, strongest=strongest))
+                    for row in shortlists
+                ]
             elif per_folder:
                 for row in shortlists:
                     typer.echo(
@@ -1169,6 +1178,10 @@ def _print_keeper_report(
             f"Equal-size overlap: {report.same_size_hits}/{report.keeper_count} "
             f"in the top {report.keeper_count}."
         )
+    if report.strongest:
+        from photo_score.triage.summary import opening_matches
+
+        typer.echo(opening_matches([report]))
     verdict = "met" if report.passed else "missed"
     if issue:
         verdict = "exploratory"

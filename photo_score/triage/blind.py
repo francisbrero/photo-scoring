@@ -17,6 +17,8 @@ from photo_score.triage.reference import (
     check_separate_folders,
     collection_id,
     folder_keepers,
+    read_strongest,
+    write_strongest,
 )
 
 PAGE_SIZE = 50
@@ -245,6 +247,9 @@ def reopen(
     # silently accept trading a strongest pick for a later choice.
     if folder_keepers(photos, copies) != ids:
         raise ValueError("The keeper copies do not match the saved reply.")
+    strongest = read_strongest(copies, photos, ids)
+    if strongest is not None and strongest != set(ids[: len(record["strongest"])]):
+        raise ValueError("The strongest choices do not match the saved reply.")
     return photos, ids
 
 
@@ -274,6 +279,8 @@ def seal(
                 "xb"
             ) as file:
                 file.write(_bytes(photo))
+        ids = [photos[n - 1].image_id for n in numbers]
+        write_strongest(keepers, photos, ids, ids[: len(record["strongest"])])
         (root / "edit.json").write_text(json.dumps(record), encoding="utf-8")
         root.chmod(0o700)
         _new(edit)

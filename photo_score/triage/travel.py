@@ -36,7 +36,9 @@ def directories(root: Path, edit: str) -> tuple[Path, Path]:
     return photos, picks
 
 
-def validate_trips(records: list[ImageRecord], keepers: list[str]) -> int:
+def validate_trips(
+    records: list[ImageRecord], keepers: list[str], *, strongest: set[str] | None = None
+) -> int:
     """Verify every trip separately, including the distribution of the ten picks."""
     selected = set(validate_keepers(records, keepers))
     trips = folder_sets(records)
@@ -49,4 +51,6 @@ def validate_trips(records: list[ImageRecord], keepers: list[str]) -> int:
                 f"Expected 100 distinct photos and 10 matching picks in {name}. "
                 "For a different collection size use a regular keeper folder."
             )
+        if strongest is not None and len(ids & selected & strongest) != 5:
+            raise ValueError(f"Expected five strongest picks in {name}.")
     return len(trips)

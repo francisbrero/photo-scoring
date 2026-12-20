@@ -4,6 +4,39 @@ import pytest
 
 from evals.triage.keepers import saved_reports, table
 from photo_score.triage.keepers import evaluate_keepers
+from photo_score.triage.summary import folder_matches
+
+
+def test_strongest_picks_use_the_declared_subset_and_the_displayed_order():
+    ids = list("abcdefghijklmnopqrst")
+    keepers = list("bfkt")
+    opening = list("fb")
+    report = evaluate_keepers(ids, keepers, ids[:-1], strongest_ids=opening)
+    assert report.hits == 2 and report.reviewed == 6 and report.same_size_hits == 1
+    assert report.strongest.model_dump() == {
+        "count": 2,
+        "same_size_hits": 1,
+        "in_shortlist": 2,
+    }
+    one = evaluate_keepers(ids, keepers, ids[:1], strongest_ids=opening)
+    assert one.strongest.same_size_hits is None and not one.strongest.in_shortlist
+    swapped = evaluate_keepers(
+        ids,
+        keepers,
+        list("bfacde") + ids[6:],
+        reviewed=1,
+        before_grouping=ids,
+        strongest_ids=opening,
+    )
+    assert swapped.strongest.same_size_hits == 2 and swapped.strongest.in_shortlist == 1
+    plain = evaluate_keepers(ids, keepers, ids)
+    assert plain.strongest is None
+    assert "strongest" not in folder_matches([report, plain])
+    assert "Top 2" not in folder_matches([report, one])
+    assert "Strongest picks in initial shortlist  2/4" in folder_matches([report, one])
+    for wrong in (["k", "k"], ["a"], ["missing"]):
+        with pytest.raises(ValueError):
+            evaluate_keepers(ids, keepers, ids, strongest_ids=wrong)
 
 
 def test_grouping_counts_crossings_at_the_actual_cutoff_even_when_recall_ties():

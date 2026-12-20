@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from photo_score.storage.models import ImageRecord
+from photo_score.triage.reference import write_strongest
 from photo_score.triage.travel import EDIT_FOLDERS
 
 from . import contender_audit, editor, repeatability, visual_audit
@@ -33,15 +34,14 @@ def copy_album(
     label: str,
     photos: list[ImageRecord],
     picks: dict[str, list[int]],
-) -> None:
+) -> dict[str, list[str]]:
     """Never use symlinks or hard links between the input, answers and sources."""
     images = sorted(photos, key=lambda p: p.image_id)
     ids = [p.image_id for p in images]
     if picks.keys() != ANSWERS.keys():
         raise ValueError("Each replay needs three independent edits.")
     chosen = {
-        ANSWERS[name]: set(editor.reference(ids, cells))
-        for name, cells in picks.items()
+        ANSWERS[name]: editor.reference(ids, cells) for name, cells in picks.items()
     }
     for name in ("Photos", *chosen):
         (folder / name / label).mkdir(mode=0o700, parents=True)
@@ -54,6 +54,19 @@ def copy_album(
             if name == "Photos" or photo.image_id in chosen[name]:
                 with (folder / name / label / filename).open("xb") as file:
                     file.write(content)
+    return chosen
+
+
+def save_openings(
+    folder: Path,
+    photos: list[ImageRecord],
+    edits: list[dict[str, list[str]]],
+) -> None:
+    """Keep the original first five per trip even when copies sort differently."""
+    for name in ANSWERS.values():
+        keepers = [key for row in edits for key in row[name]]
+        opening = [key for row in edits for key in row[name][:5]]
+        write_strongest(folder / name, photos, keepers, opening)
 
 
 def write(
@@ -114,6 +127,7 @@ def write(
         index = {}
         for group, folder in folders.items():
             albums = {}
+            answers = []
             for i, key in enumerate(groups[group], 1):
                 label = (
                     f"Original-{i:02}"
@@ -123,7 +137,7 @@ def write(
                 picks = edits[key] | {
                     name: cells[:10] for name, cells in repeats[key].items()
                 }
-                copy_album(root / folder, label, photos[key], picks)
+                answers.append(copy_album(root / folder, label, photos[key], picks))
                 albums[label] = {
                     mode: {
                         name: results[edit]["trips"][key]["hits"]
@@ -131,6 +145,8 @@ def write(
                     }
                     for mode, results in scores.items()
                 }
+            batch = [photo for key in groups[group] for photo in photos[key]]
+            save_openings(root / folder, batch, answers)
             index[folder] = albums
         page = Path(__file__).with_name("replay_folders.html").read_text("utf-8")
         data = json.dumps(index, ensure_ascii=True).replace("<", "\\u003c")

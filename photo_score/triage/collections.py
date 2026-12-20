@@ -50,13 +50,16 @@ class Shortlist:
     def picks(self) -> list[ImageRecord]:
         return self.ranking.ordered[: self.scope.target]
 
-    def evaluate(self, reference: set[str]) -> KeeperReport:
+    def evaluate(
+        self, reference: set[str], *, strongest: set[str] | None = None
+    ) -> KeeperReport:
         return evaluate_keepers(
             [r.image_id for r in self.scope.records],
             self.scope.keepers(reference),
             [r.image_id for r in self.ranking.ordered],
             reviewed=len(self.picks),
             before_grouping=self.ranking.before_grouping,
+            strongest_ids=self.scope.keepers(strongest) if strongest else None,
         )
 
 

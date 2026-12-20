@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from 'react';
 import type { TriageResults } from '../../services/sidecar';
+import { EditorAgreement } from './EditorAgreement';
 import { folderLabel, keeperVerdict, percent, previewState } from './target';
 
 interface Props {
@@ -61,6 +62,7 @@ export function FolderReview({ results, current, open, seen, loaded, failed, act
               Initial matches · {hits} of {keepers} ({percent(hits / keepers)} overall)
               {' · '}Previews loaded in {ready} of {rows.length} folders
             </p>
+            <EditorAgreement reports={rows.map(({ report }) => report)} />
           </div>
           {next != null && next !== current && (
             <button

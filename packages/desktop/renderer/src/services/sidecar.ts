@@ -374,6 +374,11 @@ export interface KeeperReport {
   needed_hits: number;
   keeper_ranks: Record<string, number | null>;
   same_size_hits: number | null;
+  strongest?: {
+    count: number;
+    same_size_hits: number | null;
+    in_shortlist: number;
+  } | null;
   reviewed: number;
   hits: number;
   misses: number;

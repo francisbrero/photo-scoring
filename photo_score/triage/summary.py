@@ -15,6 +15,28 @@ class SummaryGroup(BaseModel):
     report: KeeperReport
 
 
+def opening_matches(reports: list[KeeperReport]) -> str | None:
+    """Keep the editor's opening separate from recall of the complete edit."""
+    groups = [r.strongest for r in reports if r.strongest]
+    if len(groups) != len(reports) or len({g.count for g in groups}) != 1:
+        return None
+    size = groups[0].count
+    count = size * len(groups)
+    hits = sum(g.in_shortlist for g in groups)
+    rows = []
+    if all(g.same_size_hits is not None for g in groups):
+        overlap = sum(g.same_size_hits or 0 for g in groups)
+        rows.append(f"Top {size} vs strongest {size}  {overlap}/{count}.")
+    if len(reports) > 1 and all(r.same_size_hits is not None for r in reports):
+        picks = sum(r.keeper_count for r in reports)
+        shared = sum(r.same_size_hits or 0 for r in reports)
+        rows.append(
+            f"Equal-size overlap  {shared}/{picks} in the top {reports[0].keeper_count}."
+        )
+    rows.append(f"Strongest picks in initial shortlist  {hits}/{count}.")
+    return " ".join(rows)
+
+
 def folder_matches(reports: list[KeeperReport]) -> str | None:
     """Compare like-sized tests without pooling away an unmeasured folder."""
     sizes = {(r.total_input, r.keeper_count) for r in reports}
@@ -22,7 +44,9 @@ def folder_matches(reports: list[KeeperReport]) -> str | None:
         return None
     hits = sum(r.hits for r in reports)
     picks = sum(r.keeper_count for r in reports)
-    return f"Initial matches  {hits}/{picks} ({keeper_percent(hits / picks)} overall)."
+    text = f"Initial matches  {hits}/{picks} ({keeper_percent(hits / picks)} overall)."
+    opening = opening_matches(reports)
+    return f"{text}\n{opening}" if opening else text
 
 
 def _verdict(
@@ -134,6 +158,8 @@ def keeper_summary(
                     f"Equal-size overlap  {report.same_size_hits}/{report.keeper_count} "
                     f"in the top {report.keeper_count}."
                 )
+            if opening := opening_matches([report]):
+                lines.append(opening)
     if per_folder:
         totals = folder_matches([scope.report for scope in reports])
         if totals:

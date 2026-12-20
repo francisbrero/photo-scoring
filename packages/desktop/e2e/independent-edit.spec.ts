@@ -78,7 +78,10 @@ test('independent AI edit is verified before ranking and survives reopening', as
     await save.click();
     await expect(dialog.getByText('2 matched keepers')).toBeVisible();
     const keepers = path.join(packet, 'edit', 'keepers');
-    const files = (await fs.readdir(keepers)).sort();
+    const [note, ...files] = (await fs.readdir(keepers)).sort();
+    expect(note).toBe('.photo-score-strongest.json');
+    const opening = JSON.parse(await fs.readFile(path.join(keepers, note), 'utf8'));
+    expect(opening.strongest).toEqual([digest(originals[2])]);
     expect(files).toHaveLength(2);
     for (const [i, id] of [3, 12].entries()) {
       expect(digest(await fs.readFile(path.join(keepers, files[i])))).toBe(digest(originals[id - 1]));
@@ -87,6 +90,8 @@ test('independent AI edit is verified before ranking and survives reopening', as
     const comparison = dialog.getByRole('region', { name: 'Keeper test' });
     await expect(comparison).toContainText('25% to review', { timeout: 15000 });
     await expect(comparison).toContainText(/Top 2 overlap · [0-2]\/2/);
+    await expect(comparison).toContainText(/First pick · [01]\/1/);
+    await expect(comparison).toContainText(/First pick in shortlist · [01]\/1/);
     await expect(comparison).toContainText(/\d of 2 keepers found/);
     await expect(dialog.getByText('4 of 4 selected')).toBeVisible();
     await window.screenshot({ path: info.outputPath('editor-results.png'), scale: 'css' });

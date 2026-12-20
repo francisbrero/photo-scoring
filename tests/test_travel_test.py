@@ -12,7 +12,12 @@ from photo_score.inference.local import apple
 from photo_score.ingestion.discover import discover_images
 from photo_score.storage import cache
 from photo_score.triage import travel
-from photo_score.triage.reference import collection_id, folder_keepers
+from photo_score.triage.reference import (
+    STRONGEST_FILE,
+    collection_id,
+    folder_keepers,
+    read_strongest,
+)
 
 
 @pytest.fixture
@@ -66,6 +71,15 @@ def test_separate_albums_edits_and_photo_credits(batch):
         reference = folder_keepers(records, keepers)
         assert travel.validate_trips(records, reference) == 2
         assert len(records) == 200 and len(reference) == 20
+        opening = read_strongest(keepers, records, reference)
+        assert opening == {
+            r.image_id
+            for r in records
+            if expected <= int(r.file_path.stem[-3:]) < expected + 5
+        }
+        assert travel.validate_trips(records, reference, strongest=opening) == 2
+        with pytest.raises(ValueError, match="five strongest"):
+            travel.validate_trips(records, reference, strongest=set(reference[:10]))
         chosen = next(
             p for p in records if p.file_path.name == f"Trip-69-{expected:03}.jpg"
         )
@@ -121,6 +135,12 @@ def test_cli_budgets_are_local_and_edits_do_not_change_the_ranking(batch, tmp_pa
         assert result.output.count(f"Keeper recall: {hits}/10 ") == 2
         totals = f"Initial matches  {2 * hits}/20 ({hits * 10}.0% overall)."
         assert totals in result.output and totals in summary.read_text()
+        for line in [
+            f"Top 5 vs strongest 5  {hits}/10.",
+            f"Equal-size overlap  {2 * hits}/20 in the top 10.",
+            f"Strongest picks in initial shortlist  {hits}/10.",
+        ]:
+            assert line in result.output and line in summary.read_text()
         if edit == "primary":
             assert "By count  2/2 folders" in summary.read_text()
             assert "Folders meeting both targets: 2/2" in result.output
@@ -134,6 +154,21 @@ def test_cli_budgets_are_local_and_edits_do_not_change_the_ranking(batch, tmp_pa
         assert all(f.is_relative_to(batch / "Photos") for f in files)
         selections.append(files)
     assert selections[0] == selections[1]
+
+
+def test_no_opening_guessed_for_older_samples_and_wrong_key_fails_before_scoring(
+    batch, tmp_path
+):
+    note = batch / "AI picks" / STRONGEST_FILE
+    note.write_bytes((batch / "Shuffled edit" / STRONGEST_FILE).read_bytes())
+    output = tmp_path / "out"
+    failed = invoke(batch, output, "primary", "--backend", "apple")
+    assert failed.exit_code != 0 and "strongest choices" in failed.output
+    assert not output.exists()
+    note.unlink()
+    old = invoke(batch, output, "primary", "--backend", "apple")
+    assert old.exit_code == 0 and "Equal-size overlap" in old.output
+    assert "Top 5 vs strongest" not in old.output
 
 
 def test_cli_rejects_ambiguous_or_unsafe_travel_tests(batch, tmp_path):

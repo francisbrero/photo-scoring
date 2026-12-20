@@ -33,6 +33,14 @@ class GroupingEffect(BaseModel):
     lost: dict[str, int]
 
 
+class StrongestMatches(BaseModel):
+    """Compare the editor's opening with two prefixes of the same ranking."""
+
+    count: int
+    same_size_hits: int | None
+    in_shortlist: int
+
+
 class KeeperReport(BaseModel):
     """Fractions use the 0–1 scale. No positive labels means no verdict."""
 
@@ -54,6 +62,7 @@ class KeeperReport(BaseModel):
     feasible: bool | None
     passed: bool | None
     grouping: GroupingEffect | None = None
+    strongest: StrongestMatches | None = None
 
     @computed_field
     @property
@@ -88,6 +97,7 @@ def evaluate_keepers(
     *,
     reviewed: int | None = None,
     before_grouping: list[str] | None = None,
+    strongest_ids: list[str] | None = None,
 ) -> KeeperReport:
     """Compare a prefix of a full ranking with a completed keeper selection.
 
@@ -142,6 +152,20 @@ def evaluate_keepers(
     missed.extend(photo for photo in keeper_ids if photo not in ranked)
     unscored = [photo for photo in input_ids if photo not in ranked]
     hits = len(keepers) - len(missed)
+    strongest = None
+    if strongest_ids is not None:
+        opening = _unique_ids(strongest_ids, "strongest_ids")
+        if not opening <= keepers:
+            raise ValueError("The strongest choices must be part of the edit.")
+        if opening:
+            size = len(opening)
+            strongest = StrongestMatches(
+                count=size,
+                same_size_hits=len(opening.intersection(ranked_ids[:size]))
+                if size <= len(ranked)
+                else None,
+                in_shortlist=len(opening.intersection(ranked_ids[:reviewed])),
+            )
     return KeeperReport(
         total_input=len(inputs),
         keeper_count=len(keepers),
@@ -163,4 +187,5 @@ def evaluate_keepers(
         feasible=needed <= budget if keepers else None,
         passed=reviewed <= budget and hits >= needed if keepers else None,
         grouping=grouping,
+        strongest=strongest,
     )

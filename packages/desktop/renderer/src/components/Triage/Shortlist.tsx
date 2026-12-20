@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FolderReview } from './FolderReview';
+import { EditorAgreement } from './EditorAgreement';
 import { libraryModels, libraryOverlap } from '../../libraryScores';
 import { keeperVerdict, percent, previewState } from './target';
 import {
@@ -470,7 +471,7 @@ export function Shortlist({
           )}
           <div className="flex items-center flex-wrap gap-x-5 gap-y-2 text-sm text-gray-300 mt-2">
             <span>{percent(report.review_fraction)} to review</span>
-            {report.same_size_hits != null && (
+            {report.same_size_hits != null && (!report.strongest || report.strongest.count === report.keeper_count) && (
               <span title="Exact matches if the app chose as many photos as the editor did">
                 Top {report.keeper_count} overlap · {report.same_size_hits}/{report.keeper_count}
               </span>
@@ -500,6 +501,7 @@ export function Shortlist({
             )}
             {!scope && actions}
           </div>
+          <EditorAgreement reports={[report]} />
           {report.grouping && (
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-300">
               <span>

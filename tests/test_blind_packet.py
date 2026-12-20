@@ -12,7 +12,7 @@ from evals.selection import blind as standalone
 from photo_score.ingestion.discover import discover_images
 from photo_score.storage.models import PhotoChangedError
 from photo_score.triage import blind
-from photo_score.triage.reference import folder_keepers
+from photo_score.triage.reference import STRONGEST_FILE, folder_keepers, read_strongest
 
 
 def _album(tmp_path: Path, size: int = 16) -> Path:
@@ -52,6 +52,8 @@ def test_private_blind_edit_across_rename_and_duplicates(tmp_path):
     by_hash = sorted(p.image_id for p in photos)
     keepers = blind.seal(source, packet, code, [16, 5])
     assert folder_keepers(photos, keepers) == [by_hash[15], by_hash[4]]
+    ids = folder_keepers(photos, keepers)
+    assert read_strongest(keepers, photos, ids) == {by_hash[15]}
     assert json.loads((packet / "edit" / "edit.json").read_text()) == {
         "code": code,
         "numbers": [16, 5],
@@ -63,6 +65,24 @@ def test_private_blind_edit_across_rename_and_duplicates(tmp_path):
     with pytest.raises(ValueError, match="never replaced"):
         blind.seal(source, packet, code, [5, 6])
     assert folder_keepers(photos, keepers) == [by_hash[15], by_hash[4]]
+
+
+def test_reopen_checks_the_strongest_group_and_accepts_old_packets(tmp_path):
+    source = _album(tmp_path)
+    packet = tmp_path / "trial"
+    code = blind.prepare(source, packet, shuffle=True)
+    keepers = blind.seal(source, packet, code, [13, 3])
+    records, ids = blind.reopen(source, packet)
+    assert read_strongest(keepers, records, ids) == {ids[0]}
+    note = keepers / STRONGEST_FILE
+    for picks in ([ids[1]], [ids[0], ids[0]], ["missing"], [], [{}]):
+        data = json.loads(note.read_text())
+        data["strongest"] = picks
+        note.write_text(json.dumps(data))
+        with pytest.raises(ValueError, match="strongest"):
+            blind.reopen(source, packet)
+    note.unlink()
+    assert blind.reopen(source, packet)[1] == ids
 
 
 def test_shuffled_second_edit_and_even_sheets(tmp_path):

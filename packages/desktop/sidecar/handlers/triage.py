@@ -62,6 +62,7 @@ from photo_score.triage.reference import (
     collection_digest,
     collection_id,
     folder_keepers,
+    read_strongest,
     reference_for,
     validate_keepers,
 )
@@ -297,9 +298,12 @@ class TravelRequest(BaseModel):
     edit: travel.Edit = "primary"
 
 
-def _folder_id(records: list[ImageRecord], keepers: list[str]) -> str:
-    """Bind the preview to both sets of contents, allowing moves and renames."""
-    return f"{collection_id(records)}:{collection_digest(keepers)}"
+def _folder_id(
+    records: list[ImageRecord], keepers: list[str], strongest: set[str] | None
+) -> str:
+    """Bind the preview to the full edit and its optional opening."""
+    stamp = f"{collection_id(records)}:{collection_digest(keepers)}"
+    return f"{stamp}:{collection_digest(strongest)}" if strongest else stamp
 
 
 @router.post("/reference/travel")
@@ -315,7 +319,8 @@ def open_travel_test(request: TravelRequest):
         photos, folder = travel.directories(root, request.edit)
         records = _records(photos, per_folder=True)
         keepers = folder_keepers(records, folder)
-        trips = travel.validate_trips(records, keepers)
+        strongest = read_strongest(folder, records, keepers)
+        trips = travel.validate_trips(records, keepers, strongest=strongest)
     except (OSError, ValueError) as exc:
         raise HTTPException(400, str(exc)) from exc
     return {
@@ -324,7 +329,7 @@ def open_travel_test(request: TravelRequest):
         "trips": trips,
         "total_input": len(records),
         "keeper_count": len(keepers),
-        "keeper_folder_id": _folder_id(records, keepers),
+        "keeper_folder_id": _folder_id(records, keepers, strongest),
         "layout_id": layout_id(records),
     }
 
@@ -336,12 +341,13 @@ def check_keeper_folder(request: KeeperFolderRequest):
         check_separate_folders(request.directory, request.keeper_folder)
         records = _records(request.directory, strict=True)
         keepers = folder_keepers(records, request.keeper_folder)
+        strongest = read_strongest(request.keeper_folder, records, keepers)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     return {
         "total_input": len(records),
         "keeper_count": len(keepers),
-        "keeper_folder_id": _folder_id(records, keepers),
+        "keeper_folder_id": _folder_id(records, keepers, strongest),
     }
 
 
@@ -397,6 +403,8 @@ def open_sheets(request: OpenSheets):
         records, ids = blind.reopen(
             request.directory, packet, expected_count=request.count
         )
+        if ids is not None:
+            strongest = read_strongest(packet / "edit" / "keepers", records, ids)
     except blind.EDIT_ERRORS as exc:
         raise HTTPException(400, str(exc)) from exc
     if ids is None:
@@ -405,7 +413,7 @@ def open_sheets(request: OpenSheets):
         "keeper_folder": packet / "edit" / "keepers",
         "total_input": len(records),
         "keeper_count": len(ids),
-        "keeper_folder_id": _folder_id(records, ids),
+        "keeper_folder_id": _folder_id(records, ids, strongest),
     }
 
 
@@ -542,6 +550,7 @@ class Job:
     remaining: list[ImageRecord] = field(default_factory=list)
     ratings: dict[str, float] = field(default_factory=dict)
     keeper_ids: list[str] | None = None
+    strongest_ids: set[str] | None = None
     keeper_report: KeeperReport | None = None
     primary_ranking: str = ""
     saved_rankings: list[ComparisonRow] = field(default_factory=list)
@@ -716,6 +725,7 @@ async def _prepare_triage(config: TriageConfig, background_tasks: BackgroundTask
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     keepers = None
+    strongest = None
     if checking:
         try:
             keepers = await asyncio.to_thread(
@@ -725,10 +735,14 @@ async def _prepare_triage(config: TriageConfig, background_tasks: BackgroundTask
                 folder=config.keeper_folder,
                 sealed=config.check_blind,
             )
+            if config.keeper_folder is not None and keepers:
+                strongest = await asyncio.to_thread(
+                    read_strongest, config.keeper_folder, records, keepers
+                )
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
     if config.keeper_folder is not None and keepers is not None:
-        stamp = _folder_id(records, keepers)
+        stamp = _folder_id(records, keepers, strongest)
         if config.keeper_folder_id is not None and config.keeper_folder_id != stamp:
             raise HTTPException(
                 409,
@@ -744,7 +758,9 @@ async def _prepare_triage(config: TriageConfig, background_tasks: BackgroundTask
     # Discard previous results only after a new scan succeeds.
     _triage_jobs.clear()
     job_id = str(uuid.uuid4())
-    job = Job(config, records, target, scopes, keeper_ids=keepers)
+    job = Job(
+        config, records, target, scopes, keeper_ids=keepers, strongest_ids=strongest
+    )
     _triage_jobs[job_id] = job
     background_tasks.add_task(run_triage_background, job)
     return TriageStartResponse(
@@ -913,7 +929,7 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
             target=row.scope.target,
         )
         if reference:
-            report = row.evaluate(reference)
+            report = row.evaluate(reference, strongest=job.strongest_ids)
             job.reports.append(
                 SummaryGroup(
                     target=row.scope.target,

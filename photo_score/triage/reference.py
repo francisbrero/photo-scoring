@@ -1,6 +1,7 @@
 """Independent keeper selections for one exact collection, stored on device."""
 
 import hashlib
+import json
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -10,6 +11,8 @@ from photo_score.ingestion.discover import compute_image_id, discover_images
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord
 from photo_score.triage.local import unique_photos
+
+STRONGEST_FILE = ".photo-score-strongest.json"
 
 
 def contains_directory(parent: Path, child: Path) -> bool:
@@ -63,6 +66,52 @@ def validate_keepers(records: list[ImageRecord], keepers: list[str]) -> list[str
             "Choose unedited copies of the originals."
         )
     return keepers
+
+
+def _strongest_key(
+    records: list[ImageRecord], keepers: list[str], picks: list[str]
+) -> dict:
+    if not picks or len(picks) != len(set(picks)) or not set(picks) <= set(keepers):
+        raise ValueError("The strongest choices must be distinct keepers.")
+    return {
+        "collection": collection_id(records),
+        "edit": collection_digest(keepers),
+        "strongest": sorted(picks),
+    }
+
+
+def write_strongest(
+    folder: Path, records: list[ImageRecord], keepers: list[str], picks: list[str]
+) -> None:
+    """Keep the editor's strongest group with the copies, outside the input."""
+    data = _strongest_key(records, keepers, picks)
+    with (folder / STRONGEST_FILE).open("x", encoding="utf-8") as file:
+        json.dump(data, file)
+
+
+def read_strongest(
+    folder: Path, records: list[ImageRecord], keepers: list[str]
+) -> set[str] | None:
+    """Use only an explicit group bound to this exact collection and edit."""
+    path = folder / STRONGEST_FILE
+    try:
+        if path.is_symlink():
+            raise ValueError
+        if not path.exists():
+            return None
+        if not path.is_file() or path.stat().st_size > 512 + 80 * len(keepers):
+            raise ValueError
+        data = json.loads(path.read_text(encoding="utf-8"))
+        picks = data.get("strongest") if isinstance(data, dict) else None
+        if not isinstance(picks, list) or not all(isinstance(p, str) for p in picks):
+            raise ValueError
+        if data != _strongest_key(records, keepers, picks):
+            raise ValueError
+        return set(picks)
+    except (OSError, ValueError, RecursionError) as exc:
+        raise ValueError(
+            "The strongest choices do not match this collection and edit."
+        ) from exc
 
 
 def folder_keepers(records: list[ImageRecord], folder: Path) -> list[str]:

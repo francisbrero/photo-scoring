@@ -4,7 +4,7 @@
 
 Recover **at least nine of the assistant’s ten independent picks in the first 30 of 100 photographs on each unseen trip**. This gives us a test we can run without waiting for the owner to make an edit. The [blind travel benchmark](../../evals/selection/EDITOR.md) records the brief, assumptions, splits and results. Freeze a single offline method for desktop and CLI before opening new test trips. Count the exact frames, including a separate check at five photos for a short edit.
 
-Use [the sample in 0.6.10](../../evals/selection/COVERAGE.md#running-the-installed-sample) to test the installed desktop or CLI on 15 trips. For a quick comparison without photos or models, open **Selection benchmarks → Replay 91 trips**. Neither workflow changes the reference choices or requires a personal edit.
+Use [the sample in 0.6.11](../../evals/selection/COVERAGE.md#running-the-installed-sample) to test the installed desktop or CLI on 15 trips. It reports agreement at five and ten as well as recall at 30. For a quick comparison without photos or models, open **Selection benchmarks → Replay 91 trips**. Neither workflow changes the reference choices or requires a personal edit.
 
 The [0.6.7 comparison](../../evals/selection/COVERAGE.md#fresh-result--20-december-2026) recovered **126/150** at 30%, with eight of fifteen new trips reaching the goal. The previous method found 123 with six trips reaching nine. The first 15 positions were held fixed, including 30/75 strongest choices in five slots and 77/150 choices in ten. These trips remain out of training and model selection.
 

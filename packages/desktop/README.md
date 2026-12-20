@@ -4,6 +4,12 @@ Work directly with folders, review a shortlist and copy full-resolution original
 
 With a [local Mac package](#local-apple-silicon-package), open `packages/release/Photo Scorer.app`. For a first pass, choose [Create shortlist](#triage-a-folder). For a test, choose [Check my picks](#check-a-shortlist-against-your-picks) **before** scoring. On macOS 15+ you can try Apple Vision at 30% with no model download. Keep the rest of the shoot. [Public tests](../../evals/selection/REPORT.md) show that every ranking can miss important frames.
 
+## Changes in 0.6.11
+
+The [15-trip test](../../README.md#run-the-15-trip-test) now shows **Top 5 overlap**, **Top 10 overlap** and **Strongest 5 in shortlist** for the selected trip and across all 15. For example, the first edit shares 30 of its 75 strongest picks with the app’s first five per trip. At 30 slots, 70 of those 75 make the shortlist. The goal still counts all ten choices on each trip.
+
+New blind AI replies record which picks the editor marked strongest. The sizes adjust to your collection. The CLI and saved summary show the same comparisons. Older tests and ordinary folders without a designated strongest group keep the full-edit comparisons.
+
 ## Changes in 0.6.10
 
 The folder results now show how many folders reached 90% recall within their own budget, followed by the overall number of exact matches. **Next folder below 90%** jumps to a shortfall. For example, 10/10 and 8/10 add up to 90%, but only one folder reached nine. Preview checks remain separate. The combined count is available when every folder has the same number of photos and the same positive number of keepers. Opening extras can put a folder over budget. It never gives credit for a missed keeper.

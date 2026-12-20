@@ -2,7 +2,7 @@
 
 Turn a folder of photos into a shortlist. Review the strongest frames, inspect six ratings and change the balance between aesthetics and technical quality without repeating the analysis.
 
-**Test the app against independent AI picks.** In desktop 0.6.10 choose **Check my picks → Load sample trips**. The [optional sample](#run-the-15-trip-test) has 1,500 public photos and three AI edits. Select **Travel editor · Scene coverage**, **30%** per folder and grouping off. Click **Start Triage** to rank the actual photos. Choose **Next folder below 90%** to inspect what the app missed. No uploads or account are required.
+**Test the app against independent AI picks.** In desktop 0.6.11 choose **Check my picks → Load sample trips**. The [optional sample](#run-the-15-trip-test) has 1,500 public photos and three AI edits. Select **Travel editor · Scene coverage**, **30%** per folder and grouping off. Click **Start Triage** to rank the actual photos. Choose **Next folder below 90%** to inspect what the app missed. No uploads or account are required.
 
 **Testing a shoot for the first time?** In the [desktop app](packages/desktop/README.md#check-a-shortlist-against-your-picks), choose **Check my picks** before scoring the folder. Supply exact copies of your keepers or mark them blind. A 30% shortlist missed many of the photographers’ choices on our [public tests](evals/selection/REPORT.md#four-new-shoots). Keep the originals and use **Create shortlist** for a first pass.
 
@@ -131,6 +131,8 @@ uv run --frozen --offline --extra curator photo-score triage \
 
 ### Run the 15-trip test
 
+The results separate agreement on a short edit from recall at the review limit. With **First AI edit** and **Scene coverage**, the first five photos per trip match **30/75** of the editor’s strongest choices. The first ten match **77/150** of the full edits. Reviewing 30 per trip finds **70/75** of the strongest choices and **126/150** overall. The goal requires at least nine of ten on each trip. Eight trips reach it.
+
 The sample is separate from the app and the optional [travel models](#travel-editor). With the models installed, our [empty-cache run](evals/selection/COVERAGE.md#running-the-installed-sample) on an M4 Pro took 6 minutes 8 seconds for all 1,500 photos. Each subsequent edit took under five seconds to show results using saved measurements.
 
 To install the sample from [verified public originals](evals/selection/COVERAGE.md), run the first command once. It copies 15 albums and their independent selections into `~/.photo_score/examples/travel-15`. It includes author credits, leaves existing folders intact and needs no ranking cache. Skip installation when the sample is already present.
@@ -150,7 +152,9 @@ Use **Open test folder** or pass `-i` the folder that contains `Photos` and the 
 
 In desktop 0.6.6 or later, choose **Check my picks → Browse → AI edit → Create sheets**. Save the new test folder outside the originals. Give a fresh assistant only the `sheets` folder, and ask it to follow `BRIEF.md`. These local previews omit filenames, metadata and scores. The photos can still identify people and places. Photo Scorer does not send them anywhere.
 
-Paste the first answer into **Editor’s reply** and choose **Save and use reply**. Before scoring, select **Travel editor · Scene coverage**, turn grouping off and set **30%** to match the latest benchmark. The report now shows both recall at your review limit and the overlap if the app and editor each picked the same number.
+Paste the first answer into **Editor’s reply** and choose **Save and use reply**. Before scoring, select **Travel editor · Scene coverage**, turn grouping off and set **30%** to match the latest benchmark. The comparison uses the initial ranking. Opening extra photos cannot improve the reported recall.
+
+New AI edits and travel test exports keep the strongest group in `.photo-score-strongest.json` inside the keeper folder. Copy the whole folder to retain it. This small file binds the group to the exact input and keeper sets. It contains photo hashes and no rankings from the app. Older folders without the file still show full-edit recall and equal-size overlap. File names never determine editorial preference.
 
 The [CLI instructions](evals/selection/EDITOR.md#preparing-an-independent-edit-of-another-folder) use `photo-score blind prepare` and `photo-score blind seal`. The app and CLI can open each other’s tests. An independent edit requires a separate assistant to view all the previews once. Running ordinary triage needs neither an edit nor any owner ratings.
 

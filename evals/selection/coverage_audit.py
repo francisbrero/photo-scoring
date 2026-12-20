@@ -211,7 +211,7 @@ def frozen() -> dict:
 
 def install_sample(root: Path = EXPANSION) -> Path:
     """Install verified photographs and three independent references without scoring."""
-    from .replay_folders import copy_album
+    from .replay_folders import copy_album, save_openings
 
     output = sample_directory()
     if output.exists() or output.is_symlink():
@@ -230,11 +230,15 @@ def install_sample(root: Path = EXPANSION) -> Path:
     with TemporaryDirectory(dir=output.parent) as stage:
         batch = Path(stage) / "sample"
         batch.mkdir(mode=0o700)
+        answers_by_trip = []
         for key, photos in trips.items():
             label = f"Trip-{int(key[1:]):02}"
-            copy_album(batch, label, photos, edits[key])
+            answers_by_trip.append(copy_album(batch, label, photos, edits[key]))
             row = sources[key]
             credits.append(f"{label}  {row['credit']}  {row['license']}")
+        save_openings(
+            batch, [p for trip in trips.values() for p in trip], answers_by_trip
+        )
         (batch / "CREDITS.txt").write_text("\n".join(credits) + "\n", encoding="utf-8")
         batch.rename(output)
     return output

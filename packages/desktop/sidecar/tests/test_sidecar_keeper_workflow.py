@@ -1693,6 +1693,31 @@ def test_folder_preview_requires_the_same_picks_before_reveal(
     assert result["keeper_report"]["keeper_count"] == 1
 
 
+def test_changed_strongest_group_invalidates_preview_without_scoring(
+    client, album, tmp_path
+):
+    from photo_score.triage.reference import STRONGEST_FILE, write_strongest
+
+    folder = tmp_path / "answer"
+    folder.mkdir()
+    for name in ("a.png", "b.png"):
+        (folder / name).write_bytes((album / name).read_bytes())
+    records = triage._records(album, strict=True)
+    ids = triage.folder_keepers(records, folder)
+    write_strongest(folder, records, ids, ids[:1])
+    payload = {"directory": str(album), "keeper_folder": str(folder)}
+    checked = client.post(REFERENCE + "/folder", json=payload)
+    assert checked.status_code == 200 and "strongest" not in checked.json()
+    (folder / STRONGEST_FILE).unlink()
+    write_strongest(folder, records, ids, ids[1:])
+    request = dict(payload, keeper_folder_id=checked.json()["keeper_folder_id"])
+    assert client.post(BASE + "/start", json=request).status_code == 409
+    assert cache.Cache().get_stats()["total_entries"] == 0
+    assert not _reference(client, album)["previously_ranked"]
+    (folder / STRONGEST_FILE).write_text("{}")
+    assert client.post(REFERENCE + "/folder", json=payload).status_code == 400
+
+
 def test_travel_test_loads_an_independent_edit_without_scoring(
     client, tmp_path, monkeypatch
 ):
