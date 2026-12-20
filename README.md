@@ -115,7 +115,7 @@ UV_PROJECT_ENVIRONMENT="$PWD/build/arm64-cli" UV_PYTHON=cpython-3.11-macos-aarch
 ./build/arm64-cli/bin/photo-score triage --help
 ```
 
-Use `./build/arm64-cli/bin/photo-score` in place of `uv run --frozen --offline photo-score` for the Quick and Apple Vision examples below. It shares the desktop app’s local cache and sealed keeper tests. Setup may download Python and packages. Ranking runs offline.
+Use `./build/arm64-cli/bin/photo-score` in place of `uv run --frozen --offline photo-score` for the Quick and Apple Vision examples below. It shares the desktop app’s local cache and sealed keeper tests. For the travel models, add `--extra siglip` to the sync above. You can then use the same executable for the [Travel editor commands](#travel-editor) below. Setup may download Python and packages. Ranking runs offline.
 
 For another offline option choose **Local AI · Curator → Download Curator**. Setup downloads about 310 MB of weights plus a CPU runtime. The model runs independently of Qwen. On supported Macs, **Apple Vision + Curator** (`--backend apple-curator`) combines their ranks within the folder, giving 75% weight to Vision. Install Curator once to use either option.
 
