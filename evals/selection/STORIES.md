@@ -18,3 +18,26 @@ Two fresh reviewers will see the same pairs with the sides exchanged and the pag
 Measure how often the reviewers agree on repetition (1 or 2), on the exact grade and on the preferred frame. Report positive agreement as twice the number both flag divided by the sum of both reviewers’ flag counts. Separately measure preference agreement on pairs with two non-tie decisions.
 
 Continue to additional training albums only if repeat decisions agree at least 80% of the time and positive agreement is at least 70%. Use the preference votes for learning only with at least 65% agreement and at least 200 pairs with two decisions. Fix the method and comparisons before collecting the remaining votes. No private photos, reserved regions or previously opened test trips enter this study. Keep the existing [exact-frame criteria](ALTERNATIVES.md#how-to-check-a-candidate) separate from the check for repetition.
+
+## Pilot results
+
+Both reviewers answered all 480 pairs. They agreed on the binary decision for **450/480** (93.75%). Positive agreement was **604/634** (95.27%). They chose the same frame **380/480** times (79.17%), with no ties. Both parts passed the advance criteria. Those figures describe agreement between two instances of the same assistant under this brief.
+
+| Sampling rule | Pairs | Both flag repetition | Agree on repetition | Same grade | Same choice |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Visual neighbors | 192 | 191 | 192 | 165 | 147 |
+| Subject neighbors | 144 | 106 | 121 | 112 | 120 |
+| Visual disagreement | 72 | 4 | 66 | 66 | 56 |
+| Random | 72 | 1 | 71 | 71 | 57 |
+| Total | 480 | 302 | 450 | 414 | 380 |
+
+Of the 100 pairs both considered near substitutes, they preferred the same picture 74 times. The 30 disagreements over whether to repeat a story were all one grade apart. One reviewer was more inclined to flag repetition (329 vs 305). A photo pair with high subject similarity can contain two different stories. The sample deliberately contains more close neighbors than a random shortlist, so these frequencies would overstate the chance of repetition in general.
+
+## Larger test fixed before further review
+
+Collect the [same 20 pairs](stories.py) from u025 through u096 and v001 through v192. Use two new blind edits with exchanged sides in each block of 88 albums. First report the result separately from the pilot. Combine all 288 for training. Use the same five withheld regional folds as [Scene coverage](TRAIN-COVERAGE.md). No held-out region contributes training examples. The 142 development trips have no pair labels in these fits.
+
+1. Estimate two probabilities from the two grades on each pair, the chance of a repeated story (grade 1 or 2) and the chance of near substitutes (grade 2). Treat the two answers as equally weighted. Use logistic regression with ridge regularization on the ten similarities, their mean and range within each family, album percentiles, neighbor ranks and gaps to the closest neighbor on each side. Make these features symmetric. Compare with shallow boosted trees on the same features. Average the two predictions, counting the two grades equally for the final penalty. Check withheld log loss, performance on subject neighbors and on the two judgments separately. Include a baseline trained on mean visual cosine alone.
+2. Fit a separate logistic preference model on differences in the 66 [frame summaries](../../photo_score/triage/coverage.py) plus their visual projections, with the original exclusions for both the current fold and the training album’s fold. Compare summaries alone with summaries and image vectors. Give each non-tie equal weight and force the preference to reverse on exchanging sides. Check held-out preference accuracy, also on pairs both editors flagged.
+3. On the [five-photo alternative](ALTERNATIVES.md) and separately on [Scene coverage](COVERAGE.md) after position fifteen, retain all existing constraints. Compare an additional penalty for repetition with an adjustment for the predicted winner against the closest rival. Use the largest squared repetition probability against any already chosen frame for the penalty. For the adjustment, use the signed expected preference (twice the predicted probability minus one) against the rival with greatest predicted repetition, times the square of that repetition probability. Apply each alone or both together, with weights 0.125, 0.25 or 0.5. Keep the 30-frame membership fixed for the short test. Use **all** the existing [exact-frame criteria](ALTERNATIVES.md#how-to-check-a-candidate).
+4. As a secondary check, have independent blind editors compare actual repetitions among the first five on the development trips. Hide the ranking and the order, compare the released first five, the unmodified five-photo alternative and the version with a repetition penalty of 0.25. Count a pair once if the answers are shared between methods. Fix the presentation and summary before viewing the edits. A reduction in repetition alone does not qualify a change to the ranking.
