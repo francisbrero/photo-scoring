@@ -49,3 +49,14 @@ def test_paired_results_for_both_original_edits():
     assert (joint["slots"], joint["gained"], joint["lost"]) == (411, 85, 47)
     assert joint["difference_pp"] == 1.34
     assert joint["interval_pp"] == [0.39, 2.29]
+
+    last = runs["last"]
+    assert last["completed"] == dict(primary=1177, repeat=1184, edits=139, both=42)
+    assert (last["slots"], last["gained"], last["lost"]) == (452, 92, 82)
+    assert last["interval_pp"] == [-0.7, 1.41]
+
+    extended = runs["extended_low"]
+    assert extended["completed"] == dict(primary=1196, repeat=1195, edits=141, both=42)
+    assert (extended["slots"], extended["gained"], extended["lost"]) == (444, 100, 60)
+    assert extended["fold_changes"] == [13, 19, -4, 3, 9]
+    assert extended["interval_pp"] == [0.39, 2.43]

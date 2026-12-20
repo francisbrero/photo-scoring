@@ -17,6 +17,14 @@ VARIANTS = (
     "pe_fg",
     "pe_text",
     "joint",
+    "edge",
+    "edge_more",
+    "single",
+    "middle",
+    "last",
+    "radio",
+    "extended",
+    "extended_low",
 )
 
 
@@ -39,7 +47,9 @@ def apply(order: list[int], changed: list[int]) -> list[int]:
 def audit(path: Path = CHANGES) -> dict:
     swaps = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(swaps, dict) or swaps.keys() != set(VARIANTS):
-        raise ValueError("Expected the nine frozen development comparisons.")
+        raise ValueError(
+            f"Expected all {len(VARIANTS)} frozen development comparisons."
+        )
     rows = json.loads(gaps.ORDERS.read_text(encoding="utf-8"))
     if rows.keys() != supplement.VALIDATION_FOLDS.keys():
         raise ValueError("Expected the 142 development trips including the pilot.")

@@ -2,7 +2,7 @@
 
 ## Decision · 20 December 2026
 
-Keep 0.6.5 unchanged. The strongest of these exploratory combinations found **2,389 of 2,840** choices in the first 30. It needed **2,408** to justify another prospective test. Both reference edits reached nine on just 45 of 142 development trips. With ten choices per editor, 90% pooled would require 2,556 hits. The [goal](../../docs/plans/keeper-recall.md#what-remains-after-065) applies to each new trip.
+Keep 0.6.5 unchanged. The strongest exploratory combination in the [follow-up](#can-spatial-features-or-a-second-album-model-help) found **2,391 of 2,840** choices in the first 30. It needed **2,408** to justify another prospective test. Both reference edits reached nine on just 42 of 142 development trips. With ten choices per editor, 90% pooled would require 2,556 hits. The [goal](../../docs/plans/keeper-recall.md#what-remains-after-065) applies to each new trip.
 
 To reproduce the table without model weights or images, run `uv run --offline --frozen python -m evals.selection.context_audit`. The [frozen changes](context-changes.json) name the one-based ranks removed from places 16–30 and added from places 31–100 of the [development ranking](validation-orders.json). An omitted trip kept the same 30 photographs. The audit checks membership and exact matches, without retraining the models.
 
@@ -35,6 +35,28 @@ We excluded all 76 previous test trips, their regions, Amsterdam and all persona
 - **Language features.** Use the same [Qwen3.5-4B editorial prompt](LEARNING.md#editorial-prompts-on-individual-photos) and representation after its thirtieth language block. Each photo is seen in isolation.
 
 For the three extra models, learn an additional projection of the trip-centered image or text vector and the existing SigLIP rating from both long edits. Fit on the original pool of 237 eligible trips. Exclude both the outer and inner fold when generating features to fit the final layer. Add the projected components, their sum, the standardized components and sum, score difference from the tenth picture, softmax probabilities and their logs and square roots to the [two readouts](VISUAL.md#how-it-works). Keep the existing quarter weight on the quadratic score. When combining models we fit one pair of readouts on all included features. The last row uses 0.55 instead of 0.4 as the coverage coefficient after place fifteen.
+
+### Can spatial features or a second album model help?
+
+The follow-up kept the same folds, original answer keys, first fifteen photos and budget. The strongest setting gained two more matches than the earlier combination. **Fewer** trips reached nine on both edits, down from 45 to 42.
+
+| Change to the ranking after 15 | Slots changed | Matches added | Matches lost | Total hits | Edits with 9+ | Trips with 9+ twice |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.6.5 | 0 | 0 | 0 | 2,351 | 136 | 43 |
+| Qwen regional contrast, 237 eligible trips | 31 | 8 | 4 | 2,355 | 138 | 45 |
+| Qwen regional contrast, 429 eligible trips | 310 | 53 | 59 | 2,345 | 126 | 39 |
+| Album attention with one initialization | 432 | 89 | 86 | 2,354 | 131 | 37 |
+| Same model with Qwen regions from an intermediate layer | 450 | 90 | 85 | 2,356 | 135 | 40 |
+| Same model with Qwen regions from the final layer | 452 | 92 | 82 | 2,361 | 139 | 42 |
+| C-RADIOv3-B patch averages | 41 | 10 | 5 | 2,356 | 137 | 43 |
+| Two album models with extra image and language features | 392 | 85 | 50 | 2,386 | 142 | 41 |
+| Both album models with a smaller penalty for similar images | 444 | 100 | 60 | 2,391 | 141 | 42 |
+
+**Where the subject appears.** We split each Qwen preview into a four-by-four grid. We averaged normalized patch vectors by overlap with each cell and subtracted the whole-image mean. We checked the original whole-frame vectors on 43,000 images. The lowest cosine similarity to the cached vectors was 0.9994. The first two comparisons use mean absolute differences between horizontally and vertically adjacent cells as an extra projection. The next three share the same initialization and 22 epochs. The two regional models learn six attention maps over the grid. The final layer gained ten matches against the release. Its paired 95% interval was −0.70 to +1.41 points.
+
+**Another visual model.** We evaluated [C-RADIOv3-B](https://huggingface.co/timm/vit_base_patch16_radio_v3.c_radio/tree/02b002a3cc87482cb4bb9d5df18d5c54660dc4f8) on 320-pixel square previews, averaging its final image patches. The projection used the original 237 eligible trips. We gave the resulting score and the current score equal weight. The five additional matches all came from the first edit.
+
+**Two album models.** We added a second set of 22-epoch predictions to the earlier joint comparison. This second model used the original 237 eligible trips, the extra three image and language vectors, their projections without the held-out labels, and how each photo scored relative to similar photos. We averaged five initializations and gave the resulting predictions the same weight as the first album model. Reducing the coverage penalty from 0.55 to 0.25 after place fifteen raised the total by five while one fewer edit reached nine. Relative to the release, this gained 24 matches on the first edit and 16 on the repeat. Fold changes were +13, +19, −4, +3 and +9. The 95% paired interval was +0.39 to +2.43 percentage points, before accounting for the many choices tried. No new test photos informed these results.
 
 ### Checks for instability
 
