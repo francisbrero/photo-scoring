@@ -6,8 +6,8 @@ from functools import partial
 from itertools import groupby
 from pathlib import Path
 
-from photo_score.inference.errors import InvalidReview
-from photo_score.inference.local import apple, curator, siglip
+from photo_score.inference.errors import InvalidReview, ModelNotAvailableError
+from photo_score.inference.local import apple, curator, qwen_vision, siglip
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord
 from photo_score.triage.editor import (
@@ -25,12 +25,16 @@ from photo_score.triage.highlights import highlight_priorities
 from photo_score.triage.local import folder_sets
 
 FINGERPRINT_MODEL = "local/visual-groups"
-EDITOR_MODES = ("apple-editor", "apple-siglip")
+SIGLIP_MODES = ("apple-siglip", "apple-siglip-qwen")
+EDITOR_MODES = ("apple-editor", *SIGLIP_MODES)
 TRAVEL_MODES = ("apple-highlights", *EDITOR_MODES)
 CURATOR_MODES = ("curator", "apple-curator", "apple-editor")
-KEEPER_MODES = ("apple", "apple-highlights", "apple-siglip", *CURATOR_MODES)
+KEEPER_MODES = ("apple", "apple-highlights", *SIGLIP_MODES, *CURATOR_MODES)
 
-Prediction = apple.VisionRating | curator.Assessment | siglip.Assessment
+Prediction = (
+    apple.VisionRating | curator.Assessment | siglip.Assessment | qwen_vision.Assessment
+)
+_MISSING = "Some saved reviews are missing or incomplete. Set up the required models and retry."
 
 
 def _ranks(scores: dict[str, float]) -> dict[str, float]:
@@ -73,13 +77,14 @@ def saved_prediction(
             apple.MODEL: apple.VisionRating,
             curator.MODEL: curator.Assessment,
             siglip.MODEL: siglip.Assessment,
+            qwen_vision.MODEL: qwen_vision.Assessment,
         }.get(key[0])
         if schema is None:
             return None
         result = schema.model_validate(previous.raw_response)
         if require_vector and isinstance(result, curator.Assessment):
             result.vector()
-        if isinstance(result, siglip.Assessment):
+        if isinstance(result, (siglip.Assessment, qwen_vision.Assessment)):
             result.vectors()
         return result
     except (ValueError, TypeError):
@@ -90,7 +95,9 @@ def saved_prediction(
 
 def saved_rating(image_id: str, cache: Cache, key: tuple[str, str]) -> float | None:
     previous = saved_prediction(image_id, cache, key)
-    return 100 * previous.score if previous is not None else None
+    if previous is None or isinstance(previous, qwen_vision.Assessment):
+        return None
+    return 100 * previous.score
 
 
 def _prediction(
@@ -100,12 +107,15 @@ def _prediction(
     predictor: Callable[[Path], Prediction],
     *,
     require_vector: bool,
+    saved_only: bool,
 ) -> tuple[Prediction, bool]:
     previous = saved_prediction(
         record.image_id, cache, key, require_vector=require_vector
     )
     if previous is not None:
         return previous, True
+    if saved_only:
+        raise ModelNotAvailableError(_MISSING)
     result = predictor(record.file_path)
     record.require_current()
     cache.store_inference(record.image_id, *key, result.model_dump())
@@ -123,10 +133,14 @@ def saved_scene(image_id: str, cache: Cache) -> apple.Scene | None:
     return None
 
 
-def _scene(record: ImageRecord, cache: Cache) -> tuple[apple.Scene, bool]:
+def _scene(
+    record: ImageRecord, cache: Cache, *, saved_only: bool
+) -> tuple[apple.Scene, bool]:
     previous = saved_scene(record.image_id, cache)
     if previous is not None:
         return previous, True
+    if saved_only:
+        raise ModelNotAvailableError(_MISSING)
     result = apple.scene(record.file_path)
     record.require_current()
     cache.store_inference(
@@ -145,6 +159,8 @@ def keeper_ratings(
     *,
     mode: str = "curator",
     assess_siglip: Callable[[Path], siglip.Assessment] | None = None,
+    assess_qwen_vision: Callable[[Path], qwen_vision.Assessment] | None = None,
+    saved_only: bool = False,
     siglip_weights: SiglipWeights | None = None,
     per_folder: bool = False,
     alternatives: dict[str, str] | None = None,
@@ -154,6 +170,10 @@ def keeper_ratings(
     """Return ratings, or order-only priorities for a travel edit, and cache hits."""
     if mode not in KEEPER_MODES:
         raise ValueError("Choose an offline keeper ranking.")
+    combined_edit = mode == "apple-siglip-qwen"
+    if combined_edit and siglip_weights is not None:
+        raise ValueError("The combined edit requires its own weights.")
+    total = len(records) * (2 if combined_edit else 1)
     predictors = {}
     if mode in ("apple", "apple-curator", "apple-highlights"):
         predictors["apple"] = ((apple.MODEL, apple.revision()), apple.assess)
@@ -162,7 +182,7 @@ def keeper_ratings(
             (curator.MODEL, curator.REVISION),
             assess or curator.Curator().assess,
         )
-    if mode == "apple-siglip":
+    if mode in SIGLIP_MODES:
         predictors["siglip"] = (
             (siglip.MODEL, siglip.REVISION),
             assess_siglip or siglip.Siglip().assess,
@@ -171,23 +191,30 @@ def keeper_ratings(
     ratings = {}
     scenes = {}
     assessments = {}
-    hits = 0
+    cached = set()
     for index, record in enumerate(records):
         if cancelled and cancelled():
             break
         if progress:
-            progress(index, len(records))
+            progress(index, total)
         record.require_current()
         try:
             scores = {
                 name: _prediction(
-                    record, cache, key, predictor, require_vector=mode == "apple-editor"
+                    record,
+                    cache,
+                    key,
+                    predictor,
+                    require_vector=mode == "apple-editor",
+                    saved_only=saved_only,
                 )
                 for name, (key, predictor) in predictors.items()
             }
             scene_hit = True
             if mode in TRAVEL_MODES:
-                scenes[record.image_id], scene_hit = _scene(record, cache)
+                scenes[record.image_id], scene_hit = _scene(
+                    record, cache, saved_only=saved_only
+                )
         except InvalidReview:
             continue
         if "apple" in scores:
@@ -199,7 +226,41 @@ def keeper_ratings(
                 assessments[record.image_id] = result
         if "siglip" in scores:
             assessments[record.image_id] = scores["siglip"][0]
-        hits += scene_hit and all(hit for _, hit in scores.values())
+        if scene_hit and all(hit for _, hit in scores.values()):
+            cached.add(record.image_id)
+    # Release the CLI encoder before loading a second set of GPU weights.
+    # The desktop does the equivalent with separate worker processes.
+    predictors.clear()
+    extra = {}
+    if combined_edit:
+        predict = assess_qwen_vision or qwen_vision.QwenVision().assess
+        for index, record in enumerate(records, len(records)):
+            if cancelled and cancelled():
+                return {}, len(extra.keys() & cached)
+            if progress:
+                progress(index, total)
+            key = record.image_id
+            if key not in scenes:
+                continue
+            record.require_current()
+            try:
+                extra[key], hit = _prediction(
+                    record,
+                    cache,
+                    (qwen_vision.MODEL, qwen_vision.REVISION),
+                    predict,
+                    require_vector=False,
+                    saved_only=saved_only,
+                )
+            except InvalidReview:
+                # Never silently fill a missing result with the one-model edit.
+                del scenes[key]
+                cached.discard(key)
+                continue
+            if not hit:
+                cached.discard(key)
+        del predict
+    hits = len(cached)
     if mode in ("apple-curator", *TRAVEL_MODES):
         combined = {}
         folders = folder_sets(records).values() if per_folder else [records]
@@ -216,11 +277,18 @@ def keeper_ratings(
                     blend({k: native[k] for k in keys}, {k: ratings[k] for k in keys})
                 )
             else:
-                ranker = {
-                    "apple-highlights": highlight_priorities,
-                    "apple-editor": editor_priorities,
-                    "apple-siglip": partial(siglip_priorities, weights=siglip_weights),
-                }[mode]
+                if mode in SIGLIP_MODES:
+                    ranker = partial(
+                        siglip_priorities,
+                        weights=siglip_weights,
+                        qwen={k: extra[k] for k in keys} if combined_edit else None,
+                    )
+                else:
+                    ranker = (
+                        editor_priorities
+                        if mode == "apple-editor"
+                        else highlight_priorities
+                    )
                 values = assessments if mode in EDITOR_MODES else native
                 combined.update(
                     ranker(

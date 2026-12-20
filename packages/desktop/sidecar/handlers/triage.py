@@ -68,7 +68,7 @@ from photo_score.triage.summary import keeper_summary
 from .auth import get_auth_token
 from .copying import CopyRequest, copy_originals
 from .inference import Backend, cached_attributes
-from .local_ai import curator, local_ai, siglip
+from .local_ai import curator, local_ai, qwen_vision, siglip
 from .photos import display_image
 
 router = APIRouter()
@@ -116,6 +116,7 @@ class TriageConfig(BaseModel):
         "apple-highlights",
         "apple-editor",
         "apple-siglip",
+        "apple-siglip-qwen",
         "apple-curator",
         "curator",
         "account",
@@ -137,6 +138,7 @@ class TriageConfig(BaseModel):
     include_builtins: bool = False
     include_curator: bool = False
     include_qwen: bool = False
+    saved_only: bool = False
     keeper_folder: Path | None = None
     keeper_folder_id: str | None = None
     check_blind: bool = False
@@ -521,9 +523,12 @@ async def _prepare_triage(config: TriageConfig, background_tasks: BackgroundTask
     if config.blind_collection_id is not None and not config.check_blind:
         raise HTTPException(400, "A sealed collection requires a blind check.")
     checking = config.keeper_folder is not None or config.check_blind
-    if (
-        config.include_builtins or config.include_curator or config.include_qwen
-    ) and not checking:
+    extra = config.include_builtins or config.include_curator or config.include_qwen
+    if config.saved_only and (config.mode not in KEEPER_MODES or extra):
+        raise HTTPException(
+            400, "Use saved reviews with a keeper ranking and no extra comparisons."
+        )
+    if extra and not checking:
         raise HTTPException(400, "Choose your keepers before comparing rankings.")
     if config.layout_id is not None and not config.per_folder:
         raise HTTPException(400, "A folder layout requires per-folder shortlists.")
@@ -625,13 +630,23 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
         include_curator=job.config.include_curator,
         include_qwen=job.config.include_qwen,
     )
+    size = len(job.records)
+    primary_passes = 2 if job.config.mode == "apple-siglip-qwen" else 1
 
     def progress(i: int, total: int, stage: int = 0) -> None:
-        label = f"Comparing {extra[stage - 1]}" if stage else "Scoring photo"
+        step = i
+        if stage:
+            label = f"Comparing {extra[stage - 1]}"
+            step += (primary_passes + stage - 1) * size
+        elif primary_passes == 2:
+            label = "SigLIP · photo" if i < size else "Qwen Vision · photo"
+            i, total = i % size, size
+        else:
+            label = "Scoring photo"
         job.advance(
             "comparison" if stage else "local",
-            stage * total + i,
-            (1 + len(extra)) * total,
+            step,
+            (primary_passes + len(extra)) * size,
             f"{label} {i + 1} of {total}",
         )
 
@@ -649,7 +664,9 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
             cache,
             curator.assess,
             assess_siglip=siglip.assess,
+            assess_qwen_vision=qwen_vision.assess,
             mode=job.config.mode,
+            saved_only=job.config.saved_only,
             per_folder=job.config.per_folder,
             alternatives=alternatives,
             progress=progress,

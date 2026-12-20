@@ -5,6 +5,7 @@ import threading
 from base64 import b64encode
 
 import httpx
+import numpy as np
 import pytest
 from fastapi import BackgroundTasks, HTTPException
 from fastapi.testclient import TestClient
@@ -12,7 +13,7 @@ from PIL import Image, ImageEnhance
 
 from handlers import triage
 from photo_score.inference.errors import InvalidReview, ModelNotAvailableError
-from photo_score.inference.local import apple, curator, siglip
+from photo_score.inference.local import apple, curator, qwen_vision, siglip
 from photo_score.inference.local.qwen_client import QwenLocalClient
 from photo_score.inference.quick import QuickClient
 from photo_score.models import CLI_REVISION, DEFAULT_VISION_MODEL
@@ -282,6 +283,91 @@ def test_travel_editor_uses_model_and_vision_features_without_raw_scores(
         **({"Curator": 1} if mode == "apple-editor" else {}),
         title: next(i for i, p in enumerate(all_photos, 1) if p["image_id"] == keys[0]),
     }
+
+
+def test_qwen_vision_runs_two_passes_and_replays_the_same_edit(
+    client, album, monkeypatch
+):
+    (album / "bad.jpg").unlink()
+    ref = _reference(client, album)
+    photos = ref["photos"]
+    size = len(photos)
+    keeper = photos[0]["image_id"]
+    db = cache.Cache()
+    db.save_keepers(ref["collection_id"], [keeper])
+    index = {p["filename"]: i for i, p in enumerate(photos)}
+    calls = []
+    steps = []
+    advance = triage.Job.advance
+
+    def progress(job, phase, done, total, message):
+        if phase in ("local", "comparison"):
+            steps.append((done, total, message))
+        advance(job, phase, done, total, message)
+
+    def vector(path, width):
+        values = np.zeros(width, dtype="<f4")
+        values[index[path.name]] = 1
+        return values
+
+    def scene(path):
+        return apple.Scene(
+            embedding=b64encode(vector(path, 768)), people=0, second=None
+        )
+
+    def aesthetic(path):
+        calls.append(("siglip", path))
+        return siglip.Assessment(
+            embedding=b64encode(vector(path, 1152).tobytes() * 3), score=0.7
+        )
+
+    def vision(path):
+        calls.append(("qwen-vision", path))
+        return qwen_vision.Assessment.from_vectors(np.tile(vector(path, 2048), (3, 1)))
+
+    monkeypatch.setattr(apple, "scene", scene)
+    # Keep one extra comparison on every platform.
+    monkeypatch.setattr(apple, "available", lambda: False)
+    monkeypatch.setattr(triage.Job, "advance", progress)
+    monkeypatch.setattr(triage.siglip, "assess", aesthetic)
+    monkeypatch.setattr(triage.qwen_vision, "assess", vision)
+    monkeypatch.setattr(
+        triage.local_ai, "_review", lambda _: pytest.fail("Unused Qwen")
+    )
+    opts = dict(mode="apple-siglip-qwen", check_blind=True, group_similar=False)
+    fresh = _run(client, album, include_builtins=True, **opts)
+    assert [name for name, _ in calls] == ["siglip"] * size + ["qwen-vision"] * size
+    assert [path for _, path in calls[:size]] == [path for _, path in calls[size:]]
+    assert [(i, n) for i, n, _ in steps] == [(i, 3 * size) for i in range(3 * size)]
+    assert steps[0][2] == f"SigLIP · photo 1 of {size}"
+    assert steps[size][2] == f"Qwen Vision · photo 1 of {size}"
+    title = "Travel editor · SigLIP + Qwen"
+    assert fresh["primary_ranking"] == title
+    assert {"Travel editor · SigLIP", title} <= set(fresh["saved_keeper_ranks"][keeper])
+    assert all(
+        p["rating"] is None
+        for p in fresh["selected_photos"] + fresh["remaining_photos"]
+    )
+    assert "embedding" not in str(fresh)
+    calls.clear()
+    monkeypatch.setattr(
+        apple, "scene", lambda _: pytest.fail("Unexpected scene lookup")
+    )
+    saved = _run(client, album, saved_only=True, **opts)
+    assert saved["selected_photos"] == fresh["selected_photos"]
+    assert saved["remaining_photos"] == fresh["remaining_photos"]
+    assert saved["saved_keeper_ranks"] == fresh["saved_keeper_ranks"]
+
+    # Even if one worker is available, a damaged cache must never start it.
+    db.store_inference(keeper, qwen_vision.MODEL, qwen_vision.REVISION, {})
+    config = {**opts, "directory": str(album), "saved_only": True}
+    start = client.post(BASE + "/start", json=config).json()
+    status = client.get(f"{BASE}/{start['job_id']}/status").json()
+    assert status["status"] == "failed" and "saved reviews" in status["error_message"]
+    assert not calls
+    for forbidden in ({"mode": "quick"}, {"include_qwen": True}):
+        response = client.post(BASE + "/start", json={**config, **forbidden})
+        assert response.status_code == 400
 
 
 def test_folder_layout_is_only_a_preview_and_rejects_stale_membership(client, album):

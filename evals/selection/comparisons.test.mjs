@@ -34,6 +34,7 @@ test('local edits work in personal reports without changing the published method
     'Travel highlights',
     'Travel editor',
     'Travel editor · SigLIP',
+    'Travel editor · SigLIP + Qwen',
     'Library · Local estimate · 0% aesthetic',
     'Library · Qwen · 100% aesthetic',
   ];

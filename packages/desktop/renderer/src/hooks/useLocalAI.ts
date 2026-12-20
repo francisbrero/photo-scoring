@@ -7,7 +7,7 @@ import {
 } from '../services/sidecar';
 
 // Setup continues in the sidecar when the user closes Settings or changes modes.
-export function useLocalAI(ready: boolean, model: LocalModelId = 'qwen') {
+function useLocalAI(ready: boolean, model: LocalModelId) {
   const [status, setStatus] = useState<LocalStatus | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -46,7 +46,11 @@ export function useLocalAI(ready: boolean, model: LocalModelId = 'qwen') {
     const refresh = () => void update();
     refresh();
     window.addEventListener('focus', refresh);
-    return () => window.removeEventListener('focus', refresh);
+    const unsubscribe = window.electron.sidecar.onRestart(refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      unsubscribe();
+    };
   }, [ready, update]);
 
   useEffect(() => {
@@ -75,3 +79,13 @@ export function useLocalAI(ready: boolean, model: LocalModelId = 'qwen') {
 }
 
 export type ModelSetup = ReturnType<typeof useLocalAI>;
+export type LocalModels = Record<LocalModelId, ModelSetup>;
+
+export function useLocalModels(ready: boolean): LocalModels {
+  return {
+    qwen: useLocalAI(ready, 'qwen'),
+    curator: useLocalAI(ready, 'curator'),
+    siglip: useLocalAI(ready, 'siglip'),
+    'qwen-vision': useLocalAI(ready, 'qwen-vision'),
+  };
+}

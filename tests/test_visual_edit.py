@@ -1,6 +1,7 @@
 """Image-only travel study checks. No external weights or albums required."""
 
 import hashlib
+import json
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -12,6 +13,40 @@ pytest.importorskip("scipy")
 from evals.selection import contenders, fit_visual, visual_edit, visual_features  # noqa: E402
 from evals.selection.fit_contenders import Example  # noqa: E402
 from evals.selection.fit_editor import _loss  # noqa: E402
+
+
+def test_visual_inputs_and_repeats_keep_the_original_edits():
+    from evals.selection import repeatability, visual_audit
+
+    original = visual_audit.answers()
+    repeats = repeatability.repeat_edits(visual=True)
+    assert len(original) == 13
+    assert original.keys() == repeats.keys() == visual_audit.manifest().keys()
+    assert original.keys().isdisjoint(repeatability.repeat_edits(second_pass=True))
+    lines = []
+    summary = []
+    for key, row in repeats.items():
+        first = {name: choices[:10] for name, choices in row.items()}
+        lines.append(f'  "{key}": {json.dumps(first)}')
+        summary.append(
+            repeatability.compare(original[key]["primary"], row, list(range(1, 11)))
+        )
+    locked = "{\n" + ",\n".join(lines) + "\n}\n"
+    assert hashlib.sha256(locked.encode()).hexdigest() == (
+        "ae125153858cff3c28d333c8e8d4bb2f1acfb48771c7186cc5548e5c2216dee5"
+    )
+    assert sum(row["unanimous"]["picks"] for row in summary) == 63
+    for label, totals in {
+        "same": (45, 90, 124, 12),
+        "shuffled": (39, 81, 114, 8),
+    }.items():
+        assert (
+            tuple(
+                sum(row[label][metric] for row in summary)
+                for metric in ("best_five", "shared_ten", "hits", "passed")
+            )
+            == totals
+        )
 
 
 def test_frozen_visual_model_only_contains_numeric_parameters():
@@ -193,7 +228,7 @@ def test_patch_order_and_extreme_aspects():
     pytest.importorskip("mlx.core")
     from PIL import Image
 
-    from evals.selection._qwen_image import patches, tile_order
+    from photo_score.inference.local._qwen_image import patches, tile_order
 
     assert tile_order(2, 4).tolist() == [0, 1, 4, 5, 2, 3, 6, 7]
     for size in [(1, 1), (288, 192), (16, 1000), (1600, 1)]:

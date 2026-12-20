@@ -8,7 +8,7 @@ import type { ResumedTriage } from './session';
 import { budgetWarning, folderLabel, targetSize } from './target';
 import { useFolderLayout } from './useFolderLayout';
 import { useTriageJob } from './useTriageJob';
-import type { ModelSetup } from '../../hooks/useLocalAI';
+import type { LocalModels, ModelSetup } from '../../hooks/useLocalAI';
 import {
   discoverPhotos,
   checkKeeperFolder,
@@ -30,9 +30,7 @@ interface TriageViewProps {
   resumed: ResumedTriage | null;
   startTest: boolean;
   appleVision: boolean;
-  setup: ModelSetup;
-  curator: ModelSetup;
-  siglip: ModelSetup;
+  models: LocalModels;
   initialDirectory: string | null;
   initialCount: number;
   initialMode: LocalMode;
@@ -55,9 +53,7 @@ export function TriageView({
   resumed,
   startTest,
   appleVision,
-  setup,
-  curator,
-  siglip,
+  models,
   initialDirectory,
   initialCount,
   initialMode,
@@ -125,12 +121,27 @@ export function TriageView({
   const { processing, status, results, selected, draft, startJob, cancel, toggle, resetJob } =
     useTriageJob(resumed, setError);
 
+  const supportsSiglip = appleVision && models.siglip.status?.unsupported_reason === null;
+  const supportsCombined = supportsSiglip && models['qwen-vision'].status?.unsupported_reason === null;
   const hasScores = mode === 'quick' || mode === 'local';
-  const editorMode = mode === 'apple-editor' || mode === 'apple-siglip';
+  const combined = mode === 'apple-siglip-qwen';
+  const usesSiglip = mode === 'apple-siglip' || combined;
+  const editorMode = mode === 'apple-editor' || usesSiglip;
   const travelMode = mode === 'apple-highlights' || editorMode;
   const usesCurator = mode === 'curator' || mode === 'apple-curator' || mode === 'apple-editor';
   const keeperMode = usesCurator || mode === 'apple' || travelMode;
   const onDevice = hasScores || keeperMode || mode === 'library';
+  const requiredModels: ModelSetup[] = [];
+  if (mode === 'local') requiredModels.push(models.qwen);
+  if (usesCurator) requiredModels.push(models.curator);
+  if (usesSiglip) requiredModels.push(models.siglip);
+  if (combined) requiredModels.push(models['qwen-vision']);
+  const modelsReady = requiredModels.every((model) => model.available);
+  const savedOnly = combined && !modelsReady;
+  const canUseSaved =
+    (savedOnly || requiredModels.some(({ status }) => status?.state === 'missing')) &&
+    requiredModels.every(({ status, pending }) => status && !pending && status.state !== 'installing');
+  const compareModels = onDevice && !!comparison && !savedOnly;
   const source = mode === 'library' ? currentScores?.backend : mode;
   const extraMethods = [
     source !== 'quick' && 'Quick estimates',
@@ -140,9 +151,8 @@ export function TriageView({
     .join(' and ');
   const testing = testOpen || comparison !== null;
   const needsReference = testing && !comparison;
-  const offerCurator = curator.available && !usesCurator;
-  const offerQwen = setup.available && source !== 'local';
-  const model = mode === 'apple-siglip' ? siglip : usesCurator ? curator : mode === 'local' ? setup : null;
+  const offerCurator = models.curator.available && !usesCurator;
+  const offerQwen = models.qwen.available && source !== 'local';
   const target = chosenTarget ?? (onDevice ? '30%' : '10%');
   const split = perFolder && onDevice;
   const layout = useFolderLayout(
@@ -170,6 +180,7 @@ export function TriageView({
     'apple-highlights': 'Travel highlights',
     'apple-editor': 'Travel editor',
     'apple-siglip': 'Travel editor · SigLIP',
+    'apple-siglip-qwen': 'Travel editor · SigLIP + Qwen',
     'apple-curator': 'Apple Vision + Curator',
     curator: 'Local AI · Curator',
   };
@@ -191,6 +202,8 @@ export function TriageView({
       'Apple Vision compares scenes on this Mac. Capture times help spread picks across days. No download, account or upload.',
     'apple-siglip':
       'An experimental edit trained on blind AI picks from travel albums. SigLIP and Apple Vision compare the whole set offline. Library scores stay unchanged.',
+    'apple-siglip-qwen':
+      'Qwen Vision uses visual features only. Your library scores stay unchanged.',
     'apple-editor':
       'An experimental ranking trained on blind AI picks from public travel albums. Curator and Apple Vision compare photos on this Mac. Your photos stay offline.',
     'apple-curator':
@@ -299,12 +312,13 @@ export function TriageView({
         target,
         criteria: keeperMode ? 'keepers' : mode === 'library' ? 'portfolio' : custom || criteria,
         passes,
+        saved_only: savedOnly || undefined,
         group_similar: onDevice && groupSimilar,
         per_folder: split,
         layout_id: split ? layout.id : undefined,
-        include_builtins: onDevice && !!comparison && !!extraMethods && includeBuiltins,
-        include_curator: onDevice && !!comparison && offerCurator && includeCurator,
-        include_qwen: onDevice && !!comparison && offerQwen && includeQwen,
+        include_builtins: compareModels && !!extraMethods && includeBuiltins,
+        include_curator: compareModels && offerCurator && includeCurator,
+        include_qwen: compareModels && offerQwen && includeQwen,
         check_blind: onDevice && comparison?.kind === 'blind',
         blind_collection_id:
           onDevice && comparison?.kind === 'blind' ? comparison.collectionId : undefined,
@@ -551,11 +565,13 @@ export function TriageView({
                     ? 'Your main ranking is ready. Skip the remaining comparisons to open it after this photo. Completed reviews are saved.'
                     : mode === 'local'
                       ? 'Qwen runs on this device. The first review loads the model. Completed reviews are saved.'
-                      : keeperMode
-                        ? `${rankers[mode]} ranks your photos offline and saves completed reviews.`
-                        : mode === 'quick'
-                          ? 'Checking local estimates and saved scores.'
-                          : 'Reviewing contact sheets.'}
+                      : savedOnly
+                        ? 'Checking saved reviews. No models will run.'
+                        : keeperMode
+                          ? `${rankers[mode]} ranks your photos offline and saves completed reviews.`
+                          : mode === 'quick'
+                            ? 'Checking local estimates and saved scores.'
+                            : 'Reviewing contact sheets.'}
               </p>
               <div className="flex items-center gap-3">
                 {status && (comparing || finishing) && (
@@ -689,8 +705,11 @@ export function TriageView({
                   >
                     {currentScores && <option value="library">Library scores · {libraryName}</option>}
                     <optgroup label="Offline shortlist">
-                      {appleVision && !siglip.status?.unsupported_reason && (
+                      {supportsSiglip && (
                         <option value="apple-siglip">{rankers['apple-siglip']}</option>
+                      )}
+                      {supportsCombined && (
+                        <option value="apple-siglip-qwen">{rankers['apple-siglip-qwen']}</option>
                       )}
                       {appleVision && (
                         <option value="apple-editor">{rankers['apple-editor']} · Curator</option>
@@ -736,7 +755,20 @@ export function TriageView({
                       : 'This method ranks photos separately. Choose Library scores to match your grid.'}
                   </p>
                 )}
-                {model && <LocalModel key={mode} setup={model} />}
+                {requiredModels.length === 1 && (
+                  <LocalModel key={mode} setup={requiredModels[0]} />
+                )}
+                {requiredModels.length > 1 && (
+                  <div className="-mt-2 divide-y divide-gray-700 rounded-xl border border-gray-700 bg-gray-900 px-4">
+                    <p className="py-2.5 text-gray-300">
+                      <span className="font-medium text-violet-300">Experimental</span> · New photos
+                      need both models. They run offline with Apple Vision.
+                    </p>
+                    {requiredModels.map((setup) => (
+                      <LocalModel key={setup.model} setup={setup} paired />
+                    ))}
+                  </div>
+                )}
                 <fieldset>
                   <legend className="font-medium mb-2">Keep</legend>
                   <div className="grid grid-cols-5 gap-2">
@@ -868,7 +900,7 @@ export function TriageView({
                         </span>
                       </span>
                     </label>
-                    {comparison && extraMethods && (
+                    {compareModels && extraMethods && (
                       <label className="flex items-center gap-2 cursor-pointer">
                         <input
                           type="checkbox"
@@ -884,7 +916,7 @@ export function TriageView({
                         </span>
                       </label>
                     )}
-                    {comparison && (offerCurator || offerQwen) && (
+                    {compareModels && (offerCurator || offerQwen) && (
                       <div className="flex flex-wrap gap-x-5 gap-y-1">
                         {offerCurator && (
                           <label className="flex items-center gap-2 cursor-pointer">
@@ -947,6 +979,17 @@ export function TriageView({
                     </>
                   )}
                 </p>
+                {combined && (
+                  <details className="-mt-3 text-gray-300">
+                    <summary className="cursor-pointer text-violet-300">
+                      How it compared with SigLIP on 13 trips
+                    </summary>
+                    <p className="mt-2 leading-5">
+                      The top 30% included 106 of 130 exact AI picks (81.5%). It found at least
+                      9 of 10 on 4 of 13 trips. The gain over SigLIP was small and uncertain.
+                    </p>
+                  </details>
+                )}
               </fieldset>
               <div className="sticky bottom-0 flex gap-4 justify-between items-center border-t border-gray-700 p-5 bg-gray-800">
                 <div className="text-gray-300">
@@ -958,10 +1001,10 @@ export function TriageView({
                   )}
                 </div>
                 <div className="flex items-center gap-2">
-                  {model?.status?.state === 'missing' && directory && ready && count <= 2000 && (
+                  {canUseSaved && directory && ready && count <= 2000 && (
                     <button
                       className="control"
-                      disabled={busy || model.pending || needsReference}
+                      disabled={busy || needsReference}
                       title="Use existing reviews if every photo has been ranked before"
                       onClick={() => run(start)}
                     >
@@ -977,7 +1020,7 @@ export function TriageView({
                       !ready ||
                       needsReference ||
                       busy ||
-                      (model !== null && !model.available)
+                      !modelsReady
                     }
                     className="control primary"
                   >

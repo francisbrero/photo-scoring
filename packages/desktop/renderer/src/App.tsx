@@ -17,7 +17,7 @@ import { scoredLibrary } from './libraryScores';
 import { FolderLibrary } from './components/FolderLibrary';
 import { Settings } from './components/Settings';
 import { LocalModel } from './components/LocalModel';
-import { useLocalAI } from './hooks/useLocalAI';
+import { useLocalModels } from './hooks/useLocalAI';
 import { TriageView } from './components/Triage/TriageView';
 import { SelectionReport } from './components/Triage/SelectionReport';
 import { clearReviewDraft, reconnectTriage, type ResumedTriage } from './components/Triage/session';
@@ -43,12 +43,9 @@ function App() {
   const reviewing = panel === 'triage' || panel === 'test' || !!resumed;
   const [account, setAccount] = useState<AuthStatus | null>(null);
   const [hasKey, setHasKey] = useState<boolean | null>(null);
-  const setup = useLocalAI(ready === true);
-  const curator = useLocalAI(ready === true, 'curator');
-  const siglip = useLocalAI(ready === true, 'siglip');
-  const refreshSiglip = siglip.update;
-  const refreshLocalAI = setup.update;
-  const refreshCurator = curator.update;
+  const models = useLocalModels(ready === true);
+  const setup = models.qwen;
+  const localModels = Object.values(models);
   const {
     backend,
     changeBackend,
@@ -168,13 +165,10 @@ function App() {
         // The restarted process has a new port. Refresh thumbnail links and
         // recover any scores the previous process finished writing.
         setReady(true);
-        void refreshLocalAI();
-        void refreshCurator();
-        void refreshSiglip();
         if (reviewing && currentDirectory) deferredDirectory.current = currentDirectory;
         else if (currentDirectory) void loadPhotos(currentDirectory);
       }),
-    [currentDirectory, reviewing, loadPhotos, refreshLocalAI, refreshCurator, refreshSiglip],
+    [currentDirectory, reviewing, loadPhotos],
   );
 
   const scoring = scoringAll || photos.some((p) => p.isScoring);
@@ -288,11 +282,9 @@ function App() {
                         className="text-violet-300 hover:underline"
                         onClick={() => setPanel('settings')}
                       >
-                        {setup.status?.state === 'installing' ||
-                        curator.status?.state === 'installing' ||
-                        siglip.status?.state === 'installing'
+                        {localModels.some((model) => model.status?.state === 'installing')
                           ? 'View AI download'
-                          : setup.available || curator.available || siglip.available
+                          : localModels.some((model) => model.available)
                             ? 'Manage Local AI'
                             : 'Set up Local AI'}
                       </button>
@@ -419,16 +411,14 @@ function App() {
         </div>
       )}
       {panel === 'settings' && (
-        <Settings onClose={close} setup={setup} curator={curator} siglip={siglip} busy={scoring} />
+        <Settings onClose={close} models={models} busy={scoring} />
       )}
       {reviewing && (
         <TriageView
           resumed={resumed}
           startTest={panel === 'test'}
           appleVision={appleVision}
-          setup={setup}
-          curator={curator}
-          siglip={siglip}
+          models={models}
           initialMode={backend === 'local' && (panel !== 'test' || setup.available) ? 'local' : 'quick'}
           initialDirectory={currentDirectory}
           initialCount={new Set(photos.map((photo) => photo.image_id)).size}

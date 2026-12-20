@@ -4,7 +4,11 @@
 
 For each unseen collection, show at most **30%** of its distinct photos and recover at least **90%** of the exact frames the assistant would choose. Use one offline method in desktop and CLI. The reference editor is the assistant in this conversation. This changes whose preferences we measure. Results against photographer choices stay separate.
 
-## Current comparison · 0.6.2
+## Current comparison · 0.6.3
+
+The [two-model trial](VISUAL.md#fresh-result--20-december-2026) found **106 of 130** independent picks in 390 slots. Four of the 13 new trips reached nine. The 0.6.2 comparison on the same trips found **104 of 130** and also passed four. At ten slots the two-model ranking matched 65 of 130 exact choices. The two-model ranking is an optional download.
+
+## Earlier comparison · 0.6.2
 
 The [second pass](CONTENDERS.md#fresh-result--19-december-2026) recovered **128 of 160** choices in 30 slots on 16 new trips. Seven trips met both thresholds. With ten choices each, the app and assistant shared 74 of 160. The CLI and desktop use this ranking when you choose **Travel editor · SigLIP**. No additional image analysis is needed if the 0.6.1 features are cached.
 

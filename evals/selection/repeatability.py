@@ -11,8 +11,17 @@ from .ranking import rank_061, rank_collections
 ORDERS = ("same", "shuffled")
 
 
-def repeat_edits(*, second_pass: bool = False) -> dict[str, dict[str, list[int]]]:
-    name = "contender-repeats.json" if second_pass else "editor-reserve-repeats.json"
+def repeat_edits(
+    *, second_pass: bool = False, visual: bool = False
+) -> dict[str, dict[str, list[int]]]:
+    if second_pass and visual:
+        raise ValueError("Choose one trial.")
+    if visual:
+        name = "visual-repeats.json"
+    else:
+        name = (
+            "contender-repeats.json" if second_pass else "editor-reserve-repeats.json"
+        )
     edits = json.loads(Path(__file__).with_name(name).read_text(encoding="utf-8"))
     for row in edits.values():
         if set(row) != set(ORDERS):
@@ -108,32 +117,40 @@ def app_comparison(ids: dict, ranked: dict, original: dict, repeats: dict) -> di
     return expansion.evaluate(ids, ranked, edits)
 
 
-def load_study(root: Path, *, second_pass: bool = False) -> tuple[dict, ...]:
+def load_study(
+    root: Path, *, second_pass: bool = False, visual: bool = False
+) -> tuple[dict, ...]:
     """Rank the full study before loading its original and follow-up edits."""
-    from . import contender_audit
+    from . import contender_audit, visual_audit
 
-    manifest = (
-        contender_audit.manifest()
-        if second_pass
-        else expansion_albums.manifest(reserve=True)
-    )
+    if visual:
+        manifest = visual_audit.manifest()
+    elif second_pass:
+        manifest = contender_audit.manifest()
+    else:
+        manifest = expansion_albums.manifest(reserve=True)
     folders = expansion_albums.folders(root, manifest)
     albums = editor.load_trips(folders)
-    if second_pass:
+    if visual:
+        ranked = visual_audit.orders(root, visual_audit.MODEL, albums)[
+            visual_audit.CANDIDATE
+        ]
+        original = visual_audit.answers()
+    elif second_pass:
         ranked = rank_collections(root, albums.items(), "apple-siglip", "keepers")
         original = contender_audit.answers()
     else:
         ranked = rank_061(root, albums.items())
         original = expansion.choices(reserve=True)
-    repeats = repeat_edits(second_pass=second_pass)
+    repeats = repeat_edits(second_pass=second_pass, visual=visual)
     if not albums or not albums.keys() == original.keys() == repeats.keys():
         raise ValueError("Incomplete travel study.")
     return manifest, albums, ranked, original, repeats
 
 
-def run(*, second_pass: bool = False) -> dict:
+def run(*, second_pass: bool = False, visual: bool = False) -> dict:
     _, albums, ranked, original, repeats = load_study(
-        expansion_albums.EXPANSION, second_pass=second_pass
+        expansion_albums.EXPANSION, second_pass=second_pass, visual=visual
     )
     ids = {k: [r.image_id for r in photos] for k, photos in albums.items()}
     comparisons = app_comparison(ids, ranked, original, repeats)
@@ -172,9 +189,12 @@ if __name__ == "__main__":
     mode.add_argument(
         "--second-pass", action="store_true", help="Compare 0.6.2 on trips 17–32."
     )
+    mode.add_argument(
+        "--visual", action="store_true", help="Compare SigLIP + Qwen on trips 33–45."
+    )
     args = parser.parse_args()
     if args.development or args.development_shuffled:
         result = development_comparison(shuffled=args.development_shuffled)
     else:
-        result = run(second_pass=args.second_pass)
+        result = run(second_pass=args.second_pass, visual=args.visual)
     print(json.dumps(result, indent=2))

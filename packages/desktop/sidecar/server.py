@@ -31,7 +31,15 @@ from fastapi.responses import JSONResponse  # noqa: E402
 
 from handlers.auth import router as auth_router  # noqa: E402
 from handlers.inference import router as inference_router  # noqa: E402
-from handlers.local_ai import curator, curator_router, local_ai, siglip, siglip_router  # noqa: E402
+from handlers.local_ai import (  # noqa: E402
+    curator,
+    curator_router,
+    local_ai,
+    qwen_vision,
+    qwen_vision_router,
+    siglip,
+    siglip_router,
+)
 from handlers.local_ai import router as local_ai_router  # noqa: E402
 from handlers.photos import router as photos_router  # noqa: E402
 from handlers.settings import load_api_key_to_env  # noqa: E402
@@ -52,6 +60,7 @@ async def lifespan(app: FastAPI):
         local_ai.close()
         curator.close()
         siglip.close()
+        qwen_vision.close()
 
 
 app = FastAPI(
@@ -97,6 +106,7 @@ app.include_router(auth_router, prefix="/api/auth", tags=["auth"])
 app.include_router(triage_router, prefix="/api/triage", tags=["triage"])
 app.include_router(local_ai_router, prefix="/api/local-ai", tags=["local-ai"])
 app.include_router(siglip_router, prefix="/api/siglip", tags=["siglip"])
+app.include_router(qwen_vision_router, prefix="/api/qwen-vision", tags=["qwen-vision"])
 app.include_router(curator_router, prefix="/api/curator", tags=["curator"])
 
 

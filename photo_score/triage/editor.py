@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from math import exp, expm1, fsum, sqrt
 from operator import mul
 
-from photo_score.inference.local import siglip
+from photo_score.inference.local import qwen_vision, siglip
 from photo_score.inference.local.apple import Scene
 from photo_score.inference.local.curator import Assessment
 from photo_score.triage.similarity import cosine_rows
@@ -152,17 +152,22 @@ def siglip_priorities(
     cancelled: Callable[[], bool] | None = None,
     alternatives: dict[str, str] | None = None,
     weights: SiglipWeights | None = None,
+    qwen: Mapping[str, qwen_vision.Assessment] | None = None,
 ) -> dict[str, float]:
     """Use the current travel edit unless replaying a frozen linear model."""
     if assessments.keys() != scenes.keys():
         raise ValueError("Each editor candidate needs a SigLIP assessment and a scene.")
+    if qwen is not None and (qwen.keys() != scenes.keys() or weights is not None):
+        raise ValueError(
+            "The combined edit needs Qwen features for every candidate and its own weights."
+        )
     keys = sorted(scenes)
     if not keys or (cancelled and cancelled()):
         return {}
     if weights is None:
         from .second_pass import priorities
 
-        return priorities(keys, assessments, scenes, cancelled, alternatives)
+        return priorities(keys, assessments, scenes, cancelled, alternatives, qwen)
     vision = [array("f", scenes[k].vector()) for k in keys]
     features = ([], [], [])
     for k in keys:

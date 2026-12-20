@@ -7,8 +7,7 @@ const models = {
   qwen: {
     name: 'Local AI',
     heading: 'Qwen3-VL 2B',
-    settings: 'Local AI',
-    intro: 'Qwen3-VL 2B reviews and ranks photos offline.',
+    intro: 'Writes critiques and scores photos for your library.',
     download: '4.3 GB of weights plus AI libraries',
     details:
       'Qwen3-VL 2B writes critiques and supplies half of each aesthetic rating. Local estimates supply the other half and all technical ratings.',
@@ -18,20 +17,28 @@ const models = {
   siglip: {
     name: 'SigLIP',
     heading: 'SigLIP',
-    settings: 'Local AI · SigLIP',
-    intro: 'Travel editor uses SigLIP and Apple Vision on this Mac.',
-    download: 'about 1.72 GB plus supporting libraries',
+    intro: 'Ranks travel photos with Apple Vision.',
+    download: '1.72 GB plus supporting libraries',
     details:
       'Choose Travel editor · SigLIP in Triage to shortlist travel photos on Apple silicon. Requires macOS 15 or later. Your library scores stay unchanged.',
     remove:
       'Remove SigLIP and its libraries? The CLI shares this model. Your photos, saved reviews and other models will stay.',
   },
+  'qwen-vision': {
+    name: 'Qwen Vision',
+    heading: 'Qwen Vision',
+    intro: 'Adds visual features to SigLIP for travel rankings. Runs separately from Qwen critiques.',
+    download: '1.78 GB plus a small, separate runtime',
+    details:
+      'Choose Travel editor · SigLIP + Qwen in Triage. Qwen Vision works with SigLIP and Apple Vision independently of the Qwen critique model.',
+    remove:
+      'Remove Qwen Vision and its libraries? The CLI shares this model. Your photos, saved reviews and other models will stay.',
+  },
   curator: {
     name: 'Curator',
     heading: 'Curator',
-    settings: 'Local AI · Curator',
-    intro: 'Curator ranks photos in Triage on your CPU. It works independently of Qwen.',
-    download: 'about 310 MB plus supporting libraries',
+    intro: 'Ranks photos in Triage on your CPU.',
+    download: '310 MB plus supporting libraries',
     details:
       'Choose Curator in Triage to rank photos offline with CLIP ViT-L/14 and the AVA+Logos aesthetic predictor. Your library scores stay unchanged.',
     remove:
@@ -48,11 +55,13 @@ const stages = {
 interface Props {
   setup: ModelSetup;
   settings?: boolean;
+  paired?: boolean;
   busy?: boolean;
 }
 
-export function LocalModel({ setup, settings = false, busy = false }: Props) {
+export function LocalModel({ setup, settings = false, paired = false, busy = false }: Props) {
   const { status, pending, error, update } = setup;
+  const compact = settings || paired;
   const curator = setup.model === 'curator';
   const model = models[setup.model];
   const prefix = setup.model === 'qwen' ? '' : `${model.name} `;
@@ -79,11 +88,17 @@ export function LocalModel({ setup, settings = false, busy = false }: Props) {
   return (
     <section
       aria-label={`${model.name} setup`}
-      className={`rounded-xl border text-sm ${installed && !settings ? 'border-transparent' : 'p-4 border-gray-700 bg-gray-900'}`}
+      className={
+        compact
+          ? 'py-3 text-sm'
+          : installed
+            ? 'text-sm'
+            : 'rounded-xl border border-gray-700 bg-gray-900 p-4 text-sm'
+      }
     >
       <div className="flex items-center flex-wrap gap-3">
         <div className="flex-1 min-w-[215px]">
-          <div className="flex items-center gap-2 font-medium">
+          <div className="flex items-center flex-wrap gap-x-2 gap-y-1 font-medium">
             {installed ? (
               <CheckCircle2 className="text-emerald-300" size={16} />
             ) : downloading || pending ? (
@@ -91,7 +106,7 @@ export function LocalModel({ setup, settings = false, busy = false }: Props) {
             ) : (
               <Cpu size={17} className="text-violet-300" />
             )}
-            {settings ? model.settings : model.heading}
+            {model.heading}
             {installed && (
               <span className="text-gray-400 font-normal">Ready · {device} · No uploads</span>
             )}
@@ -104,7 +119,8 @@ export function LocalModel({ setup, settings = false, busy = false }: Props) {
             !error && <p className="text-gray-400 mt-1">Checking installation…</p>
           ) : status.unsupported_reason ? (
             <p className="leading-relaxed text-gray-300 mt-1">
-              {status.unsupported_reason} Triage can still use saved reviews for a fully scored folder.
+              {status.unsupported_reason}
+              {!settings && ' Triage can still use saved reviews for a fully scored folder.'}
             </p>
           ) : status.repair_required ? (
             <p className="leading-relaxed text-gray-300 mt-1">
@@ -112,11 +128,13 @@ export function LocalModel({ setup, settings = false, busy = false }: Props) {
               files and saved reviews stay in place.
             </p>
           ) : !installed ? (
-            <p className="leading-relaxed text-gray-300 mt-1">
-              {settings && `${model.intro} `}
+            <p className="leading-5 text-gray-300 mt-1">
+              {settings && <span className="block">{model.intro}</span>}
               {progress === 1
-                ? 'Your model is on disk. Set up the supporting libraries to use it here.'
-                : `One-time download of ${model.download}. Your photos stay on this device.`}
+                ? 'Model on disk. Set up the supporting libraries to use it here.'
+                : compact
+                  ? model.download
+                  : `One-time download of ${model.download}. Your photos stay on this device.`}
             </p>
           ) : settings ? (
             <p className="text-gray-400 mt-1 leading-relaxed">{model.details}</p>
@@ -138,7 +156,7 @@ export function LocalModel({ setup, settings = false, busy = false }: Props) {
         ) : !installed && status && !status.unsupported_reason && !removing ? (
           <button
             type="button"
-            className="control primary"
+            className={compact ? 'control' : 'control primary'}
             disabled={pending}
             onClick={() => update('install')}
           >

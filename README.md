@@ -4,7 +4,7 @@ Turn a folder of photos into a shortlist. Review the strongest frames, inspect s
 
 **Testing a shoot for the first time?** In the [desktop app](packages/desktop/README.md#check-a-shortlist-against-your-picks), choose **Check my picks** before scoring the folder. Supply exact copies of your keepers or mark them blind. A 30% shortlist missed many of the photographers’ choices on our [public tests](evals/selection/REPORT.md#four-new-shoots). Keep the originals and use **Create shortlist** for a first pass.
 
-To measure the app without making your own picks, open **Selection benchmarks → AI travel edits**. On [16 new trips](evals/selection/CONTENDERS.md#fresh-result--19-december-2026), Travel editor · SigLIP in 0.6.2 recovered **128 of 160** independent AI choices in the first 30 of 100 photos per trip. Seven trips reached 90%. When both sides picked ten, they shared 74 of 160. Use shortlists as suggestions and keep the originals.
+To test the app without making your own picks, open **Selection benchmarks → AI travel edits**. On [13 new trips](evals/selection/VISUAL.md#fresh-result--20-december-2026), Travel editor · SigLIP + Qwen in 0.6.3 found **106 of 130** independent AI choices in the first 30 of 100 photos per trip. Four trips reached the goal of nine exact matches. With ten slots per side, the two lists shared 65 of 130 photos. SigLIP alone found 104 in 30 slots and 61 in ten. Keep the originals.
 
 ## Start in your browser
 
@@ -131,10 +131,15 @@ Choose **Triage → Travel editor · SigLIP** on an Apple silicon Mac running ma
 
 Install [AestheticSigLIP](https://huggingface.co/somepago/AestheticSigLIP) once from Triage or the CLI. Setup downloads 1.72 GB of model weights and a separate runtime. Desktop and CLI share weights, cached analysis and ranking code. A second setup may still be needed for the runtime. Use native arm64 Python and keep extra grouping off for the benchmark.
 
+**Travel editor · SigLIP + Qwen** adds [Qwen Vision](https://huggingface.co/Qwen/Qwen3-VL-Embedding-2B) as a second image encoder. The extra 1.78 GB download is independent of the Qwen model used for written critiques. In Triage, set up both models once, leave burst grouping off and choose **30%**. The app runs each pass locally. Both travel edits can reuse saved analysis even after you remove the models.
+
 ```sh
 uv run --frozen --extra siglip photo-score models download --siglip
 uv run --frozen --offline --extra siglip photo-score triage \
   -i ./photos -o ./travel-picks --top 30% --backend apple-siglip
+uv run --frozen --extra siglip photo-score models download --qwen-vision
+uv run --frozen --offline --extra siglip photo-score triage \
+  -i ./photos -o ./travel-combined --top 30% --backend apple-siglip-qwen
 uv run --frozen --offline --extra curator photo-score triage \
   -i ./photos -o ./travel-cpu --top 30% --backend apple-editor
 ```

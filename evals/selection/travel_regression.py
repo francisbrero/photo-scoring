@@ -1,4 +1,4 @@
-"""Replay all 40 public travel tests. Historical replays are descriptive only."""
+"""Replay the public travel tests. Historical replays are descriptive only."""
 
 import argparse
 import json
@@ -14,6 +14,7 @@ from . import (
     editor_gallery,
     expansion,
     expansion_albums,
+    visual_audit,
 )
 from .ranking import rank_060, rank_collections
 
@@ -38,21 +39,35 @@ def summarize(rows: dict[str, dict]) -> dict:
     }
 
 
-def run(*, controls: bool = False, gallery: Path | None = None) -> dict:
+def run(
+    *, controls: bool = False, visual: bool = False, gallery: Path | None = None
+) -> dict:
     early = editor.inputs(test=True) | editor.load_trips(
         editor_albums.folders(audit=True)
     )
     root = expansion_albums.EXPANSION
     reserve = expansion_albums.manifest(reserve=True)
-    latest = contender_audit.manifest()
-    extra = editor.load_trips(expansion_albums.folders(root, reserve | latest))
+    second = contender_audit.manifest()
+    newest = visual_audit.manifest() if visual else {}
+    extra = editor.load_trips(expansion_albums.folders(root, reserve | second | newest))
     ids = {k: [r.image_id for r in photos] for k, photos in (early | extra).items()}
-    if len(ids) != 40 or len({i for group in ids.values() for i in group}) != 4000:
-        raise ValueError("Expected 40 disjoint trips of 100 distinct photos each.")
+    count = 40 + len(newest)
+    if (
+        len(ids) != count
+        or any(len(group) != 100 for group in ids.values())
+        or len({i for group in ids.values() for i in group}) != count * 100
+    ):
+        raise ValueError(
+            f"Expected {count} disjoint trips of 100 distinct photos each."
+        )
 
     rankings = {}
     for folder, photos in ((editor_albums.ROOT, early), (root, extra)):
         orders = contender_audit.orders(folder, None, photos)
+        if visual:
+            orders[visual_audit.CANDIDATE] = visual_audit.visual_order(
+                folder, visual_audit.MODEL, photos
+            )
         orders["SigLIP · 0.6.0"] = rank_060(
             folder, photos.items(), "apple-siglip", "keepers"
         )
@@ -77,17 +92,22 @@ def run(*, controls: bool = False, gallery: Path | None = None) -> dict:
     edits = {k: {"primary": v} for k, v in first.items()}
     edits.update(expansion.choices(reserve=True))
     edits.update(contender_audit.answers())
+    if visual:
+        edits.update(visual_audit.answers())
+    groups = {
+        "all": ids,
+        "first_eight": early,
+        "trips_1_to_16": reserve,
+        "trips_17_to_32": second,
+    }
+    if visual:
+        groups["trips_33_to_45"] = newest
     results = {}
     for name, rows in rankings.items():
         scores = expansion.evaluate(ids, rows, edits)["primary"]["trips"]
         results[name] = {
             label: summarize({k: scores[k] for k in group})
-            for label, group in [
-                ("all", scores),
-                ("first_eight", early),
-                ("trips_1_to_16", reserve),
-                ("trips_17_to_32", latest),
-            ]
+            for label, group in groups.items()
         }
     if gallery:
         # The newest trial opens first. Keep each label consistent with its
@@ -104,13 +124,19 @@ def run(*, controls: bool = False, gallery: Path | None = None) -> dict:
                 {name: rankings[name][k] for name in names},
                 preview_size=320,
             )
-            for k in [*latest, *reserve, *early]
+            for k in [*newest, *second, *reserve, *early]
         ]
+        latest = (
+            "Only trips 33–45 were a fresh comparison for SigLIP + Qwen in 0.6.3. "
+            if visual
+            else ""
+        )
         editor_gallery.write_gallery(
             gallery,
             albums,
             "The original eight trips came first. Trips 1–16 tested version 0.6.1. "
-            "Only trips 17–32 were a fresh comparison for 0.6.2. Each trip has 100 "
+            "Trips 17–32 tested version 0.6.2. "
+            f"{latest}Each trip has 100 "
             "distinct photographs and ten independent AI selections, strongest five first.",
             replay=True,
         )
@@ -119,6 +145,11 @@ def run(*, controls: bool = False, gallery: Path | None = None) -> dict:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--visual",
+        action="store_true",
+        help="Add trips 33–45 and replay SigLIP + Qwen on all 53 trips. Requires the visual features or a local checkpoint.",
+    )
     parser.add_argument(
         "--controls",
         action="store_true",
@@ -130,4 +161,9 @@ if __name__ == "__main__":
         help="Write a private offline comparison to a new HTML file.",
     )
     args = parser.parse_args()
-    print(json.dumps(run(controls=args.controls, gallery=args.gallery), indent=2))
+    print(
+        json.dumps(
+            run(controls=args.controls, visual=args.visual, gallery=args.gallery),
+            indent=2,
+        )
+    )

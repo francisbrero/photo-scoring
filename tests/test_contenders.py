@@ -59,6 +59,23 @@ def test_offline_app_reproduces_the_frozen_study(example, views):
     assert album.rank(scores, 0.4) == model.order(album)
 
 
+def test_numpy_two_encoder_ranking_reproduces_the_locked_research_model(example, views):
+    from evals.selection.visual_edit import VisualEdit
+    from photo_score.triage import second_pass
+
+    album = example.album
+    model = VisualEdit.load(second_pass.VISUAL_WEIGHTS)
+    vectors = np.random.default_rng(42).standard_normal(
+        (100, 3, 2048), dtype=np.float32
+    )
+    vectors /= np.linalg.norm(vectors, axis=-1, keepdims=True)
+    scores = second_pass._scores(
+        views, album.quality, album.people, None, list(np.moveaxis(vectors, 1, 0))
+    )
+    np.testing.assert_allclose(scores, model.scores(album, vectors), atol=1e-5)
+    assert album.rank(scores, 0.4) == model.order(album, vectors)
+
+
 def test_later_choices_condition_on_the_first_ten_without_labeling_them_again(example):
     chosen, mask, _, weight = example.steps
     assert np.argmax(chosen, axis=1).tolist() == [

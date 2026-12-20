@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from photo_score.config import get_default_config
 from photo_score.inference.base import ReviewClient
 from photo_score.inference.factory import create_inference_client
-from photo_score.inference.local import apple, curator, siglip
+from photo_score.inference.local import apple, curator, qwen_vision, siglip
 from photo_score.inference.local.qwen_client import QwenLocalClient
 from photo_score.inference.quick import QuickClient
 from photo_score.scoring.pipeline import ScoringPipeline
@@ -38,6 +38,7 @@ RANKERS = {
     "apple-highlights": "Travel highlights",
     "apple-editor": "Travel editor",
     "apple-siglip": "Travel editor · SigLIP",
+    "apple-siglip-qwen": "Travel editor · SigLIP + Qwen",
     "curator": "Curator",
     "apple-curator": "Apple Vision + Curator",
 }
@@ -258,6 +259,19 @@ def saved_scores(
                 siglip_rows[key] = row
             else:
                 yield RANKERS["apple-siglip"], siglip_priorities(siglip_rows, scenes)
+                visuals = {}
+                for key in scenes:
+                    row = saved_prediction(
+                        key, cache, (qwen_vision.MODEL, qwen_vision.REVISION)
+                    )
+                    if not isinstance(row, qwen_vision.Assessment):
+                        break
+                    visuals[key] = row
+                else:
+                    yield (
+                        RANKERS["apple-siglip-qwen"],
+                        siglip_priorities(siglip_rows, scenes, qwen=visuals),
+                    )
 
     technical = None
     for mode, client in (("quick", QuickClient), ("local", QwenLocalClient)):

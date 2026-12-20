@@ -21,6 +21,7 @@ from photo_score.inference.errors import (
     LocalInferenceError,
     ModelNotAvailableError,
 )
+from photo_score.inference.local import qwen_vision as qwen_vision_model
 from photo_score.inference.local import siglip as siglip_model
 from photo_score.inference.local.artifacts import CheckpointManager
 from photo_score.inference.local.curator import TOTAL_BYTES, Assessment, CuratorManager
@@ -61,22 +62,23 @@ def _installer() -> Path:
     return binary if binary.exists() else Path(shutil.which("uv") or UV_NAME)
 
 
-def _unsupported_reason(extra: str) -> str | None:
+def _unsupported_reason(model: str) -> str | None:
     """Check the frozen CPython 3.11 wheels before starting a new setup."""
-    if extra == "siglip" and not siglip_model.supported():
-        return "SigLIP requires native Apple silicon and macOS 15 or later."
+    if model in ("siglip", "qwen-vision") and not siglip_model.supported():
+        name = "SigLIP" if model == "siglip" else "Qwen Vision"
+        return f"{name} requires native Apple silicon and macOS 15 or later."
     if platform.system() != "Darwin":
         return None
     intel = platform.machine() == "x86_64"
     # torch and torchvision have no Intel Mac wheels in the lock.
-    if intel and extra == "local":
+    if intel and model == "local":
         return "Qwen requires native Apple silicon and macOS 14 or later."
     # Curator pins ONNX Runtime 1.23.2 on Intel and 1.32.0 on Apple silicon.
     # Qwen also needs the macOS 14 bitsandbytes wheel on Apple silicon.
     minimum = 13 if intel else 14
     major = platform.mac_ver()[0].partition(".")[0]
     if major.isdigit() and int(major) < minimum:
-        name = "Curator" if extra == "curator" else "Qwen"
+        name = "Curator" if model == "curator" else "Qwen"
         return f"{name} requires macOS {minimum} or later on this Mac."
     return None
 
@@ -108,8 +110,10 @@ class Status(BaseModel):
 class _Worker:
     """The model directory is shared with the CLI. Only the runtime is private."""
 
-    def __init__(self, base: Path, *, extra: str = "local"):
-        self.extra = extra
+    def __init__(self, base: Path, *, model: str = "local"):
+        self.model = model
+        # Both MLX models use the same locked packages in independent environments.
+        self.extra = "siglip" if model == "qwen-vision" else model
         self.label, self.total, manager = {
             "local": ("Local AI", WEIGHTS_SIZE, ModelManager),
             "curator": ("Curator", TOTAL_BYTES, CuratorManager),
@@ -118,8 +122,13 @@ class _Worker:
                 siglip_model.CHECKPOINT.size,
                 siglip_model.SiglipManager,
             ),
-        }[extra]
-        self.home = base / ("local-ai" if extra == "local" else extra)
+            "qwen-vision": (
+                "Qwen Vision",
+                qwen_vision_model.CHECKPOINT.size,
+                qwen_vision_model.QwenVisionManager,
+            ),
+        }[model]
+        self.home = base / ("local-ai" if model == "local" else model)
         self.manager = manager(base / "models")
         self.python = (
             self.home
@@ -200,7 +209,7 @@ class _Worker:
             elif device:
                 state = "ready"
             else:
-                unsupported = _unsupported_reason(self.extra)
+                unsupported = _unsupported_reason(self.model)
                 # Missing models can still use complete sets of saved reviews.
                 state = "error" if self._error and not unsupported else "missing"
             return Status(
@@ -260,8 +269,8 @@ class _Worker:
 
     def _python_command(self, option: str) -> list:
         args = [self.python, "-I", "-B", "-u", WORKER, option]
-        if self.extra != "local":
-            args.append(self.extra)
+        if self.model != "local":
+            args.append(self.model)
         return args
 
     def _setup_step(self, stage: str, args: list) -> None:
@@ -401,6 +410,12 @@ class _Worker:
             if self._idle is threading.current_thread() and not self._request.locked():
                 self._stop_worker()
 
+    def release_if_unused(self) -> None:
+        """Free an idle encoder before loading the next one on the same GPU."""
+        with self._lock:
+            if self._worker and not self._stage and not self._request.locked():
+                self._stop_worker()
+
     def close(self) -> None:
         with self._lock:
             self.cancel()
@@ -410,7 +425,7 @@ class _Worker:
         with self._lock:
             if self._stage or not self._device():
                 raise ModelNotAvailableError(
-                    _unsupported_reason(self.extra)
+                    _unsupported_reason(self.model)
                     or f"Set up {self.label} in Settings before scoring new photos."
                 )
             if self._idle:
@@ -483,7 +498,7 @@ class LocalAI(_Worker):
 
 class LocalCurator(_Worker):
     def __init__(self, base: Path):
-        super().__init__(base, extra="curator")
+        super().__init__(base, model="curator")
 
     def assess(self, path: Path) -> Assessment:
         with self._request_slot():
@@ -492,25 +507,44 @@ class LocalCurator(_Worker):
 
 class LocalSiglip(_Worker):
     def __init__(self, base: Path):
-        super().__init__(base, extra="siglip")
+        super().__init__(base, model="siglip")
 
     def assess(self, path: Path) -> siglip_model.Assessment:
+        qwen_vision.release_if_unused()
         with self._request_slot():
             return siglip_model.Assessment.model_validate(
                 self._call(path)["assessment"]
             )
 
 
+class LocalQwenVision(_Worker):
+    def __init__(self, base: Path):
+        super().__init__(base, model="qwen-vision")
+
+    def assess(self, path: Path) -> qwen_vision_model.Assessment:
+        siglip.release_if_unused()
+        with self._request_slot():
+            return qwen_vision_model.Assessment.model_validate(
+                self._call(path)["assessment"]
+            )
+
+
 siglip = LocalSiglip(Path.home() / ".photo_score")
+qwen_vision = LocalQwenVision(Path.home() / ".photo_score")
 local_ai = LocalAI(Path.home() / ".photo_score")
 curator = LocalCurator(Path.home() / ".photo_score")
 
 
-def _routes(extra: str) -> APIRouter:
+def _routes(model: str) -> APIRouter:
     routes = APIRouter()
 
     def engine() -> _Worker:
-        return {"curator": curator, "siglip": siglip, "local": local_ai}[extra]
+        return {
+            "curator": curator,
+            "siglip": siglip,
+            "qwen-vision": qwen_vision,
+            "local": local_ai,
+        }[model]
 
     @routes.get("")
     def get_status() -> Status:
@@ -536,3 +570,4 @@ def _routes(extra: str) -> APIRouter:
 router = _routes("local")
 curator_router = _routes("curator")
 siglip_router = _routes("siglip")
+qwen_vision_router = _routes("qwen-vision")

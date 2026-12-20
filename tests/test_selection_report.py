@@ -288,6 +288,22 @@ def test_second_pass_keeps_all_unseen_trips_and_equal_review_budgets():
     )
 
 
+def test_visual_comparison_uses_the_locked_13_trips_and_equal_review_budgets():
+    from evals.selection.visual_audit import BASELINE, CANDIDATE, CONTROL, manifest
+
+    trips = json.loads((report.HERE / "visual-results.json").read_text())
+    assert "__VISUAL__" not in report.render({})
+    assert list(trips) == list(manifest())
+    _check_study(
+        trips,
+        {
+            CANDIDATE: (65, 106, 4, 539),
+            BASELINE: (61, 104, 4, 557),
+            CONTROL: (23, 55, 0, 989),
+        },
+    )
+
+
 def _check_study(trips, totals):
     for row in trips.values():
         assert (row["total"], row["picks"]) == (100, 10)

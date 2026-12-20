@@ -80,7 +80,10 @@ export function randomRange(rows, slots) {
 // A local comparison can contain rankings that have no published benchmark.
 // Only fixed labels and valid integer slider positions are accepted.
 export function personalMethods(published) {
-  const methods = [...published, 'Travel highlights', 'Travel editor', 'Travel editor · SigLIP'];
+  const methods = [
+    ...published, 'Travel highlights', 'Travel editor', 'Travel editor · SigLIP',
+    'Travel editor · SigLIP + Qwen',
+  ];
   for (const source of ['Local estimate', 'Qwen', 'Cloud AI', 'OpenRouter']) {
     for (let weight = 0; weight <= 100; weight++) {
       methods.push(`Library · ${source} · ${weight}% aesthetic`);

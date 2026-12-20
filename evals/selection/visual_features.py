@@ -1,7 +1,8 @@
-"""Cache three Qwen visual summaries for the training albums only."""
+"""Cache three Qwen visual summaries per photo. The CLI prepares training data."""
 
 import argparse
 import hashlib
+import sys
 from io import BytesIO
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -9,20 +10,18 @@ from tempfile import NamedTemporaryFile
 import numpy as np
 from PIL import Image, ImageOps
 
-from photo_score.inference.local.artifacts import Artifact, CheckpointManager
+from photo_score.inference.local.qwen_vision import (
+    CHECKPOINT,
+    REVISION,
+    QwenVisionManager,
+    load_tower,
+    normalized,
+)
 from photo_score.storage.models import ImageRecord
 
 from . import editor, editor_albums, expansion_albums, supplement
 
 ROOT = editor_albums.ROOT / "visual"
-REVISION = "qwen3-vl-embedding-288-v1"
-CHECKPOINT = Artifact(
-    "model.safetensors",
-    "https://huggingface.co/mlx-community/Qwen3-VL-Embedding-2B-4bit/resolve/"
-    "c713a965783416b9467b419f2d14ca6445847455/model.safetensors",
-    1_782_040_155,
-    "ed5031253cd44b5943be0fea381046259d391083af8620ccc9c50cf58f4d4976",
-)
 
 
 def development_trips() -> dict[str, list[ImageRecord]]:
@@ -49,11 +48,7 @@ def read(path: Path, ids: list[str]) -> np.ndarray:
         raise ValueError(
             "Expected 100 distinct frames with three feature vectors each."
         )
-    vectors = values.astype(np.float32)
-    lengths = np.linalg.norm(vectors, axis=-1, keepdims=True)
-    if not np.allclose(lengths, 1, atol=0.001):
-        raise ValueError("Invalid visual features.")
-    return vectors / lengths
+    return normalized(values)
 
 
 def save(path: Path, ids: list[str], vectors: np.ndarray) -> None:
@@ -65,22 +60,10 @@ def save(path: Path, ids: list[str], vectors: np.ndarray) -> None:
         path.hardlink_to(source)
 
 
-def load_tower(checkpoint: Path):
-    if not CHECKPOINT.valid(checkpoint):
-        raise ValueError("Missing or changed visual model. Install it with --download.")
-    import mlx.core as mx
-
-    from ._qwen_image import Tower
-
-    mx.set_memory_limit(1250 * 2**20)
-    mx.set_cache_limit(64 * 2**20)
-    return Tower(checkpoint)
-
-
 def prepare(
     trips: dict[str, list[ImageRecord]], root: Path = ROOT, *, download: bool = False
 ) -> None:
-    manager = CheckpointManager(root, REVISION, (CHECKPOINT,))
+    manager = QwenVisionManager(root)
     if download:
         manager.download_model()
     store = root / REVISION / "features"
@@ -103,7 +86,7 @@ def prepare(
             with Image.open(BytesIO(data)) as im:
                 vectors.append(tower.encode(ImageOps.exif_transpose(im)))
         save(path, ids, np.stack(vectors))
-        print(f"Cached {name}", flush=True)
+        print(f"Cached {name}", file=sys.stderr, flush=True)
 
 
 if __name__ == "__main__":

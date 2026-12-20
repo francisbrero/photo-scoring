@@ -301,18 +301,21 @@ def test_pooled_recovery_can_hide_a_trip_that_failed():
             summarize(incomplete)
 
 
-def test_travel_controls_are_optional_and_use_the_same_40_trips(monkeypatch, tmp_path):
+@pytest.mark.parametrize("visual", [False, True])
+def test_travel_controls_and_visual_replay_use_the_same_trips(
+    monkeypatch, tmp_path, visual
+):
     from evals.selection import travel_regression as replay
 
     photos = {
         f"z{i - 7:03}": [
             SimpleNamespace(image_id=f"{i}-{key}", filename=key) for key in IDS
         ]
-        for i in range(40)
+        for i in range(53)
     }
     keys = list(photos)
-    early, first, last = (
-        dict.fromkeys(group) for group in (keys[:8], keys[8:24], keys[24:])
+    early, first, last, newest = (
+        dict.fromkeys(group) for group in (keys[:8], keys[8:24], keys[24:40], keys[40:])
     )
     edit = list(range(1, 11))
     monkeypatch.setattr(editor, "inputs", lambda test: {})
@@ -320,6 +323,7 @@ def test_travel_controls_are_optional_and_use_the_same_40_trips(monkeypatch, tmp
     monkeypatch.setattr(albums, "folders", lambda root, trips: trips)
     monkeypatch.setattr(albums, "manifest", lambda reserve: first)
     monkeypatch.setattr(contender_audit, "manifest", lambda: last)
+    monkeypatch.setattr(replay.visual_audit, "manifest", lambda: newest)
     monkeypatch.setattr(
         editor, "load_trips", lambda group: {k: photos[k] for k in group}
     )
@@ -332,24 +336,35 @@ def test_travel_controls_are_optional_and_use_the_same_40_trips(monkeypatch, tmp
     monkeypatch.setattr(
         contender_audit, "answers", lambda: dict.fromkeys(last, {"primary": edit})
     )
+    monkeypatch.setattr(
+        replay.visual_audit, "answers", lambda: dict.fromkeys(newest, {"primary": edit})
+    )
 
     def rank(root, items, mode, criterion):
         return {k: [p.image_id for p in group] for k, group in items}
 
     monkeypatch.setattr(replay, "rank_060", rank)
     monkeypatch.setattr(replay, "rank_collections", rank)
-    plain = replay.run()
+    monkeypatch.setattr(
+        replay.visual_audit,
+        "visual_order",
+        lambda root, _, group: rank(root, group.items(), "", ""),
+    )
+    plain = replay.run(visual=visual)
     monkeypatch.setattr(replay.editor_gallery, "_preview", lambda _, size: str(size))
     gallery = tmp_path / "replay.html"
-    extra = replay.run(controls=True, gallery=gallery)
-    assert len(plain) == 1
-    assert len(extra) == 5 + len(replay.CRITERIA)
+    extra = replay.run(controls=True, gallery=gallery, visual=visual)
+    assert len(plain) == 1 + visual
+    assert len(extra) == 5 + len(replay.CRITERIA) + visual
+    if visual:
+        assert extra["SigLIP + Qwen"]["trips_33_to_45"]["trips"] == 13
     assert all(result == plain["SigLIP · 0.6.0"] for result in extra.values())
-    assert extra["Technical quality"]["all"]["hits_in_30"] == 400
+    count = 53 if visual else 40
+    assert extra["Technical quality"]["all"]["hits_in_30"] == count * 10
     payload = gallery.read_text().split("const data=", 1)[1]
     data, _ = json.JSONDecoder().raw_decode(payload)
-    assert data["replay"] and len(data["albums"]) == 40
-    assert data["albums"][0]["name"] == "Trip 17"
+    assert data["replay"] and len(data["albums"]) == count
+    assert data["albums"][0]["name"] == ("Trip 33" if visual else "Trip 17")
     assert data["albums"][-1]["name"] == "Original 8"
     for row in data["albums"]:
         assert row["picks"] == list(range(10))

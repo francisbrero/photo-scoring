@@ -1,8 +1,10 @@
 # Finding the photographs an editor would keep
 
-## Current goal · 19 December 2026
+## Current goal · 20 December 2026
 
 Recover **at least nine of the assistant’s ten independent picks in the first 30 of 100 photographs on each unseen trip**. This gives us a test we can run without waiting for the owner to make an edit. The [blind travel benchmark](../../evals/selection/EDITOR.md) records the brief, assumptions, splits and results. Freeze a single offline method for desktop and CLI before opening new test trips. Count the exact frames, including a separate check at five photos for a short edit.
+
+The [0.6.3 comparison](../../evals/selection/VISUAL.md#fresh-result--20-december-2026) recovered **106/130** in 30 slots, with four of thirteen new trips reaching the goal. The previous version found 104 and also passed four. At ten slots the app shared 65/130 choices with the assistant. At five it shared 33/65. The two-photo difference is uncertain. Both models remain optional downloads.
 
 The [0.6.2 second pass](../../evals/selection/CONTENDERS.md#fresh-result--19-december-2026) recovered **128/160** in 30 slots, with seven of 16 new trips reaching the goal. On those trips 0.6.1 found 126/160 and Apple Vision found 70/160. At ten slots the app shared 74/160 choices with the assistant. At five it shared 36/80. This leaves an important gap at each review budget.
 
@@ -11,6 +13,13 @@ The [expanded editor](../../evals/selection/EDITOR-EXPANSION.md#held-out-result-
 The earlier [frozen SigLIP test](../../evals/selection/EDITOR.md) reached 9/10 in 30 on both original trips. The [six new contributors](../../evals/selection/EDITOR-AUDIT.md) brought the overall result to 64/80 and only three trips reached the goal. The app shared 37 of the editor’s 80 exact choices at ten slots and 14 of the strongest 40 at five slots. The earlier study keeps its 0.6.0 ranking. Use fresh collections to assess future changes.
 
 The earlier studies below measure agreement with photographers. Keep their results separate. A successful match to an AI editor would still leave personal preference unmeasured.
+
+## What remains after 0.6.3
+
+1. Retain the original references, initial budget and five development folds. Exclude all 53 test trips, their reserve regions, personal photos and Amsterdam from fitting. The baseline recovered **2,351/2,840** choices across the two independent edits of each development trip. It reached nine on **136/284** edits. In the first five it matched 627 of the 1,420 strongest choices. At ten it matched 1,387 of 2,840.
+2. Measure whether editors treat visually similar frames as substitutes. Learn from both editors' choices within one album. Compare predictions from a model of whole selections with the same model scoring each photo independently. Test other visual cues and the effect of more editorial decisions separately. Evaluate the original top five and top ten alongside recall in 30.
+3. Use the same two-point screen as the previous development round to decide when to spend a new test set. Require **at least 2,408/2,840**, improvements on both references (1,172 and 1,179), more than 136 passing edits, a gain on at least three folds and no loss in combined matches at five or ten. An improvement on this repeatedly used set only qualifies a candidate for another prospective trial. Freeze the model and the sampling plan before opening fresh trips.
+4. The end goal stays at nine matches in 30 on **each** unseen trip. Keep reporting same-size overlap, pooled recall, exact misses and variation across independent editors. Retain the full budget test even if the strongest five alone pass.
 
 ## What remains after 0.6.2
 

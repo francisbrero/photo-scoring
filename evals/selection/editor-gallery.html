@@ -99,8 +99,8 @@
     <p id="status"></p>
     <p id="summary" aria-live="polite" hidden></p>
     <details id="compare" hidden>
-      <summary>Compare rankings across all 40 trips</summary>
-      <p>Choose a ranking to see its photos below. Only trips 17–32 were new for version 0.6.2.</p>
+      <summary id="compareTitle">Compare rankings</summary>
+      <p>Choose a ranking to see its photos below. Each trip must reach nine exact matches within 30 reviews.</p>
       <div>
         <table aria-label="All trips at this review budget">
           <thead><tr><th>Offline ranking</th><th>Found</th><th>Recall</th><th>Trips with 9+</th><th>Current trip</th></tr></thead>
@@ -137,6 +137,7 @@
     el('reviewerSelect').hidden=!hasRepeats;
     el('albums').classList.toggle('many',!data.replay&&data.albums.length>=16);
     el('compare').hidden=!data.replay;
+    set('compareTitle','Compare rankings across all '+data.albums.length+' trips');
     function displayName(m){
       if(m==='Travel editor')return 'Travel editor · Curator';
       if(data.replay&&m==='SigLIP · Second pass')return 'SigLIP · 0.6.2';

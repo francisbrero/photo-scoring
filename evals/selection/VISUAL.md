@@ -38,7 +38,7 @@ uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.se
 uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.fit_visual --out build/recall-lab/editor/visual/fit.npz
 ```
 
-Use a new output file. The fitted archive contains numeric coefficients. It excludes photos, per-photo features, identifiers, answers and private settings. The SHA-256 of the [frozen model](_visual.npz) is `80df3ef66d0a1717bb19c069bbd18c302c0b558b04c4a8210eba59dfbf5dc393`. Numerical libraries and hardware can affect a new fit. Use the frozen model for comparisons.
+Use a new output file. The fitted archive contains numeric coefficients. It excludes photos, per-photo features, identifiers, answers and private settings. The SHA-256 of the [frozen model](../../photo_score/triage/_visual.npz) is `80df3ef66d0a1717bb19c069bbd18c302c0b558b04c4a8210eba59dfbf5dc393`. Numerical libraries and hardware can affect a new fit. Use the frozen model for comparisons.
 
 ## Decision before opening new trips
 
@@ -48,3 +48,104 @@ Use a new output file. The fitted archive contains numeric coefficients. It excl
 4. I will view all 100 photos per trip in numbered sheets in content hash order. Follow the [same travel brief](EDITOR.md#protocol-fixed-before-reviewing-photos) without any metadata, scores or prior selections. Commit my own ten choices, strongest five first, before ranking any test trip.
 5. To offer this extra model in the app, require a complete ranking on each new trip, **more exact matches** in the first 30 across all the trips and no decline in total matches at five or ten slots or in the number of trips reaching nine. Check both the desktop and CLI orders before release. If the comparison misses these checks, keep the current app ranking.
 6. Publish the outcome for every new album. Use 20,000 paired resamples of whole trips with seed 20261220 for a descriptive 95% interval on the change in overall recall. **The goal still requires at least nine matches in 30 slots on each trip.** Do not use any of the test results to tune another model.
+
+## Fresh result · 20 December 2026
+
+**The 90% goal is still open.** Travel editor · SigLIP + Qwen recovered 106/130 picks (81.54%) in 390/1,300 reviews. It reached at least nine matches on four of thirteen trips. Giving both sides exactly ten slots produced 65 matches (50%). Nine each would require 117 matches distributed across the thirteen trips.
+
+| Ranking | Strongest in five | Matches in ten | Strongest in 30 | All picks in 30 | Trips with 9+ | Mean position of ninth |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| SigLIP + Qwen | 33/65 | 65/130 | 59/65 | 106/130 | 4/13 | 41.46 |
+| SigLIP · 0.6.2 | 32/65 | 61/130 | 57/65 | 104/130 | 4/13 | 42.85 |
+| Apple Vision | 8/65 | 23/130 | 29/65 | 55/130 | 0/13 | 76.08 |
+
+The combined model gained matches on three trips, lost matches on three and tied on seven. The estimated gain was 1.54 percentage points. The paired 95% interval runs from −4.62 to +8.46 points. For the ninth match the difference was −1.38 photos with an interval of −5.08 to +2.46. Both intervals include zero. The model meets the criteria above for an optional download. The existing defaults stay in place.
+
+At a fixed budget across all trips, the combined model would need 42 photos per trip to reach 90% pooled recall and **83** to reach 90% everywhere. Both are over budget. It recovered 59 of my 65 strongest choices within 30 slots, but only 47 of my next 65. Counting only the strongest choices would change the goal.
+
+### All new trips
+
+The first four measurements are for the combined ranking. The two controls each get the same 30 review slots. Budget for nine is the position where the ninth exact match appears.
+
+| Trip | Strongest in five | Matches in ten | In 30 | Budget for nine | SigLIP alone in 30 | Apple Vision in 30 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 33 | 3 | 6 | 8 | 32 | 8 | 7 |
+| 34 | 3 | 6 | 10 | 24 | 10 | 5 |
+| 35 | 2 | 4 | 9 | 29 | 9 | 2 |
+| 36 | 2 | 5 | 8 | 35 | 8 | 1 |
+| 37 | 3 | 4 | 7 | 83 | 6 | 3 |
+| 38 | 3 | 5 | 7 | 44 | 8 | 4 |
+| 39 | 2 | 5 | 9 | 30 | 7 | 5 |
+| 40 | 3 | 5 | 7 | 47 | 8 | 4 |
+| 41 | 3 | 5 | 8 | 31 | 10 | 7 |
+| 42 | 4 | 5 | 8 | 71 | 8 | 5 |
+| 43 | 2 | 4 | 8 | 40 | 5 | 4 |
+| 44 | 1 | 6 | 8 | 44 | 8 | 6 |
+| 45 | 2 | 5 | 9 | 29 | 9 | 2 |
+
+### What was held out
+
+- We [froze the model and protocol](https://github.com/francisbrero/photo-scoring/commit/5f0e789) before the new draw. Of the 16 planned contributors, 13 had complete albums. Three were unavailable before editing. The [13 contributors](visual-trips.json) were new. Eleven shared a reserve region with an earlier test, two came from new regions. Six albums used CC BY photos and seven used CC BY-SA. Attribution and source indices accompany the local data.
+- The [input lock](https://github.com/francisbrero/photo-scoring/commit/71e4138) preceded the edit. The 1,300 inputs were absent from the evaluation cache. All 29,300 development and test images were distinct by file digest and decoded 48-pixel thumbnail. No private photographs enter the benchmark.
+- I reviewed the 100 photos per trip in hash order on numbered contact sheets. I recorded [my ten picks, strongest five first](https://github.com/francisbrero/photo-scoring/commit/0a3d0d3), before running the models. There was no opportunity to revise answers after scoring. All 13 albums and every original choice remain in the denominator.
+- The paired intervals use `numpy.random.default_rng(20261220).integers(0, 13, (20000, 13))`. For each draw average the within-trip differences in numeric trip order. Multiply the match differences by ten to get percentage points and take the 2.5th and 97.5th percentiles across draws. These are descriptive estimates on this sample.
+
+### How repeatable were my choices?
+
+Two [independent repeat editors](https://github.com/francisbrero/photo-scoring/commit/71306d0) chose their strongest five, five more and twenty alternatives. Each worked from numbered photos without access to the original answers or model output. In the same presentation order, the second editor's ten shared 90 of my 130 choices. Their 30-photo shortlists contained 124, passing twelve trips. After shuffling, a separate editor shared 81 exact choices at ten and recovered 114 at 30, passing eight trips. The difference includes both order and editor variation.
+
+All three editors put 63 identical frames in their top tens. The app found 59 of those. It missed four unanimous choices and twenty other primary choices. The app's fixed 30-photo shortlists contained 103 of the same-order editor's 130 picks and 107 of the shuffled editor's. The official result uses the original choices throughout.
+
+### Reproduce this comparison
+
+Use the [source manifest](visual-trips.json), [primary edits](visual-edits.json), [repeat edits](visual-repeats.json) and [saved counts](visual-results.json). To obtain missing photos, replace `--verify` with `--download-from /path/to/metadata.parquet` using the [pinned metadata](EDITOR-EXPANSION.md#reproduce-this-comparison). Install [SigLIP](../../README.md#travel-editor) and the [research checkpoint](#reproduce-the-development-comparison). The audit uses its own features directory. The desktop and CLI share a separate download. Prepare the frozen Python environment with SciPy 1.17.1 before going offline. Export keeper folders once and choose new gallery filenames.
+
+```sh
+uv run --offline --frozen python -m evals.selection.visual_audit --verify
+uv run --offline --frozen python -m evals.selection.visual_audit --export-picks
+uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.visual_audit --gallery build/recall-lab/editor/VISUAL-TRIPS.html
+uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.visual_audit --curves
+uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.repeatability --visual
+uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.misses --visual --out build/recall-lab/editor/MISSES-VISUAL.html
+```
+
+Open **Triage → Travel editor · SigLIP + Qwen**, set up both downloads and leave extra burst grouping off. In **Check my picks** compare an album with its matching folder under `visual-keepers`. To run the same comparison on the command line after installing the two models, use a new output directory and report.
+
+```sh
+root=build/recall-lab/editor/expansion
+uv run --offline --frozen --extra siglip photo-score triage \
+  -i "$root/albums/z033" --keepers "$root/visual-keepers/z033" \
+  -o "$root/combined-z033" --backend apple-siglip-qwen --top 30% \
+  --test-summary "$root/z033-summary.txt"
+```
+
+The SHA-256 of the primary JSON from `visual_audit` with no flags is `f0069db6cf65c2c7386b0a0d4816e0c1a7118f679ac075b2f795f2392e694864`. The [NumPy implementation](../../photo_score/triage/second_pass.py) matched the SciPy research ranking in all 15,500 positions across the 142 cross-validated development trips and 13 new trips.
+
+The packaged Apple silicon app and native command line ran on the same 13 trips under separate profiles. Their saved rankings, visible selections and keeper counts matched the research results on all 1,300 photos. The app retained access to both sets of saved features across restarts and after removing the optional models. The ranking uses the visual part of Qwen only. Scoring a library and shortlisting for a travel essay still have different purposes. Choose **Library scores** for the same order as the scored grid.
+
+## Replay across all 53 public test trips
+
+This is a regression check. Only the last 13 trips were a new prospective test for this release. We reused the original edits for all 53, with identical budgets and no burst grouping. At 30% the new method found **444/530 (83.77%)**, passing **23/53** trips and recovering 238 of 265 strongest choices and 206 of the remaining 265. When both sides chose ten, they shared **258/530 (48.68%)**.
+
+The last two columns give the minimum fixed number of reviews per 100 photos to reach 90% across the pooled picks or on every trip. Neither is used to extend the official shortlist. The first simple heuristic, Quick · Standout, recovered 168. Reviewing 30 uniformly random photos would recover 159 in expectation.
+
+| Offline ranking | Strongest in five / 265 | In ten / 530 | In 30 / 530 | Trips with 9+ / 53 | Pooled 90% | Every trip |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| SigLIP + Qwen | 124 | 258 | 444 | 23 | 41 | 83 |
+| SigLIP · 0.6.2 | 117 | 244 | 426 | 19 | 43 | 95 |
+| SigLIP · 0.6.1 | 114 | 241 | 418 | 17 | 46 | 94 |
+| SigLIP · 0.6.0 | 96 | 226 | 395 | 13 | 55 | 78 |
+| Travel editor · Curator | 91 | 199 | 370 | 4 | 55 | 80 |
+| Curator | 50 | 124 | 274 | 1 | 80 | 94 |
+| Apple Vision + Curator | 43 | 105 | 233 | 0 | 81 | 98 |
+| Apple Vision | 30 | 92 | 217 | 0 | 86 | 98 |
+| Travel highlights | 33 | 90 | 216 | 0 | 86 | 98 |
+| Quick · Standout | 25 | 72 | 168 | 0 | 88 | 99 |
+| Quick · Portfolio | 19 | 62 | 167 | 0 | 88 | 99 |
+| Technical quality | 11 | 54 | 157 | 0 | 90 | 97 |
+
+Prepare the [previous 40 trips](CONTENDERS.md#regression-check-across-all-40-trips) and the 13 above. The following command also needs Curator for the controls. Omitting `--controls` retains the SigLIP series and Apple Vision. Omit `--visual` to replay just the previous 40 without the new model.
+
+```sh
+uv run --offline --frozen --extra siglip --extra curator --with scipy==1.17.1 python -m evals.selection.travel_regression --visual --controls --gallery build/recall-lab/editor/ALL-53.html
+```

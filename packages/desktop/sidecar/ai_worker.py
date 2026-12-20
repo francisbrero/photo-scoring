@@ -20,7 +20,17 @@ from photo_score.inference.local.model_manager import (  # noqa: E402
     ModelManager,
 )
 from photo_score.inference.local.qwen_client import QwenLocalClient  # noqa: E402
+from photo_score.inference.local.qwen_vision import (  # noqa: E402
+    QwenVision,
+    QwenVisionManager,
+)
 from photo_score.inference.local.siglip import Siglip, SiglipManager  # noqa: E402
+
+EDITORS = {
+    "curator": (CuratorManager, Curator, "cpu"),
+    "siglip": (SiglipManager, Siglip, "mps"),
+    "qwen-vision": (QwenVisionManager, QwenVision, "mps"),
+}
 
 
 def send(**message: object) -> None:
@@ -67,14 +77,15 @@ def serve(manager: ModelManager) -> None:
 
 
 def run_editor(installing: bool, model: str) -> None:
-    manager = SiglipManager() if model == "siglip" else CuratorManager()
+    manager_type, client_type, device = EDITORS[model]
+    manager = manager_type()
     if installing:
         manager.download_model()
         send(stage="checking")
-    client = Siglip(manager) if model == "siglip" else Curator(manager)
+    client = client_type(manager)
     client.load()
     if installing:
-        send(device="mps" if model == "siglip" else "cpu")
+        send(device=device)
         return
     for line in sys.stdin:
         try:
@@ -92,7 +103,7 @@ if __name__ == "__main__":
     elif (
         len(sys.argv) == 3
         and sys.argv[1] in ("--install", "--serve")
-        and sys.argv[2] in ("curator", "siglip")
+        and sys.argv[2] in EDITORS
     ):
         run_editor(sys.argv[1] == "--install", sys.argv[2])
     else:

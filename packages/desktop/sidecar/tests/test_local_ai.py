@@ -5,6 +5,8 @@ import json
 import sqlite3
 import sys
 import threading
+from dataclasses import replace
+from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -13,6 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+import ai_worker
 from handlers import inference, local_ai, triage
 from photo_score.inference.errors import (
     InvalidReview,
@@ -420,22 +423,31 @@ def test_local_triage_and_individual_reviews_share_cli_cache(
         ("arm64", "26.0", True),
     ],
 )
-def test_siglip_setup_has_its_own_requirement(
-    tmp_path, monkeypatch, arch, version, supported
+@pytest.mark.parametrize(
+    ("name", "worker", "model"),
+    [
+        ("siglip", local_ai.LocalSiglip, local_ai.siglip_model),
+        ("qwen-vision", local_ai.LocalQwenVision, local_ai.qwen_vision_model),
+    ],
+)
+def test_mlx_setup_requirements(
+    tmp_path, monkeypatch, arch, version, supported, name, worker, model
 ):
     _mac(monkeypatch, arch, version)
     monkeypatch.setattr(local_ai.siglip_model, "platform", local_ai.platform)
-    engine = local_ai.LocalSiglip(tmp_path)
-    monkeypatch.setattr(local_ai, "siglip", engine)
+    engine = worker(tmp_path)
+    monkeypatch.setattr(local_ai, name.replace("-", "_"), engine)
     client = TestClient(app)
-    snapshot = client.get("/api/siglip").json()
+    route = f"/api/{name}"
+    snapshot = client.get(route).json()
     assert snapshot["state"] == "missing"
-    assert snapshot["total"] == local_ai.siglip_model.CHECKPOINT.size
+    assert snapshot["total"] == model.CHECKPOINT.size
     assert (snapshot["unsupported_reason"] is None) is supported
-    assert engine._python_command("--serve")[-2:] == ["--serve", "siglip"]
+    assert engine._python_command("--serve")[-2:] == ["--serve", name]
     if not supported:
         with patch.object(engine, "_install") as install:
-            status = client.post("/api/siglip/install").json()
+            status = client.post(route + "/install").json()
+        assert engine.label in status["unsupported_reason"]
         assert "macOS 15" in status["unsupported_reason"]
         install.assert_not_called()
 
@@ -449,8 +461,140 @@ def test_mlx_extra_keeps_offline_qwen_and_curator_installations(engine, tmp_path
     third = local_ai.LocalSiglip(tmp_path)
     third.manager.path.mkdir(parents=True)
     (third.manager.path / local_ai.siglip_model.CHECKPOINT.filename).touch()
+    fourth = local_ai.LocalQwenVision(tmp_path)
+    fourth.manager.path.mkdir(parents=True)
+    (fourth.manager.path / local_ai.qwen_vision_model.CHECKPOINT.filename).touch()
     assert engine._identity()["packages"] == local_ai.LOCK_04
     assert second._identity()["packages"] == local_ai.LOCK_05
     assert third._identity()["packages"] == local_ai.LOCK_06
-    assert len({model.home for model in (engine, second, third)}) == 3
-    assert len({model.manager.path for model in (engine, second, third)}) == 3
+    assert fourth._identity()["packages"] == local_ai.LOCK_06
+    models = (engine, second, third, fourth)
+    assert len({model.home for model in models}) == 4
+    assert len({model.manager.path for model in models}) == 4
+
+
+def test_qwen_vision_setup_repair_and_removal_are_isolated(
+    engine, tmp_path, monkeypatch
+):
+    _installed(engine)
+    model = local_ai.qwen_vision_model
+    monkeypatch.setattr(model, "CHECKPOINT", replace(model.CHECKPOINT, size=1))
+    monkeypatch.setattr(local_ai.siglip_model, "supported", lambda: True)
+    siglip = local_ai.LocalSiglip(tmp_path)
+    siglip.home.mkdir()
+    siglip.manager.path.mkdir(parents=True)
+    vision = local_ai.LocalQwenVision(tmp_path)
+    monkeypatch.setattr(local_ai, "siglip", siglip)
+    monkeypatch.setattr(local_ai, "qwen_vision", vision)
+    assert vision.home == tmp_path / "qwen-vision"
+    weights = vision.manager.path / model.CHECKPOINT.filename
+    client = TestClient(app)
+    route = "/api/qwen-vision"
+    spawn = vision._spawn
+    calls = []
+
+    def fake_setup(args, offline):
+        assert not offline
+        calls.append(args)
+        if "--install" in args:
+            assert args[-2:] == ["--install", "qwen-vision"]
+            if not weights.exists():
+                weights.parent.mkdir(parents=True)
+                weights.write_bytes(b"x")
+            script = 'print(\'{"stage":"checking"}\\n{"device":"mps"}\')'
+        else:
+            assert args[args.index("--extra") + 1] == "siglip"
+            assert not vision.python.exists()
+            vision.python.parent.mkdir(parents=True)
+            vision.python.touch()
+            script = ""
+        return spawn([sys.executable, "-c", script], offline)
+
+    monkeypatch.setattr(vision, "_spawn", fake_setup)
+    finished = _track_install(vision, monkeypatch)
+    for repair in (False, True):
+        finished.clear()
+        assert client.get(route).json()["repair_required"] == repair
+        assert client.post(route + "/install").json()["state"] == "installing"
+        assert finished.wait(5)
+        assert client.get(route).json()["state"] == "ready"
+        assert client.post(route + "/cancel").json()["device"] == "mps"
+        if not repair:
+            original = weights.stat().st_mtime_ns
+            with (
+                patch.object(vision, "_spawn", side_effect=PermissionError),
+                pytest.raises(ModelNotAvailableError, match="Repair Qwen Vision setup"),
+            ):
+                vision.assess(tmp_path / "test.png")
+    assert len(calls) == 4 and weights.stat().st_mtime_ns == original
+    assert client.delete(route).status_code == 400
+    assert client.delete(route + "?confirm=true").json()["state"] == "missing"
+    assert not vision.home.exists() and not weights.exists()
+    assert siglip.home.exists() and siglip.manager.path.exists()
+    assert engine.status().state == "ready"
+
+
+def test_mlx_workers_release_only_the_idle_peer(tmp_path, monkeypatch):
+    siglip = local_ai.LocalSiglip(tmp_path)
+    vision = local_ai.LocalQwenVision(tmp_path)
+    monkeypatch.setattr(local_ai, "siglip", siglip)
+    monkeypatch.setattr(local_ai, "qwen_vision", vision)
+
+    def fake_worker(worker, other, assessment):
+        worker.home.mkdir()
+        monkeypatch.setattr(worker, "_device", lambda: "mps")
+        spawn = worker._spawn
+
+        def serve(args, offline):
+            assert offline and args[-2:] == ["--serve", worker.model]
+            assert other._worker is None
+            payload = json.dumps({"assessment": assessment})
+            script = f"import sys\nfor _ in sys.stdin: print({payload!r}, flush=True)"
+            return spawn([sys.executable, "-c", script], offline)
+
+        monkeypatch.setattr(worker, "_spawn", serve)
+
+    fake_worker(siglip, vision, {"score": 0.6, "embedding": "A" * 18432})
+    fake_worker(vision, siglip, {"embedding": "A" * 16384})
+    photo = tmp_path / "test.png"
+    try:
+        siglip.assess(photo)
+        first = siglip._worker
+        with siglip._request:
+            siglip.release_if_unused()
+            assert first.poll() is None
+        assert isinstance(vision.assess(photo), local_ai.qwen_vision_model.Assessment)
+        assert first.poll() is not None
+        second = vision._worker
+        vision.assess(photo)
+        assert vision._worker is second
+        siglip.assess(photo)
+        assert second.poll() is not None
+        vision._stage = "model"
+        siglip.assess(photo)
+        assert vision._stage == "model" and not vision._cancel.is_set()
+    finally:
+        siglip.close()
+        vision.close()
+
+
+def test_qwen_vision_worker_downloads_only_during_setup(capsys):
+    model = local_ai.qwen_vision_model
+    result = model.Assessment(embedding="A" * 16384)
+    with (
+        patch.object(model.QwenVisionManager, "download_model") as download,
+        patch.object(model.QwenVision, "load") as load,
+        patch.object(model.QwenVision, "assess", side_effect=[InvalidReview(), result]),
+        patch.object(sys, "stdin", StringIO('"bad.png"\n"ok.png"\n')),
+    ):
+        ai_worker.run_editor(True, "qwen-vision")
+        download.assert_called_once()
+        ai_worker.run_editor(False, "qwen-vision")
+        download.assert_called_once()
+        assert load.call_count == 2
+    assert [json.loads(line) for line in capsys.readouterr().out.splitlines()] == [
+        {"stage": "checking"},
+        {"device": "mps"},
+        {"invalid": True},
+        {"assessment": result.model_dump()},
+    ]

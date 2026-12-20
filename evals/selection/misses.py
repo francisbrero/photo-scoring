@@ -31,8 +31,12 @@ def closest(
     return max(shortlist, key=lambda i: a[i] + b[i])
 
 
-def collect(root: Path = EXPANSION, *, second_pass: bool = False) -> list[dict]:
-    manifest, trips, orders, first, repeats = load_study(root, second_pass=second_pass)
+def collect(
+    root: Path = EXPANSION, *, second_pass: bool = False, visual: bool = False
+) -> list[dict]:
+    manifest, trips, orders, first, repeats = load_study(
+        root, second_pass=second_pass, visual=visual
+    )
     cache = Cache(root / "eval.db")
     misses = []
     for key, photos in trips.items():
@@ -76,12 +80,15 @@ def collect(root: Path = EXPANSION, *, second_pass: bool = False) -> list[dict]:
     return misses
 
 
-def write_review(path: Path, rows: list[dict], *, second_pass: bool = False) -> None:
+def write_review(
+    path: Path, rows: list[dict], *, second_pass: bool = False, visual: bool = False
+) -> None:
     if path.suffix.lower() != ".html" or path.is_symlink():
         raise ValueError("Choose a new local HTML file for the photo comparison.")
     template = Path(__file__).with_name("misses.html").read_text(encoding="utf-8")
+    study = "0.6.2 · Trips 17–32" if second_pass else "0.6.1 · Trips 1–16"
     template = template.replace(
-        "__STUDY__", "0.6.2 · Trips 17–32" if second_pass else "0.6.1 · Trips 1–16"
+        "__STUDY__", "+ Qwen · Trips 33–45" if visual else study
     )
     payload = json.dumps(rows, allow_nan=False).replace("<", r"\u003c")
     with open(
@@ -93,10 +100,13 @@ def write_review(path: Path, rows: list[dict], *, second_pass: bool = False) -> 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--second-pass", action="store_true", help="Review 0.6.2 on trips 17–32."
     )
-    args = parser.parse_args()
-    write_review(
-        args.out, collect(second_pass=args.second_pass), second_pass=args.second_pass
+    mode.add_argument(
+        "--visual", action="store_true", help="Review SigLIP + Qwen on trips 33–45."
     )
+    args = parser.parse_args()
+    trial = dict(second_pass=args.second_pass, visual=args.visual)
+    write_review(args.out, collect(**trial), **trial)

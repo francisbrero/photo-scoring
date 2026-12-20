@@ -595,16 +595,23 @@ def triage(
         typer.Option(
             "--criteria",
             "-c",
-            help="Pick standout, quality, portfolio, keepers (Apple Vision or Curator) or a cloud instruction.",
+            help="Pick standout, quality, portfolio, keepers (offline selection) or a cloud instruction.",
         ),
     ] = "",
     backend: Annotated[
         str,
         typer.Option(
             "--backend",
-            help="Use quick estimates, apple, apple-highlights, apple-editor (Curator), apple-siglip (SigLIP), apple-curator, curator, local Qwen, or paid cloud grids.",
+            help="Use quick estimates, apple, apple-highlights, apple-editor (Curator), apple-siglip, apple-siglip-qwen, apple-curator, curator, local Qwen, or paid cloud grids.",
         ),
     ] = "quick",
+    saved_only: Annotated[
+        bool,
+        typer.Option(
+            "--saved-only",
+            help="Use saved predictions for an offline keeper ranking. Stop if any are missing.",
+        ),
+    ] = False,
     aesthetic_weight: Annotated[
         int | None,
         typer.Option(
@@ -690,6 +697,7 @@ def triage(
         photo-score triage -i ./vacation -o ./highlights --top 5% --backend apple-highlights
         photo-score triage -i ./vacation -o ./edit --top 30% --backend apple-editor
         photo-score triage -i ./vacation -o ./edit --top 30% --backend apple-siglip
+        photo-score triage -i ./vacation -o ./combined --top 30% --backend apple-siglip-qwen
 
         # Check the offline Curator against previously chosen originals
         photo-score triage -i ./vacation -o ./best --top 30% --backend curator --keepers ./chosen
@@ -722,8 +730,10 @@ def triage(
 
     if backend not in ("quick", "local", *KEEPER_MODES, "cloud"):
         raise typer.BadParameter(
-            "Choose quick, local, apple, apple-highlights, apple-editor, apple-siglip, apple-curator, curator or cloud."
+            "Choose quick, local, apple, apple-highlights, apple-editor, apple-siglip, apple-siglip-qwen, apple-curator, curator or cloud."
         )
+    if saved_only and backend not in KEEPER_MODES:
+        raise typer.BadParameter("--saved-only requires an offline keeper ranking.")
     if aesthetic_weight is not None:
         if backend not in ("quick", "local") or criteria not in ("", "portfolio"):
             raise typer.BadParameter(
@@ -854,13 +864,20 @@ def triage(
             reference = reference_for(images, cache, folder=keepers, sealed=check_blind)
 
             def progress(i: int, n: int) -> None:
-                typer.echo(f"Reviewing {i + 1}/{n}")
+                if backend == "apple-siglip-qwen":
+                    label = "SigLIP" if i < len(images) else "Qwen Vision"
+                    typer.echo(
+                        f"{label} · Reviewing {i % len(images) + 1}/{len(images)}"
+                    )
+                else:
+                    typer.echo(f"Reviewing {i + 1}/{n}")
 
             if backend in KEEPER_MODES:
                 ratings, hits = keeper_ratings(
                     images,
                     cache,
                     mode=backend,
+                    saved_only=saved_only,
                     progress=progress,
                     per_folder=per_folder,
                 )
@@ -1468,48 +1485,64 @@ def models_cmd(
         bool,
         typer.Option("--siglip", help="Manage SigLIP weights for the travel editor."),
     ] = False,
+    qwen_vision: Annotated[
+        bool,
+        typer.Option(
+            "--qwen-vision", help="Manage the additional image model for SigLIP + Qwen."
+        ),
+    ] = False,
 ) -> None:
     """Manage local inference models."""
     from photo_score.inference.local.curator import TOTAL_BYTES, CuratorManager
     from photo_score.inference.local.model_manager import ModelManager
 
+    from photo_score.inference.local.qwen_vision import (
+        CHECKPOINT as QWEN_CHECKPOINT,
+        QwenVisionManager,
+    )
     from photo_score.inference.local.siglip import CHECKPOINT, SiglipManager, supported
 
-    if curator and siglip:
-        raise typer.BadParameter("Choose either --curator or --siglip.")
-    manager = (
-        SiglipManager() if siglip else CuratorManager() if curator else ModelManager()
+    if sum((curator, siglip, qwen_vision)) > 1:
+        raise typer.BadParameter("Choose either --curator, --siglip or --qwen-vision.")
+    editors = {
+        "Curator": (curator, CuratorManager, TOTAL_BYTES),
+        "SigLIP": (siglip, SiglipManager, CHECKPOINT.size),
+        "Qwen Vision": (qwen_vision, QwenVisionManager, QWEN_CHECKPOINT.size),
+    }
+    selected = next(
+        (name for name, (enabled, _, _) in editors.items() if enabled), None
     )
+    manager = editors[selected][1]() if selected else ModelManager()
 
     if action == "list":
-        models_list = [] if curator or siglip else manager.list_models()
+        models_list = [] if selected else manager.list_models()
         installed = bool(models_list)
-        for name, engine, size in [
-            ("Curator", CuratorManager(), TOTAL_BYTES),
-            ("SigLIP", SiglipManager(), CHECKPOINT.size),
-        ]:
-            if (siglip and name != "SigLIP") or (curator and name != "Curator"):
+        for name, (_, factory, size) in editors.items():
+            if selected and name != selected:
                 continue
+            engine = factory()
             if engine.is_model_available():
                 installed = True
                 typer.echo(f"  {name} ({size / 1e6:.0f} MB) - {engine.path}")
         if not installed:
             typer.echo("No local models downloaded.")
             typer.echo(
-                "Run photo-score models download with --curator, --siglip or no flag for Qwen."
+                "Run photo-score models download with --curator, --siglip, --qwen-vision or no flag for Qwen."
             )
         for m in models_list:
             typer.echo(f"  {m.model_id} ({m.size_gb:.1f} GB) - {m.path}")
     elif action == "download":
-        if not (curator or siglip) and manager.is_model_available():
+        if not selected and manager.is_model_available():
             typer.echo("Model already downloaded.")
             return
-        if siglip:
+        if siglip or qwen_vision:
             if not supported():
                 raise typer.BadParameter(
-                    "SigLIP requires native Apple silicon and macOS 15 or later."
+                    f"{selected} requires native Apple silicon and macOS 15 or later."
                 )
-            typer.echo(f"Installing SigLIP ({CHECKPOINT.size / 1e9:.2f} GB)...")
+            typer.echo(
+                f"Installing {selected} ({editors[selected][2] / 1e9:.2f} GB)..."
+            )
         elif curator:
             typer.echo(f"Installing Curator ({TOTAL_BYTES / 1e6:.0f} MB)...")
         else:

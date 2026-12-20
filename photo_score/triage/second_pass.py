@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from photo_score.inference.local import apple, siglip
+from photo_score.inference.local import apple, qwen_vision, siglip
 
 from .editor import _inclusion, _rank
 
@@ -22,6 +22,7 @@ _SCALES = (0.25, 1.0, 1.0, 1.0, 0.5, 2.0, 1.25)
 _VIEWS = (4, 1, 3, 2)  # Vision, pooled, late, early
 _BATCH = 64
 WEIGHTS = Path(__file__).with_name("_second_pass.npz")
+VISUAL_WEIGHTS = Path(__file__).with_name("_visual.npz")
 
 
 @dataclass(frozen=True)
@@ -30,21 +31,24 @@ class _Model:
     basis: list[np.ndarray]
     signs: np.ndarray
     readout: np.ndarray
+    visual: np.ndarray | None
 
 
 @cache
-def _model() -> _Model:
+def _model(visual: bool = False) -> _Model:
     """Load fitted numeric coefficients only. No model runtime is required."""
-    with np.load(WEIGHTS, allow_pickle=False) as data:
+    with np.load(VISUAL_WEIGHTS if visual else WEIGHTS, allow_pickle=False) as data:
         w = np.column_stack([data[k] for k in ("wide", "original", "linear")])
         signs = data["signs"]
         basis = data["basis"].astype(float).T
         head = data["calibration"]
+        extra = data["visual"] if visual else None
     if (
         w.shape != (sum(_WIDTHS), 3)
         or basis.shape != (sum(_WIDTHS[1:5]), 128)
         or signs.shape != (128,)
-        or head.shape != (212,)
+        or head.shape != ((381, 2) if visual else (212,))
+        or (visual and (extra.shape != (6145,) or not np.isfinite(extra).all()))
         or not all(np.isfinite(v).all() for v in (w, basis, signs, head))
     ):
         raise ValueError("Invalid travel editor weights.")
@@ -52,7 +56,11 @@ def _model() -> _Model:
     # late and early. Reorder them once to match the four feature blocks.
     pooled, vision, late, early = np.split(basis, np.cumsum([1152, 768, 1152]))
     return _Model(
-        np.split(w, np.cumsum(_WIDTHS)[:-1]), [pooled, early, late, vision], signs, head
+        np.split(w, np.cumsum(_WIDTHS)[:-1]),
+        [pooled, early, late, vision],
+        signs,
+        head,
+        extra,
     )
 
 
@@ -126,6 +134,7 @@ def _local_features(
     *,
     rivals: bool,
     neighborhood: bool,
+    neighbor_scores: np.ndarray | None = None,
 ) -> tuple[np.ndarray, list[np.ndarray], list[np.ndarray], list[np.ndarray]]:
     """Compare a block of candidates to the rest of the folder.
 
@@ -171,6 +180,13 @@ def _local_features(
             )
     neighbors = []
     if neighborhood:
+        if neighbor_scores is not None:
+            # The combined model compares alternatives in Qwen alone, then
+            # measures their neighborhoods on the mean of both projections.
+            scores = neighbor_scores
+            here = scores[start : start + len(sim)]
+            delta = scores - here[:, None]
+            better = 1 / (1 + np.exp(np.clip(-2 * delta, -700, 700)))
         average = (sim.sum(axis=1) - sim.diagonal(offset=start)) / n
         for t in (0.04, 0.15):
             w = _softmax(s / t + scores)
@@ -195,13 +211,13 @@ def _local_features(
     return penalty, summary, alternatives, neighbors
 
 
-def _scores(
+def _features(
+    model: _Model,
     vectors: list[np.ndarray],
     ratings: np.ndarray,
     people: np.ndarray,
     cancelled: Callable[[], bool] | None,
-) -> np.ndarray | None:
-    model = _model()
+) -> tuple[np.ndarray, np.ndarray] | None:
     n = len(ratings)
     quality = _standard(ratings)
     projected = _project(vectors, _standard(100 * ratings), model, cancelled)
@@ -280,8 +296,93 @@ def _scores(
         ]
     )
     first = _standard(quad_z - 0.8 * costs[:, 2])
-    second = _standard(np.column_stack(fields) @ model.readout)
-    scores = (first + second) / 2
+    return first, np.column_stack(fields)
+
+
+def _visual_fields(
+    views: list[np.ndarray],
+    weights: np.ndarray,
+    ratings: np.ndarray,
+    core: np.ndarray,
+    cancelled: Callable[[], bool] | None,
+) -> np.ndarray | None:
+    """Reproduce the additional 169 columns from evals.selection.visual_edit."""
+    n = len(ratings)
+    parts = [_standard(ratings.astype(np.float32)) * (0.25 / np.sqrt(2)) * weights[0]]
+    for view, block, scale in zip(
+        views, np.split(weights[1:], 3), (1, 0.5, 1), strict=True
+    ):
+        if cancelled and cancelled():
+            return None
+        delta = view - view.mean(axis=0)
+        delta /= max(1e-6, np.sqrt(np.mean(np.sum(delta**2, axis=1))))
+        parts.append((delta * scale) @ block)
+
+    scores = np.column_stack(parts).sum(axis=1)
+    wide, quality = core[:, 0], core[:, 2]
+    mixture = (scores + wide) / 2
+    scaled = _standard(scores)
+    fields = [
+        scores,
+        scaled,
+        _percentiles(scores),
+        scores - np.sort(scores)[-max(1, n // 10)],
+        *parts,
+        _standard(wide) - scaled,
+        wide - scores,
+    ]
+    for values in (scores, wide, mixture):
+        p = _softmax(values[None].copy())[0]
+        fields.extend([np.log(p + 1e-8), p, np.sqrt(p)])
+    chances = np.array(_inclusion(scores.tolist()))[:, None]
+    for view in views:
+        summary = np.empty((7, n))
+        rivals = np.empty((30, n))
+        neighbors = np.empty((13, n))
+        for start in range(0, n, _BATCH):
+            if cancelled and cancelled():
+                return None
+            b = slice(start, start + _BATCH)
+            _, local, other, nearby = _local_features(
+                view[b] @ view.T,
+                start,
+                scores,
+                quality,
+                chances,
+                rivals=True,
+                neighborhood=True,
+                neighbor_scores=mixture,
+            )
+            summary[:, b], rivals[:, b], neighbors[:, b] = local, other, nearby
+        # Training computed the visual similarities in single precision.
+        summary[2] = _standard(summary[1].astype(np.float32))
+        summary[3] = _standard(summary[0].astype(np.float32))
+        neighbors[-2] = _standard(neighbors[-2])
+        fields.extend([*summary[[1, 2, 0, 3, 4, 5, 6]], *rivals, *neighbors])
+    return np.column_stack(fields)
+
+
+def _scores(
+    vectors: list[np.ndarray],
+    ratings: np.ndarray,
+    people: np.ndarray,
+    cancelled: Callable[[], bool] | None,
+    qwen: list[np.ndarray] | None = None,
+) -> np.ndarray | None:
+    model = _model(visual=qwen is not None)
+    features = _features(model, vectors, ratings, people, cancelled)
+    if features is None:
+        return None
+    first, core = features
+    if qwen is None:
+        scores = (first + _standard(core @ model.readout)) / 2
+    else:
+        extra = _visual_fields(qwen, model.visual, ratings, core, cancelled)
+        if extra is None:
+            return None
+        readouts = np.column_stack((core, extra)) @ model.readout
+        absolute, relative = map(_standard, readouts.T)
+        scores = 0.25 * first + 0.375 * (absolute + relative)
     if not np.isfinite(scores).all():
         raise ValueError("Invalid travel editor score.")
     return scores
@@ -293,21 +394,30 @@ def priorities(
     scenes: Mapping[str, apple.Scene],
     cancelled: Callable[[], bool] | None,
     alternatives: dict[str, str] | None,
+    qwen: Mapping[str, qwen_vision.Assessment] | None = None,
 ) -> dict[str, float]:
     """Rank from cached features alone. The caller supplies sorted, unique IDs."""
     n = len(keys)
     vectors = [np.empty((n, width)) for width in _WIDTHS[1:5]]
+    views = (
+        [np.empty((n, 2048), np.float32) for _ in range(3)]
+        if qwen is not None
+        else None
+    )
     for i, key in enumerate(keys):
         if cancelled and cancelled():
             return {}
         features = (*assessments[key].vectors(), scenes[key].vector())
         for view, feature in zip(vectors, features, strict=True):
             view[i] = feature
+        if qwen is not None:
+            for view, feature in zip(views, qwen[key].vectors(), strict=True):
+                view[i] = feature
     if n == 1:
         return {keys[0]: 1.0}
     ratings = np.array([assessments[k].score for k in keys])
     people = np.array([scenes[k].people for k in keys])
-    scores = _scores(vectors, ratings, people, cancelled)
+    scores = _scores(vectors, ratings, people, cancelled, views)
     if scores is None:
         return {}
     visual, _, _, vision = vectors

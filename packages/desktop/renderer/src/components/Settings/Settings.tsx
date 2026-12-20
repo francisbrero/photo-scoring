@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Cloud, KeyRound, X } from 'lucide-react';
 import { LocalModel } from '../LocalModel';
 import { SelectionReport } from '../Triage/SelectionReport';
-import type { ModelSetup } from '../../hooks/useLocalAI';
+import type { LocalModels } from '../../hooks/useLocalAI';
 import {
   getAuthStatus,
   login,
@@ -17,15 +17,11 @@ import {
 
 export function Settings({
   onClose,
-  setup,
-  curator,
-  siglip,
+  models,
   busy,
 }: {
   onClose: () => void;
-  setup: ModelSetup;
-  curator: ModelSetup;
-  siglip: ModelSetup;
+  models: LocalModels;
   busy: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -79,20 +75,28 @@ export function Settings({
       ref={dialog}
       onCancel={onClose}
       aria-label="Settings"
-      className="m-auto rounded-2xl w-[530px] max-h-[90vh] overflow-y-auto bg-gray-800 text-white border border-gray-700 backdrop:bg-black/70 p-6 text-sm"
+      className="m-auto rounded-2xl w-[650px] max-h-[90vh] overflow-y-auto bg-gray-800 text-white border border-gray-700 backdrop:bg-black/70 px-6 pb-6 text-sm"
     >
-      <div className="flex items-center justify-between mb-4">
+      <div className="sticky top-0 z-10 flex items-center justify-between bg-gray-800 py-4">
         <h2 className="font-semibold text-xl">Settings</h2>
         <button title="Close" className="tool" onClick={onClose}>
           <X size={20} />
         </button>
       </div>
-      <div className="space-y-3">
-        <LocalModel setup={setup} settings busy={busy} />
-        <LocalModel setup={curator} settings busy={busy} />
-        <LocalModel setup={siglip} settings busy={busy} />
-        <SelectionReport />
-      </div>
+      <section>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-semibold">Local AI</h3>
+          <SelectionReport />
+        </div>
+        <p className="mt-1 mb-3 text-gray-400">
+          Install only the models you need. Your photos stay on this device.
+        </p>
+        <div className="divide-y divide-gray-700 rounded-xl border border-gray-700 bg-gray-900 px-4">
+          {Object.values(models).map((setup) => (
+            <LocalModel key={setup.model} setup={setup} settings busy={busy} />
+          ))}
+        </div>
+      </section>
       <section className="border-t border-gray-700 pt-5 mt-5 space-y-3">
         <h3 className="text-base font-semibold flex gap-2 items-center">
           <Cloud size={18} className="text-violet-300" />

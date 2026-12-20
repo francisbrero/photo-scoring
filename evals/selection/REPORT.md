@@ -4,6 +4,8 @@ For short travel edits, see the [separate comparison of Travel highlights and Ap
 
 Use **Selection benchmarks** on the desktop welcome screen to see **how many keepers a ranking recovers at a fixed review budget**. The report also runs as a standalone HTML file in a browser. Both versions work entirely offline, including on machines without Python or any of the models.
 
+Choose **AI travel edits** for the [latest 13 trips](VISUAL.md#fresh-result--20-december-2026). SigLIP + Qwen found 106 of 130 AI picks at 30%, with four trips meeting the per-trip goal. The [saved travel curves](visual-results.json) also let you compare SigLIP alone and Apple Vision. The photographer studies below use separate references.
+
 To regenerate the standalone file from the [saved aggregate counts](results.json), run this command from the repository root.
 
 ```sh

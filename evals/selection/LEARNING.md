@@ -89,3 +89,10 @@ The [next experiment](VISUAL.md) combined visual comparisons with the extra trai
 The first Qwen visual encoder experiment processed only the 14,200 development photos. Each preview was fit inside 288 by 288 pixels before model preprocessing. The comparison used the final image tokens, their variation within a photograph and the intermediate visual features at layer 18. No text generation or reference images were needed at ranking time. The features and models in this experiment run separately from the desktop app.
 
 One exploratory blend put 45% weight on a separate linear projection of the three visual summaries plus the SigLIP rating, and 55% on the 0.6.2 score. The projection used the standard similarity adjustment before mixing. It recovered 2,301 of 2,840 choices across both edits, with 111 passing edits, 620 matches at five and 1,350 at ten. Its fold totals were 448, 474, 444, 479 and 456 compared with 439, 458, 447, 461 and 466. Skipping the similarity adjustment on the projection gave 2,305, but lost three matches in ten relative to the released recipe. Neither met the screening rule. These exploratory variants informed the next development experiments and do not provide an independent test of generalization.
+
+### Other development comparisons
+
+Two further ways to compare photographs fell short in development. Neither enters [the app ranking](VISUAL.md).
+
+- In a 16-trip pilot, Qwen3.5-4B read ten candidates at a time in four randomized layouts. It chose the first position once and the third 127 times out of 640 groups. Combining four readings gave 174/320 and no edits reaching nine, compared with 271/320 and 16 passing edits for the visual model. A blend with 5% weight on these readings changed 271 to 273 but lost two of the strongest picks at five.
+- Spatial summaries of SigLIP features used 6 by 6 grids from three layers. The strongest tested blend of these fits with the visual model found 2,340 of 2,840, with 138 passing edits. It dropped four of the strongest choices at five compared with the visual model. The extra computation did not justify a prospective trial.

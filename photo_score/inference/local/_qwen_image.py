@@ -1,11 +1,11 @@
-"""Qwen3-VL-Embedding vision tower for the 288-pixel travel experiment.
+"""Qwen3-VL-Embedding vision tower for the 288-pixel travel edit.
 
 Only the final and layer-18 visual representations are needed. This runs
 locally using MLX. No prompt, tokenizer or language model is loaded.
 """
 
 import math
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
 
 import mlx.core as mx
@@ -62,6 +62,8 @@ class Tower:
     """Load a verified copy of the fixed 24-layer, 16-head vision model."""
 
     def __init__(self, src: Path) -> None:
+        mx.set_memory_limit(1250 * 2**20)
+        mx.set_cache_limit(64 * 2**20)
         data = mx.load(str(src))
         self.params = {
             k[13:]: v
@@ -83,16 +85,19 @@ class Tower:
         ):
             raise ValueError("Unexpected Qwen image tower.")
         mx.eval(self.params)
-        self.position = lru_cache(28)(self._grid)
+        # A cached bound method would keep all the weights alive until a GC.
+        self.position = lru_cache(28)(
+            partial(self._grid, self.params["pos_embed.weight"])
+        )
 
-    def _grid(self, h: int, w: int) -> tuple[mx.array, mx.array, mx.array]:
+    @staticmethod
+    def _grid(embed: mx.array, h: int, w: int) -> tuple[mx.array, mx.array, mx.array]:
         """Interpolate learned positions and generate 2D rotary embeddings."""
         ids = tile_order(h, w)
         y = mx.linspace(0, 47, h).reshape(-1, 1)
         x = mx.linspace(0, 47, w).reshape(1, -1)
         i, j = y.astype(mx.int32), x.astype(mx.int32)
         dy, dx = y - i.astype(mx.float32), x - j.astype(mx.float32)
-        embed = self.params["pos_embed.weight"]
         parts = []
         for a, b in [(0, 0), (0, 1), (1, 0), (1, 1)]:
             indices = (48 * mx.minimum(47, i + a) + mx.minimum(47, j + b)).reshape(-1)

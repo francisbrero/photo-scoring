@@ -5,6 +5,7 @@ from math import nan, sqrt
 from unittest.mock import patch
 
 import httpx
+import numpy as np
 import pytest
 from PIL import Image
 from typer.testing import CliRunner
@@ -12,7 +13,7 @@ from typer.testing import CliRunner
 from evals.shoots.highlights import count_edit
 from photo_score.cli import app
 from photo_score.inference.errors import InvalidReview, ModelNotAvailableError
-from photo_score.inference.local import apple, curator, siglip
+from photo_score.inference.local import apple, curator, qwen_vision, siglip
 from photo_score.ingestion.discover import discover_images
 from photo_score.storage import cache
 from photo_score.triage.comparison import comparison_methods, saved_scores
@@ -353,6 +354,137 @@ def siglip_features(axis, score=0.5):
     values[axis] = 1.0
     embedding = b64encode(siglip.CHANNEL.pack(*values) * 3).decode()
     return siglip.Assessment(score=score, embedding=embedding)
+
+
+def visual_features(axis):
+    features = np.zeros((3, 2048), np.float32)
+    features[:, axis] = 1
+    return qwen_vision.Assessment.from_vectors(features)
+
+
+def test_combined_edit_reuses_both_encoders_and_saved_only_never_infers(
+    photos, monkeypatch, tmp_path
+):
+    db = cache.Cache()
+    records = discover_images(photos)
+    n = len(records)
+    calls = []
+    progress = []
+    mode = "apple-siglip-qwen"
+    monkeypatch.setattr(apple, "scene", lambda p: scene(int(p.stem)))
+
+    def first(p):
+        calls.append("siglip")
+        return siglip_features(int(p.stem))
+
+    def second(p):
+        calls.append("qwen")
+        return visual_features(int(p.stem))
+
+    def run(**kwargs):
+        return keeper_ratings(
+            records,
+            db,
+            mode=mode,
+            assess_siglip=first,
+            assess_qwen_vision=second,
+            progress=lambda i, total: progress.append((i, total)),
+            **kwargs,
+        )
+
+    priorities, hits = run()
+    assert len(priorities) == n and hits == 0
+    assert calls == ["siglip"] * n + ["qwen"] * n
+    assert progress == [(i, 2 * n) for i in range(2 * n)]
+    calls.clear()
+    assert run(saved_only=True) == (priorities, n)
+    saved = dict(saved_scores(records, db))
+    assert set(saved) == {"Travel editor · SigLIP", "Travel editor · SigLIP + Qwen"}
+    assert saved["Travel editor · SigLIP + Qwen"] == priorities
+    dest = tmp_path / "combined"
+    args = [
+        "triage",
+        "-i",
+        str(photos),
+        "-o",
+        str(dest),
+        "--backend",
+        mode,
+        "--top",
+        "2",
+        "--saved-only",
+    ]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, result.output
+    selected = rank_photos(records, priorities, db).ordered[:2]
+    assert {p.resolve() for p in dest.iterdir()} == {
+        r.file_path.resolve() for r in selected
+    }
+    db.store_inference(
+        records[0].image_id,
+        qwen_vision.MODEL,
+        qwen_vision.REVISION,
+        {"embedding": "A" * 16384},
+    )
+    assert set(dict(saved_scores(records, db))) == {"Travel editor · SigLIP"}
+    with pytest.raises(ModelNotAvailableError, match="missing"):
+        run(saved_only=True)
+    assert not calls
+    assert run() == (priorities, n - 1)
+    assert calls == ["qwen"]
+
+
+def test_combined_edit_retains_failures_and_supports_cancellation(photos, monkeypatch):
+    db = cache.Cache()
+    records = discover_images(photos)
+    mode = "apple-siglip-qwen"
+    monkeypatch.setattr(apple, "scene", lambda p: scene(int(p.stem)))
+
+    def fail_one(p):
+        if p == records[0].file_path:
+            raise InvalidReview("No features")
+        return visual_features(int(p.stem))
+
+    results, hits = keeper_ratings(
+        records,
+        db,
+        mode=mode,
+        assess_siglip=lambda p: siglip_features(int(p.stem)),
+        assess_qwen_vision=fail_one,
+    )
+    assert not hits
+    assert set(results) == {r.image_id for r in records[1:]}
+    assert set(dict(saved_scores(records, db))) == {"Travel editor · SigLIP"}
+    checks = iter([False] * len(records) + [True])
+    assert keeper_ratings(records, db, mode=mode, cancelled=lambda: next(checks)) == (
+        {},
+        0,
+    )
+    with pytest.raises(ValueError, match="Qwen features"):
+        siglip_priorities({"x": siglip_features(0)}, {"x": scene(0)}, qwen={})
+
+
+def test_visual_features_reject_incomplete_or_corrupt_inputs(tmp_path, monkeypatch):
+    a = visual_features(0)
+    assert a.vectors().dtype == np.float32
+    with pytest.raises(ValueError):
+        qwen_vision.Assessment.from_vectors(np.ones((2, 2048)))
+    with pytest.raises(ValueError):
+        qwen_vision.Assessment.from_vectors(np.zeros((3, 2048)))
+    with pytest.raises(ValueError):
+        qwen_vision.Assessment(embedding="x")
+    monkeypatch.setattr(siglip, "supported", lambda: True)
+    model = qwen_vision.QwenVision(qwen_vision.QwenVisionManager(tmp_path))
+    with pytest.raises(ModelNotAvailableError, match="--qwen-vision"):
+        model.load()
+    monkeypatch.setattr(siglip, "supported", lambda: False)
+    with pytest.raises(ModelNotAvailableError, match="Apple silicon"):
+        model.load()
+    for action, flags in [
+        ("download", ["--qwen-vision"]),
+        ("delete", ["--qwen-vision", "--siglip"]),
+    ]:
+        assert CliRunner().invoke(app, ["models", action, *flags]).exit_code != 0
 
 
 def test_contrast_ignores_self_and_favors_better_nearby_alternatives():

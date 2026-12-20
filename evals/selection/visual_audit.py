@@ -5,17 +5,19 @@ import json
 from pathlib import Path
 
 from photo_score.storage.cache import Cache
+from photo_score.triage.second_pass import VISUAL_WEIGHTS
 
 from . import contender_audit, editor, expansion, expansion_albums, supplement
 from .editor_gallery import album, write_gallery
 from .expansion_albums import EXPANSION
 from .ranking import rank_collections
+from .repeatability import repeat_edits
 from .snapshot import serialize
 
 BASELINE = "SigLIP · 0.6.2"
 CANDIDATE = "SigLIP + Qwen"
 CONTROL = "Apple Vision"
-MODEL = Path(__file__).with_name("_visual.npz")
+MODEL = VISUAL_WEIGHTS
 
 
 def manifest() -> dict:
@@ -50,14 +52,20 @@ def answers() -> dict:
 
 def orders(root: Path, model: Path, trips: dict) -> dict:
     """Rank the photos without passing in any reference choices."""
+    released = rank_collections(root, trips.items(), "apple-siglip", "keepers")
+    other = rank_collections(root, trips.items(), "apple", "keepers")
+    rankings = visual_order(root, model, trips)
+    return {CANDIDATE: rankings, BASELINE: released, CONTROL: other}
+
+
+def visual_order(root: Path, model: Path, trips: dict) -> dict:
+    """Reuse the SigLIP and scene features from the baseline run."""
     from . import visual_features as vf
     from .contenders import Album
     from .fit_editor import cached_album
     from .visual_edit import VisualEdit
 
     candidate = VisualEdit.load(model)
-    released = rank_collections(root, trips.items(), "apple-siglip", "keepers")
-    other = rank_collections(root, trips.items(), "apple", "keepers")
     vf.prepare(trips)
     cache = Cache(root / "eval.db")
     rankings = {}
@@ -66,7 +74,7 @@ def orders(root: Path, model: Path, trips: dict) -> dict:
         pair = cached_album(cache, ids, key, use_siglip=True)
         views = vf.read(vf.ROOT / vf.REVISION / "features" / f"{key}.npz", ids)
         rankings[key] = candidate.order(Album.from_cache(*pair), views)
-    return {CANDIDATE: rankings, BASELINE: released, CONTROL: other}
+    return rankings
 
 
 def run(
@@ -92,12 +100,17 @@ def run(
     if report:
         return contender_audit.curves(root, trips, ranked, edits)
     if gallery:
+        repeats = repeat_edits(visual=True)
         previews = [
             album(
                 f"Trip {int(key[1:])}",
                 photos,
                 picks[key],
                 {label: rows[key] for label, rows in ranked.items()},
+                repeats={
+                    label: editor.reference(ids[key], cells[:10])
+                    for label, cells in repeats[key].items()
+                },
                 preview_size=460,
             )
             for key, photos in trips.items()
@@ -107,7 +120,8 @@ def run(
             previews,
             "The assistant chose ten photos per trip before ranking. Compare the "
             "experimental SigLIP + Qwen editor with version 0.6.2 and Apple Vision. "
-            "Each trip needs nine exact matches in the first 30.",
+            "Each trip needs nine exact matches in the first 30. Switch editors "
+            "to see the two independent repeats.",
             replay=True,
         )
     passed = contender_audit.decision(scores, baseline=BASELINE, candidate=CANDIDATE)
