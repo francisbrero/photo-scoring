@@ -70,6 +70,35 @@ For a visual comparison of the reference picks and the app’s list, run the gal
 uv run --offline --frozen --extra siglip --extra curator python -m evals.selection.editor_gallery
 ```
 
+## Preparing an independent edit of another folder
+
+[The blind test helper](blind.py) makes a local test fixture for **Check my picks** and `--keepers`. It never requests model inference or opens the app database. An independent AI editor still has to see the photographs. It can do so without seeing filenames, prior edits or the app’s suggestions. No owner ratings are required.
+
+1. Before scoring, fix the folder, primary method and 30% limit. Use a fresh folder outside the originals for the test. Run the following from the repository root.
+
+   ```sh
+   uv run --offline --frozen python -m evals.selection.blind prepare ./photos build/blind/trip
+   ```
+
+2. Give a fresh assistant only `build/blind/trip/sheets`. It reads `BRIEF.md` and every numbered contact sheet. No photos leave the device through this helper. The sheets still show people and places. Keep them private and use only an editor authorized to see them.
+3. Save the exact first answer before scoring. The answer consists of a code followed by the chosen numbers in order. On macOS, copy the answer and run the following command.
+
+   ```sh
+   uv run --offline --frozen python -m evals.selection.blind seal ./photos build/blind/trip "$(pbpaste)"
+   ```
+
+4. In the app, select **Check my picks**, choose the originals, set **30%** and select `build/blind/trip/edit/keepers` under **Choose keeper folder**. Or run the same comparison on the CLI with the two travel models installed.
+
+   ```sh
+   uv run --offline --frozen --extra siglip photo-score triage \
+     -i ./photos -o build/blind/result --top 30% --backend apple-siglip-qwen \
+     --keepers build/blind/trip/edit/keepers --test-summary build/blind/test.txt
+   ```
+
+**What stays fixed.** Byte-identical copies count once. The primary order follows the original file hashes. For a separate repeat, prepare a different directory with `--shuffle` before revealing any results. The reply code binds the answer to the collection, order and rendered sheets. The helper checks the brief, unique numbers and source contents, then writes a new folder of exact copies. These copies retain metadata. It refuses to overwrite an edit. Keep the originals unchanged throughout the test.
+
+**Other collection sizes.** A 100-photo trip still uses ten picks, five strongest first, and two sheets of 50. For other sizes take the nearest 10% as reference, rounding half up, and floor 5% for the opening, each with a minimum of one. Round the review budget down. A 16-photo folder therefore has two reference frames and four review slots. Both must match to reach 90%. Report small tests separately from the 100-photo benchmark.
+
 ## Protocol fixed before reviewing photos
 
 Use the [travel albums](ALBUMS.md) with one contributor per trip. Amsterdam is for development. Istanbul and New York are separate tests. The earlier plan to ask the owner for a blind review has been superseded. Do not use any of the three albums’ public votes, personal choices, file captions, timestamps or prior app rankings to choose the reference. Keep the original files unchanged and use an isolated app profile.
