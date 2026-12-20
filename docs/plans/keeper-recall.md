@@ -29,6 +29,8 @@ We still need to recover more exact frames and to improve the first five. The tw
 
 The [next development comparison](../../evals/selection/ALTERNATIVES.md) reached 679 at five and 2,414 at 30 with different candidates. Neither qualifies. The [validation script](../../evals/selection/validation_screen.py) checks both decisions against the same 142 trips and both original edits without needing photos or models.
 
+A [folder size check](../../evals/selection/SIZES.md#results-at-each-folder-size) on a separate training sample found 52/60, 261/300 and 432/510 first-edit choices at 16, 100 and 168 photos respectively. At 168 photos, seven of 30 folders reached the required 16 of 17. Keep the 100-photo decision unchanged. Report the other sizes separately.
+
 ## What remains after 0.6.5
 
 A [five-edit check](../../evals/selection/COMPLETION.md#do-the-five-edits-fit-in-30-slots) found that the first 15 suggestions left enough slots for every edit to reach nine on all 141 development trips with five references. The app achieved that on 21 trips. At least 130 misses with support from at most one of three additional editors must be recovered for both original edits to pass on every trip.

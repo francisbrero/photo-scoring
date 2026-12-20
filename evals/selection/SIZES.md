@@ -30,3 +30,54 @@ To check the manifest alone, run `uv run --offline --frozen python -m evals.sele
 uv run --frozen --with pyarrow==26.0.1 python -m evals.selection.folder_sizes --download-from "$METADATA"
 uv run --offline --frozen python -m evals.selection.folder_sizes --sheets build/new-folder-size-test
 ```
+
+## What the two editors agreed on
+
+We saved [120 new replies](size-edits.json) before ranking the small or large folders. Each editor saw the same image files in a different order. For each reply the blind test helper verified the sheet code, contact sheet checksums and contents of the numbered keeper copies. We converted shuffled answers to one-based file digest order. At 100 we retained the [original choices](scale-edits.json). No labels from the 16- or 168-photo folders enter training.
+
+| Photos | Same strongest picks | Same picks at equal list size | Trips with 90% agreement at equal size |
+| ---: | ---: | ---: | ---: |
+| 16 | 16/30 | 44/60 | 15/30 |
+| 100 | 90/150 | 183/300 | 1/30 |
+| 168 | 146/240 | 321/510 | 0/30 |
+
+With 168 photos the two independent edits shared 10.7 of their 17 choices on average. Even the closest pair of edits shared only 14. This illustrates why matching the exact same 17 is a different task from finding 16 of one editor’s picks in 50 reviews. The latter remains the app’s test. Run `uv run --offline --frozen python -m evals.selection.folder_sizes --agreement` to repeat this comparison without pictures, models or scores.
+
+## Results at each folder size
+
+**With 168 photographs, Scene coverage recovered 432 of 510 first choices (84.71%) in 50 reviews per folder. Seven of the 30 folders reached the required 16 of 17.** With 100 photos it reached nine in 20 folders, and with 16 it reached both in 22 folders. A pooled average alone hides how often a shortlist falls short. For 168 photos the integer target of 16/17 requires 94.12% recall. Fifteen picks would give 88.24%.
+
+Each cell lists the **first edit · second edit**. At the opening we compare just the strongest 1, 5 or 8 picks. The next column compares 2, 10 or 17 picks at the same list size. The primary review limit is 4, 30 or 50. The final two columns give the median and maximum number of reviews required to reach 90% on a folder. A median ending in half a photo averages the middle two ranks.
+
+| Photos | Ranking | Opening | Equal size | Within limit | Folders at 90% | Median rank | Last rank |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | Scene coverage | 14/30 · 13/30 | 35/60 · 30/60 | 52/60 · 47/60 | 22/30 · 18/30 | 3.5 · 4 | 12 · 12 |
+| 16 | SigLIP + Qwen | 14/30 · 13/30 | 35/60 · 30/60 | 50/60 · 45/60 | 20/30 · 15/30 | 3 · 4.5 | 14 · 14 |
+| 16 | Apple Vision | 7/30 · 3/30 | 12/60 · 10/60 | 25/60 · 23/60 | 7/30 · 6/30 | 11 · 11 | 16 · 16 |
+| 100 | Scene coverage | 64/150 · 65/150 | 154/300 · 145/300 | 261/300 · 249/300 | 20/30 · 16/30 | 22.5 · 30 | 70 · 57 |
+| 100 | SigLIP + Qwen | 64/150 · 65/150 | 154/300 · 145/300 | 246/300 · 242/300 | 15/30 · 11/30 | 31 · 34 | 82 · 76 |
+| 100 | Apple Vision | 14/150 · 14/150 | 39/300 · 38/300 | 107/300 · 106/300 | 0/30 · 0/30 | 86.5 · 82.5 | 98 · 98 |
+| 168 | Scene coverage | 112/240 · 99/240 | 247/510 · 241/510 | 432/510 · 418/510 | 7/30 · 8/30 | 60.5 · 67 | 113 · 130 |
+| 168 | SigLIP + Qwen | 112/240 · 99/240 | 247/510 · 241/510 | 412/510 · 404/510 | 4/30 · 4/30 | 77.5 · 75.5 | 111 · 114 |
+| 168 | Apple Vision | 23/240 · 25/240 | 79/510 · 82/510 | 187/510 · 193/510 | 0/30 · 0/30 | 150.5 · 155 | 167 · 164 |
+
+On the 168-photo folders, Scene coverage exchanged 218 of 1,500 slots compared with SigLIP + Qwen. It gained 38 exact choices and lost 18 on the first edit. Fifteen folders improved, nine tied and six got worse. The second edit gained 31 and lost 17. Neither ranking improves on the other at eight or seventeen because they share the first 25 positions.
+
+### What gets missed?
+
+- In eight slots the app shared **112 of 240 strongest picks** with the first editor. In 50 slots it recovered **229 of those 240** and **203 of the other 270**. An edit that can recover a strong photo eventually can still put it too far down the list to help with a short selection.
+- Of the 321 exact frames the two editors shared at 168, the app missed 37. This leaves real omissions even where independent edits agree. On v014 the app found 11 of each editor’s 17 choices. On v015 it found all 17 for each.
+- On the first edit of 168, the app recovered 254 of 295 picks from the original photos and 178 of 215 from the additions. We matched frames by file digest. Only 181 of the original 300 first-edit choices appear in the expanded first edits. The selections change as well as the rankings.
+
+### Reproduce the comparison
+
+The app ranked each of the 90 folders independently. It used the five existing measurements per image and the production shortlist code with grouping off. For each of the two learned rankings, we substituted the existing fit that excludes the contributor’s whole development fold. The shipped models have seen these 100-photo training albums, so running the shipping app directly on this sample would answer a different question.
+
+We reused the saved measurements of the original 3,000 photos. For the 2,040 additions we loaded one model layer at a time to keep memory low. SigLIP and Qwen Vision matched the original outputs exactly on the spot checks. The two scene encoders matched the stored single-photo outputs on all 36 separate development pictures we checked. Their earlier batched measurements can differ slightly in rounding. The earlier order of each of the 30 original albums was reproduced at every one of the 6,000 positions across the two travel rankings. No image was left unscored.
+
+Run the first command for totals from the [saved positions](size-orders.json). Append `--details` for the rank of each choice. No local images or models are needed for these counts. The gallery command uses the verified local photos and writes a new private HTML file. The file embeds one preview per photograph. Open a photo to compare its position across sizes.
+
+```sh
+uv run --offline --frozen python -m evals.selection.folder_sizes --rankings
+uv run --offline --frozen python -m evals.selection.folder_sizes --gallery build/recall-lab/editor/FOLDER-SIZES.html
+```

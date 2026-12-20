@@ -244,3 +244,8 @@ def test_gallery_embeds_only_previews_and_exact_frame_positions(tmp_path, monkey
     assert str(tmp_path) not in page
     with pytest.raises(FileExistsError):
         gallery.write_gallery(output, [result], "replace")
+    assert output.read_text(encoding="utf-8") == page
+    broken = tmp_path / "partial.html"
+    with pytest.raises(TypeError):
+        gallery.write_gallery(broken, [result, {"invalid": object()}], "é")
+    assert not broken.exists()

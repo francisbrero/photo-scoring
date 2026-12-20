@@ -2,8 +2,8 @@
 
 import argparse
 import json
-import os
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from PIL import Image
 
@@ -94,18 +94,22 @@ def write_gallery(
 ) -> None:
     if dest.suffix.lower() != ".html" or dest.is_symlink() or not albums:
         raise ValueError("Choose a new HTML file for the local photo review.")
+    if dest.exists():
+        raise FileExistsError(dest)
     template = (
         Path(__file__).with_name("editor-gallery.html").read_text(encoding="utf-8")
     )
-    payload = json.dumps(
-        {"albums": albums, "note": note, "replay": replay}, ensure_ascii=False
-    )
-    html = template.replace("__DATA__", payload.replace("<", r"\u003c"))
+    before, after = template.split("__DATA__")
+    payload = {"albums": albums, "note": note, "replay": replay}
     dest.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
-    with open(
-        dest, "x", encoding="utf-8", opener=lambda p, flags: os.open(p, flags, 0o600)
-    ) as f:
-        f.write(html)
+    with NamedTemporaryFile("w", dir=dest.parent, encoding="utf-8") as f:
+        # Several thousand previews can exceed 200 MiB. Keep a single copy.
+        f.write(before)
+        for part in json.JSONEncoder(ensure_ascii=False).iterencode(payload):
+            f.write(part.replace("<", r"\u003c"))
+        f.write(after)
+        f.flush()
+        dest.hardlink_to(f.name)
 
 
 def generate(root: Path, dest: Path) -> None:

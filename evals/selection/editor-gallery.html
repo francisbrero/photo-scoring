@@ -82,6 +82,16 @@
       <span>Private review · Embedded photos · Works offline</span>
     </header>
     <div class="row"><h1 id="title"></h1><nav id="albums" aria-label="Album"></nav></div>
+    <div id="sizeStudy" hidden>
+      <label>Folder size
+        <select id="folderSize">
+          <option value="16">16 photos</option>
+          <option value="100">100 photos</option>
+          <option value="168" selected>168 photos</option>
+        </select>
+      </label>
+      <p>Same 30 contributors at each size · Two independent edits per folder · Development data</p>
+    </div>
     <div class="controls">
       <label>Ranking <select id="method"></select></label>
       <label id="reviewerSelect" hidden>AI edit
@@ -131,6 +141,7 @@
   </main>
   <dialog id="detail" aria-label="Photo detail">
     <img id="large" alt="">
+    <p id="crossSize" hidden></p>
     <form method="dialog">
       <span id="caption"></span>
       <nav>
@@ -148,8 +159,18 @@
     const percent=v=>Number((100*v).toFixed(1))+'%';
     const hasPanel=data.albums.every(a=>a.panel);
     const hasRepeats=hasPanel||data.albums.every(a=>a.repeats);
+    const hasSizes=data.albums.every(a=>a.subsets);
     if(hasPanel){
       el('reviewer').replaceChildren(...data.albums[0].panel.map((_,i)=>new Option('Blind edit '+(i+1),i)));
+    }
+    if(hasSizes){
+      el('sizeStudy').hidden=false;
+      el('sizeStudy').className='row';
+      el('reviewer').replaceChildren(new Option('First edit','0'),new Option('Shuffled edit','1'));
+      el('folderSize').onchange=e=>{
+        for(const a of data.albums)Object.assign(a,a.subsets[e.target.value]);
+        render();
+      };
     }
     el('reviewerSelect').hidden=!hasRepeats;
     el('albums').classList.toggle('many',!data.replay&&data.albums.length>=16);
@@ -205,6 +226,16 @@
       const rank=trip.orders[selected].indexOf(index)+1, pick=targets(trip).indexOf(index)+1;
       const context=shared?(position+1)+' / '+viewing.length+' · '+trip.name+' · ':'';
       set('caption',context+img.alt+'  ·  App #'+rank+(pick?'  ·  AI pick #'+pick:'')+votes(trip,index));
+      if(hasSizes){
+        el('crossSize').hidden=false;
+        const ranks=Object.entries(trip.subsets).map(([size,other])=>{
+          const pos=other.orders[selected].indexOf(index)+1;
+          if(!pos)return size+' photos · absent';
+          const match=targets(other).includes(index)?' · AI pick':'';
+          return size+' photos · #'+pos+match;
+        });
+        set('crossSize',ranks.join('   /   '));
+      }
       el('jump').hidden=!shared;
       el('jump').onclick=()=>{
         el('detail').close();
@@ -224,8 +255,9 @@
       if(e.key==='ArrowLeft')show(position-1);
     };
     function slots(total){
+      if(budget==='edit')return targets(album).length;
       // Single-folder Triage always shows one photo. Keep the 30% cap for tiny tests.
-      const minimum=data.albums.length===1 && total>=4 ? 1 : 0;
+      const minimum=(single||hasSizes) && total>=4 ? 1 : 0;
       return Math.max(minimum,Math.floor(total*budget/100));
     }
     function matches(a,m){
@@ -304,17 +336,20 @@
       const subset=topTotal<total?top+' of '+topTotal+' strongest picks found':'';
       const pass=budget>30?'Over the review limit':passed+' of '+all+' trips met both goals';
       el('summary').hidden=all===1&&!subset;
-      set('summary',all===1?subset:'All trips at '+budget+'% review · '+hits+' of '+total+' found ('+Number((100*hits/total).toFixed(2))+'%)'+(subset?' · '+subset:'')+' · '+pass);
+      const amount=hasSizes?slots(album.orders[selected].length)+' reviews per trip':budget+'% review';
+      set('summary',all===1?subset:'All trips at '+amount+' · '+hits+' of '+total+' found ('+Number((100*hits/total).toFixed(2))+'%)'+(subset?' · '+subset:'')+' · '+pass);
       if(hasPanel){
         el('panel').hidden=false;
         const label=budget>30?'Over the review limit':panelPassed+' of '+comparisons+' edits reached 90%';
-        set('panel','All '+album.panel.length+' edits'+(all===1?'':' per trip')+' · '+panelHits+' of '+panelTotal+' found ('+percent(panelHits/panelTotal)+') · '+label);
+        const who=album.panel.length===2?'Both edits':'All '+album.panel.length+' edits';
+        set('panel',who+(all===1?'':' per trip')+' · '+panelHits+' of '+panelTotal+' found ('+percent(panelHits/panelTotal)+') · '+label);
       }
       if(hasRepeats){
         set('editorName',el('reviewer').selectedOptions[0].text+' · AI picks');
         el('agreement').hidden=!sharedCount;
         const group=hasPanel?album.panel.length:'three';
-        set('sharedCount','Of the '+sharedCount+' photos all '+group+' editors chose, the app found '+(sharedCount-missed.length)+'.');
+        const who=group===2?'both editors':'all '+group+' editors';
+        set('sharedCount','Of the '+sharedCount+' photos '+who+' chose, the app found '+(sharedCount-missed.length)+'.');
         el('inspect').hidden=!missed.length;
         set('inspect','View '+missed.length+' shared '+(missed.length===1?'miss':'misses'));
         el('inspect').onclick=()=>{viewing=missed;show(0)};
@@ -348,14 +383,16 @@
       if(data.replay&&!single)navigate();
       else if(data.albums.length>1)for(const a of data.albums)control('albums',a.name,a===album,()=>choose(a));
       el('budgets').replaceChildren();
-      for(const pct of [5,10,20,30,50,100]){
-        control('budgets',pct===100?'All':pct+'%',budget===pct,()=>{budget=pct;render()});
+      const options=hasSizes?[5,'edit',20,30,50,100]:[5,10,20,30,50,100];
+      for(const pct of options){
+        const label=pct==='edit'?'Edit size · '+picks.length:pct===100?'All':pct+'%';
+        control('budgets',label,budget===pct,()=>{budget=pct;render()});
       }
       set('recall',percent(hits/picks.length));
       set('hits',hits+' of '+picks.length);
       set('size',n+' of '+order.length);
       set('needed',needed+' photos');
-      const minimum=n>order.length*budget/100?' · Single-folder minimum of one photo':'';
+      const minimum=budget!=='edit'&&n>order.length*budget/100?' · Single-folder minimum of one photo':'';
       set('status',(budget>30?'Over the review limit':needed<=n?'Both thresholds met':'Below 90% recall')+
         ' · '+(picks.length-hits)+' missed'+minimum+' · Only the exact frame counts.');
       set('heading','App shortlist · '+n);
