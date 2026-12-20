@@ -376,3 +376,31 @@ def _check_study(trips, totals):
             sum(r["needed"] <= 30 for r in rows),
             sum(r["needed"] for r in rows),
         ) == expected
+
+
+def test_scene_coverage_comparison_replays_primary_edit_at_every_budget():
+    from evals.selection import coverage_audit as audit
+
+    trips = audit._read("results")
+    embedded = report.render({}).split("data.coverage = ", 1)[1].split(";\n", 1)[0]
+    assert json.loads(embedded) == trips
+    assert list(trips) == list(audit.manifest())
+    _check_study(
+        trips,
+        {
+            audit.CANDIDATE: (77, 126, 8, 478),
+            audit.BASELINE: (77, 123, 6, 577),
+            "SigLIP": (69, 116, 5, 631),
+            "Apple Vision": (19, 52, 0, 1132),
+        },
+    )
+    edits, orders = audit._read("edits"), audit._read("orders")
+    for key, trip in trips.items():
+        picks = edits[key]["primary"]
+        assert orders[key][audit.CANDIDATE][:15] == orders[key][audit.BASELINE][:15]
+        for method, row in trip["plain"].items():
+            order = orders[key][method]
+            assert row["five_best_in_five"] == len(set(picks[:5]) & set(order[:5]))
+            assert row["hits"] == [
+                len(set(picks) & set(order[:n])) for n in range(5, 101, 5)
+            ]

@@ -108,10 +108,10 @@
     </div>
     <details id="compare" hidden>
       <summary id="compareTitle">Compare rankings</summary>
-      <p>Choose a ranking to see its photos below. Each trip must reach nine exact matches within 30 reviews.</p>
+      <p>Choose a ranking to see its photos below. Each trip must reach 90% exact recall within a 30% review budget.</p>
       <div>
         <table aria-label="All trips at this review budget">
-          <thead><tr><th>Offline ranking</th><th>Found</th><th>Recall</th><th>Trips with 9+</th><th>Current trip</th></tr></thead>
+          <thead><tr><th>Offline ranking</th><th>Found</th><th>Recall</th><th>Trips at ≥90% recall</th><th>Current trip</th></tr></thead>
           <tbody id="methods"></tbody>
         </table>
       </div>
@@ -154,7 +154,12 @@
     el('reviewerSelect').hidden=!hasRepeats;
     el('albums').classList.toggle('many',!data.replay&&data.albums.length>=16);
     el('compare').hidden=!data.replay;
-    set('compareTitle','Compare rankings across all '+data.albums.length+' trips');
+    const single=data.albums.length===1;
+    set('compareTitle',single?'Compare rankings':'Compare rankings across all '+data.albums.length+' trips');
+    if(single){
+      el('compare').querySelector('table').setAttribute('aria-label','Rankings at this review budget');
+      el('compare').querySelectorAll('th:nth-child(n+4)').forEach(th=>th.remove());
+    }
     function displayName(m){
       if(m==='Travel editor')return 'Travel editor · Curator';
       if(data.replay&&m==='SigLIP · Second pass')return 'SigLIP · 0.6.2';
@@ -228,6 +233,8 @@
       return targets(a).filter(k=>first.includes(k)).length;
     }
     function compare(){
+      const sizes=data.albums.map(a=>targets(a).length);
+      const total=sizes.reduce((x,y)=>x+y,0);
       const rows=Object.keys(album.orders).map(method=>{
         const found=data.albums.map(a=>matches(a,method));
         return {method,found,hits:found.reduce((x,y)=>x+y,0)};
@@ -248,8 +255,9 @@
         };
         head.append(button);
         row.append(head);
-        const count=data.albums.length,total=count*10;
-        const values=[hits+' / '+total,Number((hits*100/total).toFixed(2))+'%',found.filter(k=>k>=9).length+' / '+count,found[data.albums.indexOf(album)]+' / 10'];
+        const passed=found.filter((k,i)=>10*k>=9*sizes[i]).length;
+        const values=[hits+' / '+total,Number((hits*100/total).toFixed(2))+'%'];
+        if(!single)values.push(passed+' / '+sizes.length,found[data.albums.indexOf(album)]+' / '+targets(album).length);
         for(const text of values){
           const cell=document.createElement('td');
           cell.textContent=text;
@@ -317,7 +325,7 @@
       const skip=delta=>choose(data.albums[(current+delta+count)%count]);
       const select=document.createElement('select');
       select.setAttribute('aria-label','Trip and number of matches');
-      data.albums.forEach((a,i)=>select.add(new Option(a.name+' · '+matches(a,selected)+'/10',i)));
+      data.albums.forEach((a,i)=>select.add(new Option(a.name+' · '+matches(a,selected)+'/'+targets(a).length,i)));
       select.value=String(current);
       select.onchange=()=>choose(data.albums[Number(select.value)]);
       function arrow(name,text,delta){
@@ -337,7 +345,7 @@
       const needed=ranks[Math.ceil(picks.length*.9)-1];
       set('title',album.name+(hasPanel?' · Blind edits':' · Travel edits'));
       el('albums').replaceChildren();
-      if(data.replay)navigate();
+      if(data.replay&&!single)navigate();
       else if(data.albums.length>1)for(const a of data.albums)control('albums',a.name,a===album,()=>choose(a));
       el('budgets').replaceChildren();
       for(const pct of [5,10,20,30,50,100]){

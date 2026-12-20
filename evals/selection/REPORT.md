@@ -4,9 +4,9 @@ For short travel edits, see the [separate comparison of Travel highlights and Ap
 
 Use **Selection benchmarks** on the desktop welcome screen to see **how many keepers a ranking recovers at a fixed review budget**. The report also runs as a standalone HTML file in a browser. Both versions work entirely offline, including on machines without Python or any of the models.
 
-Choose **AI travel edits** for the [latest 23 trips](OPENING.md#new-trips--20-december-2026). SigLIP + Qwen found 184 of 230 AI picks at 30%, with seven trips meeting the per-trip goal. The [saved travel curves](opening-results.json) also let you compare 0.6.4 and SigLIP alone. Use **Collection** for the [previous 13 trips](VISUAL.md#fresh-result--20-december-2026), which include Apple Vision. The photographer studies below use separate references.
+Choose **AI travel edits** for the [latest 15 trips](COVERAGE.md#fresh-result--20-december-2026). Scene coverage found **126 of 150 AI picks** at 30%, with eight trips meeting the per-trip goal. The [saved travel curves](coverage-results.json) also include SigLIP + Qwen, SigLIP and Apple Vision. Use **Collection** to view the [previous 23 trips](OPENING.md#new-trips--20-december-2026) or earlier studies. The photographer studies below use separate references.
 
-The recall curve always uses the same ten reference photos per trip. At a 5% budget, the latest model found **66 of 230** across the 23 trips. The separate five-slot comparison uses only the editor’s five strongest photos per trip. There the app found **49 of 115**. At ten slots the two edits shared **111 of 230**. All three comparisons require exact frames.
+The recall curve uses the same ten reference photos per trip at every budget. At 5%, Scene coverage found **46 of 150**. The separate five-slot comparison uses only the editor’s five strongest photos per trip. There the app found **30 of 75**. At ten slots the two edits shared **77 of 150**. All three comparisons require exact frames.
 
 To regenerate the standalone file from the [saved aggregate counts](results.json), run this command from the repository root.
 
@@ -14,7 +14,7 @@ To regenerate the standalone file from the [saved aggregate counts](results.json
 uv run --frozen --offline python -m evals.selection.report --out packages/release/Photo-Scorer-Selection-Eval.html
 ```
 
-Open the file in a browser. The default comparison uses a 30% budget on each of the latest 13 travel albums. Change the budget to see how quickly the exact picks enter the shortlist. On a given collection, **To 90%** is the smallest prefix containing at least 90% of the picks. Across collections the report adds those lengths. This describes the cost *after* learning the answers. An everyday ranking has no way to know when to stop.
+Open the file in a browser. The default comparison uses a 30% budget on each of the latest 15 travel albums. Change the budget to see how quickly the exact picks enter the shortlist. On a given collection, **To 90%** is the smallest prefix containing at least 90% of the picks. Across collections the report adds those lengths. This describes the cost *after* learning the answers. An everyday ranking has no way to know when to stop.
 
 ## What did a 30% shortlist recover?
 

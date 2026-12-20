@@ -4,7 +4,11 @@
 
 For each unseen collection, show at most **30%** of its distinct photos and recover at least **90%** of the exact frames the assistant would choose. Use one offline method in desktop and CLI. The reference editor is the assistant in this conversation. This changes whose preferences we measure. Results against photographer choices stay separate.
 
-## Current comparison · 0.6.5
+## Current comparison · 0.6.7
+
+On [15 new trips](COVERAGE.md#fresh-result--20-december-2026), **Travel editor · Scene coverage** recovered **126 of my 150 picks (84%)** in 450 reviews. Eight trips reached nine. The 0.6.6 comparison on the same inputs recovered 123 with six trips at nine. The difference is uncertain. Both methods recovered 30 of my 75 strongest choices at five slots and 77 of 150 at ten. The ranking needs no owner decisions. The new scene models are optional.
+
+## Earlier comparison · 0.6.5
 
 The [short-edit trial](OPENING.md#new-trips--20-december-2026) found **184 of 230** independent picks in 690 slots. Seven of the 23 new trips reached nine. At five slots the two lists shared 49 of 115 strongest choices, up from 48 in 0.6.4. At ten they shared 111 of 230, up from 107. These gains are uncertain. The first 30 contain the same photos as before on each trip.
 

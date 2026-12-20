@@ -65,8 +65,9 @@ We replayed the [changes to slots 16–30](CONTEXT.md) against all twelve locked
 | Condition on the first 15 | 49 | 81 / 36 | 1,569 | 88 | 3 | 49 |
 | Sequential and album predictions with three extra models | 45 | 80 / 30 | 1,574 | 83 | 3 | 49 |
 | Two album models with a smaller similarity penalty | 52 | 92 / 23 | 1,593 | 92 | 3 | 50 |
+| [Scene coverage](COVERAGE.md) | 75 | 136 / 64 | 1,596 | 94 | 2 | 51 |
 
-One new frame can recover up to twelve matches. We count a match only when the editor chose that exact frame in the first ten. The last row had the most matches of the variants we tried on these edits. It still missed four unanimous choices, and fewer than half of the edits reached nine. These are repeated measurements on familiar development albums. Choosing the best result here can overstate performance on new trips.
+One new frame can recover up to twelve matches. We count a match only when the editor chose that exact frame in the first ten. The released Scene coverage method still missed three unanimous choices and fewer than half of the edits reached nine. Some experimental variants matched more of these picks. These are repeated measurements on familiar development albums. Choosing the best result here can overstate performance on new trips.
 
 Run `uv run --offline --frozen --with scipy==1.17.1 python -m evals.selection.reliability --context` to check every variant. The replay uses the fixed membership changes and needs no photos or model files.
 

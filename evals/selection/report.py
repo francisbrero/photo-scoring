@@ -16,6 +16,7 @@ def render(data: dict) -> str:
         ("__CONTENDERS__", "contender"),
         ("__VISUAL__", "visual"),
         ("__OPENING__", "opening"),
+        ("__COVERAGE__", "coverage"),
     ):
         rows = (HERE / f"{name}-results.json").read_text(encoding="utf-8").strip()
         template = template.replace(token, rows.replace("<", r"\u003c"))

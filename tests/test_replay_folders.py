@@ -98,3 +98,26 @@ def test_replay_refuses_incomplete_or_reused_trips(tmp_path):
     with pytest.raises(ValueError, match="one group"):
         replay_folders.write(output, *args)
     assert not output.exists()
+
+
+def test_scene_replay_has_four_modes_and_no_changes_to_old_tests(tmp_path):
+    from evals.selection.coverage_audit import METHODS
+
+    _, images, edits, repeats, rankings = sample(tmp_path)
+    order = next(iter(rankings.values()))["z033"]
+    output = tmp_path / "test"
+    replay_folders.write(
+        output,
+        {"trips_69_to_83": ["z069"]},
+        {"z069": images["z033"]},
+        {"z069": edits["z033"]},
+        {"z069": repeats["z033"]},
+        {k: {"z069": order} for k in METHODS},
+        methods=METHODS,
+    )
+    html = (output / "START.html").read_text("utf-8")
+    index = json.loads(html.split("const results=", 1)[1].splitlines()[0])
+    scores = index["Trips 69-83"]["Trip-69"]
+    assert set(scores) == set(METHODS.values())
+    assert scores["apple-scenes"]["AI picks"] == 10
+    assert "apple-scenes" not in replay_folders.METHODS.values()

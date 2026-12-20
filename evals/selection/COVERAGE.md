@@ -25,3 +25,73 @@ Prefer the three-fit candidate for the number of edits reaching nine, including 
 2. Lock the trip manifest before viewing the photos. Use [the same travel essay brief](EDITOR.md#protocol-fixed-before-reviewing-photos), two numbered sheets and no filenames, metadata, rankings or other edits. I will pick ten in hash order, strongest five first. Have two fresh independent AI editors do the same, one in the same order and the other with the [predefined shuffle](EDITOR-EXPANSION.md#additional-development-trips--19-december-2026). Each repeat editor may nominate 20 more after locking ten. Keep these alternatives separate. Lock all edits before scoring. The primary ten are the sole reference for the main result. Keep these trips out of training and model selection.
 3. Compare ungrouped **Scene coverage** against the shipped 0.6.6 **SigLIP + Qwen**, plus SigLIP alone and Apple Vision. Freeze `photo_score/triage/_coverage.npz` at SHA-256 `2f97e90f28013035eeb9500210939f843997f1795061297d5e72dce7798cf054` with the ranking code in this commit. Verify that every original opening is identical, and check offline CLI and desktop results against the replay. Never drop a failed prediction from the denominator.
 4. Offer Scene coverage as an optional ranking if it finds more primary picks in 30 in total, reaches nine on at least as many primary trips, and preserves every opening. Otherwise keep it experimental. Preserve the existing default. This is a product decision distinct from the 90% goal. Report all trips including failures, both repeat edits separately and the change in exact hits at 30 with descriptive 95% intervals from 20,000 paired resamples of whole trips, seed 20261220. Regions can repeat.
+
+## Fresh result · 20 December 2026
+
+**Scene coverage recovered 126 of 150 exact picks (84%) in 450 reviews. Eight of 15 trips reached nine.** The 90% goal remains open. Version 0.6.7 offers the new method as a separate option. The default is unchanged. The [training recipe](TRAIN-COVERAGE.md) and [numeric test rankings](coverage-orders.json) are available separately.
+
+| Method | Strongest five in five | Ten in ten | Ten in 30 | Trips at nine in 30 | Fixed reviews per trip for 90% pooled | For every trip |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Scene coverage | 30/75 | 77/150 | 126/150 | 8/15 | 37 | 57 |
+| SigLIP + Qwen | 30/75 | 77/150 | 123/150 | 6/15 | 46 | 61 |
+| SigLIP | 23/75 | 69/150 | 116/150 | 5/15 | 51 | 75 |
+| Apple Vision | 2/75 | 19/150 | 52/150 | 0/15 | 83 | 94 |
+
+Compared with SigLIP + Qwen, the new method gained eight choices and lost five. Five trips improved, six tied and four got worse. The difference was +2 percentage points with a paired 95% interval from −4 to +8. Fifteen trips give limited evidence about how often this will generalize. The two rankings agreed at all 225 positions in the first 15. All methods scored every image.
+
+The five-photo shortlists recovered 46 of all 150 choices. When comparing only my strongest five with the app’s first five, the overlap was **30/75**. In the first 30 the app recovered 70 of those 75 and 56 of the remaining 75. Trips 79 and 80 illustrate the distinction. The app found all ten choices in 30 yet none of the strongest five in five.
+
+### Every trip
+
+The first three measurements use Scene coverage. The ninth rank tells you how many photos the app would have to show to reach nine on that trip. The last four columns count exact matches in the first 30.
+
+| Trip | Five in five | Ten in ten | Ninth rank | Scene coverage | SigLIP + Qwen | SigLIP | Apple Vision |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 69 | 4 | 7 | 21 | 9 | 9 | 9 | 5 |
+| 70 | 1 | 4 | 34 | 8 | 8 | 7 | 5 |
+| 71 | 2 | 6 | 17 | 10 | 10 | 10 | 2 |
+| 72 | 1 | 7 | 17 | 10 | 9 | 9 | 4 |
+| 73 | 2 | 5 | 21 | 9 | 10 | 9 | 4 |
+| 74 | 2 | 5 | 40 | 7 | 7 | 7 | 3 |
+| 75 | 4 | 7 | 30 | 9 | 8 | 8 | 4 |
+| 76 | 4 | 6 | 23 | 9 | 9 | 10 | 1 |
+| 77 | 1 | 3 | 38 | 7 | 8 | 5 | 3 |
+| 78 | 2 | 4 | 40 | 6 | 8 | 8 | 3 |
+| 79 | 0 | 5 | 24 | 10 | 8 | 7 | 6 |
+| 80 | 0 | 5 | 26 | 10 | 7 | 8 | 2 |
+| 81 | 3 | 3 | 54 | 6 | 6 | 5 | 3 |
+| 82 | 2 | 6 | 57 | 8 | 7 | 7 | 3 |
+| 83 | 2 | 4 | 36 | 8 | 9 | 7 | 4 |
+
+### How much the editor matters
+
+Two repeat edits gave Scene coverage 131/150 each, with ten trips reaching nine in the same layout and nine in a shuffled layout. SigLIP + Qwen recovered 118 and 120, with five trips each. The new ranking found 81 of 88 choices shared by all three editors, up from 76. The gallery links directly to the seven misses.
+
+Each repeat editor also chose twenty more photographs after locking ten. With the same layout their original ten shared **110/150** exact picks with mine. Extending to thirty recovered **145/150** of mine and met the goal on 14 trips. With the shuffled layout it was **100/150**, then **137/150** and 11 trips. These numbers describe other AI edits. Only the standalone offline ranking counts toward the app’s goal.
+
+### Reproduce this trial
+
+The [decision and weights](https://github.com/francisbrero/photo-scoring/commit/3f2f8f3) preceded sampling. Each remaining region provided one eligible contributor. All 15 trips were complete. We verified all 1,500 public source rows and [credits](coverage-trips.json), with eleven trips under CC BY and four under CC BY-SA. [The manifest](https://github.com/francisbrero/photo-scoring/commit/943995e) preceded viewing. [The main choices](https://github.com/francisbrero/photo-scoring/commit/8d0df52) and [both repeat edits](https://github.com/francisbrero/photo-scoring/commit/460fc87) were locked before running any ranking. Keep all 91 test trips out of training and model selection.
+
+For counts, individual ranks, checks and uncertainty from the saved one-based positions, use the following command. No source images or model weights are needed.
+
+```sh
+uv run --offline --frozen python -m evals.selection.coverage_audit --frozen
+```
+
+For the full replay start with [the pinned public metadata](SCALE.md#sampling-and-assumptions) and [install the four image models](../../README.md#travel-editor). Use native Python on Apple silicon with macOS 15 or later. Run the download command only to restore missing photos. Public originals may become unavailable. Supply new destinations for the embedded previews and the test folders. Keep both local.
+
+```sh
+uv run --frozen --with pyarrow python -m evals.selection.coverage_audit --download-from "$METADATA"
+uv run --offline --frozen python -m evals.selection.coverage_audit --verify
+export VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+coverage_audit() {
+  uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.coverage_audit "$@"
+}
+coverage_audit --gallery build/recall-lab/editor/COVERAGE-TRIPS.html
+coverage_audit --replay-folders build/recall-lab/editor/coverage-test
+coverage_audit --curves > build/coverage-results.json
+cmp build/coverage-results.json evals/selection/coverage-results.json
+```
+
+Open `START.html` inside `coverage-test`. In **Check my picks** choose the batch’s **Photos** folder and **AI picks** reference folder, **Rank each folder separately**, **Travel editor · Scene coverage** and **Top 30%**. Leave burst grouping off. The guide includes the CLI equivalent. After the initial offline analysis, the packaged app and CLI independently replayed the saved features. We checked all 5,400 review positions across four methods, three references and fifteen trips. We compared the desktop order, CLI selection links, exact counts and the CLI’s ninth ranks against the frozen trial.

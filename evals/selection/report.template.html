@@ -338,7 +338,7 @@
       <p>The OS and processor architecture can affect the ranking. The Vision revision includes the macOS version and processor architecture. <span id="versions"></span></p>
       <p>The grouping option tries to detect near-duplicates from the pictures. It can miss similar frames or put different scenes together. It has no access to the published scene IDs. Combining lists counts each distinct photo once and can exceed the review budget. Only individual rankings qualify for the goal.</p>
       <p>These are public examples. To measure your own results, choose Check my picks in Photo Scorer and complete a blind review before seeing suggestions. A full blind pass is a separate evaluation cost. This report contains only summary counts and works offline.</p>
-      <p>Each trip has 100 photos. The assistant chose ten from numbered previews before seeing any rankings and put the five strongest first. Only the original picks count. The latest 23 trips compare Travel editor · SigLIP + Qwen in 0.6.5 and 0.6.4 with Travel editor · SigLIP in 0.6.2. With grouping off, the two combined versions show the same set of photos at every budget from 15% up. Earlier studies tested other versions on separate trips.</p>
+      <p>Each trip has 100 photos. The assistant chose ten from numbered previews before seeing any rankings and put the five strongest first. Only the original picks count. The latest 15 trips compare Scene coverage with SigLIP + Qwen, SigLIP alone and Apple Vision. With grouping off, the first two show the same opening 15 photos. Earlier studies tested other versions on separate trips.</p>
       <p>The independent AI editor saw every public photo on numbered grids for two sets of four projects. The first is a subset of Photographer picks. The second is under New shoots. It had no access to the project descriptions, photographers, app ratings or choices. It supplied a fixed 30% shortlist per project. The photographers’ submissions define recall. The editor’s choices are a separate comparison.</p>
     </details>
     </div>
@@ -351,7 +351,8 @@
     data.contenders = __CONTENDERS__;
     data.visual = __VISUAL__;
     data.opening = __OPENING__;
-    const releases = { opening: '0.6.5', visual: '0.6.3', contenders: '0.6.2', reserve: '0.6.1' };
+    data.coverage = __COVERAGE__;
+    const releases = { coverage: '0.6.7', opening: '0.6.5', visual: '0.6.3', contenders: '0.6.2', reserve: '0.6.1' };
     const travelSets = Object.keys(releases);
     const methodTitle = name => name==='SigLIP + Qwen · Opening' ? 'SigLIP + Qwen · '+releases.opening : name;
     const studies = {
@@ -360,6 +361,8 @@
     };
     data.projects=Object.assign({},...Object.keys(studies).map(key=>data[key]));
     const info = {
+      coverage: ['The assistant picked ten photos per trip before seeing any rankings. Scene coverage keeps the first 15 suggestions from SigLIP + Qwen and changes the rest.',
+        'Each trip needs nine exact matches in the first 30 photos. A similar frame earns no credit. Your own choices may differ.'],
       opening: ['The assistant chose ten of 100 photos per trip before seeing the rankings. Travel editor · SigLIP + Qwen in 0.6.5 reorders only the first 15 photos from 0.6.4.',
         'Each trip needs nine exact matches in the first 30 photos. A similar frame earns no credit. Your own choices may differ.'],
       visual: ['Earlier study · Travel editor · SigLIP + Qwen in 0.6.3 added a second image model. The assistant picked ten photos per trip before seeing the rankings.',

@@ -1,6 +1,10 @@
 # Can a second ranking find missing scenes?
 
-## Decision · 20 December 2026
+## Follow-up · 20 December 2026
+
+[Scene coverage](COVERAGE.md) later reached 2,410 development matches and passed the screen for a prospective comparison. It recovered 126 of 150 choices on the next 15 trips. Those results are separate from the initial experiments below.
+
+## Initial decision · 20 December 2026
 
 Keep 0.6.5 unchanged. The strongest exploratory combination in the [set selection study](#what-changes-when-the-model-chooses-a-set) found **2,393 of 2,840** choices in the first 30. It needed **2,408** to justify another prospective test. Both reference edits reached nine on just 46 of 142 development trips. With ten choices per editor, 90% pooled would require 2,556 hits. The [goal](../../docs/plans/keeper-recall.md#what-remains-after-065) applies to each new trip.
 

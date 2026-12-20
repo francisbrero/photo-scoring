@@ -564,11 +564,28 @@ test('AI travel edits compare the opening photos and keep earlier studies separa
     const window = await app.firstWindow();
     await window.getByRole('button', { name: 'Selection benchmarks' }).click({ timeout: 30000 });
     const report = window.frameLocator('iframe[title="Selection results"]');
-    await expect(report.locator('#album')).toHaveValue('opening');
-    await expect(report.locator('#album option:checked')).toHaveText('0.6.5 · Trips 46–68');
+    await expect(report.locator('#album')).toHaveValue('coverage');
+    await expect(report.locator('#album option:checked')).toHaveText('0.6.7 · Trips 69–83');
     await expect(report.locator('#album optgroup[label="Earlier studies"] option')).toHaveText([
-      '0.6.3 · Trips 33–45', '0.6.2 · Trips 17–32', '0.6.1 · Trips 1–16', '0.6.0 · All 8 trips',
+      '0.6.5 · Trips 46–68', '0.6.3 · Trips 33–45', '0.6.2 · Trips 17–32',
+      '0.6.1 · Trips 1–16', '0.6.0 · All 8 trips',
     ]);
+    await expect(report.locator('#method')).toHaveValue('Scene coverage');
+    await expect(report.locator('#other')).toHaveValue('SigLIP + Qwen');
+    await expect(report.locator('#recall')).toHaveText('84%');
+    await expect(report.locator('#hits')).toHaveText('126 of 150 found · 24 missed');
+    await expect(report.locator('#reviewed')).toContainText('450 of 1,500');
+    await expect(report.locator('#verdict')).toContainText('8 of 15 collections');
+    await expect(report.locator('#rankings td')).toHaveText([
+      '30/75', '77/150', '126/150', '84%',
+      '30/75', '77/150', '123/150', '82%',
+      '23/75', '69/150', '116/150', '77.33%',
+      '2/75', '19/150', '52/150', '34.67%',
+    ]);
+    await window.screenshot({ path: test.info().outputPath('ai-edits-latest.png'), scale: 'css' });
+    await report.locator('#album').selectOption('z078');
+    await expect(report.locator('#hits')).toContainText('6 of 10 found');
+    await report.locator('#album').selectOption('opening');
     await expect(report.locator('#method option:checked')).toHaveText('SigLIP + Qwen · 0.6.5');
     await expect(report.locator('#other')).toHaveValue('SigLIP + Qwen · 0.6.4');
     await expect(report.locator('#group')).not.toBeChecked();
@@ -582,7 +599,7 @@ test('AI travel edits compare the opening photos and keep earlier studies separa
       '48/115', '107/230', '184/230', '80%',
       '41/115', '104/230', '173/230', '75.22%',
     ]);
-    await window.screenshot({ path: test.info().outputPath('ai-edits-latest.png'), scale: 'css' });
+    await window.screenshot({ path: test.info().outputPath('ai-edits-opening.png'), scale: 'css' });
     await report.locator('#pair summary').click();
     await expect(report.locator('#pairCommon')).toHaveText('184');
     await expect(report.locator('#pairCost')).toContainText('share 690 photos');

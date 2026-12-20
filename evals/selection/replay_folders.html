@@ -97,7 +97,7 @@ footer{padding:20px 0 0;font-size:14px}
 <p>Use the project root after installing the local models. The command creates a new temporary output folder and prints its path.</p>
 <code id="command"></code><button data-copy="command">Copy command</button>
 </details>
-<footer>These public test photos have previously recorded choices. Reruns measure reproducibility. Trips 33–45 tested the combined model on new photos. Trips 46–68 tested a change to the opening five. Both versions use the same set of 30. Keep each page together with its local copies.</footer>
+<footer>These public test photos have previously recorded choices. Reruns measure reproducibility. Trips 33–45 tested the combined model. Trips 46–68 tested a change to the opening five. Trips 69–83 test Scene coverage after the first 15. Keep each page together with its local copies.</footer>
 <script>
 const results=__RESULTS__
 const byId=id=>document.getElementById(id)
@@ -106,6 +106,10 @@ const base=decodeURIComponent(new URL('.',location.href).pathname)
 const quote=value=>"'"+value.replaceAll("'","'\\''")+"'"
 const setText=(id,text)=>byId(id).textContent=text
 for(const key of Object.keys(results))group.add(new Option(key,key))
+if(Object.values(results).every(set=>Object.values(set).every(row=>'apple-scenes' in row))){
+  method.add(new Option('Travel editor · Scene coverage','apple-scenes'),0)
+  method.value='apple-scenes'
+}
 function render(){
   const rows=Object.entries(results[group.value])
   const folder=base+group.value+'/'
@@ -118,7 +122,8 @@ function render(){
   }
   setText('mode',method.selectedOptions[0].textContent)
   setText('notice','')
-  setText('models',method.value==='apple'?'Apple Vision runs on macOS 15 or later.':(method.value==='apple-siglip'?'Install SigLIP':'Install SigLIP and Qwen Vision')+' once on Apple silicon with macOS 15 or later. Saved reviews can also replay a complete run.')
+  const setup={'apple-siglip':'SigLIP','apple-siglip-qwen':'SigLIP and Qwen Vision','apple-scenes':'SigLIP, Qwen Vision and Scene models'}
+  setText('models',method.value==='apple'?'Apple Vision runs on macOS 15 or later.':'Install '+setup[method.value]+' once on Apple silicon with macOS 15 or later. Saved reviews can also replay a complete run.')
   setText('context',reference.selectedIndex===0?'The original ten choices were locked before ranking.':'A second editor selected ten photos independently'+(reference.selectedIndex===2?' after a shuffle.':' in the same display order.'))
   const fmt=n=>n.toLocaleString('en-US')
   setText('counts','Check for '+fmt(rows.length*100)+' distinct photos and '+fmt(rows.length*10)+' matched keepers.')

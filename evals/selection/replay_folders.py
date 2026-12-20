@@ -18,6 +18,7 @@ GROUPS = {
     "first_eight": "Original eight",
 }
 OPENING = {"trips_46_to_57": "Trips 46-57", "trips_58_to_68": "Trips 58-68"}
+COVERAGE = {"trips_69_to_83": "Trips 69-83"}
 ANSWERS = {"primary": "AI picks", "same": "Second edit", "shuffled": "Shuffled edit"}
 METHODS = {
     visual_audit.CANDIDATE: "apple-siglip-qwen",
@@ -61,11 +62,21 @@ def write(
     edits: dict,
     repeats: dict,
     rankings: dict,
+    *,
+    methods: dict[str, str] | None = None,
 ) -> None:
     """Publish a complete replay only after validating every input and reference."""
     if output.exists() or output.is_symlink():
         raise FileExistsError("Choose a new folder for the private replay.")
-    labels = GROUPS | OPENING
+    labels = GROUPS | OPENING | COVERAGE
+    modes = METHODS if methods is None else methods
+    if set(modes.values()) not in (
+        set(METHODS.values()),
+        set(METHODS.values()) | {"apple-scenes"},
+    ) or len(modes) != len(set(modes.values())):
+        raise ValueError(
+            "Expected the three original methods and optional scene ranking."
+        )
     if not groups or not groups.keys() <= labels.keys() | {"all"}:
         raise ValueError("Expected known travel tests.")
     folders = {k: v for k, v in labels.items() if k in groups}
@@ -92,7 +103,7 @@ def write(
         raise ValueError("Choose a replay folder outside the source albums.")
     scores = {
         mode: repeatability.app_comparison(ids, rankings[method], edits, repeats)
-        for method, mode in METHODS.items()
+        for method, mode in modes.items()
     }
     output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output.parent) as stage:
