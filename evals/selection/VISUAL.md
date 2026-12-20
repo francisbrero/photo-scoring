@@ -149,3 +149,14 @@ Prepare the [previous 40 trips](CONTENDERS.md#regression-check-across-all-40-tri
 ```sh
 uv run --offline --frozen --extra siglip --extra curator --with scipy==1.17.1 python -m evals.selection.travel_regression --visual --controls --gallery build/recall-lab/editor/ALL-53.html
 ```
+
+## Do the misses persist across independent edits?
+
+### Plan before filling the eight missing pairs · 20 December 2026
+
+Keep all 53 primary edits and the released rankings fixed. The 45 most recent trips already have one independent follow-up edit in file digest order and another with the photos shuffled. Obtain corresponding edits for the original eight. These are descriptive checks on the historical results. Keep every answer out of model selection and training.
+
+1. Use the [same brief](EDITOR.md#protocol-fixed-before-reviewing-photos) for each trip. Two editors see only anonymous numbered sheets of 50. Neither sees rankings, other edits, the two earlier follow-ups for Istanbul and New York, or which albums they are editing.
+2. Display the first set in file digest order. Sort the second by the SHA-256 digest of `repeat-1/{trip}/{j}` where `j` is the zero-based file digest position. Each editor locks ten in order of five strongest then five others. Once the ten on every trip are fixed, ask for 20 additional alternatives without changing the ten.
+3. Use the same frozen 30-photo shortlist for three separate comparisons per trip. Show recall against each editor, agreement at equal list sizes, trips passing for all three and the number of primary misses that the other two editors also selected. Report trip counts without treating the three edits as independent albums. Compare with the repeat editors’ own thirty against the primary ten.
+4. Preserve the earlier eight-trip results. The historical replay for SigLIP + Qwen still has just thirteen prospective trials. None of the repeat comparisons is a fresh trip test.
