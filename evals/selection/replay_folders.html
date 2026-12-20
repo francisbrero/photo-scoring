@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Photo Scorer · Replay a travel test</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#172e29;--muted:#4b625d;--line:#d5ded8;--accent:#175940}
+body{margin:0 auto;padding:0 32px 60px;max-width:1080px;font:16px/1.53 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f8f8f4;color:var(--ink)}
+header,.path,.stat,.chart li{display:flex;align-items:center;gap:12px}
+header{height:74px;border-bottom:1px solid var(--line);justify-content:space-between}
+header b{font-size:18px}
+header span,small,p,footer{color:var(--muted)}
+h1{font:500 clamp(36px,5vw,56px)/1.07 Georgia,serif;letter-spacing:-.04em;margin:36px 0 15px}
+h2{font-size:20px;letter-spacing:-.025em;margin:14px 0 10px}
+p{margin:0 0 16px}
+strong{color:var(--ink)}
+.intro{max-width:730px;font-size:18px}
+.setup{display:grid;grid-template-columns:1fr 1.28fr 1fr;gap:14px;margin:26px 0}
+label{font-weight:600;display:block;font-size:14px}
+button,input,select{font:inherit;border:1px solid #b9c9c1;border-radius:8px;padding:10px 12px;color:inherit;background:white}
+button,select,summary{cursor:pointer}
+select,input{display:block;width:100%;margin-top:5px;font-weight:400;font-size:15px}
+select{height:45px}
+button{color:var(--accent);white-space:nowrap;font-size:14px;font-weight:600}
+button:hover,select:hover{border-color:var(--accent);background:#eff7f1}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #5b998b;outline-offset:3px}
+main{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:30px}
+article{min-width:0}
+.path{margin:8px 0 10px;gap:8px}
+.path input{margin:0;background:#fff;min-width:0;font:13px/1.7 ui-monospace,Menlo,monospace}
+.panel{padding:10px 23px 20px;background:#fff;border:1px solid var(--line);border-radius:16px}
+#counts{font-size:14px}
+#notice{min-height:24px;color:var(--accent);margin-bottom:0;font-size:14px}
+aside{padding:10px 20px 24px;border-radius:16px;background:#e6f0e9}
+.stat{gap:18px;margin:18px 0 20px}
+.stat b{font:34px/1.2 Georgia,serif;display:block}
+.stat small{display:block}
+.chart{padding:0;list-style:none;margin:0}
+.chart li{gap:10px;font-size:13px;line-height:24px}
+.chart span{width:88px}
+.chart b{min-width:36px;text-align:right;font-variant-numeric:tabular-nums}
+.chart div{display:grid;gap:3px;grid-template-columns:repeat(10,1fr);flex:1}
+.chart i{height:10px;background:#c9d9cf;border-radius:2px}
+.chart .hit{background:var(--accent)}
+.chart .low{background:#657e75}
+summary{font-weight:600}
+details{border-top:1px solid var(--line);padding-top:15px;margin-top:22px}
+code{display:block;font:13px/1.6 ui-monospace,Menlo,monospace;overflow-wrap:anywhere;white-space:pre-wrap;margin:12px 0}
+footer{padding:20px 0 0;font-size:14px}
+@media(max-width:770px){body{padding:0 18px 40px}main,.setup{grid-template-columns:1fr}.setup{gap:10px}main{gap:20px}.panel{padding:6px 16px 16px}header{font-size:13px}}
+</style>
+</head>
+<body>
+<header><b>Photo Scorer</b><span>Offline travel tests</span></header>
+<h1>Replay a travel test</h1>
+<p class="intro">Run the app on the original photos and check its shortlist against an independent AI edit. The target is <strong>nine of ten exact picks per trip</strong> in 30 reviews.</p>
+<div class="setup">
+<label>Test set<select id="group"></select></label>
+<label>Triage mode<select id="method">
+<option value="apple-siglip-qwen">Travel editor · SigLIP + Qwen</option>
+<option value="apple-siglip">Travel editor · SigLIP</option>
+<option value="apple">Apple Vision</option>
+</select></label>
+<label>Reference<select id="editor">
+<option value="AI picks">Original AI edit</option>
+<option value="Second edit">Second AI edit</option>
+<option value="Shuffled edit">Shuffled AI edit</option>
+</select></label>
+</div>
+<main>
+<article class="panel">
+<h2>1. Open Check my picks</h2>
+<p>In Photo Scorer, select <strong>Browse</strong>. In the Mac folder picker press ⇧⌘G, paste the first path and open that folder. Repeat with <strong>Choose keeper folder</strong> and the second path.</p>
+<label for="photos">Browse</label>
+<div class="path"><input readonly id="photos"><button data-copy="photos">Copy path</button></div>
+<label for="keepers">Choose keeper folder</label>
+<div class="path"><input readonly id="keepers"><button data-copy="keepers">Copy path</button></div>
+<p id="counts"></p>
+<h2>2. Set the same limits</h2>
+<p>Select <strong id="mode"></strong> and <strong>Top 30%</strong>. Turn on <strong>Rank each folder separately</strong>. Leave burst grouping off.</p>
+<p id="models"></p>
+<p>Start triage. Compare each folder’s hit count with the replay. A different reference should leave the ranking unchanged.</p>
+<p role="status" id="notice"></p>
+</article>
+<aside>
+<h2>Expected results</h2>
+<p id="context"></p>
+<div class="stat"><div><b id="hits"></b><small>Picks found</small></div><div><b id="passed"></b><small>Trips reaching nine</small></div></div>
+<ul class="chart" aria-label="Picks recovered by trip"></ul>
+</aside>
+</main>
+<details>
+<summary>Run the same test from the CLI</summary>
+<p>Use the project root after installing the local models. The command creates a new temporary output folder and prints its path.</p>
+<code id="command"></code><button data-copy="command">Copy command</button>
+</details>
+<footer>These are public test photos with previously recorded choices. Reruns measure reproducibility. Only trips 33–45 were new for the combined model. Keep the local copies and this page together.</footer>
+<script>
+const results=__RESULTS__
+const byId=id=>document.getElementById(id)
+const group=byId('group'), method=byId('method'), reference=byId('editor')
+const base=decodeURIComponent(new URL('.',location.href).pathname)
+const quote=value=>"'"+value.replaceAll("'","'\\''")+"'"
+const setText=(id,text)=>byId(id).textContent=text
+for(const key of Object.keys(results))group.add(new Option(key,key))
+function render(){
+  const rows=Object.entries(results[group.value])
+  const folder=base+group.value+'/'
+  byId('photos').value=folder+'Photos'
+  byId('keepers').value=folder+reference.value
+  for(const name of ['photos','keepers']){
+    const field=byId(name)
+    field.title=field.value
+    field.scrollLeft=field.scrollWidth
+  }
+  setText('mode',method.selectedOptions[0].textContent)
+  setText('notice','')
+  setText('models',method.value==='apple'?'Apple Vision runs on macOS 15 or later.':(method.value==='apple-siglip'?'Install SigLIP':'Install SigLIP and Qwen Vision')+' once on Apple silicon with macOS 15 or later. Saved reviews can also replay a complete run.')
+  setText('context',reference.selectedIndex===0?'The original ten choices were locked before ranking.':'A second editor selected ten photos independently'+(reference.selectedIndex===2?' after a shuffle.':' in the same display order.'))
+  const fmt=n=>n.toLocaleString('en-US')
+  setText('counts','Check for '+fmt(rows.length*100)+' distinct photos and '+fmt(rows.length*10)+' matched keepers.')
+  const list=document.querySelector('.chart')
+  list.replaceChildren()
+  let found=0,passed=0
+  for(const [key,edits] of rows){
+    const hits=edits[method.value][reference.value]
+    found+=hits
+    if(hits>=9)passed++
+    const li=document.createElement('li'),bar=document.createElement('div')
+    const name=document.createElement('span'),count=document.createElement('b')
+    name.textContent=key.replace('-',' ')
+    count.textContent=hits+'/10'
+    for(let i=0;i<10;i++){
+      const mark=document.createElement('i')
+      if(i<hits)mark.className=hits>=9?'hit':'low'
+      bar.append(mark)
+    }
+    li.append(name,bar,count)
+    list.append(li)
+  }
+  setText('hits',found+'/'+rows.length*10)
+  setText('passed',passed+'/'+rows.length)
+  setText('command','out=$(mktemp -d) && echo "$out" && \\\nuv run --offline --frozen '+(method.value==='apple'?'':'--extra siglip ')+'photo-score triage \\\n  -i '+quote(byId('photos').value)+' \\\n  --keepers '+quote(byId('keepers').value)+' \\\n  --backend '+method.value+' --top 30% --per-folder \\\n  -o "$out/shortlist" --test-summary "$out/summary.txt"')
+}
+for(const field of [group,method,reference])field.addEventListener('change',render)
+for(const button of document.querySelectorAll('button[data-copy]'))button.addEventListener('click',async()=>{
+  const field=byId(button.dataset.copy)
+  const value=field.value??field.textContent
+  try{
+    await navigator.clipboard.writeText(value)
+    setText('notice',field.tagName==='INPUT'?'Copied the folder path.':'Copied the command.')
+  }catch{
+    if(field.select){field.focus();field.select()}
+    else window.getSelection().selectAllChildren(field)
+    setText('notice','Press ⌘C to copy the selection.')
+  }
+})
+render()
+</script>
+</body>
+</html>

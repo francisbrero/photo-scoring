@@ -94,7 +94,12 @@ def run(
     visual: bool = False,
     gallery: Path | None = None,
     repeats: bool = False,
+    replay_folders: Path | None = None,
 ) -> dict:
+    if replay_folders is not None:
+        visual = repeats = True
+        if replay_folders.exists() or replay_folders.is_symlink():
+            raise FileExistsError("Choose a new folder for the private replay.")
     early = editor.inputs(test=True) | editor.load_trips(
         editor_albums.folders(audit=True)
     )
@@ -165,6 +170,10 @@ def run(
         }
         if follow_ups is not None:
             results[name]["repeats"] = summarize_repeats(ids, rows, edits, follow_ups)
+    if replay_folders is not None and follow_ups is not None:
+        from .replay_folders import write
+
+        write(replay_folders, groups, early | extra, edits, follow_ups, rankings)
     if gallery:
         # The newest trial opens first. Keep each label consistent with its
         # individual report, and number the original eight separately.
@@ -235,6 +244,13 @@ if __name__ == "__main__":
         type=Path,
         help="Write a private offline comparison to a new HTML file.",
     )
+    parser.add_argument(
+        "--replay-folders",
+        type=Path,
+        metavar="NEW_DIRECTORY",
+        help="Create separate input and keeper folders for the desktop app and CLI. "
+        "Includes all three edits of the 53 public test trips.",
+    )
     args = parser.parse_args()
     print(
         json.dumps(
@@ -243,6 +259,7 @@ if __name__ == "__main__":
                 visual=args.visual,
                 gallery=args.gallery,
                 repeats=args.repeats,
+                replay_folders=args.replay_folders,
             ),
             indent=2,
         )

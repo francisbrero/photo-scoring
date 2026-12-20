@@ -137,6 +137,8 @@ The 0.6.4 desktop build uses the same ranking as 0.6.3. If one model is already 
 
 The [53-trip replay](evals/selection/VISUAL.md#results-across-three-edits-of-each-trip) compares the same ranking with three independent AI edits per trip. At 30% review, SigLIP + Qwen recovered 444, 428 and 419 of 530 selections. The offline gallery lets you switch editors and inspect the 27 photos the app missed that all three chose. Only 13 trips were new for this ranking.
 
+To [rerun the public trips yourself](evals/selection/VISUAL.md#run-a-whole-test-set-in-photo-scorer), open the generated `build/recall-lab/editor/replays/START.html`. The guide supplies input and keeper paths for **Check my picks**, per-trip results and a matching CLI command. No manual edit is needed.
+
 ```sh
 uv run --frozen --extra siglip photo-score models download --siglip
 uv run --frozen --offline --extra siglip photo-score triage \

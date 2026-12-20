@@ -188,3 +188,20 @@ uv run --offline --frozen --extra siglip --extra curator --with scipy==1.17.1 py
 ```
 
 An independent count from the embedded gallery matched every table, including the review counts needed for 90%. The original gallery and the repeat comparison agreed on all 63,600 ranking positions across the twelve methods. We checked every editor, method and trip combination in an offline browser.
+
+## Run a whole test set in Photo Scorer
+
+The [53 public test trips](#replay-across-all-53-public-test-trips) can be replayed without marking photos. The export creates four batches with at most 1,600 photos each. Each batch contains a `Photos` folder and three independent keeper folders. These are private local copies. The extra space needed on this machine was about 484 MiB. Keep the originals and attribution records from the study.
+
+After preparing all the trips and local features, use a new destination.
+
+```sh
+uv run --offline --frozen --extra siglip --with scipy==1.17.1 python -m evals.selection.travel_regression \
+  --replay-folders build/recall-lab/editor/replays
+```
+
+1. Open `build/recall-lab/editor/replays/START.html` locally. Start with **Trips 33–45** and **Original AI edit**. Use **Check my picks** on the desktop, then **Browse** for `Photos`. Use **Choose keeper folder** for `AI picks`. The app should show 1,300 photos and 130 matched keepers.
+2. Select **Travel editor · SigLIP + Qwen**, **Top 30%** and **Rank each folder separately**. Leave **Show one per burst first** off. Check the preview for 13 limits of 30 each. Run triage. The initial result should find 106 of 130, with four trips meeting the threshold. Additional reviews count toward the budget.
+3. Keep the same input to try **Second edit** or **Shuffled edit**. The first ten choices per editor count. No alternatives enter the keeper folders. The guide updates the expected counts and includes an equivalent CLI command for each choice. These are historical replays. The new path and filenames do not create an independent test.
+
+We replayed all four batches with each reference using saved image analysis and separate empty test histories in the packaged 0.6.4 app and CLI. We checked all 5,300 photos, 1,590 keeper copies and 159 per-trip outcomes. The desktop order and the CLI’s selected files agreed with the 30 expected photos in all cases. Changing references left every shortlist unchanged.
