@@ -69,3 +69,36 @@ def test_agreement_corrects_swapped_sides_and_excludes_ties():
     for bad in ([], ["1L", "1R"], ["3R"], ["1A"], [""]):
         with pytest.raises(ValueError):
             stories.agreement(["1L"], bad)
+
+
+def test_published_story_votes_reproduce_the_two_batches():
+    from pathlib import Path
+    import json
+
+    rows = json.loads(Path(stories.__file__).with_name("story-votes.json").read_text())
+    result = stories.summarize(rows)
+    pilot = result["pilot"]
+    assert pilot["pairs"] == 480
+    assert (pilot["same_repetition"], pilot["same_grade"], pilot["same_decision"]) == (
+        450,
+        414,
+        380,
+    )
+    later = result["additional"]
+    assert (later["pairs"], later["same_repetition"], later["shared_flags"]) == (
+        5280,
+        4976,
+        3406,
+    )
+    assert (later["two_decisions"], later["same_decision"]) == (5269, 4355)
+    assert result["all"]["shared_flags"] == 3708
+    for field in result["all"]:
+        assert result["all"][field] == pilot[field] + later[field]
+        assert result["all"][field] == sum(
+            result[r][field] for r in ["visual", "subject", "disagreement", "random"]
+        )
+    with pytest.raises(ValueError):
+        stories.summarize({"u001": rows["u001"]})
+    rows["v192"][0][3] = rows["v192"][1][3]
+    with pytest.raises(ValueError):
+        stories.summarize(rows)

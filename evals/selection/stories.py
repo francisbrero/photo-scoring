@@ -96,3 +96,58 @@ def agreement(first: list[str], reversed_second: list[str]) -> dict[str, int]:
             result["two_decisions"] += 1
             result["same_decision"] += same
     return result
+
+
+def summarize(rows: dict[str, list]) -> dict[str, dict[str, int]]:
+    """Audit the training sample and count votes without any photos or models."""
+    from collections import Counter
+
+    keys = [
+        f"{label}{i + 1:03}" for label, n in (("u", 96), ("v", 192)) for i in range(n)
+    ]
+    if not isinstance(rows, dict) or set(rows) != set(keys):
+        raise ValueError("Expected the 288 training trips.")
+    groups = {
+        "pilot": [],
+        "additional": [],
+        "all": [],
+        "visual": [],
+        "subject": [],
+        "disagreement": [],
+        "random": [],
+    }
+    rules = {"v": "visual", "s": "subject", "d": "disagreement", "r": "random"}
+    for index, key in enumerate(keys):
+        left, right, labels, a, b = rows[key]
+        if (
+            len(left) != 20
+            or len(right) != 20
+            or len(a) != 40
+            or len(b) != 40
+            or Counter(labels) != Counter(v=8, s=6, d=3, r=3)
+        ):
+            raise ValueError(f"Incomplete pair votes on {key}.")
+        if (
+            any(type(i) is not int or not 1 <= i <= 100 for i in left + right)
+            or max(Counter(left + right).values()) > 2
+        ):
+            raise ValueError(f"Invalid frame numbers on {key}.")
+        seen = set()
+        for i, (one, two, rule) in enumerate(zip(left, right, labels, strict=True)):
+            pair = tuple(sorted((one, two)))
+            if one == two or pair in seen:
+                raise ValueError(f"Duplicated pair or frame on {key}.")
+            seen.add(pair)
+            for name in ("pilot" if index < 24 else "additional", "all", rules[rule]):
+                groups[name].append((a[2 * i : 2 * i + 2], b[2 * i : 2 * i + 2]))
+    return {
+        name: agreement(*zip(*votes, strict=True)) for name, votes in groups.items()
+    }
+
+
+if __name__ == "__main__":
+    import json
+    from pathlib import Path
+
+    source = Path(__file__).with_name("story-votes.json")
+    print(json.dumps(summarize(json.loads(source.read_text())), indent=2))

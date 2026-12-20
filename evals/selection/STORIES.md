@@ -53,3 +53,23 @@ Standardize each frame summary within its trip and divide by the square root of 
 On the 142 development trips take the ten unordered pairs from each of the three five-photo sets fixed above. For each distinct pair within a trip collect two independent grades. Reuse those two grades wherever the pair occurs. The graders will see no ranking, filenames, trip labels, full sets or method names. They will receive the pilot brief and the same preview sizes. Shuffle pairs across trips by sorting SHA-256 of `story-test/v1/{trip}/{i}/{j}/draw` for one-based unpadded frame numbers in increasing order. Swap sides when the corresponding digest ending in `/side` is below half the digest range. Reverse the sides in the second review. Shuffle the pages independently. Each page contains up to 20 pairs.
 
 Report the following for each reviewer and method. Count the number of repeated pairs among the 1,420 pairs, the number of trips with at least one repeated pair and the number with a near substitute. Also report the count of trips with a repeated pair identified by both reviewers. For paired differences in trips with a repeat, resample 142 whole trips with replacement 20,000 times, seed 20261221. Keep the two answers for each trip together. Use the mean number of such trips over the two reviewers as the primary repetition measure. These grades are for evaluation only and must never be used to fit the repetition model.
+
+## Results of the larger review · 21 December 2026
+
+On the **5,280 additional pairs**, the two reviewers agreed 4,976 times about repetition (94.24%) and 4,689 times on the exact grade (88.81%). Both flagged 3,406, giving 95.73% positive agreement. They picked the same photo on 4,355 of 5,269 pairs with two non-tie decisions (82.65%). There were eleven pairs with at least one tie, including three with two ties.
+
+Combining the pilot and the additional reviews gives the following 11,520 judgments. The last column excludes ties.
+
+| Sampling rule | Pairs | Both flag repetition | Agree on repetition | Same grade | Same choice |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Visual neighbors | 2,304 | 2,247 | 2,266 | 2,040 | 1,822 / 2,294 |
+| Subject neighbors | 1,728 | 1,345 | 1,531 | 1,436 | 1,428 / 1,727 |
+| Visual disagreement | 864 | 66 | 802 | 801 | 738 / 864 |
+| Random | 864 | 50 | 827 | 826 | 747 / 864 |
+| Total | 5,760 | 3,708 | 5,426 | 5,103 | 4,735 / 5,749 |
+
+The two editors agreed on the stronger photo in 1,187 of 1,521 pairs that both considered near substitutes and that neither called tied (78.04%). Pair order matters. Each trip in [the vote file](story-votes.json) stores the first reviewer’s left and right frame numbers, the first letter of each sampling rule in display order, and two strings of 20 grade and choice codes exactly as seen. The second reviewer saw the opposite sides. No answer key for a test trip is included.
+
+```sh
+uv run --offline --frozen python -m evals.selection.stories
+```
