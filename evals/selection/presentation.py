@@ -2,12 +2,11 @@
 
 import hashlib
 import json
-from pathlib import Path
 
 import numpy as np
 
-from . import editor, expansion, supplement
-from .repeatability import _check
+from . import editor, supplement
+from .repeatability import _check, development_edits
 
 
 def positions(salt: str) -> np.ndarray:
@@ -25,13 +24,9 @@ def ballots(*, extra_training: bool = False) -> tuple[np.ndarray, np.ndarray]:
         rows = supplement.choices()
         salts = list(rows)
     else:
-        repeats = json.loads(Path(__file__).with_name("editor-repeat.json").read_text())
         primary = editor.choices()
-        rows = {
-            k: {"primary": primary[k], "repeat": repeats[k]}
-            for k in primary
-            if k != "ams"
-        } | expansion.choices()
+        rows = development_edits()
+        del rows["ams"]
         salts = [
             f"{i:02}" if name in primary else name
             for i, name in enumerate(rows, start=2)

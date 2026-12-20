@@ -84,21 +84,29 @@ def development_shortlists(*, shuffled: bool = False) -> dict[str, list[int]]:
     return edits
 
 
-def development_comparison(*, shuffled: bool = False) -> dict:
-    """Compare a longer development edit with each original set of ten."""
+def development_edits() -> dict[str, dict[str, list[int]]]:
+    """Return both original edits for all 142 trips, including Amsterdam."""
     repeat = json.loads(
         Path(__file__).with_name("editor-repeat.json").read_text(encoding="utf-8")
     )
     targets = {
         key: {"primary": row, "repeat": repeat[key]}
         for key, row in editor.choices().items()
-        if key != "ams"
     } | expansion.choices()
+    for pair in targets.values():
+        for edit in pair.values():
+            _check(edit, 10)
+    return targets
+
+
+def development_comparison(*, shuffled: bool = False) -> dict:
+    """Compare a longer development edit with each original set of ten."""
+    targets = development_edits()
+    del targets["ams"]
     broad = development_shortlists(shuffled=shuffled)
     totals = {}
     for key, row in targets.items():
         for name, picks in row.items():
-            _check(picks, 10)
             metrics = totals.setdefault(name, Counter())
             for n in (5, 10, 30):
                 hits = len(set(broad[key][:n]).intersection(picks[:n]))

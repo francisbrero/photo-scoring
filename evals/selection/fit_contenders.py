@@ -16,7 +16,7 @@ from photo_score.storage.cache import Cache
 from . import editor, editor_albums, expansion, expansion_albums, supplement
 from .contenders import _COMPONENTS, Album, Model
 from .fit_editor import _steps, cached_album, coefficients
-from .repeatability import development_shortlists
+from .repeatability import development_edits, development_shortlists
 
 
 @dataclass
@@ -90,11 +90,7 @@ def development(
         )
     folds = supplement.VALIDATION_FOLDS | supplement.folds(added)
     trips = editor.load_trips(old | extra | expansion_albums.folders(root, added))
-    repeats = json.loads(Path(__file__).with_name("editor-repeat.json").read_text())
-    edits = {
-        key: {"primary": row, "repeat": repeats[key]}
-        for key, row in editor.choices().items()
-    } | expansion.choices()
+    edits = development_edits()
     longer = development_shortlists()
     second = development_shortlists(shuffled=True) if paired else longer.copy()
     if extra_training:

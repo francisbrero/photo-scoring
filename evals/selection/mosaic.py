@@ -5,20 +5,16 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from . import editor, expansion, supplement
-from .repeatability import _check
+from . import supplement
+from .repeatability import _check, development_edits
 
 PILOT = 32
 
 
 def references() -> dict[str, dict[str, list[int]]]:
     """Keep the original two ten-photo edits, even where editors disagreed."""
-    second = json.loads(Path(__file__).with_name("editor-repeat.json").read_text())
-    rows = {
-        key: {"primary": row, "repeat": second[key]}
-        for key, row in editor.choices().items()
-        if key != "ams"
-    } | expansion.choices()
+    rows = development_edits()
+    del rows["ams"]
     for key, edits in supplement.choices().items():
         rows[key] = {k: v[:10] for k, v in edits.items()}
     for pair in rows.values():
