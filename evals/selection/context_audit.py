@@ -53,7 +53,8 @@ def apply(order: list[int], changed: list[int]) -> list[int]:
     return [order[i - 1] for i in sorted(positions)]
 
 
-def audit(path: Path = CHANGES) -> dict:
+def load_changes(path: Path = CHANGES) -> tuple[dict, dict]:
+    """Keep the original order with the one-based changes it defines."""
     swaps = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(swaps, dict) or swaps.keys() != set(VARIANTS):
         raise ValueError(
@@ -62,12 +63,18 @@ def audit(path: Path = CHANGES) -> dict:
     rows = json.loads(gaps.ORDERS.read_text(encoding="utf-8"))
     if rows.keys() != supplement.VALIDATION_FOLDS.keys():
         raise ValueError("Expected the 142 development trips including the pilot.")
+    for entry in swaps.values():
+        if not isinstance(entry, dict) or entry.keys() - rows.keys():
+            raise ValueError("Unknown trip in membership changes.")
+    return rows, swaps
+
+
+def audit(path: Path = CHANGES) -> dict:
+    rows, swaps = load_changes(path)
     refs = development_edits()
     result = {}
     for name in VARIANTS:
         entry = swaps[name]
-        if not isinstance(entry, dict) or entry.keys() - rows.keys():
-            raise ValueError("Unknown trip in membership changes.")
         added = {k: apply(v, entry.get(k, [])) for k, v in rows.items()}
         comparison = completion.compare(rows, refs, added)
         folds = [0] * 5

@@ -40,6 +40,41 @@ def test_frozen_edit_study_uses_all_twelve_ballots_for_each_trip():
     }
 
 
+def test_context_changes_use_only_the_twelve_locked_top_tens():
+    result = reliability.context_review()
+    app = result["app"]
+    assert app["hits"] == 1524
+    assert app["unanimous"] == 47
+    for row in result.values():
+        assert row["edits"] == 192
+        assert row["hits"] == app["hits"] + row["gained"] - row["lost"]
+        assert 0 <= row["unanimous"] <= 54
+    assert result["condition"] == {
+        "changed": 49,
+        "edits": 192,
+        "hits": 1569,
+        "gained": 81,
+        "lost": 36,
+        "passed": 88,
+        "all_passed": 3,
+        "distinct": 247,
+        "unanimous": 49,
+    }
+    assert result["combined"]["hits"] == 1574
+    assert result["combined"]["passed"] == 83
+    assert result["combined"]["all_passed"] == 3
+
+
+def test_context_changes_reject_a_different_baseline(tmp_path):
+    orders = json.loads(reliability.ORDERS.read_text(encoding="utf-8"))
+    order = orders[reliability.sample()[0]]
+    order[29], order[30] = order[30], order[29]
+    changed = tmp_path / "different.json"
+    changed.write_text(json.dumps(orders), encoding="utf-8")
+    with pytest.raises(ValueError, match="different baseline"):
+        reliability.context_review(changed)
+
+
 def test_each_top_ten_is_withheld_and_extensions_get_no_votes():
     common = list(range(1, 10))
     extras = list(range(51, 71))

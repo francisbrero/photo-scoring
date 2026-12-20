@@ -44,13 +44,17 @@ def by_votes(votes: np.ndarray, app: list[int]) -> list[int]:
     return sorted(app, key=lambda i: -votes[i - 1])
 
 
-def compare(original: list[int], panel: list[list[int]], app: list[int]) -> dict:
-    _check(original, 10)
-    _check(app, 100)
+def _check_panel(panel: list[list[int]]) -> None:
     if len(panel) != 12:
         raise ValueError("Expected twelve independent edits.")
     for edit in panel:
         _check(edit, 30)
+
+
+def compare(original: list[int], panel: list[list[int]], app: list[int]) -> dict:
+    _check(original, 10)
+    _check(app, 100)
+    _check_panel(panel)
     picked = np.zeros((len(panel), 100), dtype=int)
     picked[np.arange(len(panel))[:, None], np.array(panel)[:, :10] - 1] = 1
     votes = picked.sum(axis=0)
@@ -91,13 +95,52 @@ def paired_gap(trips: dict) -> dict:
     }
 
 
-def run(orders: Path = ORDERS) -> dict:
+def study(orders: Path) -> tuple[dict, dict]:
     keys = sample()
-    original = expansion.choices()
     edits = json.loads(EDITS.read_text(encoding="utf-8"))
     ranks = json.loads(orders.read_text(encoding="utf-8"))
     if set(keys) != edits.keys() or not set(keys).issubset(ranks):
         raise ValueError("Expected all sixteen fixed study trips.")
+    return {key: edits[key] for key in keys}, ranks
+
+
+def context_review(orders: Path = ORDERS) -> dict:
+    """Check the same membership changes against edits excluded from all fits."""
+    from . import context_audit
+
+    rows, changes = context_audit.load_changes()
+    edits, ranks = study(orders)
+    result = {}
+    for key, panel in edits.items():
+        order = rows[key]
+        _check(ranks[key], 100)
+        before = set(ranks[key][:30])
+        if before != set(order[:30]):
+            raise ValueError(f"{key} has a different baseline shortlist.")
+        _check_panel(panel)
+        targets = [set(edit[:10]) for edit in panel]
+        for name, swaps in {"app": {}, **changes}.items():
+            after = set(order[:15] + context_audit.apply(order, swaps.get(key, [])))
+            hits = [len(after & target) for target in targets]
+            counts = result.setdefault(name, Counter())
+            counts.update(
+                changed=len(after - before),
+                edits=len(targets),
+                hits=sum(hits),
+                gained=sum(len((after - before) & target) for target in targets),
+                lost=sum(len((before - after) & target) for target in targets),
+                passed=sum(n >= 9 for n in hits),
+                all_passed=int(min(hits) >= 9),
+                distinct=len(after & set.union(*targets)),
+                unanimous=len(after & set.intersection(*targets)),
+            )
+    return result
+
+
+def run(orders: Path = ORDERS) -> dict:
+    original = expansion.choices()
+    edits, ranks = study(orders)
+    keys = list(edits)
     trips = {
         key: compare(original[key]["primary"], edits[key], ranks[key]) for key in keys
     }
@@ -135,10 +178,7 @@ def gallery(destination: Path, orders: Path = ORDERS) -> None:
         ids = sorted(p.image_id for p in frames)
         _check(ranks[key], 100)
         panel = panels[key]
-        if len(panel) != 12:
-            raise ValueError("Expected twelve independent edits.")
-        for edit in panel:
-            _check(edit, 30)
+        _check_panel(panel)
         choices = [editor.reference(ids, edit[:10]) for edit in panel]
         item = editor_gallery.album(
             key,
@@ -161,11 +201,17 @@ def gallery(destination: Path, orders: Path = ORDERS) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--orders", type=Path, default=ORDERS)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--context",
+        action="store_true",
+        help="Replay changes to the last fifteen slots against the twelve edits.",
+    )
+    mode.add_argument(
         "--gallery", type=Path, help="Embed local previews in a new HTML file."
     )
     args = parser.parse_args()
-    result = run(args.orders)
+    result = context_review(args.orders) if args.context else run(args.orders)
     if args.gallery:
         gallery(args.gallery, args.orders)
     print(json.dumps(result, indent=2))

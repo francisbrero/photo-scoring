@@ -55,6 +55,21 @@ Across the 1,600 photos, twelve editors unanimously chose 54 frames. The app fou
 | x032 | 23 | 16 | 75 | 0 | 115 | 11 |
 | x107 | 21 | 14 | 88 | 0 | 118 | 12 |
 
+### Do new shortlists hold up across editors?
+
+We replayed the [changes to slots 16–30](CONTEXT.md) against all twelve locked edits on each of the same sixteen trips. None of the twelve edits entered a fit. The app here uses the earlier withheld rankings. We verified that the first thirty photos were the same set as in the study of replacements before applying any changes.
+
+| Last 15 slots | Changed out of 480 | Matches gained / lost | Matches / 1,920 | Edits with 9+ / 192 | Trips with 9+ on all 12 / 16 | Unanimous photos found / 54 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| App | 0 | 0 / 0 | 1,524 | 69 | 2 | 47 |
+| Condition on the first 15 | 49 | 81 / 36 | 1,569 | 88 | 3 | 49 |
+| Sequential and album predictions with three extra models | 45 | 80 / 30 | 1,574 | 83 | 3 | 49 |
+| Two album models with a smaller similarity penalty | 52 | 92 / 23 | 1,593 | 92 | 3 | 50 |
+
+One new frame can recover up to twelve matches. We count a match only when the editor chose that exact frame in the first ten. The last row had the most matches of the variants we tried on these edits. It still missed four unanimous choices, and fewer than half of the edits reached nine. These are repeated measurements on familiar development albums. Choosing the best result here can overstate performance on new trips.
+
+Run `uv run --offline --frozen --with scipy==1.17.1 python -m evals.selection.reliability --context` to check every variant. The replay uses the fixed membership changes and needs no photos or model files.
+
 ## Reproduce
 
 The [192 edits](reliability-edits.json) and [16 rankings](reliability-orders.json) contain only one-based photo numbers. Run the first command for the counts without any images or model weights. The last two commands regenerate the five withheld folds from the [local development features](VISUAL.md#how-it-works) and repeat the comparison. The orders file must be new.
