@@ -37,3 +37,37 @@ The [replay](support.py) uses the [actual order of positions 16–30](coverage-d
 ```sh
 uv run --offline --frozen python -m evals.selection.support
 ```
+
+## Do separate estimates help the shortlist?
+
+No. In 75 fits across five held-out folds, the best change to the set of 30 **lost ten matches** against the two development edits. It also left eight fewer edits at nine. Blending all four thresholds with the released estimates tied the [experimental opening](ALTERNATIVES.md#results-on-development-trips) at five and lost four at ten. Neither change qualified.
+
+At five and ten the control uses that experimental opening within the original 30. At 30 the control uses the released order and each alternative retains its first fifteen. These are separate comparisons. The first 142 trips give 1,420 choices at five and 2,840 at ten and thirty. The final two columns use the 288 other training trips with 2,880 and 5,760 choices respectively. Each prediction excludes the entire trip's fold.
+
+| Trial | In 5 | Editors at 5 | In 10 | In 30 | Editors at 30 | Edits at nine | Trips twice | Other trips in 5 | Other trips in 30 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Released networks | 678 | 342 + 336 | 1,431 | 2,410 | 1,216 + 1,194 | 155 | 53 | 1,309 | 4,879 |
+| Vote fractions | 659 | 337 + 322 | 1,425 | 2,388 | 1,199 + 1,189 | 143 | 48 | 1,320 | 4,875 |
+| Vote fractions + control | 673 | 342 + 331 | 1,429 | 2,394 | 1,207 + 1,187 | 146 | 51 | 1,314 | 4,874 |
+| At least one | 654 | 332 + 322 | 1,423 | 2,395 | 1,207 + 1,188 | 141 | 45 | 1,293 | 4,869 |
+| At least one + control | 667 | 338 + 329 | 1,424 | 2,400 | 1,209 + 1,191 | 147 | 49 | 1,302 | 4,884 |
+| At least two | 647 | 326 + 321 | 1,420 | 2,383 | 1,198 + 1,185 | 144 | 48 | 1,308 | 4,891 |
+| At least two + control | 662 | 333 + 329 | 1,421 | 2,390 | 1,205 + 1,185 | 147 | 51 | 1,314 | 4,886 |
+| All four thresholds | 663 | 334 + 329 | 1,423 | 2,390 | 1,203 + 1,187 | 141 | 47 | 1,309 | 4,876 |
+| All four thresholds + control | 678 | 343 + 335 | 1,427 | 2,399 | 1,208 + 1,191 | 147 | 49 | 1,308 | 4,878 |
+
+| Log loss at ten | 142 development trips | 288 other training trips |
+| --- | ---: | ---: |
+| Released networks | 0.236506 | 0.231853 |
+| Vote fractions | 0.233041 | 0.229249 |
+| All four thresholds | 0.237168 | 0.233843 |
+
+For these losses we averaged the three predicted probabilities for each photo before computing log loss. The [earlier comparison](VOTES.md) averaged log odds. Here the direct fraction reduced loss by 0.003465 on the development trips. Resampling paired trips 20,000 times with seed 20261220 gave a 95% interval of −0.005316 to −0.001617 for the change. The four thresholds changed it by +0.000662 (−0.001751 to +0.003141). Lower loss on individual photographs did not yield better recall.
+
+A frame cannot have a higher probability of three votes than of two. We checked all three consecutive pairs of thresholds after averaging seeds. At least one estimate broke this ordering for 4,199 of 14,200 photographs at five and 4,718 at ten. On the other 28,800 photographs the corresponding counts were 8,297 and 9,353. Separate fits do not guarantee consistent probabilities.
+
+Check all eight pairs of [proposed orders](support-orders.json) without the images or weights.
+
+```sh
+uv run --offline --frozen python -m evals.selection.validation_screen --paired evals/selection/support-orders.json
+```
