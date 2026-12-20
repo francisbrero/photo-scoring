@@ -93,6 +93,40 @@ def compare(candidate: dict[str, list[int]]) -> dict:
     }
 
 
+def compare_orders(orders: dict) -> dict:
+    """Test a new opening and a replacement second fifteen independently."""
+    original = reference_order()
+    if not isinstance(orders, dict) or orders.keys() != original.keys():
+        raise ValueError("Expected exactly the 142 development trips.")
+    short, full = {}, {}
+    for key, pair in orders.items():
+        if not isinstance(pair, list) or len(pair) != 2:
+            raise ValueError("Expected an opening and a second fifteen per trip.")
+        first, last = pair
+        repeatability._check(first, 10)
+        repeatability._check(last, 15)
+        control = original[key]
+        if not set(first).issubset(control):
+            raise ValueError(f"Opening changed the 30-photo set on {key}.")
+        short[key] = first + [i for i in control if i not in first]
+        full[key] = control[:15] + last
+    return {
+        "opening": compare(short),
+        "coverage": compare(full),
+    }
+
+
+def compare_experiments(runs: dict) -> dict:
+    """Compare two independent decisions for each named development run."""
+    if (
+        not isinstance(runs, dict)
+        or not runs
+        or not all(isinstance(key, str) and key.strip() for key in runs)
+    ):
+        raise ValueError("Expected a mapping of experiment names to rankings.")
+    return {key: compare_orders(orders) for key, orders in runs.items()}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -102,8 +136,17 @@ if __name__ == "__main__":
         help="JSON with 30 one-based photo numbers per development trip. "
         "Without a file, check the released reference counts.",
     )
-    path = parser.parse_args().candidate
+    parser.add_argument(
+        "--paired",
+        action="store_true",
+        help="Read named opening and coverage comparisons from a single file.",
+    )
+    args = parser.parse_args()
+    path = args.candidate
+    if args.paired and path is None:
+        parser.error("--paired requires a file with named experiments.")
     ranking = (
         json.loads(path.read_text(encoding="utf-8")) if path else reference_order()
     )
-    print(json.dumps(compare(ranking), indent=2))
+    summarize = compare_experiments if args.paired else compare
+    print(json.dumps(summarize(ranking), indent=2))

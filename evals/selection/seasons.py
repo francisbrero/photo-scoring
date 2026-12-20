@@ -16,6 +16,7 @@ from . import (
     supplement,
     visual_audit,
 )
+from .validation_screen import compare_orders as compare_orders
 
 COUNTS = {"h": 112, "y": 112}
 FITS = ("half_year", "both", "refit")
@@ -97,31 +98,6 @@ def additional_edits(ranking: dict[str, list[int]]) -> dict[str, int]:
             unanimous=len(selected & set.intersection(*picks)),
         )
     return dict(counts)
-
-
-def compare_orders(orders: dict) -> dict:
-    """Test a new opening and a replacement second fifteen independently."""
-    from . import repeatability, validation_screen
-
-    original = validation_screen.reference_order()
-    if not isinstance(orders, dict) or orders.keys() != original.keys():
-        raise ValueError("Expected exactly the 142 development trips.")
-    short, full = {}, {}
-    for key, pair in orders.items():
-        if not isinstance(pair, list) or len(pair) != 2:
-            raise ValueError("Expected an opening and a second fifteen per trip.")
-        first, last = pair
-        repeatability._check(first, 10)
-        repeatability._check(last, 15)
-        control = original[key]
-        if not set(first).issubset(control):
-            raise ValueError(f"Opening changed the 30-photo set on {key}.")
-        short[key] = first + [i for i in control if i not in first]
-        full[key] = control[:15] + last
-    return {
-        "opening": validation_screen.compare(short),
-        "coverage": validation_screen.compare(full),
-    }
 
 
 def rankings() -> dict:

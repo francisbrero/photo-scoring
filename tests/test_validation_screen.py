@@ -75,3 +75,36 @@ def test_missing_trip_duplicate_photo_and_unexpected_test_trip_fail():
     candidate["ams"][-1] = original[0]
     with pytest.raises(ValueError, match="30 distinct"):
         validation_screen.compare(candidate)
+
+
+def test_detail_comparisons_read_the_opening_and_coverage_separately():
+    path = Path(validation_screen.__file__).with_name("detail-orders.json")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    report = validation_screen.compare_experiments(data)
+    expected = {
+        "linear": (669, 1425, 1214, 1198, 155, 55),
+        "whole": (668, 1431, 1217, 1196, 156, 53),
+        "grid": (667, 1431, 1215, 1195, 153, 53),
+    }
+    assert report.keys() == expected.keys()
+    for name, run in report.items():
+        opening = run["opening"]["budgets"]
+        full = run["coverage"]["budgets"]
+        assert opening["30"]["slots_replaced"] == 0
+        assert full["10"]["slots_replaced"] == 0
+        assert (
+            opening["5"]["hits"],
+            opening["10"]["hits"],
+            full["30"]["by_editor"]["primary"],
+            full["30"]["by_editor"]["repeat"],
+            full["30"]["edits_at_nine"],
+            full["30"]["trips_both_at_nine"],
+        ) == expected[name]
+        assert not run["opening"]["passes_short_screen"]
+        assert not run["coverage"]["passes_full_screen"]
+
+
+@pytest.mark.parametrize("runs", [None, [], {}, {" ": {}}, {1: {}}])
+def test_named_comparisons_require_nonempty_names(runs):
+    with pytest.raises(ValueError, match="experiment names"):
+        validation_screen.compare_experiments(runs)
