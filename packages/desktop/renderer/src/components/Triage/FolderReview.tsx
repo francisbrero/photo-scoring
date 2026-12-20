@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import type { TriageResults } from '../../services/sidecar';
-import { folderLabel, keeperVerdict, previewState } from './target';
+import { folderLabel, keeperVerdict, percent, previewState } from './target';
 
 interface Props {
   results: TriageResults;
@@ -14,20 +14,73 @@ interface Props {
 
 export function FolderReview({ results, current, open, seen, loaded, failed, actions }: Props) {
   const { folders, primary_ranking: testing, exploratory } = results;
+  const list = useRef<HTMLDivElement>(null);
   if (!folders?.length) return null;
   const initial = new Set(results.selected_photos.map((p) => p.image_id));
+  const rows = folders.map(({ name, image_ids, keeper_report: report }, index) => {
+    const included = image_ids.filter((id) => initial.has(id)).length;
+    const spent = included + image_ids.filter((id) => seen.has(id)).length;
+    const over = 10 * spent > 3 * image_ids.length;
+    const previews = previewState(included, loaded.has(index), failed.has(index));
+    return { name, total: image_ids.length, report, spent, over, previews };
+  });
+  const first = rows[0].report;
+  // Keep the per-folder verdicts separate, especially when labels are missing.
+  const comparable =
+    rows.length > 1 &&
+    !!first?.keeper_count &&
+    rows.every(
+      ({ total, report }) => total === rows[0].total && report?.keeper_count === first.keeper_count,
+    );
+  const hits = rows.reduce((sum, { report }) => sum + (report?.hits ?? 0), 0);
+  const keepers = (first?.keeper_count ?? 0) * rows.length;
+  const within = rows.filter(({ report, over }) => report?.passed && !over).length;
+  const ready = rows.filter(({ previews }) => previews === 'ready').length;
+  const gaps = rows.flatMap(({ report }, i) =>
+    report && report.hits < report.needed_hits ? [i] : [],
+  );
+  const next = gaps.find((i) => i > current) ?? gaps[0];
   return (
     <section aria-label="Folder results" className="mb-5">
       <div className="flex items-center justify-between gap-3 mb-2">
         <h3 className="font-medium">Review by folder</h3>
         {actions}
       </div>
-      <div className="max-h-48 overflow-y-auto rounded-lg border border-gray-700 divide-y divide-gray-700 bg-gray-900">
-        {folders.map(({ name, image_ids, keeper_report: report }, index) => {
-          const included = image_ids.filter((id) => initial.has(id)).length;
-          const spent = included + image_ids.filter((id) => seen.has(id)).length;
-          const over = 10 * spent > 3 * image_ids.length;
-          const previews = previewState(included, loaded.has(index), failed.has(index));
+      {comparable && (
+        <div
+          role="group"
+          aria-label="All folders"
+          className="flex items-center justify-between flex-wrap gap-2 mb-3 text-sm tabular-nums"
+        >
+          <div>
+            <p className="font-medium">
+              {exploratory && 'Exploratory · '}
+              {within} of {rows.length} folders reached 90% recall within budget
+            </p>
+            <p className="text-gray-300 mt-1 text-xs">
+              Initial matches · {hits} of {keepers} ({percent(hits / keepers)} overall)
+              {' · '}Previews loaded in {ready} of {rows.length} folders
+            </p>
+          </div>
+          {next != null && next !== current && (
+            <button
+              type="button"
+              className="text-violet-300 hover:underline"
+              onClick={() => {
+                open(next);
+                list.current?.children[next]?.scrollIntoView({ block: 'nearest' });
+              }}
+            >
+              Next folder below 90%
+            </button>
+          )}
+        </div>
+      )}
+      <div
+        ref={list}
+        className="max-h-48 overflow-y-auto rounded-lg border border-gray-700 divide-y divide-gray-700 bg-gray-900"
+      >
+        {rows.map(({ name, total, report, spent, over, previews }, index) => {
           const status = report
             ? keeperVerdict(report, spent, previews, exploratory)
             : testing
@@ -57,7 +110,7 @@ export function FolderReview({ results, current, open, seen, loaded, failed, act
                   </span>
                 )}
                 <span className={over ? 'text-amber-200' : 'text-gray-400'}>
-                  {spent} of {image_ids.length} to review
+                  {spent} of {total} to review
                 </span>
               </span>
               <span

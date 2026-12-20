@@ -15,6 +15,16 @@ class SummaryGroup(BaseModel):
     report: KeeperReport
 
 
+def folder_matches(reports: list[KeeperReport]) -> str | None:
+    """Compare like-sized tests without pooling away an unmeasured folder."""
+    sizes = {(r.total_input, r.keeper_count) for r in reports}
+    if len(reports) < 2 or len(sizes) != 1 or not reports[0].keeper_count:
+        return None
+    hits = sum(r.hits for r in reports)
+    picks = sum(r.keeper_count for r in reports)
+    return f"Initial matches  {hits}/{picks} ({keeper_percent(hits / picks)} overall)."
+
+
 def _verdict(
     report: KeeperReport, spent: int, previews: str, issue: TestIssue | None
 ) -> str:
@@ -83,10 +93,14 @@ def keeper_summary(
         lines.append(
             "Folder numbers follow the order shown. Each limit applies separately."
         )
+    met = 0
+    header = len(lines)
     for index, scope in enumerate(reports):
         report = scope.report
         extra = sum(key in extras for key in scope.eligible) if extras else 0
         spent = report.reviewed + extra
+        if report.passed and spent <= report.budget:
+            met += 1
         if loaded is None:
             previews = "unchecked"
         elif not report.reviewed:
@@ -120,4 +134,11 @@ def keeper_summary(
                     f"Equal-size overlap  {report.same_size_hits}/{report.keeper_count} "
                     f"in the top {report.keeper_count}."
                 )
+    if per_folder:
+        totals = folder_matches([scope.report for scope in reports])
+        if totals:
+            lines.insert(
+                header,
+                f"By count  {met}/{len(reports)} folders at 90% recall or above within budget. {totals}",
+            )
     return "\n".join(lines) + "\n"

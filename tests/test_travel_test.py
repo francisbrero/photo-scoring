@@ -112,13 +112,21 @@ def test_cli_budgets_are_local_and_edits_do_not_change_the_ranking(batch, tmp_pa
     selections = []
     for edit, hits in [("primary", 10), ("shuffled", 0)]:
         out = tmp_path / edit
-        result = invoke(batch, out, edit, "--backend", "apple")
+        summary = tmp_path / f"{edit}.txt"
+        result = invoke(
+            batch, out, edit, "--backend", "apple", "--test-summary", str(summary)
+        )
         assert result.exit_code == 0, (result.exception, result.output)
         assert "Separate budgets for 2 folders" in result.output
         assert result.output.count(f"Keeper recall: {hits}/10 ") == 2
+        totals = f"Initial matches  {2 * hits}/20 ({hits * 10}.0% overall)."
+        assert totals in result.output and totals in summary.read_text()
         if edit == "primary":
+            assert "By count  2/2 folders" in summary.read_text()
             assert "Folders meeting both targets: 2/2" in result.output
         else:
+            assert "By count  0/2 folders" in summary.read_text()
+            assert "Exploratory" in summary.read_text()
             assert "Folders meeting both targets:" not in result.output
             assert result.output.count("90% recall within 30% review: exploratory") == 2
         files = {f.resolve() for f in out.rglob("*") if f.is_symlink()}

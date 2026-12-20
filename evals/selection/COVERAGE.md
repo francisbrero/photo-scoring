@@ -108,6 +108,8 @@ Choose **Check my picks → Load sample trips → First AI edit**. Check **Trave
 
 We checked 1,500 originals and 450 copies by content. With saved measurements, the packaged Mac app showed every expected file in order and the CLI exported exactly the same files across 1,350 review slots. All 45 trip counts and the CLI ranks of the ninth choices matched. The first edit found 126/150 in 30 slots per trip, with 8 of 15 trips reaching nine. The second and shuffled edits each found 131, with 10 and 9 trips reaching nine respectively. Repeating this test checks the software. These trips remain excluded from fitting and model selection.
 
+In 0.6.10, the counts above the folders separate the overall match rate from the number of folders that reach 90% within budget. The first trip scored 9/10. Use **Next folder below 90%** to inspect the seven shortfalls. We verified all seven jumps, all 1,350 previews and all three exported CLI summaries against the same references. A synthetic pair of trips scoring 10/10 and 8/10 checks that a 90% average cannot make the second trip pass.
+
 ## Replaying all 91 trips
 
 The [earlier 76 trips](OPENING.md#replaying-76-trips) and the [15 new ones](#fresh-result--20-december-2026) give 9,100 photos from 91 public albums. Only the last 15 were fresh for version 0.6.7. This replay measures the same four rankings on all 91 using the original ten picks for each album. It cannot replace a new trial.

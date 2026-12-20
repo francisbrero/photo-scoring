@@ -85,6 +85,7 @@ test('folder budgets, checked photos and extra reviews stay separate across a re
     await button(expected[0][1]).click();
     await day(2).click();
     await expect(day(2)).toContainText('Target met');
+    await expect(folders.getByRole('group', { name: 'All folders' })).toHaveCount(0);
     await expect(report).toContainText('at most 2 photos');
     await expect(dialog.getByText('Beyond the shortlist')).toHaveCount(0);
     await button(expected[1][1]).click();

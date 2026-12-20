@@ -19,9 +19,42 @@ from photo_score.triage.collections import (
     rank_collections,
     trial_hash,
 )
+from photo_score.triage.keepers import evaluate_keepers
 from photo_score.triage.local import unique_photos
 from photo_score.triage.reference import collection_id
 from photo_score.triage.selection import keeper_ratings, rank_photos
+from photo_score.triage.summary import SummaryGroup, folder_matches, keeper_summary
+
+
+def test_equal_folders_show_counts_separately_from_cost_and_previews():
+    def group(name, hits, size=100):
+        order = [f"{name}-{i}" for i in range(size)]
+        picks = order[:hits] + order[30 : 40 - hits]
+        return SummaryGroup(
+            target=30,
+            eligible=order[30:],
+            report=evaluate_keepers(order, picks, order, reviewed=30),
+        )
+
+    tests = [group("first", 10), group("second", 8)]
+    for extra, folders in [(set(), 1), ({"first-31"}, 0)]:
+        body = keeper_summary(
+            tests,
+            mode="apple-scenes",
+            criteria="keepers",
+            per_folder=True,
+            grouped=False,
+            blind=False,
+            issue=None,
+            extras=extra,
+            loaded=set(),
+        )
+        assert f"By count  {folders}/2 folders" in body
+        assert "Initial matches  18/20 (90.0% overall)." in body
+        assert "Target met" not in body
+        assert "Folder 2  Below 90% recall" in body
+        assert ("Folder 1  Over 30% budget" in body) == bool(extra)
+    assert folder_matches([tests[0].report, group("third", 10, 106).report]) is None
 
 
 def _photos(parent: Path, index: int, n: int):
@@ -80,6 +113,7 @@ def test_pooled_ninety_percent_cannot_hide_a_missed_shoot(shoots, tmp_path):
     assert "Keeper recall: 9/9 (100.0%) in 9/30" in run.output
     assert "Keeper recall: 0/1 (0.0%) in 3/10" in run.output
     assert "Folders meeting both targets: 1/3. Unmeasured: 1." in run.output
+    assert "Initial matches" not in run.output
     assert "Keeper recall: 9/10" not in run.output
     text = snapshot.read_text()
     assert "Folder 1  Unmeasured" in text

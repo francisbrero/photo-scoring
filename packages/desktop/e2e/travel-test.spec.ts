@@ -38,8 +38,10 @@ test('load a travel edit and run independent 30% tests without personal labels',
       }
       files.sort((a, b) => a.hash.localeCompare(b.hash));
       for (const [i, { name }] of files.entries()) {
-        if (i < 10 || i >= 90) {
-          const answers = i < 10 ? 'AI picks' : 'Shuffled edit';
+        // 18/20 overall still leaves one folder below the goal.
+        const primary = n === 1 ? i < 10 : i < 8 || i === 45 || i === 46;
+        if (primary || i >= 90) {
+          const answers = primary ? 'AI picks' : 'Shuffled edit';
           await fs.copyFile(path.join(folder, name), path.join(root, answers, name));
         }
       }
@@ -72,9 +74,16 @@ test('load a travel edit and run independent 30% tests without personal labels',
     const trip = (n: number) => results.getByRole('button', { name: new RegExp('^Trip ' + n) });
     await expect(trip(1)).toContainText('Target met', { timeout: 30000 });
     await expect(trip(2)).toContainText('30 of 100 to review');
-    await trip(2).click();
-    await expect(trip(2)).toContainText('Target met');
-    await expect(modal.getByRole('region', { name: 'Keeper test' })).toContainText('10 of 10');
+    const all = results.getByRole('group', { name: 'All folders' });
+    await expect(all).toContainText('1 of 2 folders reached 90% recall within budget');
+    await expect(all).toContainText('18 of 20 (90% overall)');
+    await expect(all).toContainText('Previews loaded in 1 of 2');
+    await all.getByRole('button', { name: 'Next folder below 90%' }).click();
+    await expect(trip(2)).toHaveAttribute('aria-pressed', 'true');
+    await expect(trip(2)).toContainText('Below 90% recall');
+    await expect(modal.getByRole('region', { name: 'Keeper test' })).toContainText('8 of 10');
+    await expect(all).toContainText('Previews loaded in 2 of 2');
+    await expect(all).toContainText('1 of 2 folders reached 90% recall within budget');
     expect(errors).toEqual([]);
   } finally {
     await app.close();

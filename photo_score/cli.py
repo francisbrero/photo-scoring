@@ -1099,11 +1099,17 @@ def triage(
             if report.passed and report.reviewed + extra <= report.budget:
                 met += 1
             _print_keeper_report(report, scope.records, issue, extra)
-        if per_folder and not issue:
-            unknown = sum(report.passed is None for _, report in reports)
-            typer.echo(
-                f"Folders meeting both targets: {met}/{len(reports)}. Unmeasured: {unknown}."
-            )
+        if per_folder:
+            from photo_score.triage.summary import folder_matches
+
+            if not issue:
+                unknown = sum(report.passed is None for _, report in reports)
+                typer.echo(
+                    f"Folders meeting both targets: {met}/{len(reports)}. Unmeasured: {unknown}."
+                )
+            totals = folder_matches([report for _, report in reports])
+            if totals:
+                typer.echo(totals)
         if test_summary is not None:
             from photo_score.triage.summary import SummaryGroup, keeper_summary
 
