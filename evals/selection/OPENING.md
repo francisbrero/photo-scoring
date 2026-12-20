@@ -1,5 +1,7 @@
 # Does the five-photo edit work as a set?
 
+Version **0.6.5** includes the short edit in **Travel editor · SigLIP + Qwen**. The [new trial](#new-trips--20-december-2026) recovered 184 of 230 independent AI choices in 30% of each collection. Only seven of 23 collections reached the goal. The changes at five and ten were small.
+
 ## Development result · 20 December 2026
 
 A new candidate cleared the [short-edit criteria](SHORTLIST.md#study-plan--20-december-2026). It changes only the order of the first fifteen pictures. **It cannot improve the main recall result at thirty.** On the two original edits of 142 development trips, it gained 30 matches at five and 32 at ten. The first five contain 21 pairs with similarity above 0.80 against 33 originally. All 21 pairs were already present in the original five.
@@ -114,6 +116,26 @@ Each arrow runs from 0.6.4 to the new order. The five column measures the five s
 | 66 | 2→2 | 5→5 | 8 | 40 | 2→3 | 6→6 | 9 | 3→2 | 5→5 | 10 |
 | 67 | 3→2 | 6→6 | 9 | 30 | 2→2 | 4→4 | 8 | 2→2 | 5→5 | 9 |
 | 68 | 1→1 | 3→4 | 8 | 46 | 1→1 | 3→3 | 7 | 2→1 | 4→4 | 7 |
+
+### Running the short edit in Photo Scorer
+
+Both interfaces use the [same coefficients](../../photo_score/triage/_opening.npz) and [ranking code](../../photo_score/triage/opening.py). No additional image analysis or download is required. With grouping off, take the existing combined ranking, reorder only the first 15% rounded down and leave the rest in place. Skip this step if fewer than two photos qualify. This leaves folders of up to 13 unchanged. Use the stronger repetition penalty through the first 5% rounded down, with a minimum of one position. These size rules extend a test of 100-photo trips to other folder sizes. Results on those other sizes can differ.
+
+We checked 50,600 positions against the independent research implementation on the 430 development and 76 test trips. We also checked 336 links to earlier photos from the same burst. From decoded features in memory, median ranking time was 37 ms per 100 photos on an M4 Mac. This excludes file discovery, decoding and model inference.
+
+The packaged Mac app and CLI each ran the two batches against the three references with separate histories and saved image analysis. We checked all 2,070 review positions against the recorded trial, including the files behind the CLI links. Both returned 184, 179 and 179 hits respectively. For 0.6.4 we checked the 690 primary positions independently.
+
+### Replaying 76 trips
+
+The following is retrospective. It combines the [previous 53 trips](VISUAL.md#results-across-three-edits-of-each-trip) with the latest 23, using 0.6.5 throughout. Only the 23 new trips were unseen when we froze this version.
+
+| Independent reference | Strongest five in five | Ten in ten | Ten in thirty | Reached nine | Reviews for 90% pooled | Reviews for nine on every trip |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Primary | 178/380 | 370/760 | 628/760 | 30/76 | 41 | 83 |
+| Same layout | 173/380 | 359/760 | 607/760 | 26/76 | 44 | 75 |
+| Shuffled layout | 165/380 | 356/760 | 598/760 | 24/76 | 45 | 69 |
+
+Nine trips reached nine on all three references. Of 372 frames all three editors chose, 335 appeared in the first 30. For the primary choices with only one other vote it was 175/215. For those with neither other vote it was 118/173. Every primary choice counts equally.
 
 ### Reproduce this trial
 

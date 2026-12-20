@@ -322,6 +322,40 @@ def test_visual_comparison_uses_the_locked_13_trips_and_equal_review_budgets():
     )
 
 
+def test_opening_comparison_preserves_the_same_photos_from_fifteen_onward():
+    from evals.selection.opening_audit import BASELINE, CANDIDATE, CONTROL, manifest
+
+    trips = json.loads((report.HERE / "opening-results.json").read_text())
+    html = report.render({})
+    assert "__OPENING__" not in html
+    embedded = html.split("data.opening = ", 1)[1].split(";\n", 1)[0]
+    assert json.loads(embedded) == trips
+    assert list(trips) == list(manifest()) == [f"z{n:03}" for n in range(46, 69)]
+    _check_study(
+        trips,
+        {
+            CANDIDATE: (111, 184, 7, 830),
+            BASELINE: (107, 184, 7, 830),
+            CONTROL: (104, 173, 7, 909),
+        },
+    )
+    for label, top, any_pick in [
+        (CANDIDATE, 49, 66),
+        (BASELINE, 48, 65),
+        (CONTROL, 41, 57),
+    ]:
+        rows = [r["plain"][label] for r in trips.values()]
+        assert sum(r["five_best_in_five"] for r in rows) == top
+        assert sum(r["hits"][0] for r in rows) == any_pick
+    for trip in trips.values():
+        assert set(trip) == {"total", "picks", "plain", "grouped", "shared", "union"}
+        for mode in ("plain", "grouped"):
+            shared = trip["shared"][mode][BASELINE][CANDIDATE]
+            assert shared["reviewed"][2:] == list(range(15, 101, 5))
+            for label in (CANDIDATE, BASELINE):
+                assert shared["hits"][2:] == trip[mode][label]["hits"][2:]
+
+
 def _check_study(trips, totals):
     for row in trips.values():
         assert (row["total"], row["picks"]) == (100, 10)

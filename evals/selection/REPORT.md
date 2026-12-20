@@ -4,9 +4,9 @@ For short travel edits, see the [separate comparison of Travel highlights and Ap
 
 Use **Selection benchmarks** on the desktop welcome screen to see **how many keepers a ranking recovers at a fixed review budget**. The report also runs as a standalone HTML file in a browser. Both versions work entirely offline, including on machines without Python or any of the models.
 
-Choose **AI travel edits** for the [latest 13 trips](VISUAL.md#fresh-result--20-december-2026). SigLIP + Qwen found 106 of 130 AI picks at 30%, with four trips meeting the per-trip goal. The [saved travel curves](visual-results.json) also let you compare SigLIP alone and Apple Vision. The photographer studies below use separate references.
+Choose **AI travel edits** for the [latest 23 trips](OPENING.md#new-trips--20-december-2026). SigLIP + Qwen found 184 of 230 AI picks at 30%, with seven trips meeting the per-trip goal. The [saved travel curves](opening-results.json) also let you compare 0.6.4 and SigLIP alone. Use **Collection** for the [previous 13 trips](VISUAL.md#fresh-result--20-december-2026), which include Apple Vision. The photographer studies below use separate references.
 
-The recall curve always uses the same ten reference photos per trip. At a 5% budget, the latest model found **39 of 130** across the 13 trips. The separate five-slot comparison uses only the editor’s five strongest photos per trip. There the app found **33 of 65**. At ten slots the two edits shared **65 of 130**. All three comparisons require exact frames.
+The recall curve always uses the same ten reference photos per trip. At a 5% budget, the latest model found **66 of 230** across the 23 trips. The separate five-slot comparison uses only the editor’s five strongest photos per trip. There the app found **49 of 115**. At ten slots the two edits shared **111 of 230**. All three comparisons require exact frames.
 
 To regenerate the standalone file from the [saved aggregate counts](results.json), run this command from the repository root.
 

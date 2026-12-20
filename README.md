@@ -4,7 +4,7 @@ Turn a folder of photos into a shortlist. Review the strongest frames, inspect s
 
 **Testing a shoot for the first time?** In the [desktop app](packages/desktop/README.md#check-a-shortlist-against-your-picks), choose **Check my picks** before scoring the folder. Supply exact copies of your keepers or mark them blind. A 30% shortlist missed many of the photographers’ choices on our [public tests](evals/selection/REPORT.md#four-new-shoots). Keep the originals and use **Create shortlist** for a first pass.
 
-To test the app without making your own picks, open **Selection benchmarks → AI travel edits**. On [13 new trips](evals/selection/VISUAL.md#fresh-result--20-december-2026), Travel editor · SigLIP + Qwen in 0.6.3 found **106 of 130** independent AI choices in the first 30 of 100 photos per trip. Four trips reached the goal of nine exact matches. With ten slots per side, the two lists shared 65 of 130 photos. SigLIP alone found 104 in 30 slots and 61 in ten. Keep the originals.
+To test the app without making your own picks, open **Selection benchmarks → AI travel edits**. On [23 new trips](evals/selection/OPENING.md#new-trips--20-december-2026), Travel editor · SigLIP + Qwen in 0.6.5 found **184 of 230** independent AI picks in the first 30 of 100 photos per trip. Seven trips reached the goal of nine exact matches. With five slots per side the two lists shared 49 of 115 photos. With ten they shared 111 of 230. The 30% shortlist still misses too many keepers for automatic culling.
 
 ## Start in your browser
 
@@ -133,11 +133,11 @@ Install [AestheticSigLIP](https://huggingface.co/somepago/AestheticSigLIP) once 
 
 **Travel editor · SigLIP + Qwen** adds [Qwen Vision](https://huggingface.co/Qwen/Qwen3-VL-Embedding-2B) as a second image encoder. The extra 1.78 GB download is independent of the Qwen model used for written critiques. In Triage, set up both models once, leave burst grouping off and choose **30%**. The app runs each pass locally. Both travel edits can reuse saved analysis even after you remove the models.
 
-The 0.6.4 desktop build uses the same ranking as 0.6.3. If one model is already installed and the other model has complete saved reviews, **Start Triage** fills any gaps with the installed model. Choose **Use saved reviews** or add `--saved-only` to an offline keeper ranking or `--backend local` to skip new model runs entirely. A missing review stops that request and leaves the saved work intact.
+Version 0.6.5 reorders the first 15% of the combined edit using the existing saved analysis. It gives repeated scenes a larger penalty in the first 5%. With grouping off, 0.6.4 and 0.6.5 include exactly the same pictures from 15% up. If one model is already installed and the other has complete saved reviews, **Start Triage** fills any gaps with the installed model. Choose **Use saved reviews** or add `--saved-only` to an offline keeper ranking or `--backend local` to skip new model runs entirely. A missing review stops that request and leaves the saved work intact.
 
-The [53-trip replay](evals/selection/VISUAL.md#results-across-three-edits-of-each-trip) compares the same ranking with three independent AI edits per trip. At 30% review, SigLIP + Qwen recovered 444, 428 and 419 of 530 selections. The offline gallery lets you switch editors and inspect the 27 photos the app missed that all three chose. Only 13 trips were new for this ranking.
+The [53-trip replay](evals/selection/VISUAL.md#results-across-three-edits-of-each-trip) compares the 0.6.3 ranking with three independent AI edits per trip. At 30% review, SigLIP + Qwen recovered 444, 428 and 419 of 530 selections. The offline gallery lets you switch editors and inspect the 27 photos the app missed that all three chose. Only 13 trips were new for that ranking.
 
-To [rerun the public trips yourself](evals/selection/VISUAL.md#run-a-whole-test-set-in-photo-scorer), open the generated `build/recall-lab/editor/replays/START.html`. The guide supplies input and keeper paths for **Check my picks**, per-trip results and a matching CLI command. No manual edit is needed.
+To [rerun the 23 new trips](evals/selection/OPENING.md#reproduce-this-trial), generate the two test batches with `--replay-folders build/recall-lab/editor/opening-replay` and open `START.html` inside that folder. The guide supplies input and keeper paths for **Check my picks**, per-trip results and a matching CLI command. No manual edit is needed. The [earlier tests](evals/selection/VISUAL.md#run-a-whole-test-set-in-photo-scorer) have a separate guide.
 
 ```sh
 uv run --frozen --extra siglip photo-score models download --siglip

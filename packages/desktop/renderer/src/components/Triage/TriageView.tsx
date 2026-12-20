@@ -1004,11 +1004,12 @@ export function TriageView({
                 {combined && (
                   <details className="-mt-3 text-gray-300">
                     <summary className="cursor-pointer text-violet-300">
-                      How it compared with SigLIP on 13 trips
+                      How it did on 23 trips
                     </summary>
                     <p className="mt-2 leading-5">
-                      The top 30% included 106 of 130 exact AI picks (81.5%). It found at least
-                      9 of 10 on 4 of 13 trips. The gain over SigLIP was small and uncertain.
+                      With grouping off, the first 30% included 184 of 230 independent AI
+                      picks (80%). Seven trips reached 9 of 10. SigLIP alone found 173.
+                      At 5%, the app and editor shared 49 of their 115 strongest picks.
                     </p>
                   </details>
                 )}

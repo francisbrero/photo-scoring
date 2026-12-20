@@ -4,6 +4,11 @@ Work directly with folders, review a shortlist and copy full-resolution original
 
 With a [local Mac package](#local-apple-silicon-package), open `packages/release/Photo Scorer.app`. For a first pass, choose [Create shortlist](#triage-a-folder). For a test, choose [Check my picks](#check-a-shortlist-against-your-picks) **before** scoring. On macOS 15+ you can try Apple Vision at 30% with no model download. Keep the rest of the shoot. [Public tests](../../evals/selection/REPORT.md) show that every ranking can miss important frames.
 
+## Changes in 0.6.5
+
+- **Travel editor · SigLIP + Qwen** now reorders the first 15% of a folder with at least 14 photos. It favors different scenes in the first 5%. With grouping off, 0.6.4 and 0.6.5 show exactly the same set from 15% up. No new model download is needed.
+- **Selection benchmarks → AI travel edits** opens on 23 new trips. Compare exact agreement at five and ten beside the recall curve for any review budget. Earlier tests remain available under **Collection**.
+
 ## Changes in 0.6.4
 
 - The 0.6.3 ranking and test albums are unchanged. **Selection benchmarks → AI travel edits** now shows two short edits alongside the 30% result. The five-slot comparison uses each editor’s five strongest picks. The recall curve counts all ten reference picks at every budget.
@@ -107,7 +112,7 @@ Choose a row in **Review by folder** to inspect that shortlist. Open every folde
 
 ### Check a shortlist against your picks
 
-Open **Selection benchmarks → AI travel edits** for the [13 latest blind AI edits](../../evals/selection/VISUAL.md#fresh-result--20-december-2026). **SigLIP + Qwen** found 106 of 130 choices in the first 30 of 100 photos per trip. Four trips reached 90%. With ten slots it matched 65 of 130. Switch **Ranking** to compare the SigLIP-only method and Apple Vision on the same trips. **Collection** also contains the earlier studies, including [16 trips scored with 0.6.2](../../evals/selection/CONTENDERS.md#fresh-result--19-december-2026). The counts ship with the app and require no model download.
+Open **Selection benchmarks → AI travel edits** for the [23 latest blind AI edits](../../evals/selection/OPENING.md#new-trips--20-december-2026). **SigLIP + Qwen** found 184 of 230 choices in the first 30 of 100 photos per trip. Seven trips reached 90%. With ten slots it matched 111 of 230. Switch **Ranking** to compare 0.6.4 and SigLIP alone on the same trips. **Collection** also contains the earlier studies, including [13 trips scored with 0.6.3](../../evals/selection/VISUAL.md#fresh-result--20-december-2026). The counts ship with the app and require no model download.
 
 The [automated benchmark](../../docs/plans/keeper-recall.md) compares the app with an independent AI editor. You can also measure agreement with your own choices. Run this optional check before looking at the app’s suggestions. Click **Check my picks** next to **Triage** in the top right, on the welcome screen or in your library. The test starts with the open folder. Use **Browse** to select a different collection. The two ways to provide your picks appear directly below the folder.
 

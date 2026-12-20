@@ -20,6 +20,7 @@ function selectionReport(): Plugin {
       .replace('__RESERVE__', () => read('reserve-results.json').trim().replaceAll('<', '\\u003c'))
       .replace('__CONTENDERS__', () => read('contender-results.json').trim().replaceAll('<', '\\u003c'))
       .replace('__VISUAL__', () => read('visual-results.json').trim().replaceAll('<', '\\u003c'))
+      .replace('__OPENING__', () => read('opening-results.json').trim().replaceAll('<', '\\u003c'))
       .replace('__BENCHMARK__', () =>
         JSON.stringify(JSON.parse(read('results.json'))).replaceAll('<', '\\u003c'),
       );

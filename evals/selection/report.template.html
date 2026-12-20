@@ -55,7 +55,13 @@
     .dual { display:grid; grid-template-columns:1fr 1.05fr; gap:17px }
     .scroll { overflow:auto; margin:13px -9px 0; padding:0 1px 3px }
     table { text-align:right; width:100%; font-size:14px; border-collapse:collapse; white-space:nowrap }
-    #collections th { white-space:normal }
+    #collections th, .travel th button { white-space:normal; text-align:left }
+    .panel:has(.travel) { align-self:start }
+    @media (min-width:1101px) {
+      .travel td span { width:36px }
+      .travel td { padding-inline:6px }
+    }
+    @media (max-width:1100px) { .travel td span { display:none } }
     th,td { padding:10px 9px; border-top:1px solid #e6e9e5 }
     thead th { font-size:12px; color:var(--muted); font-weight:500; border:0; padding-top:3px }
     th:first-child { text-align:left }
@@ -135,6 +141,7 @@
       .legend { font-size:12px; gap:9px }
       #plot g,#personalPlot g { font-size:17px }
       td span { display:none }
+      .travel td b { min-width:0 }
       td,th { font-size:13px; padding:9px 6px }
       #context { font-size:14px }
       .range { padding-right:0 }
@@ -143,8 +150,7 @@
       th,td { padding:9px 4px }
       thead th { font-size:11px }
       select { font-size:14px }
-      #scope { width:100% }
-      #scope select { width:100% }
+      #published .controls label:has(select), #published .controls select { width:100% }
     }
     @media (max-width:365px) {
       th,td { padding:8px 3px; font-size:12px }
@@ -260,8 +266,8 @@
             <p id="reviewed"></p>
             <p id="precision"></p>
             <span class="verdict" id="verdict"></span>
-            <p id="equalPicks" class="hint" hidden></p>
             <p id="fivePicks" class="hint" hidden></p>
+            <p id="equalPicks" class="hint" hidden></p>
           </div>
           <div class="range">
             <label class="row" for="budget">Review budget per collection <output id="budgetLabel" for="budget"></output></label>
@@ -279,9 +285,10 @@
       <section class="panel">
         <h2>Compare rankings</h2>
         <p class="hint">Choose a row to inspect that method at the same budget.</p>
+        <p class="hint" id="shortEdits" hidden></p>
         <div class="scroll">
           <table aria-label="Compare rankings">
-            <thead><tr><th>Method</th><th>Found</th><th>Recall</th></tr></thead>
+            <thead><tr><th>Method</th><th id="fiveLabel" hidden>Top 5</th><th id="tenLabel" hidden>Top 10</th><th>Found</th><th>Recall</th></tr></thead>
             <tbody id="rankings"></tbody>
           </table>
         </div>
@@ -331,7 +338,7 @@
       <p>The OS and processor architecture can affect the ranking. The Vision revision includes the macOS version and processor architecture. <span id="versions"></span></p>
       <p>The grouping option tries to detect near-duplicates from the pictures. It can miss similar frames or put different scenes together. It has no access to the published scene IDs. Combining lists counts each distinct photo once and can exceed the review budget. Only individual rankings qualify for the goal.</p>
       <p>These are public examples. To measure your own results, choose Check my picks in Photo Scorer and complete a blind review before seeing suggestions. A full blind pass is a separate evaluation cost. This report contains only summary counts and works offline.</p>
-      <p>Each trip has 100 photos. The assistant chose ten from numbered previews before seeing any rankings. The latest 13 albums compare the combined editor trained on 237 trips with the SigLIP editor trained on 141 trips. Both use Apple Vision. Earlier studies tested other versions on separate trips. These counts work offline without any model downloads.</p>
+      <p>Each trip has 100 photos. The assistant chose ten from numbered previews before seeing any rankings and put the five strongest first. Only the original picks count. The latest 23 trips compare Travel editor · SigLIP + Qwen in 0.6.5 and 0.6.4 with Travel editor · SigLIP in 0.6.2. With grouping off, the two combined versions show the same set of photos at every budget from 15% up. Earlier studies tested other versions on separate trips.</p>
       <p>The independent AI editor saw every public photo on numbered grids for two sets of four projects. The first is a subset of Photographer picks. The second is under New shoots. It had no access to the project descriptions, photographers, app ratings or choices. It supplied a fixed 30% shortlist per project. The photographers’ submissions define recall. The editor’s choices are a separate comparison.</p>
     </details>
     </div>
@@ -343,22 +350,26 @@
     data.reserve = __RESERVE__;
     data.contenders = __CONTENDERS__;
     data.visual = __VISUAL__;
-    const releases = { visual: '0.6.3', contenders: '0.6.2', reserve: '0.6.1' };
+    data.opening = __OPENING__;
+    const releases = { opening: '0.6.5', visual: '0.6.3', contenders: '0.6.2', reserve: '0.6.1' };
     const travelSets = Object.keys(releases);
+    const methodTitle = name => name==='SigLIP + Qwen · Opening' ? 'SigLIP + Qwen · '+releases.opening : name;
     const studies = {
       shoots:'First four shoots', landscapes:'Two landscape projects',
       assignments:'First brief test', confirmation:'Second brief test', neighbors:'Independent AI review'
     };
     data.projects=Object.assign({},...Object.keys(studies).map(key=>data[key]));
     const info = {
-      visual: ['The assistant picked ten photos per album before scoring. Travel editor · SigLIP + Qwen in 0.6.3 adds a second image model. The test allows 30 photos, with grouping off.',
-        'At 30%, SigLIP + Qwen found two more picks than SigLIP alone. Both reached nine on four of 13 trips. Each won three trips and tied seven. Your own choices may differ.'],
-      contenders: ['Second pass is Travel editor · SigLIP in 0.6.2. The assistant chose ten photos per trip before scoring. The test uses 30% with grouping off.',
-        'At 30%, the second pass found two more picks than 0.6.1. Seven of the 16 trips reached nine matches. This measures agreement with an AI editor. Your own choices may differ.'],
-      reserve: ['The AI editor chose ten photos per trip before seeing scores. Expanded training is Travel editor · SigLIP in 0.6.1. The test uses 30% with grouping off.',
+      opening: ['The assistant chose ten of 100 photos per trip before seeing the rankings. Travel editor · SigLIP + Qwen in 0.6.5 reorders only the first 15 photos from 0.6.4.',
+        'Each trip needs nine exact matches in the first 30 photos. A similar frame earns no credit. Your own choices may differ.'],
+      visual: ['Earlier study · Travel editor · SigLIP + Qwen in 0.6.3 added a second image model. The assistant picked ten photos per trip before seeing the rankings.',
+        'These trips compare the original two-model editor with SigLIP in 0.6.2. Both used Apple Vision.'],
+      contenders: ['Earlier study · Second pass is Travel editor · SigLIP in 0.6.2. The assistant chose ten photos per trip before seeing the rankings.',
+        'This measures agreement with an AI editor. Your own choices may differ.'],
+      reserve: ['Earlier study · Expanded training is Travel editor · SigLIP in 0.6.1. The assistant chose ten photos per trip before seeing the rankings.',
         'Each trip needs nine exact matches. A close alternative uses a slot and earns no credit.'],
-      travel: ['This earlier study used Travel editor · SigLIP in 0.6.0 with grouping off at 30%. An AI editor chose ten photos per trip before seeing the rankings.',
-        'At 30%, SigLIP found nine of ten on both original trips and 46 of 60 across six more. Only three of the eight trips reached the goal. The reference reflects one AI editor’s taste.'],
+      travel: ['Earlier study · This test used Travel editor · SigLIP in 0.6.0. The assistant chose ten photos per trip before seeing the rankings.',
+        'The original trips and the six follow-up trips each have their own review budget. The reference reflects one AI editor’s taste.'],
       projects: ['Fourteen photographers submitted 153 photos from 16 published shoots. Every shoot has its own review budget.',
         'Each test uses the full set of published candidates. Photographers may have kept additional frames for themselves. These counts summarize five studies with different assignments.'],
       shoots: ['Four published assignments by three photographers. Each choice matches the exact frame submitted for the project.',
@@ -407,7 +418,7 @@
       if(methods.length===available.length && methods.every((v,i)=>v===available[i]))return;
       methods=available;
       for(const select of [el('method'),el('other')]){
-        select.replaceChildren(...methods.map(name=>new Option(name,name)));
+        select.replaceChildren(...methods.map(name=>new Option(methodTitle(name),name)));
       }
       el('other').value=travelSets.includes(study)?methods[1]:travel?'Apple Vision':'Quick · Portfolio';
       el('other').dataset.first=methods[0];
@@ -421,6 +432,8 @@
       el('published').hidden=personal;
       document.querySelectorAll('nav button').forEach(button=>button.setAttribute('aria-pressed',button.dataset.set===cohort));
       if(personal)return;
+      el('rankings').classList.toggle('travel',key==='travel');
+      for(const id of ['fiveLabel','tenLabel','shortEdits','fivePicks'])el(id).hidden=key!=='travel';
       const names=Object.keys(data[key]);
       el('scope').hidden=names.length<2;
       const options = [new Option(`All ${names.length} collections`,'')];
@@ -433,18 +446,27 @@
           options.push(group);
         }
       }else if(key==='travel'){
-        options[0].text='Earlier study · All 8 trips';
-        options.unshift(...travelSets.map(id=>{
-          const group=document.createElement('optgroup');
+        // Keep all five study summaries above the long list of individual trips.
+        const latest=document.createElement('optgroup'), earlier=document.createElement('optgroup');
+        latest.label='Latest study';
+        earlier.label='Earlier studies';
+        const original=options.pop();
+        original.text='0.6.0 · All 8 trips';
+        options.push(latest,earlier);
+        for(const id of travelSets){
           const names=Object.keys(data[id]);
-          group.label=id===travelSets[0]?'Latest comparison':'Earlier comparison';
-          group.append(new Option(`${releases[id]} · Trips ${Number(names[0].slice(1))}–${Number(names.at(-1).slice(1))}`,id),
-            ...names.map(name=>new Option(title(name),name)));
-          return group;
-        }));
+          const label=`${releases[id]} · Trips ${Number(names[0].slice(1))}–${Number(names.at(-1).slice(1))}`;
+          const summary=id===travelSets[0]?latest:earlier;
+          summary.append(new Option(label,id));
+          const group=document.createElement('optgroup');
+          group.label=`${releases[id]} · ${names.length} trips`;
+          group.append(...names.map(name=>new Option(title(name),name)));
+          options.push(group);
+        }
+        earlier.append(original);
         for(const [id,label,followup] of [['original','Original test',false],['audit','New contributors',true]]){
           const group=document.createElement('optgroup');
-          group.label=label;
+          group.label='Earlier study · '+label;
           group.append(new Option(label+' · All',id),
             ...names.filter(name=>name.startsWith('audit-')===followup).map(name=>new Option(title(name),name)));
           options.push(group);
@@ -510,6 +532,7 @@
       other.dataset.first=first;
       for(const option of other.options)option.disabled=option.value===first;
       const second=other.value;
+      const firstTitle=methodTitle(first), secondTitle=methodTitle(second);
       const [a,b]=[first,second].sort();
       let common=0, shared=0, one=0, two=0, reviews=0, wins=0, losses=0;
       for(const [,r] of rows){
@@ -525,16 +548,16 @@
         if(left.hits[index]>right.hits[index])wins++;
         if(left.hits[index]<right.hits[index])losses++;
       }
-      text('pairLabel',`Compare ${first} at ${(index+1)*5}% with`);
+      text('pairLabel',`Compare ${firstTitle} at ${(index+1)*5}% with`);
       text('pairCommon',common);
       text('pairNeither',picks-common-one-two);
-      text('firstLabel',`${first} only`);
-      text('secondLabel',`${second} only`);
+      text('firstLabel',`${firstTitle} only`);
+      text('secondLabel',`${secondTitle} only`);
       text('firstOnly',one);
       text('secondOnly',two);
       text('pairCost',`The lists share ${shared.toLocaleString()} photos. Reviewing both would show ${reviews.toLocaleString()} of ${count.toLocaleString()} (${pct(reviews/count)}).`);
       el('pairWins').hidden=rows.length===1;
-      text('pairWins',`${first} found more picks in ${wins} collections, fewer in ${losses} and the same number in ${rows.length-wins-losses}.`);
+      text('pairWins',`${firstTitle} found more picks in ${wins} collections, fewer in ${losses} and the same number in ${rows.length-wins-losses}.`);
     }
 
     function render(){
@@ -569,15 +592,16 @@
         +(outside?` Reaching 90%${rows.length>1?' in every collection':''} requires at least ${outside} more ${outside===1?'pick':'picks'} from outside these lists.`:''));
       const hits = (r,m=current,n=i) => n ? r[method][m].hits[n-1] : 0;
       const total = (m=current,n=i) => sum(rows,([,r])=>hits(r,m,n));
+      const bestFive = m => sum(rows,([,r])=>r[method][m].five_best_in_five);
+      const top = 5*rows.length;
       el('equalPicks').hidden=cohort!=='travel'||budget===10;
-      el('fivePicks').hidden=cohort!=='travel';
       if(cohort==='travel'){
         const shared=total(current,2);
-        const five=sum(rows,([,r])=>r[method][current].five_best_in_five);
-        const top=5*rows.length;
-        text('equalPicks',`With ten slots per trip, the two edits share ${shared} of ${picks} photos (${pct(shared/picks)}).`);
+        const five=bestFive(current);
+        text('shortEdits',`Top 5 and Top 10 compare each ranking with the assistant’s first five and ten picks. Found and Recall use the ${budget}% budget.`);
+        text('equalPicks',`The first ten match ${shared} of ${picks} picks (${pct(shared/picks)}).`);
         text('fivePicks',(budget===5?'The chart counts any of the editor’s ten picks. ':'')+
-          `Comparing the strongest five from each edit, ${five} of ${top} photos match (${pct(five/top)}).`);
+          `The first five match ${five} of ${top} favorites (${pct(five/top)}).`);
       }
       const wins = rows.filter(([,r])=>hits(r)*10>=9*r.picks && 10*slots(r)<=3*r.total).length;
       const missed = picks-total();
@@ -599,9 +623,10 @@
       chart(steps.map(n=>total(current,n)/picks),expected.map(k=>k/picks),i);
       el('rankings').innerHTML=methods.map((name,index)=>{
         const ratio=total(name)/picks;
-        return `<tr class="${name===current?'current':''}"><th scope="row"><button data-method="${index}" aria-pressed="${name===current}"></button></th><td>${total(name)}/${picks}</td><td><span><i style="width:${ratio*100}%"></i></span><b>${pct(ratio)}</b></td></tr>`;
+        const short=cohort==='travel'?`<td>${bestFive(name)}/${top}</td><td>${total(name,2)}/${picks}</td>`:'';
+        return `<tr class="${name===current?'current':''}"><th scope="row"><button data-method="${index}" aria-pressed="${name===current}"></button></th>${short}<td>${total(name)}/${picks}</td><td><span><i style="width:${ratio*100}%"></i></span><b>${pct(ratio)}</b></td></tr>`;
       }).join('');
-      el('rankings').querySelectorAll('button').forEach((button,k)=>{button.textContent=methods[k];});
+      el('rankings').querySelectorAll('button').forEach((button,k)=>{button.textContent=methodTitle(methods[k]);});
       text('breakdown',multiple?'Each collection':chosen?title(chosen):'One pooled collection');
       const unreachable=rows.some(([,r])=>r[method][current].needed==null);
       const needed=sum(rows,([,r])=>r[method][current].needed);

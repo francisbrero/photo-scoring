@@ -4,6 +4,8 @@
 
 Recover **at least nine of the assistant’s ten independent picks in the first 30 of 100 photographs on each unseen trip**. This gives us a test we can run without waiting for the owner to make an edit. The [blind travel benchmark](../../evals/selection/EDITOR.md) records the brief, assumptions, splits and results. Freeze a single offline method for desktop and CLI before opening new test trips. Count the exact frames, including a separate check at five photos for a short edit.
 
+The [0.6.5 comparison](../../evals/selection/OPENING.md#new-trips--20-december-2026) recovered **184/230** at 30%, with seven of 23 new trips reaching the goal. The app shared 49/115 strongest picks at five and 111/230 choices at ten. Reordering the first 15 changed neither the membership of the first 30 nor the main result. Ten misses were unanimous selections across all three independent edits.
+
 The [0.6.3 comparison](../../evals/selection/VISUAL.md#fresh-result--20-december-2026) recovered **106/130** in 30 slots, with four of thirteen new trips reaching the goal. The previous version found 104 and also passed four. At ten slots the app shared 65/130 choices with the assistant. At five it shared 33/65. The two-photo difference is uncertain. Both models remain optional downloads.
 
 The [0.6.2 second pass](../../evals/selection/CONTENDERS.md#fresh-result--19-december-2026) recovered **128/160** in 30 slots, with seven of 16 new trips reaching the goal. On those trips 0.6.1 found 126/160 and Apple Vision found 70/160. At ten slots the app shared 74/160 choices with the assistant. At five it shared 36/80. This leaves an important gap at each review budget.
@@ -13,6 +15,13 @@ The [expanded editor](../../evals/selection/EDITOR-EXPANSION.md#held-out-result-
 The earlier [frozen SigLIP test](../../evals/selection/EDITOR.md) reached 9/10 in 30 on both original trips. The [six new contributors](../../evals/selection/EDITOR-AUDIT.md) brought the overall result to 64/80 and only three trips reached the goal. The app shared 37 of the editor’s 80 exact choices at ten slots and 14 of the strongest 40 at five slots. The earlier study keeps its 0.6.0 ranking. Use fresh collections to assess future changes.
 
 The earlier studies below measure agreement with photographers. Keep their results separate. A successful match to an AI editor would still leave personal preference unmeasured.
+
+## What remains after 0.6.5
+
+1. Improve the actual selection of 30. A [replay of all 76 trips](../../evals/selection/OPENING.md#replaying-76-trips) still needs 41 reviews per 100 to reach 90% in aggregate. The primary metric remains each trip’s result at 30. A different near-duplicate, a consensus list or a larger budget cannot count as success.
+2. Keep the original five development folds, exact choices and the two-point screen [below](#what-remains-after-063). For the new opening require at least 657 matches at five and 1,419 at ten. Check both the count of similar pairs and whether independent reviewers see the same story twice. Exclude all **76** test trips, their regions, Amsterdam and all personal photographs from fitting and tuning. Keep the extra 288 trips on the training side, excluding each validation region in full.
+3. Focus on the 15 choices after the opening. Compare a model that can evaluate the story of each image in the context of other photos with the current ranking. Measure what it adds and displaces in each held-out fold. Keep a single budget-independent ranking and preserve the opening when testing isolated changes to the second fifteen.
+4. Require the same implementation in the offline CLI and desktop app. Freeze the model and sampling rules before opening more test trips. Keep the 15 unused reserve regions for this test.
 
 ## What remains after 0.6.3
 

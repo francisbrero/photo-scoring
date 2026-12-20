@@ -343,6 +343,10 @@ test('desktop opens a folder, scores locally and shows the full review', async (
       await expect(qwen).toContainText('1.78 GB');
       await expect(triage.getByRole('button', { name: 'Start Triage' })).toBeDisabled();
       await expect(triage.getByRole('button', { name: 'Download Local AI' })).toHaveCount(0);
+      const results = triage.getByText('How it did on 23 trips');
+      await results.click();
+      await expect(triage.getByText(/184 of 230 independent AI/)).toContainText('49 of their 115');
+      await results.click();
       await window.screenshot({ path: info.outputPath('travel-models.png'), scale: 'css' });
       await triage.getByRole('button', { name: 'Use saved reviews' }).click();
       await expect(triage.getByRole('alert')).toContainText('Some saved reviews are missing');
@@ -527,13 +531,60 @@ test('desktop opens a folder, scores locally and shows the full review', async (
   }
 });
 
-test('AI travel edits compare two releases and keep the original studies separate', async () => {
+test('AI travel edits compare the opening photos and keep earlier studies separate', async () => {
   const app = await launchDesktop(test.info());
   try {
     const window = await app.firstWindow();
     await window.getByRole('button', { name: 'Selection benchmarks' }).click({ timeout: 30000 });
     const report = window.frameLocator('iframe[title="Selection results"]');
-    await expect(report.locator('#album')).toHaveValue('visual');
+    await expect(report.locator('#album')).toHaveValue('opening');
+    await expect(report.locator('#album option:checked')).toHaveText('0.6.5 · Trips 46–68');
+    await expect(report.locator('#album optgroup[label="Earlier studies"] option')).toHaveText([
+      '0.6.3 · Trips 33–45', '0.6.2 · Trips 17–32', '0.6.1 · Trips 1–16', '0.6.0 · All 8 trips',
+    ]);
+    await expect(report.locator('#method option:checked')).toHaveText('SigLIP + Qwen · 0.6.5');
+    await expect(report.locator('#other')).toHaveValue('SigLIP + Qwen · 0.6.4');
+    await expect(report.locator('#group')).not.toBeChecked();
+    await expect(report.locator('#recall')).toHaveText('80%');
+    await expect(report.locator('#hits')).toHaveText('184 of 230 found · 46 missed');
+    await expect(report.locator('#reviewed')).toContainText('690 of 2,300');
+    await expect(report.locator('#verdict')).toContainText('7 of 23 collections');
+    await expect(report.locator('#collections tr')).toHaveCount(23);
+    await expect(report.locator('#rankings td')).toHaveText([
+      '49/115', '111/230', '184/230', '80%',
+      '48/115', '107/230', '184/230', '80%',
+      '41/115', '104/230', '173/230', '75.22%',
+    ]);
+    await window.screenshot({ path: test.info().outputPath('ai-edits-latest.png'), scale: 'css' });
+    await report.locator('#pair summary').click();
+    await expect(report.locator('#pairCommon')).toHaveText('184');
+    await expect(report.locator('#pairCost')).toContainText('share 690 photos');
+    await report.locator('#budget').fill('5');
+    await expect(report.locator('#hits')).toContainText('66 of 230 found');
+    await expect(report.locator('#fivePicks')).toContainText('49 of 115');
+    await expect(report.locator('#equalPicks')).toContainText('111 of 230');
+    await report.locator('#method').selectOption('SigLIP + Qwen · 0.6.4');
+    await expect(report.locator('#hits')).toContainText('65 of 230 found');
+    await expect(report.locator('#fivePicks')).toContainText('48 of 115');
+    await report.locator('#budget').fill('10');
+    await expect(report.locator('#hits')).toContainText('107 of 230 found');
+    await expect(report.locator('#pairCommon')).toHaveText('101');
+    await expect(report.locator('#secondLabel')).toHaveText('SigLIP + Qwen · 0.6.5 only');
+    await report.locator('#pair summary').click();
+    await report.locator('#budget').fill('20');
+    await expect(report.locator('#hits')).toContainText('158 of 230 found');
+    await report.locator('#group').check();
+    await expect(report.locator('#hits')).toContainText('157 of 230 found');
+    await report.locator('#reset').click();
+    await expect(report.locator('#hits')).toContainText('184 of 230 found');
+    await report.locator('#method').selectOption('SigLIP · 0.6.2');
+    await expect(report.locator('#hits')).toContainText('172 of 230 found');
+    await expect(report.locator('#verdict')).toContainText('6 of 23 collections');
+    await report.locator('#album').selectOption('z068');
+    await expect(report.locator('#hits')).toContainText('7 of 10 found');
+    await report.locator('#album').selectOption('visual');
+    await expect(report.locator('#group')).not.toBeChecked();
+    await expect(report.locator('#context')).toContainText('Earlier study');
     await expect(report.locator('#album option:checked')).toHaveText('0.6.3 · Trips 33–45');
     await expect(report.locator('#method')).toHaveValue('SigLIP + Qwen');
     await expect(report.locator('#other')).toHaveValue('SigLIP · 0.6.2');
@@ -542,7 +593,7 @@ test('AI travel edits compare two releases and keep the original studies separat
     await expect(report.locator('#fivePicks')).toContainText('33 of 65');
     await expect(report.locator('#reviewed')).toContainText('390 of 1,300');
     await expect(report.locator('#verdict')).toContainText('4 of 13 collections');
-    await window.screenshot({ path: test.info().outputPath('ai-edits-latest.png'), scale: 'css' });
+    await window.screenshot({ path: test.info().outputPath('ai-edits-visual.png'), scale: 'css' });
     await report.locator('#budget').fill('5');
     await expect(report.locator('#hits')).toContainText('39 of 130 found');
     await expect(report.locator('#fivePicks')).toContainText('any of the editor’s ten picks');
@@ -602,6 +653,8 @@ test('AI travel edits compare two releases and keep the original studies separat
     await report.locator('#budget').fill('10');
     await expect(report.locator('#hits')).toContainText('5 of 10 found');
     await report.getByRole('button', { name: 'Photographer picks' }).click();
+    await expect(report.locator('#shortEdits')).toBeHidden();
+    await expect(report.locator('#rankings tr.current td')).toHaveCount(2);
     await expect(report.locator('#method')).toHaveValue('Apple Vision + Curator');
     await expect(report.locator('#method option')).toHaveCount(8);
   } finally {
