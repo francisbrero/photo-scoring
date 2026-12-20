@@ -6,13 +6,15 @@ Use **Selection benchmarks** on the desktop welcome screen to see **how many kee
 
 Choose **AI travel edits** for the [latest 13 trips](VISUAL.md#fresh-result--20-december-2026). SigLIP + Qwen found 106 of 130 AI picks at 30%, with four trips meeting the per-trip goal. The [saved travel curves](visual-results.json) also let you compare SigLIP alone and Apple Vision. The photographer studies below use separate references.
 
+The recall curve always uses the same ten reference photos per trip. At a 5% budget, the latest model found **39 of 130** across the 13 trips. The separate five-slot comparison uses only the editor’s five strongest photos per trip. There the app found **33 of 65**. At ten slots the two edits shared **65 of 130**. All three comparisons require exact frames.
+
 To regenerate the standalone file from the [saved aggregate counts](results.json), run this command from the repository root.
 
 ```sh
 uv run --frozen --offline python -m evals.selection.report --out packages/release/Photo-Scorer-Selection-Eval.html
 ```
 
-Open the file in a browser. The default comparison uses a 30% budget on each of 16 published shoots. Change the budget to see how quickly the exact picks enter the shortlist. On a given collection, **To 90%** is the smallest prefix containing at least 90% of the picks. Across collections the report adds those lengths. This describes the cost *after* learning the answers. An everyday ranking has no way to know when to stop.
+Open the file in a browser. The default comparison uses a 30% budget on each of the latest 13 travel albums. Change the budget to see how quickly the exact picks enter the shortlist. On a given collection, **To 90%** is the smallest prefix containing at least 90% of the picks. Across collections the report adds those lengths. This describes the cost *after* learning the answers. An everyday ranking has no way to know when to stop.
 
 ## What did a 30% shortlist recover?
 

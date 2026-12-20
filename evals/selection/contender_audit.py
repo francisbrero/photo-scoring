@@ -12,7 +12,7 @@ from .editor_gallery import album, write_gallery
 from .expansion_albums import EXPANSION
 from .ranking import rank_061, rank_collections
 from .repeatability import repeat_edits
-from .snapshot import serialize, snapshot
+from .snapshot import serialize, travel_snapshot
 
 BASELINE = "SigLIP · 0.6.1"
 CANDIDATE = "SigLIP · Second pass"
@@ -77,7 +77,7 @@ def curves(root: Path, trips: dict, ranked: dict, edits: dict) -> dict:
         plain = {m: rows[key] for m, rows in ranked.items()}
         groups = visual_groups(photos, cache)
         grouped = {m: prioritize_groups(order, groups)[0] for m, order in plain.items()}
-        summary[key] = snapshot(ids, picks, {"plain": plain, "grouped": grouped})
+        summary[key] = travel_snapshot(ids, picks, {"plain": plain, "grouped": grouped})
     return summary
 
 

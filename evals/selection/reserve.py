@@ -14,7 +14,7 @@ from .editor_gallery import album, write_gallery
 from .expansion_albums import EXPANSION
 from .ranking import expanded_siglip, original_siglip, rank_collections
 from .repeatability import repeat_edits
-from .snapshot import serialize, snapshot
+from .snapshot import serialize, travel_snapshot
 
 EARLIER = "SigLIP · 0.6.0"
 CANDIDATE = "SigLIP · Expanded training"
@@ -66,7 +66,7 @@ def run(
             grouped = {
                 m: prioritize_groups(order, groups)[0] for m, order in plain.items()
             }
-            summary[key] = snapshot(
+            summary[key] = travel_snapshot(
                 ids[key], picks, {"plain": plain, "grouped": grouped}
             )
         if gallery:

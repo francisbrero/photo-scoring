@@ -261,6 +261,7 @@
             <p id="precision"></p>
             <span class="verdict" id="verdict"></span>
             <p id="equalPicks" class="hint" hidden></p>
+            <p id="fivePicks" class="hint" hidden></p>
           </div>
           <div class="range">
             <label class="row" for="budget">Review budget per collection <output id="budgetLabel" for="budget"></output></label>
@@ -355,7 +356,7 @@
       contenders: ['Second pass is Travel editor · SigLIP in 0.6.2. The assistant chose ten photos per trip before scoring. The test uses 30% with grouping off.',
         'At 30%, the second pass found two more picks than 0.6.1. Seven of the 16 trips reached nine matches. This measures agreement with an AI editor. Your own choices may differ.'],
       reserve: ['The AI editor chose ten photos per trip before seeing scores. Expanded training is Travel editor · SigLIP in 0.6.1. The test uses 30% with grouping off.',
-        'Each trip needs nine exact matches. A close alternative uses a slot and earns no credit. Five percent here counts matches with any of the ten.'],
+        'Each trip needs nine exact matches. A close alternative uses a slot and earns no credit.'],
       travel: ['This earlier study used Travel editor · SigLIP in 0.6.0 with grouping off at 30%. An AI editor chose ten photos per trip before seeing the rankings.',
         'At 30%, SigLIP found nine of ten on both original trips and 46 of 60 across six more. Only three of the eight trips reached the goal. The reference reflects one AI editor’s taste.'],
       projects: ['Fourteen photographers submitted 153 photos from 16 published shoots. Every shoot has its own review budget.',
@@ -569,9 +570,14 @@
       const hits = (r,m=current,n=i) => n ? r[method][m].hits[n-1] : 0;
       const total = (m=current,n=i) => sum(rows,([,r])=>hits(r,m,n));
       el('equalPicks').hidden=cohort!=='travel'||budget===10;
+      el('fivePicks').hidden=cohort!=='travel';
       if(cohort==='travel'){
         const shared=total(current,2);
+        const five=sum(rows,([,r])=>r[method][current].five_best_in_five);
+        const top=5*rows.length;
         text('equalPicks',`With ten slots per trip, the two edits share ${shared} of ${picks} photos (${pct(shared/picks)}).`);
+        text('fivePicks',(budget===5?'The chart counts any of the editor’s ten picks. ':'')+
+          `Comparing the strongest five from each edit, ${five} of ${top} photos match (${pct(five/top)}).`);
       }
       const wins = rows.filter(([,r])=>hits(r)*10>=9*r.picks && 10*slots(r)<=3*r.total).length;
       const missed = picks-total();

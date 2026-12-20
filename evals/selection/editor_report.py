@@ -10,7 +10,7 @@ from photo_score.triage.selection import prioritize_groups, visual_groups
 from .editor import audit_choices, choices, inputs, load_trips, reference
 from .editor_albums import ROOT, folders
 from .ranking import rank_060
-from .snapshot import serialize, snapshot
+from .snapshot import serialize, travel_snapshot
 
 METHODS = ("apple-siglip", "apple-editor", "apple", "curator", "apple-highlights")
 
@@ -46,7 +46,7 @@ def collect(root: Path) -> dict:
     if ranked.keys() != labels.keys():
         raise ValueError("Missing or unexpected travel edit.")
     return {
-        name: snapshot(ids, reference(ids, labels[name]), table)
+        name: travel_snapshot(ids, reference(ids, labels[name]), table)
         for name, (ids, table) in ranked.items()
     }
 

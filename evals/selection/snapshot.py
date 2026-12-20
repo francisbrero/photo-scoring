@@ -170,6 +170,20 @@ def snapshot(
     return summary
 
 
+def travel_snapshot(inputs: list[str], picks: list[str], orders: Orders) -> dict:
+    """Keep the recall curve against ten distinct from the five-slot edit."""
+    if len(inputs) != 100 or len(picks) != 10:
+        raise ValueError("A travel trial requires 100 photos and ten ordered picks.")
+    summary = snapshot(inputs, picks, orders)
+    strongest = set(picks[:5])
+    for mode, table in orders.items():
+        for name, order in table.items():
+            summary[mode][name]["five_best_in_five"] = len(
+                strongest.intersection(order[:5])
+            )
+    return summary
+
+
 def suite(root: Path, study: str, *, freeze: bool = False) -> dict:
     photos = inputs(root, study)
     failures = {}
@@ -221,7 +235,7 @@ def serialize(data: dict) -> str:
     formatted = json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False)
     return re.sub(
         r'\{\s+"(?:hits|reviewed)": \[[\d,\s]+\],\s+"(?:needed|hits)": '
-        r'(?:null|\d+|\[[\d,\s]+\])(?:,\s+"unscored": \d+)?\s+\}',
+        r'(?:null|\d+|\[[\d,\s]+\])(?:,\s+"(?:unscored|five_best_in_five)": \d+)?\s+\}',
         lambda match: json.dumps(json.loads(match[0])),
         formatted,
     )

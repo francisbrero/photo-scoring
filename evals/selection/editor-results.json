@@ -49,18 +49,18 @@
       }
     },
     "plain": {
-      "Travel editor · SigLIP": {"hits": [3, 5, 6, 7, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 22},
-      "Travel editor": {"hits": [2, 3, 5, 7, 7, 7, 7, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10], "needed": 54},
-      "Apple Vision": {"hits": [0, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 5, 6, 7, 8, 9, 10], "needed": 91},
-      "Curator": {"hits": [0, 1, 2, 2, 2, 4, 5, 5, 5, 6, 6, 7, 7, 7, 8, 8, 8, 10, 10, 10], "needed": 88},
-      "Travel highlights": {"hits": [1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 5, 6, 7, 8, 9, 10], "needed": 91}
+      "Travel editor · SigLIP": {"hits": [3, 5, 6, 7, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 22, "five_best_in_five": 1},
+      "Travel editor": {"hits": [2, 3, 5, 7, 7, 7, 7, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10], "needed": 54, "five_best_in_five": 1},
+      "Apple Vision": {"hits": [0, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 5, 6, 7, 8, 9, 10], "needed": 91, "five_best_in_five": 0},
+      "Curator": {"hits": [0, 1, 2, 2, 2, 4, 5, 5, 5, 6, 6, 7, 7, 7, 8, 8, 8, 10, 10, 10], "needed": 88, "five_best_in_five": 0},
+      "Travel highlights": {"hits": [1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 5, 6, 7, 8, 9, 10], "needed": 91, "five_best_in_five": 1}
     },
     "grouped": {
-      "Travel editor · SigLIP": {"hits": [3, 5, 6, 7, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 22},
-      "Travel editor": {"hits": [2, 3, 5, 7, 7, 7, 7, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10], "needed": 54},
-      "Apple Vision": {"hits": [0, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 5, 6, 7, 8, 9, 10], "needed": 91},
-      "Curator": {"hits": [0, 1, 2, 2, 2, 4, 5, 5, 5, 6, 6, 7, 7, 7, 8, 8, 8, 10, 10, 10], "needed": 88},
-      "Travel highlights": {"hits": [1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 5, 6, 7, 8, 9, 10], "needed": 91}
+      "Travel editor · SigLIP": {"hits": [3, 5, 6, 7, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 22, "five_best_in_five": 1},
+      "Travel editor": {"hits": [2, 3, 5, 7, 7, 7, 7, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10], "needed": 54, "five_best_in_five": 1},
+      "Apple Vision": {"hits": [0, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 5, 6, 7, 8, 9, 10], "needed": 91, "five_best_in_five": 0},
+      "Curator": {"hits": [0, 1, 2, 2, 2, 4, 5, 5, 5, 6, 6, 7, 7, 7, 8, 8, 8, 10, 10, 10], "needed": 88, "five_best_in_five": 0},
+      "Travel highlights": {"hits": [1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 5, 6, 7, 8, 9, 10], "needed": 91, "five_best_in_five": 1}
     }
   },
   "nyc": {
@@ -113,18 +113,18 @@
       }
     },
     "plain": {
-      "Travel editor · SigLIP": {"hits": [3, 5, 6, 7, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 23},
-      "Travel editor": {"hits": [3, 6, 7, 8, 8, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 26},
-      "Apple Vision": {"hits": [1, 1, 1, 2, 2, 2, 2, 2, 4, 4, 4, 6, 7, 7, 8, 8, 8, 9, 10, 10], "needed": 89},
-      "Curator": {"hits": [2, 2, 2, 3, 5, 5, 6, 7, 7, 7, 7, 9, 9, 9, 9, 9, 9, 9, 10, 10], "needed": 58},
-      "Travel highlights": {"hits": [0, 1, 1, 2, 2, 2, 2, 2, 4, 4, 4, 6, 7, 7, 8, 8, 8, 9, 10, 10], "needed": 89}
+      "Travel editor · SigLIP": {"hits": [3, 5, 6, 7, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 23, "five_best_in_five": 2},
+      "Travel editor": {"hits": [3, 6, 7, 8, 8, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 26, "five_best_in_five": 3},
+      "Apple Vision": {"hits": [1, 1, 1, 2, 2, 2, 2, 2, 4, 4, 4, 6, 7, 7, 8, 8, 8, 9, 10, 10], "needed": 89, "five_best_in_five": 1},
+      "Curator": {"hits": [2, 2, 2, 3, 5, 5, 6, 7, 7, 7, 7, 9, 9, 9, 9, 9, 9, 9, 10, 10], "needed": 58, "five_best_in_five": 2},
+      "Travel highlights": {"hits": [0, 1, 1, 2, 2, 2, 2, 2, 4, 4, 4, 6, 7, 7, 8, 8, 8, 9, 10, 10], "needed": 89, "five_best_in_five": 0}
     },
     "grouped": {
-      "Travel editor · SigLIP": {"hits": [3, 5, 6, 7, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 23},
-      "Travel editor": {"hits": [3, 6, 7, 8, 8, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 26},
-      "Apple Vision": {"hits": [1, 1, 1, 2, 2, 2, 2, 2, 4, 4, 4, 6, 7, 7, 8, 8, 8, 9, 10, 10], "needed": 89},
-      "Curator": {"hits": [2, 2, 2, 3, 5, 5, 6, 7, 7, 7, 7, 9, 9, 9, 9, 9, 9, 9, 10, 10], "needed": 58},
-      "Travel highlights": {"hits": [0, 1, 1, 2, 2, 2, 2, 2, 4, 4, 4, 6, 7, 7, 8, 8, 8, 9, 10, 10], "needed": 89}
+      "Travel editor · SigLIP": {"hits": [3, 5, 6, 7, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 23, "five_best_in_five": 2},
+      "Travel editor": {"hits": [3, 6, 7, 8, 8, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 26, "five_best_in_five": 3},
+      "Apple Vision": {"hits": [1, 1, 1, 2, 2, 2, 2, 2, 4, 4, 4, 6, 7, 7, 8, 8, 8, 9, 10, 10], "needed": 89, "five_best_in_five": 1},
+      "Curator": {"hits": [2, 2, 2, 3, 5, 5, 6, 7, 7, 7, 7, 9, 9, 9, 9, 9, 9, 9, 10, 10], "needed": 58, "five_best_in_five": 2},
+      "Travel highlights": {"hits": [0, 1, 1, 2, 2, 2, 2, 2, 4, 4, 4, 6, 7, 7, 8, 8, 8, 9, 10, 10], "needed": 89, "five_best_in_five": 0}
     }
   },
   "audit-ist-1": {
@@ -177,18 +177,18 @@
       }
     },
     "plain": {
-      "Travel editor · SigLIP": {"hits": [3, 4, 6, 6, 7, 8, 8, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 39},
-      "Travel editor": {"hits": [2, 4, 6, 6, 6, 6, 6, 7, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10], "needed": 54},
-      "Apple Vision": {"hits": [1, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 8, 8, 8, 8, 8, 8, 9, 9, 10], "needed": 90},
-      "Curator": {"hits": [0, 2, 3, 3, 4, 5, 5, 5, 5, 5, 7, 8, 8, 8, 8, 8, 9, 10, 10, 10], "needed": 83},
-      "Travel highlights": {"hits": [1, 2, 4, 4, 4, 4, 5, 5, 5, 6, 6, 8, 8, 8, 8, 8, 8, 9, 9, 10], "needed": 90}
+      "Travel editor · SigLIP": {"hits": [3, 4, 6, 6, 7, 8, 8, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 39, "five_best_in_five": 3},
+      "Travel editor": {"hits": [2, 4, 6, 6, 6, 6, 6, 7, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10], "needed": 54, "five_best_in_five": 2},
+      "Apple Vision": {"hits": [1, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 8, 8, 8, 8, 8, 8, 9, 9, 10], "needed": 90, "five_best_in_five": 0},
+      "Curator": {"hits": [0, 2, 3, 3, 4, 5, 5, 5, 5, 5, 7, 8, 8, 8, 8, 8, 9, 10, 10, 10], "needed": 83, "five_best_in_five": 0},
+      "Travel highlights": {"hits": [1, 2, 4, 4, 4, 4, 5, 5, 5, 6, 6, 8, 8, 8, 8, 8, 8, 9, 9, 10], "needed": 90, "five_best_in_five": 0}
     },
     "grouped": {
-      "Travel editor · SigLIP": {"hits": [3, 4, 6, 6, 7, 8, 8, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 39},
-      "Travel editor": {"hits": [2, 4, 6, 6, 6, 6, 6, 7, 8, 8, 9, 9, 9, 9, 9, 9, 9, 9, 10, 10], "needed": 54},
-      "Apple Vision": {"hits": [1, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7, 8, 8, 8, 8, 8, 8, 9, 10, 10], "needed": 86},
-      "Curator": {"hits": [0, 2, 3, 3, 4, 5, 5, 5, 5, 5, 7, 7, 7, 7, 7, 8, 9, 9, 9, 10], "needed": 82},
-      "Travel highlights": {"hits": [1, 2, 4, 4, 4, 4, 5, 5, 6, 6, 7, 8, 8, 8, 8, 8, 8, 9, 10, 10], "needed": 86}
+      "Travel editor · SigLIP": {"hits": [3, 4, 6, 6, 7, 8, 8, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 39, "five_best_in_five": 3},
+      "Travel editor": {"hits": [2, 4, 6, 6, 6, 6, 6, 7, 8, 8, 9, 9, 9, 9, 9, 9, 9, 9, 10, 10], "needed": 54, "five_best_in_five": 2},
+      "Apple Vision": {"hits": [1, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7, 8, 8, 8, 8, 8, 8, 9, 10, 10], "needed": 86, "five_best_in_five": 0},
+      "Curator": {"hits": [0, 2, 3, 3, 4, 5, 5, 5, 5, 5, 7, 7, 7, 7, 7, 8, 9, 9, 9, 10], "needed": 82, "five_best_in_five": 0},
+      "Travel highlights": {"hits": [1, 2, 4, 4, 4, 4, 5, 5, 6, 6, 7, 8, 8, 8, 8, 8, 8, 9, 10, 10], "needed": 86, "five_best_in_five": 0}
     }
   },
   "audit-ist-2": {
@@ -241,18 +241,18 @@
       }
     },
     "plain": {
-      "Travel editor · SigLIP": {"hits": [2, 5, 6, 6, 7, 7, 7, 7, 8, 8, 8, 9, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 56},
-      "Travel editor": {"hits": [1, 3, 5, 5, 6, 6, 6, 6, 7, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10], "needed": 50},
-      "Apple Vision": {"hits": [0, 0, 1, 1, 3, 4, 5, 5, 7, 7, 7, 7, 7, 7, 9, 9, 9, 10, 10, 10], "needed": 73},
-      "Curator": {"hits": [0, 2, 3, 4, 4, 4, 5, 7, 7, 7, 7, 7, 8, 8, 8, 9, 10, 10, 10, 10], "needed": 80},
-      "Travel highlights": {"hits": [0, 1, 1, 1, 3, 4, 5, 5, 7, 7, 7, 7, 7, 7, 9, 9, 9, 10, 10, 10], "needed": 73}
+      "Travel editor · SigLIP": {"hits": [2, 5, 6, 6, 7, 7, 7, 7, 8, 8, 8, 9, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 56, "five_best_in_five": 1},
+      "Travel editor": {"hits": [1, 3, 5, 5, 6, 6, 6, 6, 7, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10], "needed": 50, "five_best_in_five": 1},
+      "Apple Vision": {"hits": [0, 0, 1, 1, 3, 4, 5, 5, 7, 7, 7, 7, 7, 7, 9, 9, 9, 10, 10, 10], "needed": 73, "five_best_in_five": 0},
+      "Curator": {"hits": [0, 2, 3, 4, 4, 4, 5, 7, 7, 7, 7, 7, 8, 8, 8, 9, 10, 10, 10, 10], "needed": 80, "five_best_in_five": 0},
+      "Travel highlights": {"hits": [0, 1, 1, 1, 3, 4, 5, 5, 7, 7, 7, 7, 7, 7, 9, 9, 9, 10, 10, 10], "needed": 73, "five_best_in_five": 0}
     },
     "grouped": {
-      "Travel editor · SigLIP": {"hits": [2, 5, 6, 6, 7, 7, 7, 7, 8, 8, 8, 9, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 56},
-      "Travel editor": {"hits": [1, 3, 5, 5, 6, 6, 6, 6, 7, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10], "needed": 50},
-      "Apple Vision": {"hits": [0, 0, 1, 1, 3, 4, 5, 5, 7, 7, 7, 7, 7, 7, 9, 9, 9, 10, 10, 10], "needed": 73},
-      "Curator": {"hits": [0, 2, 3, 4, 4, 4, 5, 7, 7, 7, 7, 7, 8, 8, 8, 9, 10, 10, 10, 10], "needed": 80},
-      "Travel highlights": {"hits": [0, 1, 1, 1, 3, 4, 5, 5, 7, 7, 7, 7, 7, 7, 9, 9, 9, 10, 10, 10], "needed": 73}
+      "Travel editor · SigLIP": {"hits": [2, 5, 6, 6, 7, 7, 7, 7, 8, 8, 8, 9, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 56, "five_best_in_five": 1},
+      "Travel editor": {"hits": [1, 3, 5, 5, 6, 6, 6, 6, 7, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10], "needed": 50, "five_best_in_five": 1},
+      "Apple Vision": {"hits": [0, 0, 1, 1, 3, 4, 5, 5, 7, 7, 7, 7, 7, 7, 9, 9, 9, 10, 10, 10], "needed": 73, "five_best_in_five": 0},
+      "Curator": {"hits": [0, 2, 3, 4, 4, 4, 5, 7, 7, 7, 7, 7, 8, 8, 8, 9, 10, 10, 10, 10], "needed": 80, "five_best_in_five": 0},
+      "Travel highlights": {"hits": [0, 1, 1, 1, 3, 4, 5, 5, 7, 7, 7, 7, 7, 7, 9, 9, 9, 10, 10, 10], "needed": 73, "five_best_in_five": 0}
     }
   },
   "audit-ist-3": {
@@ -305,18 +305,18 @@
       }
     },
     "plain": {
-      "Travel editor · SigLIP": {"hits": [2, 4, 4, 4, 7, 7, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10], "needed": 46},
-      "Travel editor": {"hits": [2, 3, 6, 6, 8, 8, 8, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10], "needed": 54},
-      "Apple Vision": {"hits": [1, 2, 3, 4, 4, 4, 5, 6, 6, 6, 7, 7, 8, 8, 9, 10, 10, 10, 10, 10], "needed": 74},
-      "Curator": {"hits": [2, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 6, 7, 8, 8, 8, 8, 9, 10], "needed": 94},
-      "Travel highlights": {"hits": [0, 1, 3, 4, 4, 4, 5, 6, 6, 6, 7, 7, 8, 8, 9, 10, 10, 10, 10, 10], "needed": 74}
+      "Travel editor · SigLIP": {"hits": [2, 4, 4, 4, 7, 7, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10], "needed": 46, "five_best_in_five": 1},
+      "Travel editor": {"hits": [2, 3, 6, 6, 8, 8, 8, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10], "needed": 54, "five_best_in_five": 1},
+      "Apple Vision": {"hits": [1, 2, 3, 4, 4, 4, 5, 6, 6, 6, 7, 7, 8, 8, 9, 10, 10, 10, 10, 10], "needed": 74, "five_best_in_five": 1},
+      "Curator": {"hits": [2, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 6, 7, 8, 8, 8, 8, 9, 10], "needed": 94, "five_best_in_five": 1},
+      "Travel highlights": {"hits": [0, 1, 3, 4, 4, 4, 5, 6, 6, 6, 7, 7, 8, 8, 9, 10, 10, 10, 10, 10], "needed": 74, "five_best_in_five": 0}
     },
     "grouped": {
-      "Travel editor · SigLIP": {"hits": [2, 4, 4, 4, 7, 7, 8, 8, 9, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10], "needed": 45},
-      "Travel editor": {"hits": [2, 3, 6, 6, 8, 8, 8, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10], "needed": 54},
-      "Apple Vision": {"hits": [1, 2, 3, 4, 4, 4, 5, 6, 6, 6, 7, 7, 8, 8, 9, 10, 10, 10, 10, 10], "needed": 74},
-      "Curator": {"hits": [2, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 7, 7, 8, 8, 8, 8, 9, 10], "needed": 93},
-      "Travel highlights": {"hits": [0, 1, 3, 4, 4, 4, 5, 6, 6, 6, 7, 7, 8, 8, 9, 10, 10, 10, 10, 10], "needed": 74}
+      "Travel editor · SigLIP": {"hits": [2, 4, 4, 4, 7, 7, 8, 8, 9, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10], "needed": 45, "five_best_in_five": 1},
+      "Travel editor": {"hits": [2, 3, 6, 6, 8, 8, 8, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10], "needed": 54, "five_best_in_five": 1},
+      "Apple Vision": {"hits": [1, 2, 3, 4, 4, 4, 5, 6, 6, 6, 7, 7, 8, 8, 9, 10, 10, 10, 10, 10], "needed": 74, "five_best_in_five": 1},
+      "Curator": {"hits": [2, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 7, 7, 8, 8, 8, 8, 9, 10], "needed": 93, "five_best_in_five": 1},
+      "Travel highlights": {"hits": [0, 1, 3, 4, 4, 4, 5, 6, 6, 6, 7, 7, 8, 8, 9, 10, 10, 10, 10, 10], "needed": 74, "five_best_in_five": 0}
     }
   },
   "audit-nyc-1": {
@@ -369,18 +369,18 @@
       }
     },
     "plain": {
-      "Travel editor · SigLIP": {"hits": [4, 6, 7, 8, 8, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 28},
-      "Travel editor": {"hits": [4, 5, 6, 6, 6, 7, 8, 8, 8, 8, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 52},
-      "Apple Vision": {"hits": [1, 1, 2, 2, 2, 2, 2, 2, 4, 4, 5, 6, 6, 6, 7, 7, 8, 9, 9, 10], "needed": 90},
-      "Curator": {"hits": [1, 3, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 6, 7, 8, 9, 9, 9, 10, 10], "needed": 76},
-      "Travel highlights": {"hits": [1, 1, 2, 2, 2, 2, 2, 2, 4, 4, 5, 6, 6, 6, 7, 7, 8, 9, 9, 10], "needed": 90}
+      "Travel editor · SigLIP": {"hits": [4, 6, 7, 8, 8, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 28, "five_best_in_five": 3},
+      "Travel editor": {"hits": [4, 5, 6, 6, 6, 7, 8, 8, 8, 8, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 52, "five_best_in_five": 4},
+      "Apple Vision": {"hits": [1, 1, 2, 2, 2, 2, 2, 2, 4, 4, 5, 6, 6, 6, 7, 7, 8, 9, 9, 10], "needed": 90, "five_best_in_five": 1},
+      "Curator": {"hits": [1, 3, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 6, 7, 8, 9, 9, 9, 10, 10], "needed": 76, "five_best_in_five": 1},
+      "Travel highlights": {"hits": [1, 1, 2, 2, 2, 2, 2, 2, 4, 4, 5, 6, 6, 6, 7, 7, 8, 9, 9, 10], "needed": 90, "five_best_in_five": 1}
     },
     "grouped": {
-      "Travel editor · SigLIP": {"hits": [4, 6, 7, 8, 8, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 28},
-      "Travel editor": {"hits": [4, 5, 6, 6, 6, 7, 8, 8, 8, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 50},
-      "Apple Vision": {"hits": [1, 1, 2, 2, 2, 2, 2, 3, 4, 5, 6, 6, 6, 6, 7, 7, 8, 9, 10, 10], "needed": 87},
-      "Curator": {"hits": [1, 3, 4, 5, 5, 5, 5, 5, 5, 5, 5, 6, 7, 7, 9, 9, 9, 10, 10, 10], "needed": 72},
-      "Travel highlights": {"hits": [1, 1, 2, 2, 2, 2, 2, 3, 4, 5, 6, 6, 6, 6, 7, 7, 8, 9, 10, 10], "needed": 87}
+      "Travel editor · SigLIP": {"hits": [4, 6, 7, 8, 8, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 28, "five_best_in_five": 3},
+      "Travel editor": {"hits": [4, 5, 6, 6, 6, 7, 8, 8, 8, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 50, "five_best_in_five": 4},
+      "Apple Vision": {"hits": [1, 1, 2, 2, 2, 2, 2, 3, 4, 5, 6, 6, 6, 6, 7, 7, 8, 9, 10, 10], "needed": 87, "five_best_in_five": 1},
+      "Curator": {"hits": [1, 3, 4, 5, 5, 5, 5, 5, 5, 5, 5, 6, 7, 7, 9, 9, 9, 10, 10, 10], "needed": 72, "five_best_in_five": 1},
+      "Travel highlights": {"hits": [1, 1, 2, 2, 2, 2, 2, 3, 4, 5, 6, 6, 6, 6, 7, 7, 8, 9, 10, 10], "needed": 87, "five_best_in_five": 1}
     }
   },
   "audit-nyc-2": {
@@ -433,18 +433,18 @@
       }
     },
     "plain": {
-      "Travel editor · SigLIP": {"hits": [1, 3, 5, 5, 5, 7, 7, 8, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 44},
-      "Travel editor": {"hits": [3, 3, 4, 6, 6, 7, 8, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 36},
-      "Apple Vision": {"hits": [1, 4, 4, 5, 5, 5, 6, 6, 6, 6, 7, 7, 9, 9, 9, 10, 10, 10, 10, 10], "needed": 64},
-      "Curator": {"hits": [3, 4, 4, 5, 5, 6, 6, 6, 7, 7, 7, 7, 8, 8, 8, 9, 10, 10, 10, 10], "needed": 80},
-      "Travel highlights": {"hits": [2, 3, 4, 5, 5, 5, 6, 6, 6, 6, 7, 7, 9, 9, 9, 10, 10, 10, 10, 10], "needed": 64}
+      "Travel editor · SigLIP": {"hits": [1, 3, 5, 5, 5, 7, 7, 8, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 44, "five_best_in_five": 1},
+      "Travel editor": {"hits": [3, 3, 4, 6, 6, 7, 8, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 36, "five_best_in_five": 3},
+      "Apple Vision": {"hits": [1, 4, 4, 5, 5, 5, 6, 6, 6, 6, 7, 7, 9, 9, 9, 10, 10, 10, 10, 10], "needed": 64, "five_best_in_five": 0},
+      "Curator": {"hits": [3, 4, 4, 5, 5, 6, 6, 6, 7, 7, 7, 7, 8, 8, 8, 9, 10, 10, 10, 10], "needed": 80, "five_best_in_five": 2},
+      "Travel highlights": {"hits": [2, 3, 4, 5, 5, 5, 6, 6, 6, 6, 7, 7, 9, 9, 9, 10, 10, 10, 10, 10], "needed": 64, "five_best_in_five": 1}
     },
     "grouped": {
-      "Travel editor · SigLIP": {"hits": [1, 3, 5, 5, 5, 7, 7, 8, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 44},
-      "Travel editor": {"hits": [3, 3, 4, 6, 6, 7, 8, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 36},
-      "Apple Vision": {"hits": [1, 4, 4, 5, 5, 5, 6, 6, 6, 6, 7, 7, 9, 9, 9, 10, 10, 10, 10, 10], "needed": 64},
-      "Curator": {"hits": [3, 4, 4, 5, 5, 6, 6, 6, 7, 7, 7, 7, 8, 8, 8, 9, 10, 10, 10, 10], "needed": 80},
-      "Travel highlights": {"hits": [2, 3, 4, 5, 5, 5, 6, 6, 6, 6, 7, 7, 9, 9, 9, 10, 10, 10, 10, 10], "needed": 64}
+      "Travel editor · SigLIP": {"hits": [1, 3, 5, 5, 5, 7, 7, 8, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 44, "five_best_in_five": 1},
+      "Travel editor": {"hits": [3, 3, 4, 6, 6, 7, 8, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 36, "five_best_in_five": 3},
+      "Apple Vision": {"hits": [1, 4, 4, 5, 5, 5, 6, 6, 6, 6, 7, 7, 9, 9, 9, 10, 10, 10, 10, 10], "needed": 64, "five_best_in_five": 0},
+      "Curator": {"hits": [3, 4, 4, 5, 5, 6, 6, 6, 7, 7, 7, 7, 8, 8, 8, 9, 10, 10, 10, 10], "needed": 80, "five_best_in_five": 2},
+      "Travel highlights": {"hits": [2, 3, 4, 5, 5, 5, 6, 6, 6, 6, 7, 7, 9, 9, 9, 10, 10, 10, 10, 10], "needed": 64, "five_best_in_five": 1}
     }
   },
   "audit-nyc-3": {
@@ -497,18 +497,18 @@
       }
     },
     "plain": {
-      "Travel editor · SigLIP": {"hits": [4, 5, 5, 7, 7, 8, 8, 8, 8, 8, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 52},
-      "Travel editor": {"hits": [3, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 9, 9, 9, 9, 9, 9, 10, 10, 10], "needed": 42},
-      "Apple Vision": {"hits": [0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 5, 6, 7, 8, 8, 10], "needed": 96},
-      "Curator": {"hits": [1, 2, 3, 3, 3, 3, 4, 5, 6, 7, 8, 8, 9, 10, 10, 10, 10, 10, 10, 10], "needed": 63},
-      "Travel highlights": {"hits": [0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 5, 6, 7, 8, 8, 10], "needed": 96}
+      "Travel editor · SigLIP": {"hits": [4, 5, 5, 7, 7, 8, 8, 8, 8, 8, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 52, "five_best_in_five": 2},
+      "Travel editor": {"hits": [3, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 9, 9, 9, 9, 9, 9, 10, 10, 10], "needed": 42, "five_best_in_five": 1},
+      "Apple Vision": {"hits": [0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 5, 6, 7, 8, 8, 10], "needed": 96, "five_best_in_five": 0},
+      "Curator": {"hits": [1, 2, 3, 3, 3, 3, 4, 5, 6, 7, 8, 8, 9, 10, 10, 10, 10, 10, 10, 10], "needed": 63, "five_best_in_five": 0},
+      "Travel highlights": {"hits": [0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 5, 6, 7, 8, 8, 10], "needed": 96, "five_best_in_five": 0}
     },
     "grouped": {
-      "Travel editor · SigLIP": {"hits": [4, 5, 5, 7, 7, 8, 8, 8, 8, 8, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 52},
-      "Travel editor": {"hits": [3, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 9, 9, 9, 9, 9, 9, 10, 10, 10], "needed": 42},
-      "Apple Vision": {"hits": [0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 5, 6, 7, 8, 8, 10], "needed": 96},
-      "Curator": {"hits": [1, 2, 3, 3, 3, 3, 4, 5, 6, 7, 8, 8, 9, 10, 10, 10, 10, 10, 10, 10], "needed": 63},
-      "Travel highlights": {"hits": [0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 5, 6, 7, 8, 8, 10], "needed": 96}
+      "Travel editor · SigLIP": {"hits": [4, 5, 5, 7, 7, 8, 8, 8, 8, 8, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10], "needed": 52, "five_best_in_five": 2},
+      "Travel editor": {"hits": [3, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 9, 9, 9, 9, 9, 9, 10, 10, 10], "needed": 42, "five_best_in_five": 1},
+      "Apple Vision": {"hits": [0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 5, 6, 7, 8, 8, 10], "needed": 96, "five_best_in_five": 0},
+      "Curator": {"hits": [1, 2, 3, 3, 3, 3, 4, 5, 6, 7, 8, 8, 9, 10, 10, 10, 10, 10, 10, 10], "needed": 63, "five_best_in_five": 0},
+      "Travel highlights": {"hits": [0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 5, 6, 7, 8, 8, 10], "needed": 96, "five_best_in_five": 0}
     }
   }
 }

@@ -217,6 +217,19 @@ def test_each_pair_can_explain_the_difference_at_every_review_budget():
                         assert left + right - same <= union["reviewed"][i]
 
 
+def test_five_slot_agreement_preserves_within_edit_priority():
+    photos = [str(n) for n in range(100)]
+    order = photos[5:] + photos[:5]
+    row = snapshot.travel_snapshot(
+        photos, photos[:10], {"plain": {"A": order}, "grouped": {"A": photos}}
+    )
+    assert row["plain"]["A"]["hits"][0] == 5
+    assert row["plain"]["A"]["five_best_in_five"] == 0
+    assert row["grouped"]["A"]["five_best_in_five"] == 5
+    with pytest.raises(ValueError, match="ten ordered picks"):
+        snapshot.travel_snapshot(photos, photos[:5], {})
+
+
 def test_travel_report_contains_only_frozen_curves_and_includes_both_editors():
     from evals.selection.editor_report import METHODS
     from photo_score.triage.comparison import RANKERS
@@ -244,6 +257,7 @@ def test_travel_report_contains_only_frozen_curves_and_includes_both_editors():
         for group in ("plain", "grouped"):
             assert list(row[group]) == [RANKERS[m] for m in METHODS]
             for curve in row[group].values():
+                assert 0 <= curve["five_best_in_five"] <= curve["hits"][0] <= 5
                 assert curve["hits"] == sorted(curve["hits"])
                 assert len(curve["hits"]) == 20
                 assert curve["hits"][-1] == 10
@@ -294,6 +308,10 @@ def test_visual_comparison_uses_the_locked_13_trips_and_equal_review_budgets():
     trips = json.loads((report.HERE / "visual-results.json").read_text())
     assert "__VISUAL__" not in report.render({})
     assert list(trips) == list(manifest())
+    for label, top, any_pick in [(CANDIDATE, 33, 39), (BASELINE, 32, 40)]:
+        rows = [r["plain"][label] for r in trips.values()]
+        assert sum(r["five_best_in_five"] for r in rows) == top
+        assert sum(r["hits"][0] for r in rows) == any_pick
     _check_study(
         trips,
         {
@@ -310,6 +328,7 @@ def _check_study(trips, totals):
         for mode in ("plain", "grouped"):
             assert list(row[mode]) == list(totals)
             for curve in row[mode].values():
+                assert 0 <= curve["five_best_in_five"] <= curve["hits"][0] <= 5
                 assert len(curve["hits"]) == 20
                 assert curve["hits"] == sorted(curve["hits"])
                 assert curve["hits"][-1] == 10
