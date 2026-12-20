@@ -25,3 +25,21 @@ On the original two edits of each withheld trip, this gave **657/1,420** in five
 1. Use only the 429 permitted training trips. On each, sort the 4,950 unordered pairs by decreasing mean Apple Vision and SigLIP cosine similarity. Break ties in file hash order. Sample two distinct pairs from each rank range of 1–10, 11–40, 41–100, 101–250 and 251–600 inclusive. Exclude all rankings, filenames, edit decisions, dates and test pictures from the presentation.
 2. Ask an independent assistant to label each pair as distinct, the same story in two different images, or near substitutes. Ask a second assistant to label two pairs on every trip to measure agreement. Randomize the display order and left or right placement. Commit the labels before fitting. Keep the 67 exploratory judgments separate.
 3. Use the same five folds. Fit the relationship between visual measurements and those labels entirely outside each validation fold. Compare with simple similarity rules. Check matches at five and ten, the number of close pairs, and the 30-frame invariant. For a method that qualifies, review the repeated scenes before deciding whether to spend a new test set. Reuse no test pictures for development.
+
+## How often did the editors see a repeat?
+
+Three independent AI editors each reviewed 1,716 pairs. They saw anonymous thumbnails and no scores. The question was whether to include both images in a five-picture essay. They judged repetition only. An image can tell a different story and still be a poor photograph. A rating of 0 denotes distinct stories, 1 means the same story with a noticeable change in framing, timing or angle, and 2 means nearly interchangeable frames.
+
+| Pair by similarity rank | Distinct | Same story | Near substitute |
+| --- | ---: | ---: | ---: |
+| 1–10 | 42 | 538 | 278 |
+| 11–40 | 139 | 661 | 58 |
+| 41–100 | 275 | 570 | 13 |
+| 101–250 | 437 | 419 | 2 |
+| 251–600 | 567 | 291 | 0 |
+
+These are the first judgments on the 4,290 pairs. We deliberately sampled similar pairs far more often than an arbitrary pair in an album. The proportions apply to this sample.
+
+On the 858 pairs rated twice, the editors agreed on the three-way label **758 times (88.3%)**. They agreed on whether the story repeated **783 times (91.3%)**. All disagreements were between adjacent labels. This agreement measures labeling consistency. It gives no credit toward the nine exact picks required in 30 slots.
+
+The [labels](repetition-labels.json) list two one-based frame numbers in file hash order, similarity rank, first judgment and a second one where available. To reproduce the sample assignments and table without any images or model downloads, run `uv run --offline --frozen python -m evals.selection.repetitions`. The [sampling code](repetitions.py) also reconstructs each pair from its two similarity matrices.
