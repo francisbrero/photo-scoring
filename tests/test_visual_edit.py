@@ -128,6 +128,25 @@ def test_visual_fit_uses_the_second_edit_only_in_the_correct_branch():
         fit_visual.first_extension(replace(sample, steps=(row[:40],)))
 
 
+def test_training_extension_can_preserve_the_original_quadratic_fit():
+    data = {
+        key: Example(None, {}, (), fold, key[0] in "uv")
+        for key, fold in [
+            ("ams", 0),
+            ("x001", 0),
+            ("x002", 1),
+            ("u001", 2),
+            ("v001", 1),
+            ("v002", 3),
+        ]
+    }
+    training = fit_visual.fit_contenders.training_items(data, {1})
+    fixed = fit_visual.quadratic_samples(training, keep_quadratic=True)
+    larger = fit_visual.quadratic_samples(training, keep_quadratic=False)
+    assert fixed == [data["x001"], data["u001"]]
+    assert larger == [*fixed, data["v002"]]
+
+
 def test_visual_projection_and_comparisons_are_independent_of_order(vectors):
     rng = np.random.default_rng(8)
     quality = rng.uniform(size=100)

@@ -64,12 +64,21 @@ def _choices(
 
 
 def development(
-    *, extra_training: bool = False, paired: bool = False
+    *, extra_training: bool = False, paired: bool = False, additional: int = 0
 ) -> dict[str, Example]:
     old = editor_albums.folders()
     root = expansion_albums.EXPANSION
     extra = expansion_albums.folders(root, expansion_albums.manifest())
     added = supplement.manifest() if extra_training else {}
+    extra_edits = supplement.choices() if extra_training else {}
+    if additional:
+        from .scale import training as additional_training
+
+        if not extra_training or not paired:
+            raise ValueError("Use the full paired training setup with extra trips.")
+        albums, labels = additional_training(additional)
+        added = added | albums
+        extra_edits = extra_edits | labels
     validation = old.keys() | extra.keys()
     if (
         validation != supplement.VALIDATION_FOLDS.keys()
@@ -89,7 +98,7 @@ def development(
     longer = development_shortlists()
     second = development_shortlists(shuffled=True) if paired else longer.copy()
     if extra_training:
-        for name, row in supplement.choices().items():
+        for name, row in extra_edits.items():
             edits[name] = {k: v[:10] for k, v in row.items()}
             longer[name], second[name] = row["primary"], row["repeat"]
     if trips.keys() != edits.keys() or trips.keys() != longer.keys() | {"ams"}:

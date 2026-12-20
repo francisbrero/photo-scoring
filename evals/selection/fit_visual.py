@@ -10,7 +10,7 @@ import numpy as np
 from scipy.optimize import minimize
 from scipy.special import expit
 
-from . import expansion, fit_contenders, visual_edit, visual_features
+from . import expansion, fit_contenders, supplement, visual_edit, visual_features
 from .fit_contenders import Example
 from .fit_editor import coefficients
 from .visual_edit import VisualEdit
@@ -110,10 +110,22 @@ def calibrate(fields: np.ndarray, targets: np.ndarray) -> np.ndarray:
     return np.column_stack([absolute, result.x / scale])
 
 
+def quadratic_samples(
+    training: dict[str, Example], *, keep_quadratic: bool
+) -> list[Example]:
+    # Filter the current training fold, never the full set of original keys.
+    if keep_quadratic:
+        original = supplement.VALIDATION_FOLDS.keys() | supplement.manifest().keys()
+        training = {k: s for k, s in training.items() if k in original}
+    return [first_extension(s) for s in training.values()]
+
+
 def fit(
     data: dict[str, Example],
     pairs: dict[frozenset[int], Projection],
     outer: int | None = None,
+    *,
+    keep_quadratic: bool = False,
 ) -> VisualEdit:
     """The readout sees only predictions fitted outside each example’s fold."""
     reserved = set() if outer is None else {outer}
@@ -126,27 +138,32 @@ def fit(
     readout = calibrate(np.stack(fields), labels)
     final = projections(data, set()) if outer is None else pairs[frozenset(reserved)]
     linear, basis, signs = fit_contenders.quadratic(
-        [first_extension(s) for s in training.values()]
+        quadratic_samples(training, keep_quadratic=keep_quadratic)
     )
     return VisualEdit(
         final.original, final.wide, final.visual, linear, basis, signs, readout
     )
 
 
-def run(dest: Path | None) -> dict:
-    data = fit_contenders.development(extra_training=True, paired=True)
+def run(
+    dest: Path | None, *, additional: int = 0, extend_quadratic: bool = False
+) -> dict:
+    data = fit_contenders.development(
+        extra_training=True, paired=True, additional=additional
+    )
     pairs = {}
+    keep_quadratic = bool(additional) and not extend_quadratic
     for a, b in combinations_with_replacement(range(5), 2):
         if dest and a != b:
             continue
         pairs[frozenset({a, b})] = projections(data, {a, b})
     if dest:
-        fit(data, pairs).save(dest)
+        fit(data, pairs, keep_quadratic=keep_quadratic).save(dest)
         return {"trained": len(fit_contenders.training(data, set()))}
     validation = {k: s for k, s in data.items() if not s.training_only}
     orders = {}
     for g in range(5):
-        model = fit(data, pairs, g)
+        model = fit(data, pairs, g, keep_quadratic=keep_quadratic)
         for k, s in validation.items():
             if s.fold == g:
                 orders[k] = model.order(s.album, vectors(k, s))
@@ -162,4 +179,16 @@ if __name__ == "__main__":
         type=Path,
         help="Fit all training trips instead of evaluating five folds.",
     )
-    print(json.dumps(run(parser.parse_args().out), indent=2))
+    parser.add_argument(
+        "--additional", type=int, default=0, help="Number of 90-day training trips."
+    )
+    parser.add_argument(
+        "--extend-quadratic",
+        action="store_true",
+        help="Also include those trips in the memory-intensive quadratic fit.",
+    )
+    args = parser.parse_args()
+    result = run(
+        args.out, additional=args.additional, extend_quadratic=args.extend_quadratic
+    )
+    print(json.dumps(result, indent=2))

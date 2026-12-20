@@ -25,14 +25,18 @@ def manifest() -> dict[str, dict]:
 
 def choices() -> dict[str, dict[str, list[int]]]:
     edits = json.loads(Path(__file__).with_name("training-edits.json").read_text())
-    if not edits or edits.keys() != manifest().keys():
+    validate_edits(manifest(), edits)
+    return edits
+
+
+def validate_edits(trips: dict, edits: dict[str, dict[str, list[int]]]) -> None:
+    if not edits or edits.keys() != trips.keys():
         raise ValueError("Incomplete training edits.")
     for row in edits.values():
         if set(row) != {"primary", "repeat"}:
             raise ValueError("Two independent edits are required.")
         for cells in row.values():
             _check(cells, 30)
-    return edits
 
 
 def folds(trips: dict[str, dict]) -> dict[str, int]:

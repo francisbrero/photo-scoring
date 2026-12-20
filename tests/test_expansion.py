@@ -8,7 +8,7 @@ import pytest
 
 from evals.selection import contender_audit, editor, editor_albums, expansion
 from evals.selection import expansion_albums as albums
-from evals.selection import reserve, supplement, visual_audit
+from evals.selection import reserve, scale, supplement, visual_audit
 
 IDS = [str(i).zfill(3) for i in range(1, 101)]
 
@@ -45,9 +45,73 @@ def test_frozen_folds_survive_reordered_edits_and_manifests(monkeypatch):
     extra = supplement.manifest()
     for key, row in extra.items():
         assert folds[key] == regions.setdefault(row["region"], folds[key])
-    reversed_trips = dict(reversed(albums.manifest().items()))
-    monkeypatch.setattr(albums, "manifest", lambda: reversed_trips)
+    original_manifest = albums.manifest
+    reversed_trips = dict(reversed(original_manifest().items()))
+    monkeypatch.setattr(
+        albums,
+        "manifest",
+        lambda reserve=False: (
+            original_manifest(reserve=True) if reserve else reversed_trips
+        ),
+    )
     assert supplement.folds(extra) == {key: folds[key] for key in extra}
+    enlarged = fit.development(extra_training=True, paired=True, additional=24)
+    assert {k: s.fold for k, s in enlarged.items() if k in examples} == folds
+    assert sum(not s.training_only for s in enlarged.values()) == 142
+    for key, row in scale.training(24)[0].items():
+        sample = enlarged[key]
+        assert sample.training_only
+        assert sample.fold == regions.setdefault(row["region"], sample.fold)
+    with pytest.raises(ValueError, match="paired"):
+        fit.development(extra_training=True, additional=24)
+
+
+def test_extra_training_prefixes_are_always_in_sample_order():
+    trips, edits = scale.training()
+    assert scale.agreement(edits) == {
+        "trips": 192,
+        "shared_five": 580,
+        "shared_ten": 1168,
+        "shared_thirty": 4138,
+        "primary_ten_in_repeat_thirty": 1734,
+        "repeat_ten_in_primary_thirty": 1722,
+        "primary_trips_with_nine_in_repeat": 144,
+        "repeat_trips_with_nine_in_primary": 139,
+    }
+    assert list(trips) == [f"v{i:03}" for i in range(1, len(trips) + 1)]
+    assert trips.keys() == edits.keys()
+    for size in (1, 48, 96, len(trips)):
+        prefix, labels = scale.training(size)
+        assert list(prefix) == list(trips)[:size]
+        assert labels == {k: edits[k] for k in prefix}
+    for invalid in (0, -1, 1.5, True, len(trips) + 1):
+        with pytest.raises(ValueError, match="Choose between"):
+            scale.training(invalid)
+
+
+def test_extra_training_rejects_reuse_and_incomplete_edits():
+    trips, edits = scale.training(2)
+    prior = visual_audit.manifest()["z033"]
+    a, b = trips.values()
+    for row in (
+        dict(a, credit=prior["credit"]),
+        dict(a, collection=b["collection"]),
+        dict(a, rows=prior["rows"]),
+        dict(a, rows=[a["rows"][0]] * 100),
+        dict(a, license="CC BY-NC"),
+        dict(a, region=prior["region"]),
+        dict(a, region=""),
+    ):
+        with pytest.raises(ValueError):
+            scale.validate(trips | {"v001": row})
+    for key in ("repeat", "primary"):
+        bad = edits["v001"].copy()
+        bad[key] = bad[key][:10]
+        with pytest.raises(ValueError, match="30 distinct"):
+            supplement.validate_edits(trips, edits | {"v001": bad})
+        bad.pop(key)
+        with pytest.raises(ValueError, match="Two independent edits"):
+            supplement.validate_edits(trips, edits | {"v001": bad})
 
 
 def test_new_development_set_has_two_independent_edits_and_no_overlap():
