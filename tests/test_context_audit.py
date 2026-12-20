@@ -60,3 +60,14 @@ def test_paired_results_for_both_original_edits():
     assert (extended["slots"], extended["gained"], extended["lost"]) == (444, 100, 60)
     assert extended["fold_changes"] == [13, 19, -4, 3, 9]
     assert extended["interval_pp"] == [0.39, 2.43]
+
+    condition = runs["condition"]
+    assert condition["completed"] == dict(primary=1188, repeat=1185, edits=145, both=47)
+    assert (condition["slots"], condition["gained"], condition["lost"]) == (410, 97, 75)
+    assert condition["fold_changes"] == [5, 10, -6, 2, 11]
+
+    combined = runs["combined"]
+    assert combined["completed"] == dict(primary=1197, repeat=1196, edits=147, both=46)
+    assert (combined["slots"], combined["gained"], combined["lost"]) == (390, 87, 45)
+    assert combined["fold_changes"] == [14, 18, 4, 1, 5]
+    assert combined["interval_pp"] == [0.56, 2.39]

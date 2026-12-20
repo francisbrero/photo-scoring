@@ -25,6 +25,15 @@ VARIANTS = (
     "radio",
     "extended",
     "extended_low",
+    "regional",
+    "attention",
+    "salient",
+    "control",
+    "diverse",
+    "roles",
+    "condition",
+    "sequence",
+    "combined",
 )
 
 

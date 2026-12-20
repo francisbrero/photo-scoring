@@ -2,7 +2,7 @@
 
 ## Decision · 20 December 2026
 
-Keep 0.6.5 unchanged. The strongest exploratory combination in the [follow-up](#can-spatial-features-or-a-second-album-model-help) found **2,391 of 2,840** choices in the first 30. It needed **2,408** to justify another prospective test. Both reference edits reached nine on just 42 of 142 development trips. With ten choices per editor, 90% pooled would require 2,556 hits. The [goal](../../docs/plans/keeper-recall.md#what-remains-after-065) applies to each new trip.
+Keep 0.6.5 unchanged. The strongest exploratory combination in the [set selection study](#what-changes-when-the-model-chooses-a-set) found **2,393 of 2,840** choices in the first 30. It needed **2,408** to justify another prospective test. Both reference edits reached nine on just 46 of 142 development trips. With ten choices per editor, 90% pooled would require 2,556 hits. The [goal](../../docs/plans/keeper-recall.md#what-remains-after-065) applies to each new trip.
 
 To reproduce the table without model weights or images, run `uv run --offline --frozen python -m evals.selection.context_audit`. The [frozen changes](context-changes.json) name the one-based ranks removed from places 16–30 and added from places 31–100 of the [development ranking](validation-orders.json). An omitted trip kept the same 30 photographs. The audit checks membership and exact matches, without retraining the models.
 
@@ -57,6 +57,30 @@ The follow-up kept the same folds, original answer keys, first fifteen photos an
 **Another visual model.** We evaluated [C-RADIOv3-B](https://huggingface.co/timm/vit_base_patch16_radio_v3.c_radio/tree/02b002a3cc87482cb4bb9d5df18d5c54660dc4f8) on 320-pixel square previews, averaging its final image patches. The projection used the original 237 eligible trips. We gave the resulting score and the current score equal weight. The five additional matches all came from the first edit.
 
 **Two album models.** We added a second set of 22-epoch predictions to the earlier joint comparison. This second model used the original 237 eligible trips, the extra three image and language vectors, their projections without the held-out labels, and how each photo scored relative to similar photos. We averaged five initializations and gave the resulting predictions the same weight as the first album model. Reducing the coverage penalty from 0.55 to 0.25 after place fifteen raised the total by five while one fewer edit reached nine. Relative to the release, this gained 24 matches on the first edit and 16 on the repeat. Fold changes were +13, +19, −4, +3 and +9. The 95% paired interval was +0.39 to +2.43 percentage points, before accounting for the many choices tried. No new test photos informed these results.
+
+### What changes when the model chooses a set?
+
+We tested three ways to rank pictures by how they fit together. A [determinantal point process](https://proceedings.mlr.press/r9/kulesza11a.html) rewards a set that combines strength with variety. A second approach learns ten roles and matches a different photo to each one. The sequential model estimates which photo the editor would choose next, first building a set of five, then adding five more. It sees earlier choices during training. At evaluation it estimates their probabilities from the images alone.
+
+We also tested a simpler approach. Train the model to anticipate the first fifteen suggestions and look for missing scenes. We simulated the opening on training trips using projections fitted without that trip’s fold or the evaluation fold. For the held-out trips, we used the app’s actual first fifteen. All methods kept those photos in the same order. Only membership at places 16–30 could change the result.
+
+| Method for the last fifteen | Slots changed | Matches added | Matches lost | Total hits | Edits with 9+ | Trips with 9+ twice |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| SigLIP regional variation | 19 | 4 | 2 | 2,353 | 138 | 44 |
+| SigLIP with Apple saliency maps | 16 | 2 | 1 | 2,352 | 137 | 43 |
+| Composition and saliency statistics | 305 | 55 | 54 | 2,352 | 134 | 43 |
+| Album model with the usual training objective | 432 | 89 | 86 | 2,354 | 131 | 37 |
+| Learn to reward diversity | 412 | 80 | 82 | 2,349 | 131 | 41 |
+| Learn ten different roles | 427 | 87 | 79 | 2,359 | 136 | 39 |
+| Learn which photos to add after the opening | 410 | 97 | 75 | 2,373 | 145 | 47 |
+| Learn which photo to add next | 425 | 75 | 95 | 2,331 | 122 | 36 |
+| Combine sequential and album predictions with three extra models | 390 | 87 | 45 | 2,393 | 147 | 46 |
+
+The first two rows use the original 237 eligible trips. We summarized the variation across a four-by-four grid of SigLIP regions and separately shifted the model’s attention toward [Apple Vision’s saliency maps](https://developer.apple.com/documentation/vision/cropping-images-using-saliency). We gave these scores half and a quarter of the weight respectively. The third row adds 165 measurements of the subject, background, geometry and appearance to the existing readouts on all 429 eligible training trips.
+
+Rows four through eight use the same initialization of the album model, 22 epochs on the expanded training pool and equal weight with the released score. We averaged predictions over nine variants each for diversity and roles, and seven each for conditioning on the opening and sequential selection. These groups include different ways to represent similarities, and different weights on photos near the cutoff. The control uses the standard loss for predicting membership in the five, ten and thirty.
+
+**The sequential model lost 20 hits on its own.** In the last row it replaced half of the first album model’s contribution in the [earlier combination](#can-spatial-features-or-a-second-album-model-help), keeping the penalty at 0.55. The total rose from 2,386 to 2,393. Compared with 0.6.5, it found 25 more first-edit picks and 17 more repeat picks. The fold gains were 14, 18, 4, 1 and 5. The paired 95% interval was +0.56 to +2.39 points before adjusting for the many comparisons. The simpler model conditioned on the opening passed both edits on one more trip and needed no new image encoders. Neither qualified for a new test.
 
 ### Checks for instability
 
