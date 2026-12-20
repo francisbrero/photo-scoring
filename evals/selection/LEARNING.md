@@ -120,6 +120,29 @@ Repeat the analysis with `uv run --offline --frozen python -m evals.selection.pr
 
 The second-page interval was 61.6–69.2% on the original trips and 57.3–68.3% on the additional trips. Adding page, row and column terms to the inclusion fit during training only left overall recall unchanged at 2,351 with 135 passing edits. Neither the old nor the experimental ranking used page numbers at inference.
 
-### Next diagnostic
+### Can the layout change which photos get picked?
 
-Use 32 development trips in the ascending SHA-256 order of `contact-sheet-development-v1/{trip}` excluding Amsterdam. Reorder the 100 images in each by the digest of `mosaic-1/{trip}/{j}` where `j` is the zero-based index in file digest order. Ask independent editors to choose five strongest frames, five more and twenty alternatives. Compare a single ten-by-ten sheet with four larger five-by-five sheets showing the same order. A third reviewer rates each image for standalone travel appeal from 0 to 4, ignoring repetitions. The original two reference lists stay fixed.
+We [specified the comparison](https://github.com/francisbrero/photo-scoring/commit/ec6de19) before scoring. Take the first 32 development trips in ascending SHA-256 order of `contact-sheet-development-v1/{trip}` excluding Amsterdam. Reorder the 100 images in each by the digest of `mosaic-1/{trip}/{j}` where `j` is the zero-based index in file digest order. Show one 10 by 10 sheet of 1,930 by 1,800 pixels to one independent AI editor and four 5 by 5 sheets of 1,500 by 1,280 pixels to another. Use the same photo order. Both choose five strongest frames, five more and twenty alternatives. A third reviewer rates each image for standalone travel appeal from 0 to 4, ignoring repetitions. The original two reference lists stay fixed.
+
+| View | Strongest in five | Matches in ten | Matches in 30 | Edits with 9+ |
+| --- | ---: | ---: | ---: | ---: |
+| One sheet | 190/320 | 386/640 | 567/640 | 42/64 |
+| Four sheets | 189/320 | 408/640 | 580/640 | 49/64 |
+
+Changing the layout changed image size, page boundaries and reviewer together. The 13-match difference cannot be attributed to any one of these. Of the 32 trips, 19 have app rankings from a fit excluding the trip and its fold. On those 19, the app found 326/380, the single-sheet editor 334/380 and the four-sheet editor 342/380. The remaining 13 are training-only trips. The one-sheet and four-sheet lists included 36 and 35 of the 54 individual choices the app missed.
+
+| Standalone grade | Photos | Matches in two ten-photo edits | Share of opportunities |
+| --- | ---: | ---: | ---: |
+| 0 | 113 | 0/226 | 0.0% |
+| 1 | 1,422 | 58/2,844 | 2.0% |
+| 2 | 1,316 | 274/2,632 | 10.4% |
+| 3 | 332 | 278/664 | 41.9% |
+| 4 | 17 | 30/34 | 88.2% |
+
+### Adding a third edit to training
+
+We collected one-sheet edits for the other 205 development trips with the same ordering rules and brief. Across all 237 trips these editors shared 2,904 of 4,740 choices at ten and recovered **4,261 of 4,740** (89.89%) at 30. They passed 349 of 474 edits. The 141 original development trips contributed 2,513/2,820 and the extra 96 training trips 1,748/1,920. These numbers measure agreement between AI editors.
+
+The [ballots](editor-mosaic.json) contain the cell numbers as shown to the editors. The individual grades are in display order. To validate the records, undo the shuffles and reproduce these counts, run `uv run --offline --frozen python -m evals.selection.mosaic`. No images or model weights are needed.
+
+Keeping the visual features fixed, we fitted both final readouts again in each of the five folds. A photo's target was the fraction of all three editors who included it in their top ten. The training fold excluded every annotation of each withheld trip. The original two references remained the only evaluation targets. This recovered **2,346 of 2,840** choices and passed 132 edits, below 2,351 and 136 with the original fit. At five and ten it recovered 619 and 1,382, down from 627 and 1,387. Using just the new edit to fit these readouts recovered 2,333 and passed 125. We kept the existing weights.
