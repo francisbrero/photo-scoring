@@ -2,7 +2,8 @@
 
 import asyncio
 import threading
-from base64 import b64encode
+from base64 import b64decode, b64encode
+from types import SimpleNamespace
 
 import httpx
 import numpy as np
@@ -11,7 +12,7 @@ from fastapi import BackgroundTasks, HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image, ImageEnhance
 
-from handlers import triage
+from handlers import review_session, triage
 from photo_score.inference.errors import InvalidReview, ModelNotAvailableError
 from photo_score.inference.local import apple, curator, qwen_vision, siglip
 from photo_score.inference.local.qwen_client import QwenLocalClient
@@ -331,6 +332,11 @@ def test_qwen_vision_runs_two_passes_and_replays_the_same_edit(
     monkeypatch.setattr(triage.Job, "advance", progress)
     monkeypatch.setattr(triage.siglip, "assess", aesthetic)
     monkeypatch.setattr(triage.qwen_vision, "assess", vision)
+    state = {"siglip": "ready", "qwen": "ready"}
+    for model, worker in (("siglip", triage.siglip), ("qwen", triage.qwen_vision)):
+        monkeypatch.setattr(
+            worker, "status", lambda key=model: SimpleNamespace(state=state[key])
+        )
     monkeypatch.setattr(
         triage.local_ai, "_review", lambda _: pytest.fail("Unused Qwen")
     )
@@ -368,6 +374,102 @@ def test_qwen_vision_runs_two_passes_and_replays_the_same_edit(
     for forbidden in ({"mode": "quick"}, {"include_qwen": True}):
         response = client.post(BASE + "/start", json={**config, **forbidden})
         assert response.status_code == 400
+
+    # Validate the absent pass before doing any work with the installed one.
+    db.store_inference(keeper, siglip.MODEL, siglip.REVISION, {})
+    state["qwen"] = "missing"
+    start = client.post(BASE + "/start", json={**config, "saved_only": False}).json()
+    status = client.get(f"{BASE}/{start['job_id']}/status").json()
+    assert status["status"] == "failed" and "Qwen Vision" in status["error_message"]
+    assert not calls
+    # Fill just the missing row in either direction, leaving the other model removed.
+    original = album / photos[0]["filename"]
+    db.store_inference(
+        keeper, siglip.MODEL, siglip.REVISION, aesthetic(original).model_dump()
+    )
+    calls.clear()
+    state.update(siglip="missing", qwen="ready")
+    assert _run(client, album, **opts)["selected_photos"] == fresh["selected_photos"]
+    assert [name for name, _ in calls] == ["qwen-vision"]
+    db.store_inference(keeper, siglip.MODEL, siglip.REVISION, {})
+    state.update(siglip="ready", qwen="missing")
+    calls.clear()
+    assert _run(client, album, **opts)["selected_photos"] == fresh["selected_photos"]
+    assert [name for name, _ in calls] == ["siglip"]
+
+
+def test_local_qwen_saved_only_never_fills_missing_reviews(client, album, monkeypatch):
+    (album / "bad.jpg").unlink()
+    rows = _reference(client, album)["photos"]
+    monkeypatch.setattr(
+        triage.local_ai, "_review", lambda _: pytest.fail("No inference")
+    )
+    request = {"mode": "local", "saved_only": True, "directory": str(album)}
+    response = client.post(BASE + "/start", json=request)
+    state = client.get(f"{BASE}/{response.json()['job_id']}/status").json()
+    assert state["status"] == "failed" and "saved reviews" in state["error_message"]
+    db = cache.Cache()
+    for photo in rows:
+        key = photo["image_id"]
+        row = QuickClient().analyze_image(
+            key, album / photo["filename"], QuickClient.model_version
+        )
+        db.store_attributes(
+            row.model_copy(
+                update={
+                    "model_name": QwenLocalClient.model_name,
+                    "model_version": QwenLocalClient.model_version,
+                }
+            )
+        )
+    assert _run(client, album, mode="local", saved_only=True)["pass1_survivors"] == len(
+        rows
+    )
+    response = client.post(BASE + "/start", json={**request, "include_builtins": True})
+    assert response.status_code == 400
+
+
+@pytest.mark.parametrize("per_folder", [False, True])
+def test_restart_recovers_measured_summary_and_counts_extras_once(
+    client, album, monkeypatch, per_folder
+):
+    if per_folder:
+        _nested_album(album)
+    ref = _reference(client, album)
+    keeper = ref["photos"][0]["image_id"]
+    cache.Cache().save_keepers(ref["collection_id"], [keeper])
+    opts = dict(check_blind=True, per_folder=per_folder)
+    result = _run(client, album, **opts)
+    url = f"{BASE}/{result['job_id']}"
+    receipt = result["review_receipt"]
+    assert receipt and str(album).encode() not in b64decode(receipt)
+    photo = result["remaining_photos"][0]["image_id"]
+    initial = result["selected_photos"][0]["image_id"]
+    state = {"loaded": [0], "failed": [], "extras": []}
+    original = client.post(url + "/summary", json=state).json()
+    triage._triage_jobs.clear()
+    assert client.post(url + "/summary", json=state).status_code == 404
+    state["receipt"] = receipt
+    assert client.post(url + "/summary", json=state).json() == original
+    assert (
+        client.post(url + "/extras", json={**state, "extras": [initial]}).status_code
+        == 400
+    )
+    for _ in range(2):
+        response = client.post(url + "/extras", json={**state, "extras": [photo]})
+        assert response.json() == [photo]
+    restored = client.post(url + "/summary", json=state).json()["text"]
+    assert "Extra photos 1." in restored and restored != original["text"]
+    assert not triage._triage_jobs
+    # A receipt is bound to the delivered trial and the current desktop launch.
+    assert client.post(BASE + "/other/summary", json=state).status_code == 409
+    bad = b64encode(b64decode(receipt)[:-1] + b"!").decode()
+    assert (
+        client.post(url + "/summary", json={**state, "receipt": bad}).status_code == 409
+    )
+    monkeypatch.setattr(review_session, "_KEY", b"new session")
+    assert client.post(url + "/summary", json=state).status_code == 409
+    assert _run(client, album, **opts)["reviewed_extras"] == [photo]
 
 
 def test_folder_layout_is_only_a_preview_and_rejects_stale_membership(client, album):

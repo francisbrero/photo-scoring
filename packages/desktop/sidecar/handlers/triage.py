@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from photo_score.config import get_default_config
 from photo_score.inference.errors import LocalInferenceError
 from photo_score.inference.image_utils import encode_image_base64
+from photo_score.inference.local.qwen_client import QwenLocalClient
 from photo_score.inference.quick import QuickClient
 from photo_score.ingestion.discover import discover_images
 from photo_score.scoring.pipeline import ScoringPipeline
@@ -34,6 +35,7 @@ from photo_score.triage.collections import (
 from photo_score.triage.comparison import (
     CombinedShortlists,
     ComparisonRow,
+    cached_reviews,
     comparison_details,
     comparison_methods,
     library_name,
@@ -45,6 +47,7 @@ from photo_score.triage.keepers import KeeperReport
 from photo_score.triage.local import (
     CRITERIA,
     folder_sets,
+    ratings_from_reviews,
     review_ratings,
     unique_photos,
 )
@@ -61,14 +64,20 @@ from photo_score.triage.reference import (
     reference_for,
     validate_keepers,
 )
-from photo_score.triage.selection import KEEPER_MODES, TRAVEL_MODES, keeper_ratings
+from photo_score.triage.selection import (
+    KEEPER_MODES,
+    TRAVEL_MODES,
+    check_visual_cache,
+    keeper_ratings,
+)
 from photo_score.triage.selector import TriageSelector, interleave
-from photo_score.triage.summary import keeper_summary
+from photo_score.triage.summary import SummaryGroup, keeper_summary
 
 from .auth import get_auth_token
 from .copying import CopyRequest, copy_originals
 from .inference import Backend, cached_attributes
 from .local_ai import curator, local_ai, qwen_vision, siglip
+from .review_session import DeliveredTest
 from .photos import display_image
 
 router = APIRouter()
@@ -219,6 +228,7 @@ class TriageResultsResponse(BaseModel):
     primary_ranking: str
     folders: list[FolderResult]
     reviewed_extras: list[str]
+    review_receipt: str | None = None
     saved_rankings: list[ComparisonRow]
     saved_keeper_ranks: dict[str, dict[str, int]]
     combined_at_30: CombinedShortlists | None
@@ -400,7 +410,7 @@ class Job:
     scopes: list[Collection]
     primary: bytes | None = None
     folders: list[FolderResult] = field(default_factory=list)
-    reports: list[tuple[Collection, KeeperReport]] = field(default_factory=list)
+    reports: list[SummaryGroup] = field(default_factory=list)
     status: str = "pending"
     delivered: bool = False
     test_issue: TestIssue | None = None
@@ -433,20 +443,21 @@ class Job:
             primary_hash=self.primary,
         )
 
-    def reviewed_extras(self, opened: set[str] | None = None) -> list[str]:
+    def test_snapshot(self, job_id: str) -> DeliveredTest | None:
         if not self.reports or self.primary is None:
-            return []
-        try:
-            return sorted(
-                Cache().reviewed_extras(
-                    collection_id(self.records),
-                    self.primary,
-                    (r.image_id for r in self.remaining + self.unscored),
-                    opened=opened or (),
-                )
-            )
-        except ValueError as exc:
-            raise HTTPException(400, str(exc)) from exc
+            return None
+        return DeliveredTest(
+            job_id=job_id,
+            collection=collection_id(self.records),
+            primary=self.primary.hex(),
+            reports=self.reports,
+            mode=self.config.mode,
+            criteria=self.config.criteria,
+            grouped=self.config.group_similar,
+            per_folder=self.config.per_folder,
+            blind=self.config.check_blind,
+            issue=self.test_issue,
+        )
 
     def advance(self, phase: str, done: int, total: int, message: str) -> None:
         percentage = done * 100 / total
@@ -524,9 +535,10 @@ async def _prepare_triage(config: TriageConfig, background_tasks: BackgroundTask
         raise HTTPException(400, "A sealed collection requires a blind check.")
     checking = config.keeper_folder is not None or config.check_blind
     extra = config.include_builtins or config.include_curator or config.include_qwen
-    if config.saved_only and (config.mode not in KEEPER_MODES or extra):
+    if config.saved_only and (config.mode not in ("local", *KEEPER_MODES) or extra):
         raise HTTPException(
-            400, "Use saved reviews with a keeper ranking and no extra comparisons."
+            400,
+            "Use saved reviews with local Qwen or a keeper ranking and no extra comparisons.",
         )
     if extra and not checking:
         raise HTTPException(400, "Choose your keepers before comparing rankings.")
@@ -658,6 +670,15 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
     if job.config.library:
         ratings = job.config.library.scores.copy()
     elif job.config.mode in KEEPER_MODES:
+        if job.config.mode == "apple-siglip-qwen" and not job.config.saved_only:
+            await asyncio.to_thread(
+                check_visual_cache,
+                job.records,
+                cache,
+                has_siglip=siglip.status().state == "ready",
+                has_qwen=qwen_vision.status().state == "ready",
+                cancelled=cancelled,
+            )
         ratings, _ = await asyncio.to_thread(
             keeper_ratings,
             job.records,
@@ -672,6 +693,11 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
             progress=progress,
             cancelled=cancelled,
         )
+    elif job.config.saved_only:
+        reviews = await asyncio.to_thread(
+            cached_reviews, job.records, cache, QwenLocalClient, required=True
+        )
+        ratings = ratings_from_reviews(reviews, job.config.criteria)
     else:
         client = local_ai if job.config.mode == "local" else QuickClient()
         pipeline = ScoringPipeline(get_default_config(), cache, client)
@@ -759,7 +785,15 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
         )
         if reference:
             report = row.evaluate(reference)
-            job.reports.append((row.scope, report))
+            job.reports.append(
+                SummaryGroup(
+                    target=row.scope.target,
+                    eligible=[
+                        r.image_id for r in row.scope.records if r.image_id not in shown
+                    ],
+                    report=report,
+                )
+            )
             if report.keeper_count:
                 summary.keeper_report = report
         if summary.keeper_report:
@@ -1041,6 +1075,7 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
     records = {r.image_id: r for r in job.records}
     if not job.delivered:
         job.test_issue = job.record_exposure()
+    snapshot = job.test_snapshot(job_id)
     cutoff = len(job.picks)
     results = TriageResultsResponse(
         job_id=job_id,
@@ -1054,7 +1089,8 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
         criteria=job.config.criteria,
         keeper_report=job.keeper_report,
         folders=job.folders,
-        reviewed_extras=job.reviewed_extras(),
+        reviewed_extras=snapshot.reviewed_extras() if snapshot else [],
+        review_receipt=snapshot.receipt() if snapshot else None,
         primary_ranking=job.primary_ranking,
         saved_rankings=job.saved_rankings,
         saved_keeper_ranks=job.saved_keeper_ranks,
@@ -1072,6 +1108,7 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
 
 class ExtraReviewRequest(BaseModel):
     extras: set[str] = Field(max_length=2000)
+    receipt: str | None = Field(default=None, max_length=5_000_000)
 
 
 class SummaryRequest(ExtraReviewRequest):
@@ -1079,36 +1116,39 @@ class SummaryRequest(ExtraReviewRequest):
     failed: set[int] = Field(max_length=2000)
 
 
-def _delivered_test(job_id: str) -> Job:
+def _delivered_test(job_id: str, receipt: str | None) -> DeliveredTest:
+    if not _triage_jobs and receipt:
+        # A restarted engine may recover a report without reviving an old job.
+        return DeliveredTest.restore(job_id, receipt)
     job = _get_job(job_id, completed=True)
-    if not job.delivered or not job.reports:
+    snapshot = job.test_snapshot(job_id)
+    if not job.delivered or snapshot is None:
         raise HTTPException(400, "Open the completed keeper test first.")
-    return job
+    return snapshot
 
 
 @router.post("/{job_id}/extras")
 def review_extras(job_id: str, request: ExtraReviewRequest):
     """Reserve the review cost before showing frames outside the fixed list."""
-    return _delivered_test(job_id).reviewed_extras(request.extras)
+    return _delivered_test(job_id, request.receipt).reviewed_extras(request.extras)
 
 
 @router.post("/{job_id}/summary")
 def export_summary(job_id: str, request: SummaryRequest):
     """Use the original test even if a model, cache, or file has since changed."""
-    job = _delivered_test(job_id)
-    if not (request.loaded | request.failed) <= set(range(len(job.reports))):
+    review = _delivered_test(job_id, request.receipt)
+    if not (request.loaded | request.failed) <= set(range(len(review.reports))):
         raise HTTPException(400, "The review folders changed.")
-    config = job.config
     return {
         "text": keeper_summary(
-            job.reports,
-            mode=config.mode,
-            criteria=config.criteria,
-            grouped=config.group_similar,
-            per_folder=config.per_folder,
-            blind=config.check_blind,
-            issue=job.test_issue,
-            extras=set(job.reviewed_extras(request.extras)),
+            review.reports,
+            mode=review.mode,
+            criteria=review.criteria,
+            grouped=review.grouped,
+            per_folder=review.per_folder,
+            blind=review.blind,
+            issue=review.issue,
+            extras=set(review.reviewed_extras(request.extras)),
             loaded=request.loaded,
             failed=request.failed,
         )

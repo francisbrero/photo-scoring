@@ -15,7 +15,7 @@ import {
 // Keep polling, cancellation and restoring an interrupted review in one place.
 // The UI must never resubmit a job to recover an in-flight request.
 export function useTriageJob(resumed: ResumedTriage | null, setError: (message: string) => void) {
-  const [job, setJob] = useState<TriageJob | null>(resumed?.job ?? null);
+  const [job, setJob] = useState<(TriageJob & { config: TriageConfig }) | null>(resumed?.job ?? null);
   const draft = resumed?.draft?.jobId === job?.job_id ? resumed?.draft : undefined;
   const [status, setStatus] = useState<TriageStatus | null>(null);
   const ending = useRef<'results' | 'cancel' | null>(null);
@@ -90,7 +90,7 @@ export function useTriageJob(resumed: ResumedTriage | null, setError: (message: 
     setStatus(null);
     const data = await startTriage(config);
     clearReviewDraft();
-    setJob(data);
+    setJob({ ...data, config });
   }
 
   async function cancel() {
@@ -127,6 +127,7 @@ export function useTriageJob(resumed: ResumedTriage | null, setError: (message: 
 
   return {
     processing: !!job && !results,
+    savedOnly: job?.config.saved_only,
     status,
     results,
     selected,

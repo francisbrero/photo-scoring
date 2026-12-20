@@ -29,7 +29,7 @@ export function useReviewExtras(all: TriageResults, draft?: ReviewDraft) {
     pending.current = true;
     setCounting(true);
     try {
-      const confirmed = await reviewExtras(all.job_id, ids);
+      const confirmed = await reviewExtras(all, ids);
       setSeen((seen) => new Set([...seen, ...confirmed]));
       return true;
     } catch {

@@ -28,7 +28,10 @@ export async function compareInstalled(
   const primary = dialog.getByLabel('Triage mode');
   const original = await primary.inputValue();
   await primary.selectOption('quick');
-  const extra = dialog.getByLabel('Compare with ' + model, { exact: true });
+  const extra = dialog.getByLabel(
+    model === 'Qwen' ? 'Compare with Qwen critiques' : 'Compare with Curator',
+    { exact: true },
+  );
   await expect(extra).toHaveCount(0);
   await dialog.getByText('Check my picks', { exact: true }).click();
   await dialog.getByRole('button', { name: 'Choose keeper folder' }).click();

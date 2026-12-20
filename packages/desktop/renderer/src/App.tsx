@@ -424,9 +424,22 @@ function App() {
           initialCount={new Set(photos.map((photo) => photo.image_id)).size}
           library={scoredLibrary(photos, backend, mix)}
           partiallyScored={remaining > 0 && remaining < count}
-          onReviewed={(folder, mode, showScores) => {
+          onStarted={(config) => {
+            if (config.directory !== currentDirectory || config.saved_only) return;
+            // Secondary reviews also fill the library cache. Wait until the
+            // dialog closes to show scores, even across several triage runs.
+            const quick =
+              config.mode === 'quick' ||
+              config.include_builtins ||
+              (config.mode === 'local' && config.criteria === 'quality');
+            const qwen = config.mode === 'local' || config.include_qwen;
+            if ((backend === 'quick' && quick) || (backend === 'local' && qwen)) {
+              deferredDirectory.current = currentDirectory;
+            }
+          }}
+          onReviewScores={(folder, mode) => {
             deferredDirectory.current = null;
-            if (showScores) selection.setFilter('all');
+            selection.setFilter('all');
             changeBackend(mode, folder);
           }}
           favorites={selection.favorites}

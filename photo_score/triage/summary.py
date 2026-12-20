@@ -1,9 +1,18 @@
 """Aggregate evidence for the actual test, separate from hypothetical rankings."""
 
+from pydantic import BaseModel
+
 from photo_score.storage.cache import TestIssue
-from photo_score.triage.collections import Collection
 from photo_score.triage.comparison import ranking_name
 from photo_score.triage.keepers import KeeperReport, keeper_percent
+
+
+class SummaryGroup(BaseModel):
+    """Only photo IDs outside the initial selection can incur extra review cost."""
+
+    target: int
+    eligible: list[str]
+    report: KeeperReport
 
 
 def _verdict(
@@ -29,7 +38,7 @@ def _verdict(
 
 
 def keeper_summary(
-    reports: list[tuple[Collection, KeeperReport]],
+    reports: list[SummaryGroup],
     *,
     mode: str,
     criteria: str,
@@ -74,8 +83,9 @@ def keeper_summary(
         lines.append(
             "Folder numbers follow the order shown. Each limit applies separately."
         )
-    for index, (scope, report) in enumerate(reports):
-        extra = sum(r.image_id in extras for r in scope.records) if extras else 0
+    for index, scope in enumerate(reports):
+        report = scope.report
+        extra = sum(key in extras for key in scope.eligible) if extras else 0
         spent = report.reviewed + extra
         if loaded is None:
             previews = "unchecked"

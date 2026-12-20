@@ -434,6 +434,40 @@ def test_combined_edit_reuses_both_encoders_and_saved_only_never_infers(
     assert calls == ["qwen"]
 
 
+@pytest.mark.parametrize("missing", ["SigLIP", "Qwen Vision"])
+def test_combined_cli_checks_unavailable_model_before_starting_the_other(
+    photos, monkeypatch, tmp_path, missing
+):
+    monkeypatch.setattr(
+        siglip.SiglipManager, "is_model_available", lambda self: missing != "SigLIP"
+    )
+    monkeypatch.setattr(
+        qwen_vision.QwenVisionManager,
+        "is_model_available",
+        lambda self: missing != "Qwen Vision",
+    )
+    monkeypatch.setattr(siglip.Siglip, "assess", lambda *_: pytest.fail("ran SigLIP"))
+    monkeypatch.setattr(
+        qwen_vision.QwenVision, "assess", lambda *_: pytest.fail("ran Qwen Vision")
+    )
+    result = CliRunner().invoke(
+        app,
+        [
+            "triage",
+            "-i",
+            str(photos),
+            "-o",
+            str(tmp_path / "combined"),
+            "--backend",
+            "apple-siglip-qwen",
+            "--top",
+            "2",
+        ],
+    )
+    assert result.exit_code != 0
+    assert f"Set up {missing}" in result.output
+
+
 def test_combined_edit_retains_failures_and_supports_cancellation(photos, monkeypatch):
     db = cache.Cache()
     records = discover_images(photos)

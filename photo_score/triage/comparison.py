@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from photo_score.config import get_default_config
 from photo_score.inference.base import ReviewClient
+from photo_score.inference.errors import ModelNotAvailableError
 from photo_score.inference.factory import create_inference_client
 from photo_score.inference.local import apple, curator, qwen_vision, siglip
 from photo_score.inference.local.qwen_client import QwenLocalClient
@@ -174,6 +175,8 @@ def cached_reviews(
     records: list[ImageRecord],
     cache: Cache,
     model: type[QuickClient] | type[QwenLocalClient],
+    *,
+    required: bool = False,
 ) -> list[ScoringResult] | None:
     """Rebuild the library ratings from a complete, current set of attributes."""
     reducer = ScoringReducer(get_default_config())
@@ -181,6 +184,10 @@ def cached_reviews(
     for r in records:
         attrs = cache.get_attributes(r.image_id, model.model_name, model.model_version)
         if attrs is None:
+            if required:
+                raise ModelNotAvailableError(
+                    "Some saved reviews are missing or incomplete. Set up the model and retry."
+                )
             return None
         results.append(reducer.compute_scores(r.image_id, r.relative_path, attrs))
     return results

@@ -93,6 +93,32 @@ def saved_prediction(
         return None
 
 
+def check_visual_cache(
+    records: list[ImageRecord],
+    cache: Cache,
+    *,
+    has_siglip: bool,
+    has_qwen: bool,
+    cancelled: Callable[[], bool] | None = None,
+) -> None:
+    """Check absent models before doing a potentially long pass with the other one."""
+    for installed, name, model in (
+        (has_siglip, "SigLIP", siglip),
+        (has_qwen, "Qwen Vision", qwen_vision),
+    ):
+        if installed:
+            continue
+        key = (model.MODEL, model.REVISION)
+        for record in records:
+            if cancelled and cancelled():
+                return
+            if saved_prediction(record.image_id, cache, key) is None:
+                raise ModelNotAvailableError(
+                    f"Some saved {name} reviews are missing or incomplete. "
+                    f"Set up {name} and retry."
+                )
+
+
 def saved_rating(image_id: str, cache: Cache, key: tuple[str, str]) -> float | None:
     previous = saved_prediction(image_id, cache, key)
     if previous is None or isinstance(previous, qwen_vision.Assessment):

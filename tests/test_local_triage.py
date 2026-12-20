@@ -254,6 +254,19 @@ def test_cli_can_match_the_weighted_library_from_cache(
             assert result.exit_code == 0, result.output
             assert "Cached reviews: 2" in result.output
             assert [p.resolve().name for p in dest.iterdir()] == [winner]
+        if backend == "local":
+            with patch(
+                "photo_score.inference.factory._create_local_client",
+                side_effect=AssertionError,
+            ):
+                result = runner.invoke(app, [*args, "0", "--saved-only"])
+                assert result.exit_code == 0, result.output
+                assert [p.resolve().name for p in dest.iterdir()] == ["1.png"]
+                Image.new("RGB", (20, 20), (67, 45, 99)).save(folder / "new.png")
+                result = runner.invoke(app, [*args, "0", "--saved-only"])
+                assert result.exit_code == 1
+                assert "saved reviews are missing" in result.output
+                assert [p.resolve().name for p in dest.iterdir()] == ["1.png"]
         assert runner.invoke(app, [*args, "101"]).exit_code == 2
         assert runner.invoke(app, [*args, "0", "-c", "quality"]).exit_code == 2
 

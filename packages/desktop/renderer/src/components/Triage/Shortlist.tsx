@@ -135,7 +135,7 @@ export function Shortlist({
     setSaving(true);
     setSummaryError('');
     try {
-      const text = await keeperSummary(all.job_id, seenAll, loaded, failed);
+      const text = await keeperSummary(all, seenAll, loaded, failed);
       downloadText(text, 'keeper-test.txt');
     } catch (reason) {
       setSummaryError(

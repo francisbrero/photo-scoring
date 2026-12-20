@@ -1,4 +1,5 @@
 import { test, expect, _electron as electron, type Locator } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { packagedPath } from './packaged';
@@ -101,6 +102,23 @@ export async function exerciseTravelEditor(mode: 'apple-siglip' | 'apple-siglip-
     return picks.evaluateAll((items) => items.map((item) => item.getAttribute('aria-label')));
   }
 
+  async function replaySaved({ window, dialog }: Awaited<ReturnType<typeof openReview>>) {
+    const [request] = await Promise.all([
+      window.waitForRequest(
+        (req) => req.method() === 'POST' && req.url().endsWith('/api/triage/start'),
+      ),
+      dialog.getByRole('button', { name: 'Use saved reviews' }).click(),
+    ]);
+    expect(request.postDataJSON()).toMatchObject({
+      mode,
+      saved_only: true,
+      include_builtins: false,
+      include_curator: false,
+      include_qwen: false,
+      check_blind: combined,
+    });
+  }
+
   try {
     const { window, dialog, start } = await openReview();
     if (combined) {
@@ -109,7 +127,12 @@ export async function exerciseTravelEditor(mode: 'apple-siglip' | 'apple-siglip-
       await window.screenshot({ path: info.outputPath('setup.png'), scale: 'css' });
     }
     for (const { name, source } of models) {
-      await expect(start).toBeDisabled();
+      if (name === 'Qwen Vision') {
+        await expect(start).toBeEnabled();
+        await expect(dialog.getByText(/needs saved Qwen Vision reviews/)).toBeVisible();
+      } else {
+        await expect(start).toBeDisabled();
+      }
       const setup = panel(dialog, name);
       await setup.getByRole('button', { name: (source ? 'Set up ' : 'Download ') + name }).click();
       await expect(ready(dialog, name).or(setup.getByRole('alert'))).toBeVisible({
@@ -146,7 +169,49 @@ export async function exerciseTravelEditor(mode: 'apple-siglip' | 'apple-siglip-
     const next = await openReview();
     for (const { name } of models) await expect(ready(next.dialog, name)).toBeVisible();
     await expect(next.start).toBeEnabled();
+    if (combined) await blindReview(next.dialog, true);
+    await replaySaved(next);
+    expect(await shortlist(next.dialog, 10000)).toEqual(first);
     await next.window.keyboard.press('Escape');
+
+    if (combined) {
+      // Hide each model in turn, retaining all its saved reviews. Remove one
+      // review of the installed model from this test's private cache.
+      for (const [missing, installed] of [models, [...models].reverse()]) {
+        const parked = missing.directory + '-parked';
+        await fs.rename(missing.directory, parked);
+        try {
+          await next.window.reload();
+          const partial = await openReview();
+          await expect(ready(partial.dialog, installed.name)).toBeVisible();
+          await expect(partial.dialog.getByText(`needs saved ${missing.name} reviews`)).toBeVisible();
+          await expect(partial.start).toBeEnabled();
+          await blindReview(partial.dialog, true);
+          await expect(partial.dialog.getByLabel(/Compare with Quick estimates/)).toBeChecked();
+          await replaySaved(partial);
+          expect(await shortlist(partial.dialog, 10000)).toEqual(first);
+          await partial.dialog.getByRole('button', { name: 'New Triage' }).click();
+
+          const revision = path.basename(installed.directory);
+          const changes = execFileSync('/usr/bin/sqlite3', [
+            path.join(home, '.photo_score/cache.db'),
+            `DELETE FROM inference_results WHERE rowid = (
+               SELECT rowid FROM inference_results WHERE model_version = '${revision}' LIMIT 1
+             ); SELECT changes();`,
+          ]);
+          expect(changes.toString().trim()).toBe('1');
+          await replaySaved(partial);
+          await expect(partial.dialog.getByRole('alert')).toContainText('Some saved reviews are missing');
+          await partial.start.click();
+          expect(await shortlist(partial.dialog, 90000)).toEqual(first);
+          await partial.window.keyboard.press('Escape');
+          await expect(partial.dialog).toHaveCount(0);
+        } finally {
+          await fs.rename(parked, missing.directory);
+        }
+      }
+      await next.window.reload();
+    }
 
     // Replay with just Qwen Vision missing, then with both models removed.
     for (const { name, directory } of [...models].reverse()) {
@@ -168,24 +233,10 @@ export async function exerciseTravelEditor(mode: 'apple-siglip' | 'apple-siglip-
       }
       await next.window.keyboard.press('Escape');
       const saved = await openReview();
-      await expect(saved.start).toBeDisabled();
+      if (name === 'Qwen Vision') await expect(saved.start).toBeEnabled();
+      else await expect(saved.start).toBeDisabled();
       if (combined) await blindReview(saved.dialog, true);
-      const [request] = await Promise.all([
-        saved.window.waitForRequest(
-          (req) => req.method() === 'POST' && req.url().endsWith('/api/triage/start'),
-        ),
-        saved.dialog.getByRole('button', { name: 'Use saved reviews' }).click(),
-      ]);
-      if (combined) {
-        expect(request.postDataJSON()).toMatchObject({
-          mode,
-          saved_only: true,
-          include_builtins: false,
-          include_curator: false,
-          include_qwen: false,
-          check_blind: true,
-        });
-      }
+      await replaySaved(saved);
       expect(await shortlist(saved.dialog, 10000)).toEqual(first);
       await expect(fs.access(directory)).rejects.toThrow();
       await saved.window.keyboard.press('Escape');

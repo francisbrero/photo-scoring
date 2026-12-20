@@ -609,7 +609,7 @@ def triage(
         bool,
         typer.Option(
             "--saved-only",
-            help="Use saved predictions for an offline keeper ranking. Stop if any are missing.",
+            help="Use saved reviews for local Qwen or an offline keeper ranking. Stop if any are missing.",
         ),
     ] = False,
     aesthetic_weight: Annotated[
@@ -722,7 +722,11 @@ def triage(
         contains_directory,
         reference_for,
     )
-    from photo_score.triage.selection import KEEPER_MODES, keeper_ratings
+    from photo_score.triage.selection import (
+        KEEPER_MODES,
+        check_visual_cache,
+        keeper_ratings,
+    )
     from photo_score.triage.selector import TriageResult, TriageSelector
 
     setup_logging(verbose)
@@ -732,8 +736,10 @@ def triage(
         raise typer.BadParameter(
             "Choose quick, local, apple, apple-highlights, apple-editor, apple-siglip, apple-siglip-qwen, apple-curator, curator or cloud."
         )
-    if saved_only and backend not in KEEPER_MODES:
-        raise typer.BadParameter("--saved-only requires an offline keeper ranking.")
+    if saved_only and backend not in ("local", *KEEPER_MODES):
+        raise typer.BadParameter(
+            "--saved-only requires local Qwen or an offline keeper ranking."
+        )
     if aesthetic_weight is not None:
         if backend not in ("quick", "local") or criteria not in ("", "portfolio"):
             raise typer.BadParameter(
@@ -873,6 +879,18 @@ def triage(
                     typer.echo(f"Reviewing {i + 1}/{n}")
 
             if backend in KEEPER_MODES:
+                if backend == "apple-siglip-qwen" and not saved_only:
+                    from photo_score.inference.local.qwen_vision import (
+                        QwenVisionManager,
+                    )
+                    from photo_score.inference.local.siglip import SiglipManager
+
+                    check_visual_cache(
+                        images,
+                        cache,
+                        has_siglip=SiglipManager().is_model_available(),
+                        has_qwen=QwenVisionManager().is_model_available(),
+                    )
                 ratings, hits = keeper_ratings(
                     images,
                     cache,
@@ -888,6 +906,7 @@ def triage(
                     images,
                     cache,
                     QwenLocalClient if backend == "local" else QuickClient,
+                    required=saved_only,
                 )
                 if scored is None:
                     with create_inference_client(backend=backend) as client:
@@ -1012,10 +1031,20 @@ def triage(
                 f"Folders meeting both targets: {met}/{len(reports)}. Unmeasured: {unknown}."
             )
         if test_summary is not None:
-            from photo_score.triage.summary import keeper_summary
+            from photo_score.triage.summary import SummaryGroup, keeper_summary
 
+            shown = {r.image_id for r in chosen}
             summary = keeper_summary(
-                reports,
+                [
+                    SummaryGroup(
+                        target=scope.target,
+                        eligible=[
+                            r.image_id for r in scope.records if r.image_id not in shown
+                        ],
+                        report=report,
+                    )
+                    for scope, report in reports
+                ],
                 mode=method,
                 criteria=label,
                 grouped=group_similar,

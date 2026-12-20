@@ -133,6 +133,8 @@ Install [AestheticSigLIP](https://huggingface.co/somepago/AestheticSigLIP) once 
 
 **Travel editor · SigLIP + Qwen** adds [Qwen Vision](https://huggingface.co/Qwen/Qwen3-VL-Embedding-2B) as a second image encoder. The extra 1.78 GB download is independent of the Qwen model used for written critiques. In Triage, set up both models once, leave burst grouping off and choose **30%**. The app runs each pass locally. Both travel edits can reuse saved analysis even after you remove the models.
 
+The 0.6.4 desktop build uses the same ranking as 0.6.3. If one model is already installed and the other model has complete saved reviews, **Start Triage** fills any gaps with the installed model. Choose **Use saved reviews** or add `--saved-only` to an offline keeper ranking or `--backend local` to skip new model runs entirely. A missing review stops that request and leaves the saved work intact.
+
 ```sh
 uv run --frozen --extra siglip photo-score models download --siglip
 uv run --frozen --offline --extra siglip photo-score triage \

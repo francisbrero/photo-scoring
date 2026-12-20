@@ -1,7 +1,85 @@
+import { execFileSync } from 'node:child_process';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { test, expect } from '@playwright/test';
 import { launchDesktop } from './desktop';
+
+test('a delivered keeper test can count extras and save a summary after an engine restart', async () => {
+  const info = test.info();
+  test.skip(info.project.name !== 'packaged' || process.platform !== 'darwin');
+  const keepers = info.outputPath('keepers');
+  const samples = path.resolve('../webapp/public/samples');
+  await fs.mkdir(keepers, { recursive: true });
+  await fs.copyFile(path.join(samples, '1.webp'), path.join(keepers, 'one.webp'));
+  const app = await launchDesktop(info);
+  const choose = (directory: string) =>
+    app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+    }, directory);
+  try {
+    const window = await app.firstWindow();
+    const dialog = window.getByRole('dialog', { name: 'Photo Triage' });
+    const button = (name: string) => dialog.getByRole('button', { name, exact: true });
+    let runs = 0;
+    window.on('request', (req) => {
+      if (req.url().endsWith('/api/triage/start')) runs++;
+    });
+    await choose(samples);
+    await window.getByRole('button', { name: 'Check my picks' }).click({ timeout: 20000 });
+    await dialog.getByLabel('Triage mode').selectOption('quick');
+    await button('Browse').click();
+    await expect(dialog.getByText('10 distinct photos')).toBeVisible();
+    await choose(keepers);
+    await button('Choose keeper folder').click();
+    await expect(dialog.getByText('1 matched keeper')).toBeVisible();
+    const compare = dialog.getByLabel(/Compare with Apple Vision/);
+    if (await compare.count()) await compare.uncheck();
+    await dialog.getByLabel('Number or percentage to keep').fill('1');
+    await button('Start Triage').click();
+    const preview = dialog.locator('button[aria-pressed="true"] img').first();
+    await expect(preview).toBeVisible({ timeout: 20000 });
+    const src = await preview.evaluate((img: HTMLImageElement) => img.src);
+    const port = new URL(src).port;
+    expect(port).toMatch(/^\d+$/);
+    await button('Review 1 more photo').click();
+    const count = dialog.getByText(/Including extra frames opened/);
+    await expect(count).toContainText('2 of 10');
+
+    // Only signal the exact packaged engine launched by our private Electron
+    // instance. Verify its parent, full executable path and live preview port.
+    const parent = app.process().pid;
+    const resources = await app.evaluate(() => process.resourcesPath);
+    const expected = path.join(resources, 'sidecar/sidecar') + ' --port ' + port + ' --host 127.0.0.1';
+    const children = execFileSync('/usr/bin/pgrep', ['-P', String(parent)], { encoding: 'utf8' });
+    const processes = execFileSync('/bin/ps', [
+      '-ww', '-p', children.trim().split(/\s+/).join(','), '-o', 'pid=,ppid=,command=',
+    ], { encoding: 'utf8' });
+    const matches = processes.split('\n')
+      .map((row) => row.trim().match(/^(\d+)\s+(\d+)\s+(.+)$/))
+      .filter((match) => match && Number(match[2]) === parent && match[3] === expected);
+    expect(matches).toHaveLength(1);
+    process.kill(Number(matches[0]![1]), 'SIGTERM');
+    await expect(preview).not.toHaveAttribute('src', src, { timeout: 20000 });
+    await expect.poll(() => preview.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await button('Review 1 more photo').click();
+    await expect(count).toContainText('3 of 10');
+    const snapshot = info.outputPath('recovered.txt');
+    await app.evaluate(({ session }, file) => {
+      session.defaultSession.once('will-download', (_event, item) => item.setSavePath(file));
+    }, snapshot);
+    await button('Save test summary').click();
+    await expect.poll(() => fs.readFile(snapshot, 'utf8').catch(() => '')).toContain(
+      'Initial shortlist  1. Requested slots 1. Extra photos 2.',
+    );
+    const saved = await fs.readFile(snapshot, 'utf8');
+    expect(saved).toContain('Review  3/10 photos (30.0%). Limit 3.');
+    expect(saved).toContain('Initial previews  loaded');
+    expect(saved).not.toMatch(/Exploratory|\.webp|[a-f0-9]{64}/);
+    expect(runs).toBe(1);
+  } finally {
+    await app.close();
+  }
+});
 
 test('a first keeper-folder test stays independent through interrupted reloads', async () => {
   const info = test.info();

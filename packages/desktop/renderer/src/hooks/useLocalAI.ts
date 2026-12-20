@@ -30,6 +30,12 @@ function useLocalAI(ready: boolean, model: LocalModelId) {
         setError('');
       } catch (reason) {
         if (sequence !== request.current) return;
+        if (action === 'status') {
+          // A stale idle status hides the retry button. Active jobs keep polling.
+          setStatus((current) =>
+            current?.state === 'installing' || current?.in_use ? current : null,
+          );
+        }
         setError(reason instanceof Error ? reason.message : 'Local AI is unavailable.');
       } finally {
         if (sequence === request.current) {

@@ -49,8 +49,40 @@ test('Check my picks stays in the toolbar when the library reopens', async () =>
     await blind.click();
     await expect(dialog.getByRole('heading', { name: 'Blind review' })).toBeVisible();
     await expect(dialog.getByText(/Previously ranked on this device/)).toHaveCount(0);
-    await dialog.getByRole('button', { name: 'Back to triage' }).click();
+    const button = (name: string) => dialog.getByRole('button', { name, exact: true });
+    await button('Keep').click();
+    for (let i = 1; i < 10; i++) await button('Pass').click();
+    await button('Seal choices').click();
+    await expect(dialog.getByText('Testing against 1 sealed keeper')).toBeVisible();
+    const picker = dialog.getByLabel('Triage mode');
+    for (const mode of ['local', 'curator']) {
+      await picker.selectOption(mode);
+      await expect(button('Start Triage')).toBeDisabled();
+      await expect(dialog.getByLabel(/Compare with Quick estimates/)).toHaveCount(0);
+      const [request] = await Promise.all([
+        window.waitForRequest(
+          (req) => req.method() === 'POST' && req.url().endsWith('/api/triage/start'),
+        ),
+        button('Use saved reviews').click(),
+      ]);
+      expect(request.postDataJSON()).toMatchObject({
+        mode,
+        saved_only: true,
+        check_blind: true,
+        include_builtins: false,
+        include_curator: false,
+        include_qwen: false,
+      });
+      await expect(dialog.getByRole('alert')).toContainText('Some saved reviews are missing');
+    }
+
+    await picker.selectOption('quick');
+    await button('Start Triage').click();
+    await expect(dialog.getByText('3 of 3 selected')).toBeVisible({ timeout: 15000 });
     await dialog.getByTitle('Close triage').click();
+    await expect(window.getByLabel('Scoring mode')).toHaveValue('local');
+    await window.reload();
+    await expect(window.getByText('0/10 scored')).toBeVisible({ timeout: 20000 });
     await expect(window.getByLabel('Scoring mode')).toHaveValue('local');
   } finally {
     await app.close();
@@ -188,16 +220,18 @@ test('Travel highlights spreads a small edit across scenes and reports exact pic
     await app.evaluate(({ dialog }, folders) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folders.shift()!] });
     }, [folder, reference]);
-    await window.getByTitle('Triage Photos').click({ timeout: 20000 });
+    await window.getByTitle('Add folder').click({ timeout: 20000 });
+    await expect(window.getByText('0/40 scored')).toBeVisible();
+    await window.getByTitle('Triage Photos').click();
     const dialog = window.getByRole('dialog', { name: 'Photo Triage' });
     const button = (name: string) => dialog.getByRole('button', { name, exact: true });
-    await button('Browse').click();
     await expect(dialog.getByText('40 distinct photos')).toBeVisible();
     await expect(dialog.getByLabel('Triage mode')).toHaveValue('apple-highlights');
     await expect(dialog.getByText(/The first 5% favors different scenes/)).toBeVisible();
     await button('Top 5%').click();
     await dialog.getByText('Check my picks', { exact: true }).click();
     await button('Choose keeper folder').click();
+    await expect(dialog.getByLabel(/Compare with Quick estimates/)).toBeChecked();
     await button('Start Triage').click();
     await expect(dialog.getByText('2 of 2 selected')).toBeVisible({ timeout: 30000 });
     const picks = dialog.locator('button[aria-pressed][aria-label$=".webp"]');
@@ -216,6 +250,15 @@ test('Travel highlights spreads a small edit across scenes and reports exact pic
     await button('Explore results').click();
     const frame = window.frameLocator('iframe[title="Selection results"]');
     await expect(frame.locator('#personalMethod')).toHaveText('Travel highlights');
+    await window.getByRole('button', { name: 'Close report' }).click();
+    // The comparison filled the Quick library. Starting another setup must
+    // not lose the refresh when we close the dialog.
+    await button('New Triage').click();
+    await dialog.getByTitle('Close triage').click();
+    await expect(window.getByText('40/40 scored')).toBeVisible({ timeout: 15000 });
+    await expect(window.getByLabel('Scoring mode')).toHaveValue('quick');
+    await window.getByTitle('Triage Photos').click();
+    await expect(dialog.getByLabel('Triage mode')).toHaveValue('library');
   } finally {
     await app.close();
   }
@@ -290,9 +333,14 @@ test('desktop opens a folder, scores locally and shows the full review', async (
     const triage = window.getByRole('dialog', { name: 'Photo Triage' });
     const picker = triage.getByLabel('Triage mode');
     if (visionSupported) {
+      // A failed refresh must not hide the mode or show stale setup actions.
+      await window.route('**/api/qwen-vision', (route) => route.abort(), { times: 1 });
+      await window.evaluate(() => globalThis.window.dispatchEvent(new Event('focus')));
       await picker.selectOption('apple-siglip-qwen');
       await expect(triage.getByRole('region', { name: 'SigLIP setup' })).toContainText('1.72 GB');
-      await expect(triage.getByRole('region', { name: 'Qwen Vision setup' })).toContainText('1.78 GB');
+      const qwen = triage.getByRole('region', { name: 'Qwen Vision setup' });
+      await qwen.getByRole('button', { name: 'Try again' }).click();
+      await expect(qwen).toContainText('1.78 GB');
       await expect(triage.getByRole('button', { name: 'Start Triage' })).toBeDisabled();
       await expect(triage.getByRole('button', { name: 'Download Local AI' })).toHaveCount(0);
       await window.screenshot({ path: info.outputPath('travel-models.png'), scale: 'css' });
@@ -491,10 +539,17 @@ test('AI travel edits compare two releases and keep the original studies separat
     await expect(report.locator('#other')).toHaveValue('SigLIP · 0.6.2');
     await expect(report.locator('#hits')).toContainText('106 of 130 found');
     await expect(report.locator('#equalPicks')).toContainText('65 of 130');
+    await expect(report.locator('#fivePicks')).toContainText('33 of 65');
     await expect(report.locator('#reviewed')).toContainText('390 of 1,300');
     await expect(report.locator('#verdict')).toContainText('4 of 13 collections');
     await window.screenshot({ path: test.info().outputPath('ai-edits-latest.png'), scale: 'css' });
+    await report.locator('#budget').fill('5');
+    await expect(report.locator('#hits')).toContainText('39 of 130 found');
+    await expect(report.locator('#fivePicks')).toContainText('any of the editor’s ten picks');
     await report.locator('#method').selectOption('SigLIP · 0.6.2');
+    await expect(report.locator('#hits')).toContainText('40 of 130 found');
+    await expect(report.locator('#fivePicks')).toContainText('32 of 65');
+    await report.locator('#budget').fill('30');
     await expect(report.locator('#hits')).toContainText('104 of 130 found');
     await report.locator('#method').selectOption('Apple Vision');
     await expect(report.locator('#hits')).toContainText('55 of 130 found');

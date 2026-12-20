@@ -11,6 +11,8 @@ export class SidecarManager {
   private readonly healthCheckInterval = 5000;
   private healthCheckTimer: NodeJS.Timeout | null = null;
   private readonly token = randomBytes(32).toString('hex');
+  // Survives an engine restart while this Electron process is open.
+  private readonly reviewKey = randomBytes(32).toString('hex');
 
   constructor(private readonly onRestart: () => void) {}
 
@@ -84,6 +86,7 @@ export class SidecarManager {
         ...process.env,
         PYTHONUNBUFFERED: '1',
         PHOTO_SCORE_SIDECAR_TOKEN: this.token,
+        PHOTO_SCORE_REVIEW_KEY: this.reviewKey,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });

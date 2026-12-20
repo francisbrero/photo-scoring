@@ -483,6 +483,7 @@ export interface TriagePhoto extends ImageRecord {
 export interface TriageResults {
   folders?: FolderResult[];
   reviewed_extras: string[];
+  review_receipt?: string | null;
   job_id: string;
   total_input: number;
   final_selected: number;
@@ -511,26 +512,42 @@ export interface FolderResult extends Pick<
   target: number;
 }
 
-export async function reviewExtras(jobId: string, extras: string[]): Promise<string[]> {
-  const response = await fetch(`${await getBaseUrl()}/api/triage/${jobId}/extras`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ extras }),
-  });
+async function postReview(
+  review: TriageResults,
+  endpoint: 'extras' | 'summary',
+  data: { extras: string[]; loaded?: number[]; failed?: number[] },
+) {
+  const url = `${await getBaseUrl()}/api/triage/${review.job_id}/${endpoint}`;
+  const send = (receipt?: string) =>
+    fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...data, receipt }),
+    });
+  const response = await send();
+  // Keep the receipt in memory. A fresh engine can verify the original result
+  // even if the files moved or the user already removed the models.
+  return response.status === 404 && review.review_receipt
+    ? send(review.review_receipt)
+    : response;
+}
+
+export async function reviewExtras(review: TriageResults, extras: string[]): Promise<string[]> {
+  const response = await postReview(review, 'extras', { extras });
   if (!response.ok) throw new Error('Review count unavailable.');
   return response.json();
 }
 
 export async function keeperSummary(
-  jobId: string,
+  review: TriageResults,
   extras: ReadonlySet<string>,
   loaded: ReadonlySet<number>,
   failed: ReadonlySet<number>,
 ): Promise<string> {
-  const response = await fetch(`${await getBaseUrl()}/api/triage/${jobId}/summary`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ extras: [...extras], loaded: [...loaded], failed: [...failed] }),
+  const response = await postReview(review, 'summary', {
+    extras: [...extras],
+    loaded: [...loaded],
+    failed: [...failed],
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.detail || 'Could not save your test summary.');
