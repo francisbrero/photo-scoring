@@ -96,7 +96,7 @@ Choose **Create shortlist** on the welcome screen or **Triage** in the [desktop 
 - For a short trip edit on macOS 15+, choose **Travel highlights · Apple Vision** and **Top 5%**. The first 5% favors different scenes and moments. Longer shortlists gradually give more weight to visual appeal, so additional takes can return. Open **similar frames** under a pick to compare nearby takes. The [travel edit evaluation](evals/selection/HIGHLIGHTS.md) separates variety from finding a photographer’s exact choices.
 - **Apple Vision** alone sorts by the Mac's visual appeal scores. Both Mac modes run offline without a download.
 
-To try the [keeper recovery goal](docs/plans/keeper-recall.md), choose **Check my picks** in the top bar before looking at suggestions and keep the budget at **30%**. [See how to record your picks](packages/desktop/README.md#check-a-shortlist-against-your-picks).
+The [current goal](docs/plans/keeper-recall.md) is to recover nine of ten independent AI selections on each new trip in at most 30 reviews per 100 photos. Open **Selection benchmarks → AI travel edits** to see how each method did. You can also [rerun the public comparisons](evals/selection/VISUAL.md#run-a-whole-test-set-in-photo-scorer) without making any picks. For a separate personal test, choose **Check my picks** in the top bar [before looking at suggestions](packages/desktop/README.md#check-a-shortlist-against-your-picks).
 
 From the CLI, use separate input and output directories. On macOS 15+ with dependencies installed, run
 

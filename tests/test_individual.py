@@ -8,6 +8,17 @@ import pytest
 from evals.selection import individual, repetitions
 
 
+def test_frozen_grades_and_repeat_agreement():
+    data = individual.ratings()
+    result = individual.agreement(data)
+    assert len(data) == 429
+    assert result["grades"] == [520, 3919, 2741, 519, 23]
+    assert result["repeated"] == 858
+    assert result["same"] == 677
+    assert result["within_one"] == 857
+    assert sum(map(sum, result["repeat_table"])) == 858
+
+
 def test_repeated_ratings_are_assigned_to_another_editor():
     counts = Counter()
     groups = individual.assignments()

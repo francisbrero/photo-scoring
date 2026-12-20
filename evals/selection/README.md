@@ -1,8 +1,10 @@
 # Owner-rated album selection
 
+For the [current AI editor comparison](EDITOR.md), use the [travel benchmark](VISUAL.md) or [replay whole trips](VISUAL.md#run-a-whole-test-set-in-photo-scorer) with the supplied reference folders. The owner ratings on this page answer a different question about personal preferences.
+
 The [offline selection report](REPORT.md) covers these seven held-out albums, the first sixteen published shoots, four new shoots and two separate tests of frame preferences. It can also read counts exported by the desktop and CLI.
 
-Can a 30% shortlist recover an album owner’s highest-rated photographs? In [REAL-CUR, Ren et al., ICCV 2017, section 3](https://openaccess.thecvf.com/content_ICCV_2017/papers/Ren_Personalized_Image_Aesthetics_ICCV_2017_paper.pdf#page=3), 14 people rated their own albums on a 1–5 scale. We use **every 5/5 photo** as a proxy keeper. The owners supplied aesthetic ratings. They may keep a lower-rated photograph for personal reasons. The [product goal](../../docs/plans/keeper-recall.md) still requires independent keep and pass decisions from the intended photographer.
+Can a 30% shortlist recover an album owner’s highest-rated photographs? In [REAL-CUR, Ren et al., ICCV 2017, section 3](https://openaccess.thecvf.com/content_ICCV_2017/papers/Ren_Personalized_Image_Aesthetics_ICCV_2017_paper.pdf#page=3), 14 people rated their own albums on a 1–5 scale. We use **every 5/5 photo** as a proxy keeper. The owners supplied aesthetic ratings. They may keep a lower-rated photograph for personal reasons. Measuring [personal recall](../../docs/plans/keeper-recall.md#original-photographer-benchmark) requires independent keep and pass decisions from the intended photographer.
 
 **Research use only.** The [authors’ distribution page](https://github.com/alanspike/personalizedImageAesthetics) describes Creative Commons images and restricts the datasets to research. Keep these photos, labels and rankings outside the repository and app packages. Run inference locally. The preparation command downloads the authors’ [REAL-CUR ZIP](https://drive.google.com/drive/folders/1LR6trJhN4XbgTtqZo1zfe272cAkXqA7e) and verifies its SHA-256 before reading any image. If the download is unavailable, save that file as `realcur.zip` in the data directory and run preparation again.
 

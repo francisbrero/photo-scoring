@@ -139,6 +139,8 @@ Changing the layout changed image size, page boundaries and reviewer together. T
 | 3 | 332 | 278/664 | 41.9% |
 | 4 | 17 | 30/34 | 88.2% |
 
+The [mixed-album study](INDIVIDUAL.md) separately tested 7,722 photographs drawn from 429 trips. It includes a comparison against whole-album edits and a test of adding predicted grades to the visual ranking.
+
 ### Adding a third edit to training
 
 We collected one-sheet edits for the other 205 development trips with the same ordering rules and brief. Across all 237 trips these editors shared 2,904 of 4,740 choices at ten and recovered **4,261 of 4,740** (89.89%) at 30. They passed 349 of 474 edits. The 141 original development trips contributed 2,513/2,820 and the extra 96 training trips 1,748/1,920. These numbers measure agreement between AI editors.
