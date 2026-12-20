@@ -96,3 +96,30 @@ Two further ways to compare photographs fell short in development. Neither enter
 
 - In a 16-trip pilot, Qwen3.5-4B read ten candidates at a time in four randomized layouts. It chose the first position once and the third 127 times out of 640 groups. Combining four readings gave 174/320 and no edits reaching nine, compared with 271/320 and 16 passing edits for the visual model. A blend with 5% weight on these readings changed 271 to 273 but lost two of the strongest picks at five.
 - Spatial summaries of SigLIP features used 6 by 6 grids from three layers. The strongest tested blend of these fits with the visual model found 2,340 of 2,840, with 138 passing edits. It dropped four of the strongest choices at five compared with the visual model. The extra computation did not justify a prospective trial.
+
+## When two editors disagree
+
+The [current screen](../../docs/plans/keeper-recall.md#what-remains-after-063) keeps the 142 development trips with their original two edits apiece. The other 96 remain training-only. We continue to withhold whole regions in the expansion data. All 53 test trips and any personal photos stay outside model selection.
+
+### Do editors choose substitutes?
+
+On each development trip compare the photos chosen by only one editor with the photos chosen by only the other. Exclude trips with fewer than two such choices per side and Amsterdam. This leaves 228 trips. Compare close pairs from opposite sides to pairs within one side. Each trip receives the same weight. For the ten-photo edits, the fraction of pairs that were mutual nearest neighbors in the pooled SigLIP features was 3.05% between editors and 0.02% within an editor's choices. The estimated difference was 3.03 percentage points with a 95% album-bootstrap interval from 2.34 to 3.76. For the longer edits the difference fell to 0.34 points.
+
+We tried an unordered model of ten-photo sets. It learned pairwise interactions from swaps between the two editors’ exclusive choices, then fitted a photo score conditional on the other nine. We averaged conditional probabilities while resampling one choice at a time, keeping the first ten app suggestions unchanged. Using half the fitted interaction strength recovered 2,315 of 2,840 and passed 121 edits. Using zero recovered 2,311 and passed 114. Using the full strength recovered 2,295 and passed 117. We also tried exchanging photos near the 30-slot boundary to improve the fraction of simulated edits with nine hits, with two sampling seeds. None of these trials matched the released 2,351 and 136 passing edits.
+
+### Does the position on the sheet matter?
+
+Repeat the analysis with `uv run --offline --frozen python -m evals.selection.presentation`. The command needs only the public development ballots. It reconstructs the original order and each shuffled order for the same photographs. The first Amsterdam edit used four smaller sheets, so we exclude that pilot. The remaining 141 original pairs of edits and 96 additional pairs each used two sheets of 50. For each comparison, keep only frames that changed the relevant position and were selected in exactly one edit. The intervals resample complete trips 20,000 times with seed 42. A frame's position and the editor both change, so the results measure an association.
+
+| Where did the chosen version appear? | Original 141 trips | Additional 96 trips |
+| --- | ---: | ---: |
+| On the second page | 369/564 (65.4%) | 230/366 (62.8%) |
+| On the second page, strongest five only | 161/280 (57.5%) | 107/181 (59.1%) |
+| In the later row on the same page | 209/413 (50.6%) | 129/280 (46.1%) |
+| In the rightmost column on the same page | 36/99 (36.4%) | 23/74 (31.1%) |
+
+The second-page interval was 61.6–69.2% on the original trips and 57.3–68.3% on the additional trips. Adding page, row and column terms to the inclusion fit during training only left overall recall unchanged at 2,351 with 135 passing edits. Neither the old nor the experimental ranking used page numbers at inference.
+
+### Next diagnostic
+
+Use 32 development trips in the ascending SHA-256 order of `contact-sheet-development-v1/{trip}` excluding Amsterdam. Reorder the 100 images in each by the digest of `mosaic-1/{trip}/{j}` where `j` is the zero-based index in file digest order. Ask independent editors to choose five strongest frames, five more and twenty alternatives. Compare a single ten-by-ten sheet with four larger five-by-five sheets showing the same order. A third reviewer rates each image for standalone travel appeal from 0 to 4, ignoring repetitions. The original two reference lists stay fixed.

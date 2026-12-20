@@ -390,6 +390,40 @@ def test_same_app_order_against_all_three_edits():
     assert all(v["total"]["reviewed"] == 30 for v in result.values())
 
 
+def test_presentation_compares_only_switched_positions_and_exclusive_picks():
+    import numpy as np
+
+    from evals.selection import presentation
+
+    voted = np.zeros((1, 2, 100), dtype=bool)
+    voted[0, 0, [0, 1, 2, 3]] = True
+    voted[0, 1, [1, 4]] = True
+    second = np.zeros_like(voted)
+    second[0, 0, [0, 1, 3, 4]] = True
+    second[0, 1, [2, 3]] = True
+    result = presentation.compare(voted, second)
+    assert result["selected"] == 1
+    assert result["disagreements"] == 3
+    assert presentation.compare(voted[:, ::-1], second[:, ::-1]) == result
+    with pytest.raises(ValueError, match="No matching"):
+        presentation.compare(voted, second, eligible=np.zeros_like(second))
+
+
+def test_presentation_audit_excludes_tests_and_the_four_sheet_pilot():
+    from evals.selection import presentation
+
+    result = presentation.audit()
+    assert result["trips"] == 141
+    assert result["second_page"]["selected"] == 369
+    assert result["second_page"]["disagreements"] == 564
+    assert result["second_page_strongest"]["selected"] == 161
+    assert result["later_row_same_page"]["selected"] == 209
+    extra = presentation.audit(extra_training=True)
+    assert extra["trips"] == 96
+    assert extra["second_page"]["selected"] == 230
+    assert extra["second_page"]["disagreements"] == 366
+
+
 def test_longer_development_edits_exclude_tests_and_amsterdam():
     from evals.selection import repeatability
 
