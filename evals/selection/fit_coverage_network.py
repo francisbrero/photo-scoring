@@ -1,6 +1,7 @@
 """Train the three scene comparison networks with deterministic CPU batches."""
 
 import math
+from collections.abc import Callable
 
 import mlx.core as mx
 import mlx.optimizers as optim
@@ -91,6 +92,8 @@ def _train(
     targets: np.ndarray,
     seed: int,
     epochs: int = _EPOCHS,
+    *,
+    extra_loss: Callable[[mx.array, mx.array], mx.array] | None = None,
 ) -> coverage.Weights:
     rng = np.random.default_rng(seed)
     w = _initialize(rng, images.shape[-1], hints.shape[-1])
@@ -101,7 +104,10 @@ def _train(
     def loss(w, x, s, h, y):
         logits = scores(w, x, s, h)
         error = mx.logaddexp(logits, mx.zeros_like(logits)) - y * logits
-        return mx.mean(mx.sum(error * weights, axis=-1))
+        value = mx.mean(mx.sum(error * weights, axis=-1))
+        if extra_loss is not None:
+            value = value + extra_loss(logits, y)
+        return value
 
     step = mx.value_and_grad(loss)
     for _ in range(epochs):
