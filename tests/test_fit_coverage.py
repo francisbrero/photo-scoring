@@ -83,6 +83,24 @@ def test_preconditioned_columns_agree_with_separate_readouts():
         fit.calibrate(x, y)
 
 
+def test_quarter_votes_require_the_extra_edits_comparison():
+    rng = np.random.default_rng(42)
+    fields = rng.normal(size=(4, 100, 8))
+    y = np.zeros((4, 100))
+    y[:, :10] = 1
+    expected = fit.calibrate(fields, y)
+    mixed = fit.calibrate(fields, y, allow_four_edits=True)
+    np.testing.assert_array_equal(mixed, expected)
+    y[0, 9:11] = 0.25, 0.75
+    with pytest.raises(ValueError, match="two ten"):
+        fit.calibrate(fields, y)
+    result = fit.calibrate(fields, y, allow_four_edits=True)
+    assert np.isfinite(result).all() and not np.allclose(result, expected)
+    y[0, 9:11] = 0.2, 0.8
+    with pytest.raises(ValueError, match="two or four"):
+        fit.calibrate(fields, y, allow_four_edits=True)
+
+
 def test_nested_projections_exclude_both_region_folds_and_pilot(monkeypatch):
     labels = fit.ballots()
     groups = (

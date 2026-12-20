@@ -66,7 +66,7 @@ def projections(data: dict[str, Example], exclude: set[int]) -> Projection:
 def preferences(logits: np.ndarray, targets: np.ndarray) -> tuple[float, np.ndarray]:
     """Compare every possible pick with the other frames in its own trip.
 
-    The two editors give each candidate a weight of zero, half or one.
+    Each candidate gets the fraction of editors who chose it.
     Rows with no votes have no positive pairs, so omit them from the matrix.
     """
     trips, picks = np.nonzero(targets)

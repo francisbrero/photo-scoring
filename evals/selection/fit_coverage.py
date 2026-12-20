@@ -172,17 +172,23 @@ def projections(
     return fit(source[k].pe for k in train), fit(source[k].aesthetic for k in train)
 
 
-def calibrate(fields: np.ndarray, targets: np.ndarray) -> np.ndarray:
+def calibrate(
+    fields: np.ndarray, targets: np.ndarray, *, allow_four_edits: bool = False
+) -> np.ndarray:
     """Fit binary and pairwise readouts with a shared preconditioner."""
+    votes = (0.0, 0.25, 0.5, 0.75, 1.0) if allow_four_edits else (0.0, 0.5, 1.0)
     if (
         fields.ndim != 3
         or fields.shape[:2] != targets.shape
         or fields.shape[1] != 100
         or not np.isfinite(fields).all()
-        or not np.isin(targets, (0.0, 0.5, 1.0)).all()
+        or not np.isin(targets, votes).all()
         or not np.all(targets.sum(axis=1) == 10)
     ):
-        raise ValueError("Expected complete features and two ten-photo edits per trip.")
+        count = "two or four" if allow_four_edits else "two"
+        raise ValueError(
+            f"Expected complete features and {count} ten-photo edits per trip."
+        )
     n, size, width = fields.shape
     x = fields.reshape(-1, width).astype(float)
     center, sd = x.mean(axis=0), np.maximum(x.std(axis=0), 1e-7)

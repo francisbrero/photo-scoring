@@ -54,3 +54,24 @@ The [576 additional edits](more-edits.json) were frozen before comparison. Six f
 With the same layout the two directions together recovered 5,435/5,760 (94.36%). The other five pairings together recovered 26,044/28,800 (90.43%). The per-trip rule is harder. The first comparison reached nine for 510/576 edits (88.54%), the other comparisons for 2,147/2,880 (74.55%). The same albums and some answers enter several comparisons. Order and editor both vary, so these numbers alone cannot isolate a layout effect.
 
 Run `uv run --offline --frozen python -m evals.selection.votes` to reproduce these counts. There is no app prediction in this table. It compares independent applications of the same travel brief.
+
+## Do four edits improve the next shortlist?
+
+**No.** The extra votes made the predicted chances of inclusion more accurate. They reduced the number of matches inside the review budget. With four edits on the 288 training trips, the app found 2,388 choices at 30, down from 2,401 with two and 2,410 for the released method. No new method qualified at five or thirty.
+
+The four-edit training reduced binary log loss on the 142 trips from 0.241071 to 0.234769. The paired change was −0.006302, with a 95% interval of −0.008011 to −0.004623 from resampling whole trips 20,000 times with seed 20261220. On the other 288 trips, the corresponding held-fold losses were 0.236005 and 0.230858. Including the earlier 96 single-sheet votes as fifth edits brought the losses to 0.234252 and 0.230201. Neither loss measures where the selected frames fall in the ranking.
+
+| Additional training | In 5 of 1,420 | In 10 of 2,840 | First in 30 | Repeat in 30 | Total in 30 | Edits at nine | Trips twice | In 30 on the other 288 of 5,760 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Four edits | 658 | 1,425 | 1,201 | 1,187 | 2,388 | 141 | 46 | 4,883 |
+| Four, averaged with two | 665 | 1,430 | 1,208 | 1,187 | 2,395 | 145 | 48 | 4,872 |
+| Four plus 96 | 659 | 1,423 | 1,200 | 1,186 | 2,386 | 142 | 48 | 4,886 |
+| Four plus 96, averaged with two | 669 | 1,430 | 1,208 | 1,187 | 2,395 | 147 | 49 | 4,868 |
+| Four, refit linear models | 657 | 1,425 | 1,201 | 1,188 | 2,389 | 142 | 48 | 4,888 |
+| Four, refit and average | 666 | 1,430 | 1,207 | 1,187 | 2,394 | 145 | 48 | 4,870 |
+| Four plus 96, refit | 664 | 1,425 | 1,201 | 1,183 | 2,384 | 140 | 46 | 4,887 |
+| Four plus 96, refit and average | 670 | 1,430 | 1,206 | 1,186 | 2,392 | 145 | 48 | 4,873 |
+
+The first two columns of results test changes to the [experimental opening](ALTERNATIVES.md#what-the-alternative-model-measures) inside an unchanged set of 30. The remaining columns keep the released first 15. The last column uses the first two edits on the 288 trips with each trip’s fold excluded from the fit. In the last four rows the two main linear readouts also use the four long edits. The extra 96 votes affect the networks and opening features, while those two readouts keep the same targets. Averages give equal weight to the new predictions and the two-edit control.
+
+We checked each training target against the locked votes, all 30 network fits against the training fold labels, and each set of counts against the [saved positions](vote-orders.json). Replay both decisions with `uv run --offline --frozen python -m evals.selection.validation_screen --paired evals/selection/vote-orders.json`. The [budget experiment](BUDGET.md) tests whether the training objective can address the gap between predicting individual choices and getting them into the shortlist.
