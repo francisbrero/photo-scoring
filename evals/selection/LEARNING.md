@@ -182,3 +182,18 @@ The two ten-slot lists shared **1,404/2,840**, up 17. The five-slot comparison g
 We ran the image branch of [Mistral Multimodal Embed 1B](https://huggingface.co/mistralai/Mistral-Multimodal-Embed-1B/tree/bfdaf7bd6fd65a1c3c5cbb3cecf884ce153751ff) locally on the original 142 trips and 96 training-only albums. We scaled each long edge to 336 pixels and rounded both dimensions up to the nearest multiple of 28. We used the pooled visual representation, the mean of the tokens after blocks 16 and 21 and the standard deviation of unit tokens after block 24. We normalized each vector and centered each channel within its own trip, using the same scales as the final Qwen image features.
 
 We fitted one additional projection from these four summaries plus the SigLIP rating, using both extended edits on each training trip. We excluded the same outer and inner folds as in [the visual comparison](VISUAL.md#how-it-works). Adding its total score and within-trip standardized score to the two final readouts gave **2,342/2,840** in 30 slots, with 132 passing edits. It shared 1,399 choices in ten and 619 of the strongest in five. The fold totals were 463, 477, 460, 477 and 465. The gain of 12 at ten came with nine fewer matches at 30 and eight fewer at five. This experiment stays outside the app.
+
+### Can a local language model settle close calls?
+
+On the first 30 development trips, we asked [Qwen3.5 4B](https://huggingface.co/mlx-community/Qwen3.5-4B-MLX-4bit/tree/32f3e8ecf65426fc3306969496342d504bfa13f3) to judge each photograph for a short travel essay. This separate experiment ran locally, outside the released Qwen Vision encoder. We capped each input at 288 pixels on the long edge before tokenization and used the model’s first-token probabilities for five grades from discard to exceptional. The model saw no app predictions, file names or reference choices.
+
+Ranking by the expected grade with the usual coverage penalty recovered 348 of 600 choices. The existing model trained outside each album’s fold found 523. Giving the new score 4% of the weight after standardizing within each trip gained two choices, lost one match at five and left the count of passing edits unchanged at 38 of 60. Increasing that weight to 15% lost four choices compared with the existing model.
+
+We also presented two images at a time. We paired the app’s positions 23–30 with distinct alternatives from positions 31–48. We chose the matching with the highest total mean SigLIP and Apple Vision similarity, subtracting 0.006 for each position beyond 31. For a shorter edit we paired 1–5 with 6–17 in the same way. Each pair appeared in both orders. We recorded the log odds of the first frame over the second and averaged the two differences after correcting for the swap. We kept the original on ties.
+
+| Test | Pairs | Same strict preference in both orders | Swaps by mean log odds | Choices gained | Choices lost |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First 30, all ten picks | 240 | 73 | 108 | 15 | 19 |
+| First five, strongest five picks | 150 | 59 | 49 | 19 | 36 |
+
+The model favored the second image in 404 of 480 presentations near the review cutoff, favored the first in 73 and tied in three. Even requiring both orders to favor the challenger yielded zero net gains in 30 slots and six fewer matches at five. Keep this comparison out of the app.
