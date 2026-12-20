@@ -72,19 +72,21 @@ uv run --offline --frozen --extra siglip --extra curator python -m evals.selecti
 
 ## Preparing an independent edit of another folder
 
-[The blind test helper](blind.py) makes a local test fixture for **Check my picks** and `--keepers`. It never requests model inference or opens the app database. An independent AI editor still has to see the photographs. It can do so without seeing filenames, prior edits or the app’s suggestions. No owner ratings are required.
+[The blind test helper](../../photo_score/triage/blind.py) makes a local test fixture for **Check my picks** and `--keepers`. It never requests model inference or opens the app database. An independent AI editor still has to see the photographs. It can do so without seeing filenames, prior edits or the app’s suggestions. No owner ratings are required.
+
+Starting in 0.6.6, the [desktop workflow](../../packages/desktop/README.md#check-a-shortlist-against-your-picks) uses the same sheets and verifier as the CLI. Use **Check my picks → AI edit** to start a new test or reopen one. The earlier `python -m evals.selection.blind` commands remain available from the source checkout.
 
 1. Before scoring, fix the folder, primary method and 30% limit. Use a fresh folder outside the originals for the test. Run the following from the repository root.
 
    ```sh
-   uv run --offline --frozen python -m evals.selection.blind prepare ./photos build/blind/trip
+   uv run --offline --frozen photo-score blind prepare ./photos build/blind/trip
    ```
 
 2. Give a fresh assistant only `build/blind/trip/sheets`. It reads `BRIEF.md` and every numbered contact sheet. No photos leave the device through this helper. The sheets still show people and places. Keep them private and use only an editor authorized to see them.
 3. Save the exact first answer before scoring. The answer consists of a code followed by the chosen numbers in order. On macOS, copy the answer and run the following command.
 
    ```sh
-   uv run --offline --frozen python -m evals.selection.blind seal ./photos build/blind/trip "$(pbpaste)"
+   uv run --offline --frozen photo-score blind seal ./photos build/blind/trip "$(pbpaste)"
    ```
 
 4. In the app, select **Check my picks**, choose the originals, set **30%** and select `build/blind/trip/edit/keepers` under **Choose keeper folder**. Or run the same comparison on the CLI with the two travel models installed.

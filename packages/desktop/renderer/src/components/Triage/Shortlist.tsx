@@ -470,6 +470,11 @@ export function Shortlist({
           )}
           <div className="flex items-center flex-wrap gap-x-5 gap-y-2 text-sm text-gray-300 mt-2">
             <span>{percent(report.review_fraction)} to review</span>
+            {report.same_size_hits != null && (
+              <span title="Exact matches if the app chose as many photos as the editor did">
+                Top {report.keeper_count} overlap · {report.same_size_hits}/{report.keeper_count}
+              </span>
+            )}
             <span>
               {report.precision == null
                 ? scope?.target === 0

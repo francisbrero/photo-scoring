@@ -3,6 +3,7 @@ import { Copy, FolderOpen, Heart, Images, ListChecks, LoaderCircle, X } from 'lu
 import { LocalModel } from '../LocalModel';
 import { libraryModels } from '../../libraryScores';
 import { BlindReview } from './BlindReview';
+import { ReferenceOptions } from './ReferenceOptions';
 import { Shortlist } from './Shortlist';
 import type { ResumedTriage } from './session';
 import { budgetWarning, folderLabel, targetSize } from './target';
@@ -19,6 +20,7 @@ import {
   skipComparisons,
   type BlindCollection,
   type LibraryScores,
+  type MatchedFolder,
   type TriageConfig,
 } from '../../services/sidecar';
 
@@ -297,15 +299,18 @@ export function TriageView({
 
   async function useFolder() {
     if (!directory) return;
-    const folder = await window.electron.dialog.openDirectory();
+    const folder = await window.electron.dialog.openDirectory('keepers');
     if (!folder) return;
     setComparison(null);
     setTesting(true);
-    const matched = await checkKeeperFolder(directory, folder);
+    applyMatch(await checkKeeperFolder(directory, folder));
+  }
+
+  function applyMatch(matched: MatchedFolder) {
     setCount(matched.total_input);
     setComparison({
       kind: 'folder',
-      path: folder,
+      path: matched.keeper_folder,
       count: matched.keeper_count,
       folderId: matched.keeper_folder_id,
     });
@@ -365,7 +370,7 @@ export function TriageView({
 
   async function copy() {
     if (!directory || !results) return;
-    const dest = await window.electron.dialog.openDirectory(true);
+    const dest = await window.electron.dialog.openDirectory('copy');
     if (!dest) return;
     const photos = [
       ...results.selected_photos,
@@ -382,7 +387,7 @@ export function TriageView({
 
   async function copyBlindChoices() {
     if (!directory || comparison?.kind !== 'blind') return;
-    const destination = await window.electron.dialog.openDirectory(true);
+    const destination = await window.electron.dialog.openDirectory('copy');
     if (!destination) return;
     const n = await copyKeepers(directory, comparison.collectionId, destination);
     setNotice(`Copied ${n} ${n === 1 ? 'keeper' : 'keepers'} to ${destination}`);
@@ -667,33 +672,15 @@ export function TriageView({
                       <summary className="cursor-pointer font-medium text-violet-300">
                         Check my picks
                       </summary>
-                      <p className="text-gray-400 mt-2 leading-5">
-                        Use Blind review to mark picks before seeing suggestions or reuse your
-                        saved picks. You can also choose a separate folder of original copies.
-                        Your choices stay on this device.
-                      </p>
-                      <div className="flex gap-2 mt-3">
-                        <button
-                          className="control primary"
-                          disabled={!count || busy}
-                          onClick={() => run(beginReview)}
-                        >
-                          Blind review
-                        </button>
-                        <button
-                          className="control"
-                          disabled={!count || busy}
-                          onClick={() => run(useFolder)}
-                        >
-                          Choose keeper folder
-                        </button>
-                        <button
-                          className="text-violet-300 hover:underline px-2"
-                          onClick={() => setTesting(false)}
-                        >
-                          Skip test
-                        </button>
-                      </div>
+                      <ReferenceOptions
+                        directory={directory}
+                        count={count}
+                        run={run}
+                        onReview={beginReview}
+                        onFolder={useFolder}
+                        onMatch={applyMatch}
+                        onSkip={() => setTesting(false)}
+                      />
                     </details>
                   )
                 )}

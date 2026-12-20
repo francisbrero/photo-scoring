@@ -372,6 +372,7 @@ export interface KeeperReport {
   budget: number;
   needed_hits: number;
   keeper_ranks: Record<string, number | null>;
+  same_size_hits: number | null;
   reviewed: number;
   hits: number;
   misses: number;
@@ -392,18 +393,64 @@ export async function getBlindCollection(directory: string): Promise<BlindCollec
   return data;
 }
 
+interface KeeperMatch {
+  total_input: number;
+  keeper_count: number;
+  keeper_folder_id: string;
+}
+
+export type MatchedFolder = KeeperMatch & { keeper_folder: string };
+
+export interface EditorSheets {
+  packet: string;
+  brief: string;
+}
+
+async function referenceRequest<T>(action: string, input: object): Promise<T> {
+  const response = await fetch(`${await getBaseUrl()}/api/triage/reference/${action}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(typeof data.detail === 'string' ? data.detail : 'Could not verify the edit.');
+  }
+  return data;
+}
+
 export async function checkKeeperFolder(
   directory: string,
   keeper_folder: string,
-): Promise<{ total_input: number; keeper_count: number; keeper_folder_id: string }> {
-  const response = await fetch(`${await getBaseUrl()}/api/triage/reference/folder`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ directory, keeper_folder }),
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.detail || 'Could not match the keeper folder.');
-  return data;
+): Promise<MatchedFolder> {
+  const match = await referenceRequest<KeeperMatch>('folder', { directory, keeper_folder });
+  return { ...match, keeper_folder };
+}
+
+export function prepareEditorSheets(
+  directory: string,
+  count: number,
+  destination: string,
+  shuffle: boolean,
+): Promise<EditorSheets> {
+  return referenceRequest('sheets', { directory, count, destination, shuffle });
+}
+
+export function openEditorSheets(
+  directory: string,
+  count: number,
+  packet: string,
+): Promise<EditorSheets | MatchedFolder> {
+  return referenceRequest('sheets/open', { directory, count, packet });
+}
+
+export function sealEditorReply(
+  directory: string,
+  count: number,
+  packet: string,
+  reply: string,
+): Promise<MatchedFolder> {
+  return referenceRequest('sheets/seal', { directory, count, packet, reply });
 }
 
 export async function sealChoices(

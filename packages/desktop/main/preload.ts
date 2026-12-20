@@ -8,14 +8,16 @@ function subscribe(event: 'menu:open-folder' | 'sidecar:ready', callback: () => 
   };
 }
 
+export type DirectoryPurpose = 'photos' | 'copy' | 'keepers' | 'saveEdit' | 'openEdit';
+
 const electronAPI = {
   sidecar: {
     getPort: (): Promise<number | null> => ipcRenderer.invoke('sidecar:getPort'),
     onRestart: (callback: () => void) => subscribe('sidecar:ready', callback),
   },
   dialog: {
-    openDirectory: (destination = false): Promise<string | null> =>
-      ipcRenderer.invoke('dialog:openDirectory', destination),
+    openDirectory: (purpose: DirectoryPurpose = 'photos'): Promise<string | null> =>
+      ipcRenderer.invoke('dialog:openDirectory', purpose),
   },
   shell: {
     showItemInFolder: (filePath: string) => ipcRenderer.send('shell:showItemInFolder', filePath),

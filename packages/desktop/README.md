@@ -4,6 +4,10 @@ Work directly with folders, review a shortlist and copy full-resolution original
 
 With a [local Mac package](#local-apple-silicon-package), open `packages/release/Photo Scorer.app`. For a first pass, choose [Create shortlist](#triage-a-folder). For a test, choose [Check my picks](#check-a-shortlist-against-your-picks) **before** scoring. On macOS 15+ you can try Apple Vision at 30% with no model download. Keep the rest of the shoot. [Public tests](../../evals/selection/REPORT.md) show that every ranking can miss important frames.
 
+## Changes in 0.6.6
+
+**Check my picks → AI edit** prepares a test for a separate assistant. Compare a shortlist without labeling every frame yourself. Tests can move between desktop and [the CLI](../../evals/selection/EDITOR.md#preparing-an-independent-edit-of-another-folder). **Top N overlap** counts the editor’s choices among the first N suggestions where N is the number of keepers. The 30% recall test and 0.6.5 ranking stay unchanged.
+
 ## Changes in 0.6.5
 
 - **Travel editor · SigLIP + Qwen** now reorders the first 15% of a folder with at least 14 photos. It favors different scenes in the first 5%. With grouping off, 0.6.4 and 0.6.5 show exactly the same set from 15% up. No new model download is needed.
@@ -114,9 +118,15 @@ Choose a row in **Review by folder** to inspect that shortlist. Open every folde
 
 Open **Selection benchmarks → AI travel edits** for the [23 latest blind AI edits](../../evals/selection/OPENING.md#new-trips--20-december-2026). **SigLIP + Qwen** found 184 of 230 choices in the first 30 of 100 photos per trip. Seven trips reached 90%. With ten slots it matched 111 of 230. Switch **Ranking** to compare 0.6.4 and SigLIP alone on the same trips. **Collection** also contains the earlier studies, including [13 trips scored with 0.6.3](../../evals/selection/VISUAL.md#fresh-result--20-december-2026). The counts ship with the app and require no model download.
 
-The [automated benchmark](../../docs/plans/keeper-recall.md) compares the app with an independent AI editor. You can also measure agreement with your own choices. Run this optional check before looking at the app’s suggestions. Click **Check my picks** next to **Triage** in the top right, on the welcome screen or in your library. The test starts with the open folder. Use **Browse** to select a different collection. The two ways to provide your picks appear directly below the folder.
+The [automated benchmark](../../docs/plans/keeper-recall.md) compares the app with an independent AI editor. You can also measure agreement with your own choices. Run this optional check before looking at the app’s suggestions. Click **Check my picks** next to **Triage** in the top right, on the welcome screen or in your library. The test starts with the open folder. Use **Browse** to select a different collection. Choose how to supply the reference directly below the folder.
 
 If you're already in **Triage**, choose an offline mode and expand **Check my picks**. At the top of an offline **Triage Complete** window that has no comparison yet, click **Check my picks** and then **Set up comparison**. This keeps the folder, mode and review size. Save any changed checkmarks with **Favorite picks** first. After seeing suggestions, new choices are exploratory. Use **Blind review** to reuse any picks you already sealed. The dedicated shortcut uses Apple Vision or Local estimates if the selected Qwen model is unavailable. It leaves the library's scoring preference unchanged. Ranking waits for your choices unless you close the test or click **Skip test**.
+
+**To compare with an AI editor**, select **AI edit → Create sheets** and pick a destination outside the originals. Finder shows the brief beside the numbered previews. Give a separate assistant only the `sheets` folder and ask it to follow `BRIEF.md`. The app makes no upload. Only share the sheets with an editor trusted to see the photos. Paste the code and numbers from its first answer and click **Save and use reply**. This creates `edit/keepers` containing full original copies with metadata. The test stays separate from your own picks.
+
+Use **AI edit → Open existing test** with the same originals and select the test folder or its `sheets` subfolder. You can paste a pending answer or reuse the verified copies. For the travel benchmark choose **Travel editor · SigLIP + Qwen**, **30%**, no burst grouping and one collection. You can choose a different offline method to test it separately.
+
+**To compare with your own choices**, start at step 1 or 2. Both types of test continue at step 3.
 
 1. If you have marked keepers before, **Choose keeper folder** and select a separate folder containing exact copies of those originals. Check the matched count before starting. Renames work, including a change of extension. Edited or re-exported photos will not match. If either set of photos changes before scoring, select the folder again to check the new count.
 2. Otherwise, choose **Blind review**. Press **K** to keep, **P** to pass or **Backspace** to reconsider the previous frame. A draft saves on this computer so you can resume. At **Check your choices**, open any pick to change it or select **Include passed photos** to revisit the rest. Finish with **Seal choices**. These decisions are fixed for the exact set of photos. Adding or editing an image creates a new set. This full pass gives you an answer key for testing. It is separate from everyday shortlisting.

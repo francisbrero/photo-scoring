@@ -74,7 +74,7 @@ export function PhotoGrid({
   const [message, setMessage] = useState('');
   const [copying, setCopying] = useState(false);
   async function copy() {
-    const destination = await window.electron.dialog.openDirectory(true);
+    const destination = await window.electron.dialog.openDirectory('copy');
     if (!destination) return;
     setCopying(true);
     try {

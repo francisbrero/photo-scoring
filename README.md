@@ -125,6 +125,14 @@ uv run --frozen --offline --extra curator photo-score triage \
   -i ./photos -o ./curator-picks --top 30% --backend curator
 ```
 
+### Compare with an independent AI edit
+
+In desktop 0.6.6, choose **Check my picks → Browse → AI edit → Create sheets**. Save the new test folder outside the originals. Give a fresh assistant only the `sheets` folder, and ask it to follow `BRIEF.md`. These local previews omit filenames, metadata and scores. The photos can still identify people and places. Photo Scorer does not send them anywhere.
+
+Paste the first answer into **Editor’s reply** and choose **Save and use reply**. Before scoring, select **Travel editor · SigLIP + Qwen**, turn grouping off and set **30%** to match the benchmark. The ranking is the same as in 0.6.5. The report now shows both recall at your review limit and the overlap if the app and editor each picked the same number.
+
+The [CLI instructions](evals/selection/EDITOR.md#preparing-an-independent-edit-of-another-folder) use `photo-score blind prepare` and `photo-score blind seal`. The app and CLI can open each other’s tests. An independent edit requires a separate assistant to view all the previews once. Running ordinary triage needs neither an edit nor any owner ratings.
+
 ### Travel editor
 
 Choose **Triage → Travel editor · SigLIP** on an Apple silicon Mac running macOS 15 or later. This experimental model learns from independent AI edits of public travel albums. It compares photographs across a collection and reduces repeats in the first few slots. In 0.6.2 a second pass uses the same cached features to weigh each frame against alternatives. **Travel editor · Curator** provides a smaller CPU alternative on Macs with Apple Vision. Both leave the grid scores alone. A fully scored folder still opens in Library scores mode.
