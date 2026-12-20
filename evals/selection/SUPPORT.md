@@ -38,6 +38,17 @@ The [replay](support.py) uses the [actual order of positions 16–30](coverage-d
 uv run --offline --frozen python -m evals.selection.support
 ```
 
+## Did the penalties for similar frames hide the unanimous picks?
+
+Only one of the 25 missed photos reentered the first 30 when we kept the same first 15 and removed both similarity penalties for the rest. Eleven other unanimous choices dropped out. All four editors chose the frame of a bird feeding a chick in x092. The app put it at position 65. Removing both penalties pushed it back to 71. A bird portrait ranked third in both versions.
+
+| Ranking on 141 trips | Unanimous frames found out of 604 | Exact matches out of 2,820 | Edits at nine out of 282 |
+| --- | ---: | ---: | ---: |
+| Scene coverage | 579 | 2,390 | 153 |
+| Same first 15, remaining slots by score | 569 | 2,354 | 137 |
+
+Each unanimous frame counts once in the first column and twice in the next. Across all choices the change gained 30 matches and cost 66. The [saved positions 16–30 without penalties](coverage-no-penalties.json) are in descending order of the held-fold estimate before adjusting for repetition, skipping the first 15. The `support` command above verifies these counts. We checked the original calculation against the production order on all 14,200 positions, including the pilot, before making this comparison. The [next study](CONTRAST.md) asks whether distinctive details are lost before we compare similar frames.
+
 ## Do separate estimates help the shortlist?
 
 No. In 75 fits across five held-out folds, the best change to the set of 30 **lost ten matches** against the two development edits. It also left eight fewer edits at nine. Blending all four thresholds with the released estimates tied the [experimental opening](ALTERNATIVES.md#results-on-development-trips) at five and lost four at ten. Neither change qualified.

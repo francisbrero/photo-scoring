@@ -58,6 +58,15 @@ def test_frozen_support_counts_and_budget():
     result = support.report()
     assert result["development"]["other_votes"] == [462, 536, 614, 1208]
     assert result["development"]["app_found"] == [280, 416, 536, 1158]
+    assert result["development"]["without_scene_penalties"] == {
+        "unanimous": 604,
+        "unanimous_found": 579,
+        "unanimous_gained": 1,
+        "unanimous_lost": 11,
+        "gained": 30,
+        "lost": 66,
+        "edits_at_nine": 137,
+    }
     first, repeat = result["development"]["edits"].values()
     assert first["filled_hits"] == 1310 and repeat["filled_hits"] == 1294
     assert first["filled_at_nine"] == 120 and repeat["filled_at_nine"] == 116
@@ -67,3 +76,15 @@ def test_frozen_support_counts_and_budget():
         assert sum(sizes.values()) == pool["trips"] * 2
         assert 10 <= min(sizes) <= max(sizes) <= 30
     assert "app_found" not in result["training"]
+
+
+def test_unanimous_counts_each_frame_once_and_requires_disjoint_additions():
+    trips = {"trip": (list(range(1, 11)),) * 4}
+    original = {"trip": list(range(2, 32))}
+    result = support.scene_penalties(trips, original, {"trip": [1, *range(18, 32)]})
+    assert result["unanimous_gained"] == 1
+    assert result["gained"] == 2
+    with pytest.raises(ValueError):
+        support.scene_penalties(trips, original, {"trip": list(range(16, 31))})
+    with pytest.raises(ValueError):
+        support.scene_penalties(trips, original, {})

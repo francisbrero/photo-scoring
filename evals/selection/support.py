@@ -108,10 +108,43 @@ def ranked_shortlists() -> dict[str, list[int]]:
     return app
 
 
+def scene_penalties(
+    trips: dict[str, Panel], orders: dict[str, list[int]], tails: dict[str, list[int]]
+) -> dict[str, int]:
+    """Keep the first 15 fixed and compare the next 15 with and without penalties."""
+    if trips.keys() != tails.keys():
+        raise ValueError("Expected one new set of 15 per development trip.")
+    counts: Counter[str] = Counter()
+    for key, panel in trips.items():
+        before = orders[key]
+        after = before[:15] + tails[key]
+        repeatability._check(before, 30)
+        repeatability._check(after, 30)
+        votes = [set(edit[:10]) for edit in panel]
+        unanimous = set.intersection(*votes)
+        counts["unanimous"] += len(unanimous)
+        counts["unanimous_found"] += len(unanimous.intersection(before))
+        gained = set(after).difference(before)
+        lost = set(before).difference(after)
+        counts["unanimous_gained"] += len(unanimous & gained)
+        counts["unanimous_lost"] += len(unanimous & lost)
+        for edit in votes[:2]:
+            counts["gained"] += len(edit & gained)
+            counts["lost"] += len(edit & lost)
+            counts["edits_at_nine"] += len(edit.intersection(after)) >= 9
+    return dict(counts)
+
+
 def report() -> dict:
     development, extra = panels()
+    orders = ranked_shortlists()
+    result = compare(development, orders)
+    path = Path(__file__).with_name("coverage-no-penalties.json")
+    result["without_scene_penalties"] = scene_penalties(
+        development, orders, json.loads(path.read_text(encoding="utf-8"))
+    )
     return {
-        "development": compare(development, ranked_shortlists()),
+        "development": result,
         "training": compare(extra),
     }
 
