@@ -93,4 +93,6 @@ The [saved rankings](detail-orders.json) record the strongest observed opening a
 
 The [longer windows](SEASONS.md), [extra independent edits](VOTES.md), [groups of 20](GROUPS.md) and [loss for the review budget](BUDGET.md) left the release unchanged. In two comparisons the probability estimates for individual photographs improved while the chosen sets got worse. The release decision continues to use exact matches at the user’s review limit.
 
-The next experiments change how the app sees each photo. Compare [pairs in both orders](PAIRS.md), [isolated and shared previews](CONTACT.md), [visual memorability](MEMORY.md), [attention within a frame](POOLING.md) and [learning changes to two image encoder blocks](ADAPTATION.md) on the same development trips. None of these experiments requires an app download.
+Learning [how many editors support a frame](SUPPORT.md) and [how well it represents neighboring photographs](REPRESENTATIVES.md) also fell short. The released ranking found 579 of 604 choices shared by four editors. Dropping penalties for similar frames gained one of the other 25 and lost 11.
+
+The next experiments change how the app sees each photo. Compare [contrasts before compression](CONTRAST.md), [pairs in both orders](PAIRS.md), [isolated and shared previews](CONTACT.md), [visual memorability](MEMORY.md), [attention within a frame](POOLING.md) and [learning changes to two image encoder blocks](ADAPTATION.md) on the same development trips. None of these experiments requires an app download.
