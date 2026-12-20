@@ -4,6 +4,7 @@ import { LocalModel } from '../LocalModel';
 import { libraryModels } from '../../libraryScores';
 import { BlindReview } from './BlindReview';
 import { ReferenceOptions } from './ReferenceOptions';
+import { SelectionReport } from './SelectionReport';
 import { Shortlist } from './Shortlist';
 import type { ResumedTriage } from './session';
 import { budgetWarning, folderLabel, targetSize } from './target';
@@ -1033,6 +1034,16 @@ export function TriageView({
                       At 5%, the app and editor shared 49 of their 115 strongest picks.
                     </p>
                   </details>
+                )}
+                {sceneCoverage && (
+                  <div className="-mt-3 text-gray-300 leading-5">
+                    <p className="mb-2">
+                      In the latest 15 test trips, reviewing 30% with grouping off found 126 of
+                      150 independent AI picks (84%). Eight trips reached 9 of 10.
+                      The first five matched 30 of the editor’s 75 strongest picks.
+                    </p>
+                    <SelectionReport replay />
+                  </div>
                 )}
               </fieldset>
               <div className="sticky bottom-0 flex gap-4 justify-between items-center border-t border-gray-700 p-5 bg-gray-800">

@@ -130,6 +130,46 @@ def historical_orders(
     return rankings
 
 
+def replay_curves(
+    ids: dict, rankings: dict, edits: dict, repeats: dict, photos: dict | None
+) -> dict:
+    """Make aggregate-only report data for each edit of the same four rankings."""
+    from photo_score.storage.cache import Cache
+    from photo_score.triage.selection import prioritize_groups, visual_groups
+
+    from .snapshot import travel_snapshot
+
+    groups = coverage_audit._read("groups")
+    if groups.keys() != ids.keys() or repeats.keys() != ids.keys():
+        raise ValueError("Expected group and editor data on every replay trip.")
+    if photos is not None:
+        cache = Cache(editor_albums.ROOT / "coverage-history" / "eval.db")
+    results = {name: {} for name in ("primary", *repeatability.ORDERS)}
+    for key, frames in ids.items():
+        ordered = sorted(frames)
+        used = [i for row in groups[key] for i in row]
+        repeatability._check(used, len(used))
+        if any(len(row) < 2 for row in groups[key]):
+            raise ValueError("Only groups with multiple frames should be saved.")
+        stacks = [[ordered[i - 1] for i in row] for row in groups[key]]
+        if photos is not None:
+            live = [g for g in visual_groups(photos[key], cache) if len(g) > 1]
+            if live != stacks:
+                raise ValueError(f"Different visual groups on {key}.")
+        plain = {method: rows[key] for method, rows in rankings.items()}
+        grouped = {m: prioritize_groups(o, stacks)[0] for m, o in plain.items()}
+        orders = {"plain": plain}
+        if grouped != plain:
+            orders["grouped"] = grouped
+        references = {"primary": edits[key]["primary"], **repeats[key]}
+        for name, result in results.items():
+            cells = references[name]
+            repeatability._check(cells, 10 if name == "primary" else 30)
+            picks = editor.reference(ordered, cells[:10])
+            result[key] = travel_snapshot(ordered, picks, orders)
+    return results
+
+
 def run(
     *,
     controls: bool = False,
@@ -137,13 +177,16 @@ def run(
     opening: bool = False,
     coverage: bool = False,
     frozen: bool = False,
+    curves: bool = False,
     gallery: Path | None = None,
     repeats: bool = False,
     replay_folders: Path | None = None,
 ) -> dict:
     if frozen and (gallery or replay_folders):
         raise ValueError("Gallery and replay folders require the real photographs.")
-    if frozen:
+    if curves and (gallery or replay_folders):
+        raise ValueError("Export the report curves separately from private files.")
+    if frozen or curves:
         coverage = True
     if coverage:
         if controls:
@@ -234,6 +277,10 @@ def run(
         primary, others = coverage_audit.references(set(scenes))
         edits.update(primary)
         follow_ups.update(others)
+    if curves:
+        return replay_curves(
+            ids, rankings, edits, follow_ups, None if frozen else photos
+        )
     results = {}
     for name, rows in rankings.items():
         scores = expansion.evaluate(ids, rows, edits)["primary"]["trips"]
@@ -335,6 +382,12 @@ if __name__ == "__main__":
         help="Recompute the 91-trip Scene coverage comparison without photos or models.",
     )
     parser.add_argument(
+        "--curves",
+        action="store_true",
+        help="Emit the offline report counts at all budgets for all 91 trips. "
+        "Use --frozen to reproduce them without images or models.",
+    )
+    parser.add_argument(
         "--controls",
         action="store_true",
         help="Also rank with heuristics, Travel highlights and Curator. Requires Curator.",
@@ -357,18 +410,10 @@ if __name__ == "__main__":
         "Includes all three edits of 53 trips, 76 with --opening or 91 with --coverage.",
     )
     args = parser.parse_args()
-    print(
-        json.dumps(
-            run(
-                controls=args.controls,
-                visual=args.visual,
-                opening=args.opening,
-                coverage=args.coverage,
-                frozen=args.frozen,
-                gallery=args.gallery,
-                repeats=args.repeats,
-                replay_folders=args.replay_folders,
-            ),
-            indent=2,
-        )
-    )
+    result = run(**vars(args))
+    if args.curves:
+        from .snapshot import serialize
+
+        print(serialize(result))
+    else:
+        print(json.dumps(result, indent=2))

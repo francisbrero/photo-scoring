@@ -32,6 +32,14 @@
     #context { min-height:22px; max-width:970px }
     .panel { margin-top:17px; padding:23px 26px; border:1px solid var(--line); border-radius:17px; background:#fff; min-width:0 }
     .controls { border-bottom:1px solid #e3e7e2; padding-bottom:15px }
+    #edits { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:15px }
+    #edits button { text-align:left; border:1px solid var(--line); padding:10px 14px; border-radius:12px }
+    #edits button[aria-pressed=true] { border-color:var(--green); color:var(--green); background:var(--soft) }
+    #edits span { display:block; font-size:14px; margin-top:2px }
+    #tripList.compact { max-height:430px }
+    .compact thead th { position:sticky; top:0; background:white }
+    .compact th button { text-decoration:underline; text-underline-offset:3px; color:var(--green) }
+    #tripSummary { margin-top:10px; font-size:14px; color:var(--ink) }
     [hidden] { display:none !important }
     label { color:#40544b; font-size:14px; gap:9px; font-weight:550 }
     select { background:#f6f8f6; border:1px solid var(--line); border-radius:9px; padding:8px; color:var(--ink); font-size:15px; max-width:100% }
@@ -131,6 +139,9 @@
       .panel { padding:18px 20px }
     }
     @media (max-width:740px) {
+      #edits { grid-template-columns:1fr; gap:5px }
+      #edits button { padding:7px 10px }
+      #edits span { font-size:13px }
       .hero { grid-template-columns:1fr; gap:18px }
       header span { display:none }
       main { padding:17px 14px 36px }
@@ -178,6 +189,7 @@
     <p class="lede">The goal is to find at least <strong>90% of the keepers</strong> while reviewing at most <strong>30% of each collection.</strong></p>
     <nav aria-label="Evaluation set">
       <button data-set="travel" aria-pressed="true">AI travel edits</button>
+      <button data-set="history" aria-pressed="false">Replay 91 trips</button>
       <button data-set="projects" aria-pressed="false">Photographer picks</button>
       <button data-set="dense" aria-pressed="false">New shoots</button>
       <button data-set="owners" aria-pressed="false">Owner ratings</button>
@@ -258,6 +270,11 @@
         <label id="scope">Collection <select id="album"></select></label>
         <label><input id="group" type="checkbox"> One per detected group first</label>
       </div>
+      <div id="edits" role="group" aria-label="Compare the same ranking against another AI edit" hidden>
+        <button data-edit="primary" aria-pressed="true"><strong>Original picks</strong><span></span></button>
+        <button data-edit="same" aria-pressed="false"><strong>New edit · Same order</strong><span></span></button>
+        <button data-edit="shuffled" aria-pressed="false"><strong>New edit · Shuffled</strong><span></span></button>
+      </div>
       <div class="hero">
         <div>
           <div aria-live="polite">
@@ -319,7 +336,8 @@
       <section class="panel">
         <h2 id="breakdown">Each collection</h2>
         <p id="needed" class="hint"></p>
-        <div class="scroll">
+        <p id="tripSummary" hidden></p>
+        <div id="tripList" class="scroll">
           <table aria-label="Collection breakdown">
             <thead><tr><th>Collection</th><th>Review</th><th>Found</th><th>Missed</th><th>To 90%</th></tr></thead>
             <tbody id="collections"></tbody>
@@ -339,6 +357,7 @@
       <p>The grouping option tries to detect near-duplicates from the pictures. It can miss similar frames or put different scenes together. It has no access to the published scene IDs. Combining lists counts each distinct photo once and can exceed the review budget. Only individual rankings qualify for the goal.</p>
       <p>These are public examples. To measure your own results, choose Check my picks in Photo Scorer and complete a blind review before seeing suggestions. A full blind pass is a separate evaluation cost. This report contains only summary counts and works offline.</p>
       <p>Each trip has 100 photos. The assistant chose ten from numbered previews before seeing any rankings and put the five strongest first. Only the original picks count. The latest 15 trips compare Scene coverage with SigLIP + Qwen, SigLIP alone and Apple Vision. With grouping off, the first two show the same opening 15 photos. Earlier studies tested other versions on separate trips.</p>
+      <p>Replay 91 trips uses the four rankings from 0.6.7 on the original eight trips and trips 1–83. These include the latest 15. Use Original picks for the benchmark. Two fresh AI edits show how sensitive the result is to another choice of ten. Both editors saw the same photos as the original editor. One saw them in the same order and the other saw a shuffle. Switching edits keeps the app’s suggestions fixed.</p>
       <p>The independent AI editor saw every public photo on numbered grids for two sets of four projects. The first is a subset of Photographer picks. The second is under New shoots. It had no access to the project descriptions, photographers, app ratings or choices. It supplied a fixed 30% shortlist per project. The photographers’ submissions define recall. The editor’s choices are a separate comparison.</p>
     </details>
     </div>
@@ -352,6 +371,16 @@
     data.visual = __VISUAL__;
     data.opening = __OPENING__;
     data.coverage = __COVERAGE__;
+    const replay = __HISTORY__;
+    // Omit unchanged grouping results from the report file.
+    for(const edit of Object.values(replay))for(const row of Object.values(edit)){
+      if(!row.grouped){
+        row.grouped=row.plain;
+        row.union.grouped=row.union.plain;
+        row.shared.grouped=row.shared.plain;
+      }
+    }
+    data.history = replay.primary;
     const releases = { coverage: '0.6.7', opening: '0.6.5', visual: '0.6.3', contenders: '0.6.2', reserve: '0.6.1' };
     const travelSets = Object.keys(releases);
     const methodTitle = name => name==='SigLIP + Qwen · Opening' ? 'SigLIP + Qwen · '+releases.opening : name;
@@ -361,6 +390,8 @@
     };
     data.projects=Object.assign({},...Object.keys(studies).map(key=>data[key]));
     const info = {
+      history: ['Historical replay · The same four rankings from 0.6.7 on all 91 test trips, including the latest 15. Switch AI edits to see how much the result depends on the editor.',
+        'Each trip has its own budget. Only the original edit counts for the goal. The two other edits use the same brief and ten picks each.'],
       coverage: ['The assistant picked ten photos per trip before seeing any rankings. Scene coverage keeps the first 15 suggestions from SigLIP + Qwen and changes the rest.',
         'Each trip needs nine exact matches in the first 30 photos. A similar frame earns no credit. Your own choices may differ.'],
       opening: ['The assistant chose ten of 100 photos per trip before seeing the rankings. Travel editor · SigLIP + Qwen in 0.6.5 reorders only the first 15 photos from 0.6.4.',
@@ -412,10 +443,10 @@
     const personalRankers = personalMethods(publishedMethods);
     text('versions', Object.entries(data.versions).map(([name,value])=>name+' ('+value+')').join(' · '));
     let cohort = 'travel';
+    const isTravel = () => cohort==='travel'||cohort==='history';
 
     function chooseMethods(study){
-      const travel=study==='travel'||travelSets.includes(study);
-      const available=travel?Object.keys(Object.values(data[study])[0].plain):publishedMethods;
+      const available=isTravel()?Object.keys(Object.values(data[study])[0].plain):publishedMethods;
       // The original results preserve the order tested. Show the current editor first.
       if(study==='contenders')available.sort((a,b)=>Number(b==='SigLIP · Second pass')-Number(a==='SigLIP · Second pass'));
       if(methods.length===available.length && methods.every((v,i)=>v===available[i]))return;
@@ -423,7 +454,7 @@
       for(const select of [el('method'),el('other')]){
         select.replaceChildren(...methods.map(name=>new Option(methodTitle(name),name)));
       }
-      el('other').value=travelSets.includes(study)?methods[1]:travel?'Apple Vision':'Quick · Portfolio';
+      el('other').value=study==='travel'?'Apple Vision':isTravel()?methods[1]:'Quick · Portfolio';
       el('other').dataset.first=methods[0];
       el('group').checked=false;
     }
@@ -435,8 +466,10 @@
       el('published').hidden=personal;
       document.querySelectorAll('nav button').forEach(button=>button.setAttribute('aria-pressed',button.dataset.set===cohort));
       if(personal)return;
-      el('rankings').classList.toggle('travel',key==='travel');
-      for(const id of ['fiveLabel','tenLabel','shortEdits','fivePicks'])el(id).hidden=key!=='travel';
+      el('rankings').classList.toggle('travel',isTravel());
+      for(const id of ['fiveLabel','tenLabel','shortEdits','fivePicks'])el(id).hidden=!isTravel();
+      el('edits').hidden=key!=='history';
+      if(key==='history')data.history=replay.primary;
       const names=Object.keys(data[key]);
       el('scope').hidden=names.length<2;
       const options = [new Option(`All ${names.length} collections`,'')];
@@ -448,8 +481,12 @@
             ...Object.keys(data[id]).map(name=>new Option(title(name),name)));
           options.push(group);
         }
+      }else if(key==='history'){
+        options[0].text='All 91 trips';
+        options.push(new Option('Latest 15 trips','recent'),
+          ...names.map(name=>new Option(title(name),name)));
       }else if(key==='travel'){
-        // Keep all five study summaries above the long list of individual trips.
+        // Keep the study summaries above the long list of individual trips.
         const latest=document.createElement('optgroup'), earlier=document.createElement('optgroup');
         latest.label='Latest study';
         earlier.label='Earlier studies';
@@ -563,6 +600,18 @@
       text('pairWins',`${firstTitle} found more picks in ${wins} collections, fewer in ${losses} and the same number in ${rows.length-wins-losses}.`);
     }
 
+    function showEdits(rows,mode,ranking,index){
+      for(const button of el('edits').querySelectorAll('button')){
+        const edit=replay[button.dataset.edit];
+        button.setAttribute('aria-pressed',edit===data.history);
+        const counts=rows.map(([name])=>edit[name][mode][ranking].hits[index]);
+        const found=sum(counts,n=>n);
+        const reached=counts.filter(n=>n>=9).length;
+        const suffix=counts.length===1?'':` · ${reached}/${counts.length} trips at 9+`;
+        button.querySelector('span').textContent=`${found}/${counts.length*10} found${suffix}`;
+      }
+    }
+
     function render(){
       const chosen=el('album').value;
       const trial=cohort==='travel' && travelSets.find(id=>chosen===id||Object.hasOwn(data[id],chosen));
@@ -570,6 +619,7 @@
       chooseMethods(study);
       const context = (cohort==='projects' && Object.keys(studies).find(id=>data[id][chosen])) || study;
       const rows = Object.entries(data[study]).filter(([name])=>{
+        if(cohort==='history'&&chosen==='recent')return Object.hasOwn(data.coverage,name);
         if(cohort==='travel' && (chosen==='audit'||chosen==='original')){
           return name.startsWith('audit-')===(chosen==='audit');
         }
@@ -597,8 +647,9 @@
       const total = (m=current,n=i) => sum(rows,([,r])=>hits(r,m,n));
       const bestFive = m => sum(rows,([,r])=>r[method][m].five_best_in_five);
       const top = 5*rows.length;
-      el('equalPicks').hidden=cohort!=='travel'||budget===10;
-      if(cohort==='travel'){
+      el('equalPicks').hidden=!isTravel()||budget===10;
+      if(cohort==='history')showEdits(rows,method,current,i-1);
+      if(isTravel()){
         const shared=total(current,2);
         const five=bestFive(current);
         text('shortEdits',`Top 5 and Top 10 compare each ranking with the assistant’s first five and ten picks. Found and Recall use the ${budget}% budget.`);
@@ -626,7 +677,7 @@
       chart(steps.map(n=>total(current,n)/picks),expected.map(k=>k/picks),i);
       el('rankings').innerHTML=methods.map((name,index)=>{
         const ratio=total(name)/picks;
-        const short=cohort==='travel'?`<td>${bestFive(name)}/${top}</td><td>${total(name,2)}/${picks}</td>`:'';
+        const short=isTravel()?`<td>${bestFive(name)}/${top}</td><td>${total(name,2)}/${picks}</td>`:'';
         return `<tr class="${name===current?'current':''}"><th scope="row"><button data-method="${index}" aria-pressed="${name===current}"></button></th>${short}<td>${total(name)}/${picks}</td><td><span><i style="width:${ratio*100}%"></i></span><b>${pct(ratio)}</b></td></tr>`;
       }).join('');
       el('rankings').querySelectorAll('button').forEach((button,k)=>{button.textContent=methodTitle(methods[k]);});
@@ -636,9 +687,30 @@
       text('needed',unreachable
         ? `Unscored picks put 90% out of reach ${multiple?'in at least one collection':'in this collection'}.`
         : `Finding 90% of the picks ${multiple?'in each collection ':''}took ${needed.toLocaleString()} of ${count.toLocaleString()} reviews (${pct(needed/count)}).`);
+      const history=cohort==='history'&&multiple;
+      el('tripList').classList.toggle('compact',history);
+      el('tripSummary').hidden=!history;
+      if(history){
+        const perfect=rows.filter(([,r])=>hits(r)===10).length;
+        const nine=rows.filter(([,r])=>hits(r)===9).length;
+        const fixed=Math.max(...rows.map(([,r])=>r[method][current].needed));
+        text('needed',`With the same budget for every trip, reaching nine on all ${rows.length} took ${fixed} of 100 reviews per trip.`);
+        text('tripSummary',`${perfect} with all ten · ${nine} with nine · ${rows.length-perfect-nine} below nine`);
+        text('breakdown','Fewest matches first');
+        rows.sort(([,a],[,b])=>hits(a)-hits(b)||b[method][current].needed-a[method][current].needed);
+      }
       el('collections').innerHTML=rows.map(([name,r])=>{
         return `<tr><th scope="row">${title(name)}</th><td>${slots(r)}/${r.total}</td><td>${hits(r)}/${r.picks}</td><td>${r.picks-hits(r)}</td><td>${r[method][current].needed??'—'}</td></tr>`;
       }).join('');
+      if(history){
+        el('tripList').scrollTop=0;
+        el('collections').querySelectorAll('th').forEach((cell,j)=>{
+          const button=document.createElement('button');
+          button.textContent=cell.textContent;
+          button.dataset.trip=rows[j][0];
+          cell.replaceChildren(button);
+        });
+      }
       text('takeaway',info[context][1]);
       showEditor(rows,method,current,budget);
     }
@@ -834,6 +906,19 @@
     el('method').addEventListener('change',render);
     el('other').addEventListener('change',render);
     el('album').addEventListener('change',render);
+    el('edits').addEventListener('click',event=>{
+      const button=event.target.closest('button');
+      if(!button)return;
+      data.history=replay[button.dataset.edit];
+      render();
+    });
+    el('collections').addEventListener('click',event=>{
+      const name=event.target.dataset.trip;
+      if(!name)return;
+      el('album').value=name;
+      render();
+      el('album').focus();
+    });
     el('group').addEventListener('change',render);
     el('reset').addEventListener('click',()=>{
       if(cohort==='personal'){
@@ -849,7 +934,7 @@
       render();
       el('album').focus();
     });
-    chooseSet('travel');
+    chooseSet(location.hash==='#history'?'history':'travel');
   </script>
 </body>
 </html>

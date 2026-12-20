@@ -121,6 +121,16 @@ Recompute every score from the [first 76 complete rankings](coverage-history.jso
 uv run --offline --frozen python -m evals.selection.travel_regression --frozen
 ```
 
+In desktop 0.6.8, **Selection benchmarks → Replay 91 trips** shows the [saved curves](history-results.json) at 20 budgets, separately for all three edits. The four rankings stay fixed. For an optional grouping comparison we identified [89 groups](coverage-groups.json) with multiple photographs on 33 trips. Moving additional frames to the end of each shortlist changed the primary result for Scene coverage from 770 to 769 in 30 slots, still with 46 trips reaching nine. The first five matched 208 of the 455 strongest picks either way. The grouping comparison is exploratory.
+
+The following commands check every displayed count. Where grouping has no effect, the report uses the same counts for both settings. To also recompute the groups and rankings on the original photos, replace `--frozen --curves` with `--coverage --curves` and add `--extra siglip` before `python`. Both runs produced identical report files.
+
+```sh
+mkdir -p build
+uv run --offline --frozen python -m evals.selection.travel_regression --frozen --curves > build/travel-curves.json
+cmp build/travel-curves.json evals/selection/history-results.json
+```
+
 For an actual rerun, prepare the two sets of albums linked above and install the models. The command below uses a separate `coverage-history/eval.db` in the local evaluation directory. It keeps the photos and the results on this computer. Use new destinations for both outputs. The HTML gallery includes previews, and each of the seven batches in the test guide fits in a single desktop run.
 
 ```sh

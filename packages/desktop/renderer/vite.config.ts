@@ -22,6 +22,7 @@ function selectionReport(): Plugin {
       .replace('__VISUAL__', () => read('visual-results.json').trim().replaceAll('<', '\\u003c'))
       .replace('__OPENING__', () => read('opening-results.json').trim().replaceAll('<', '\\u003c'))
       .replace('__COVERAGE__', () => read('coverage-results.json').trim().replaceAll('<', '\\u003c'))
+      .replace('__HISTORY__', () => read('history-results.json').trim().replaceAll('<', '\\u003c'))
       .replace('__BENCHMARK__', () =>
         JSON.stringify(JSON.parse(read('results.json'))).replaceAll('<', '\\u003c'),
       );

@@ -362,16 +362,27 @@ test('desktop opens a folder, scores locally and shows the full review', async (
       await expect(picker.locator('option:checked')).toHaveText('Travel editor · Scene coverage');
       await expect(triage.getByText(/Keeps the first 15%/)).toBeVisible();
       await expect(results).toHaveCount(0);
+      await triage.getByRole('button', { name: 'Replay 91 trips' }).click();
+      const replay = window.frameLocator('iframe[title="Selection results"]');
+      await expect(replay.locator('#hits')).toContainText('770 of 910');
+      await replay.getByRole('button', { name: /New edit · Shuffled/ }).click();
+      await window.keyboard.press('Escape');
+      await expect(report).toHaveCount(0);
+      await expect(picker).toHaveValue('apple-scenes');
       const scenes = triage.getByRole('region', { name: 'Scene models setup' });
       await expect(scenes).toContainText('1.87 GB');
       await expect(triage.getByRole('button', { name: /^Download / })).toHaveCount(3);
       await expect(triage.getByRole('button', { name: 'Start Triage' })).toBeDisabled();
       await window.screenshot({ path: info.outputPath('scene-models.png'), scale: 'css' });
-      await window.route('**/api/scene-models', (route) => route.abort(), { times: 1 });
+      // Returning from an embedded report can also refresh model status on focus.
+      // Keep checks unavailable until the saved-only attempt has finished.
+      const sceneStatus = '**/api/scene-models';
+      await window.route(sceneStatus, (route) => route.abort());
       await window.evaluate(() => globalThis.window.dispatchEvent(new Event('focus')));
       await expect(scenes.getByRole('button', { name: 'Try again' })).toBeVisible();
       await triage.getByRole('button', { name: 'Use saved reviews' }).click();
       await expect(triage.getByText(/Some saved reviews are missing/)).toBeVisible();
+      await window.unroute(sceneStatus);
       await scenes.getByRole('button', { name: 'Try again' }).click();
       await expect(scenes).toContainText('1.87 GB');
       await triage.getByRole('button', { name: 'use SigLIP + Qwen' }).click();
@@ -553,6 +564,46 @@ test('desktop opens a folder, scores locally and shows the full review', async (
     await expect(triage.getByText('5 of 5 selected')).toBeVisible();
     await expect(triage.getByTitle(/^Inspect /)).toHaveCount(8);
     expect(rendererErrors).toEqual([]);
+  } finally {
+    await app.close();
+  }
+});
+
+test('the 91-trip replay holds rankings fixed when the editor changes', async () => {
+  const app = await launchDesktop(test.info());
+  try {
+    const window = await app.firstWindow();
+    await window.getByRole('button', { name: 'Selection benchmarks' }).click({ timeout: 30000 });
+    const report = window.frameLocator('iframe[title="Selection results"]');
+    await report.getByRole('button', { name: 'Replay 91 trips' }).click();
+    await expect(report.locator('#context')).toContainText('Historical replay');
+    await expect(report.locator('#method')).toHaveValue('Scene coverage');
+    await expect(report.locator('#hits')).toHaveText('770 of 910 found · 140 missed');
+    await expect(report.locator('#tripSummary')).toHaveText('19 with all ten · 27 with nine · 45 below nine');
+    await expect(report.locator('#needed')).toContainText('87 of 100');
+    await expect(report.locator('#collections tr')).toHaveCount(91);
+    await expect(report.locator('#verdict')).toContainText('46 of 91');
+    await window.screenshot({ path: test.info().outputPath('ai-edits-history.png'), scale: 'css' });
+    await report.getByRole('button', { name: /New edit · Same order/ }).click();
+    await expect(report.locator('#hits')).toContainText('759 of 910');
+    await expect(report.locator('#verdict')).toContainText('48 of 91');
+    await report.getByRole('button', { name: /New edit · Shuffled/ }).click();
+    await expect(report.locator('#hits')).toContainText('752 of 910');
+    await expect(report.locator('#verdict')).toContainText('39 of 91');
+    await expect(report.locator('#method')).toHaveValue('Scene coverage');
+    await report.locator('#group').check();
+    await expect(report.locator('#hits')).toContainText('749 of 910');
+    await report.locator('#group').uncheck();
+    await report.locator('#album').selectOption('recent');
+    await expect(report.locator('#hits')).toContainText('131 of 150');
+    await report.getByRole('button', { name: /Original picks/ }).click();
+    await expect(report.locator('#hits')).toContainText('126 of 150');
+    await report.locator('#collections').getByRole('button', { name: 'Trip 78' }).click();
+    await expect(report.locator('#album')).toHaveValue('z078');
+    await expect(report.locator('#hits')).toContainText('6 of 10');
+    await report.getByRole('button', { name: 'AI travel edits' }).click();
+    await expect(report.locator('#edits')).toBeHidden();
+    await expect(report.locator('#album')).toHaveValue('coverage');
   } finally {
     await app.close();
   }

@@ -8,13 +8,15 @@ Choose **AI travel edits** for the [latest 15 trips](COVERAGE.md#fresh-result--2
 
 The recall curve uses the same ten reference photos per trip at every budget. At 5%, Scene coverage found **46 of 150**. The separate five-slot comparison uses only the editor’s five strongest photos per trip. There the app found **30 of 75**. At ten slots the two edits shared **77 of 150**. All three comparisons require exact frames.
 
+**Replay 91 trips** compares the [same four rankings](COVERAGE.md#replaying-all-91-trips) across all test trips. The replay includes the latest 15. Switch among **Original picks**, **New edit · Same order** and **New edit · Shuffled** to check how sensitive the measured recall is to an independent edit. The ranking stays fixed. Under **Fewest matches first**, choose a trip to review its results individually. With the original picks and grouping off, Scene coverage reached nine on 46 of 91 trips at 30%. A single budget high enough to find nine everywhere would have required 87 reviews per trip.
+
 To regenerate the standalone file from the [saved aggregate counts](results.json), run this command from the repository root.
 
 ```sh
 uv run --frozen --offline python -m evals.selection.report --out packages/release/Photo-Scorer-Selection-Eval.html
 ```
 
-Open the file in a browser. The default comparison uses a 30% budget on each of the latest 15 travel albums. Change the budget to see how quickly the exact picks enter the shortlist. On a given collection, **To 90%** is the smallest prefix containing at least 90% of the picks. Across collections the report adds those lengths. This describes the cost *after* learning the answers. An everyday ranking has no way to know when to stop.
+Open the file in a browser. The default comparison uses a 30% budget on each of the latest 15 travel albums. Change the budget to see how quickly the exact picks enter the shortlist. On a given collection, **To 90%** is the smallest prefix containing at least 90% of the picks. The replay shows the largest required budget across the selected trips. Other studies show the sum of those lengths. Both describe the cost *after* learning the answers. An everyday ranking has no way to know when to stop.
 
 ## What did a 30% shortlist recover?
 

@@ -404,3 +404,53 @@ def test_scene_coverage_comparison_replays_primary_edit_at_every_budget():
             assert row["hits"] == [
                 len(set(picks) & set(order[:n])) for n in range(5, 101, 5)
             ]
+
+
+def test_report_replays_three_edits_of_the_same_91_trips_from_positions_alone():
+    from evals.selection import coverage_audit, travel_regression
+
+    html = report.render({})
+    assert "__HISTORY__" not in html
+    saved = json.loads(html.split("const replay = ", 1)[1].split(";\n", 1)[0])
+    assert saved == travel_regression.run(frozen=True, curves=True)
+    latest = coverage_audit._read("results")
+    assert set(saved) == {"primary", "same", "shuffled"}
+    for editor, totals in {
+        "primary": (208, 447, 770, 46, 769),
+        "same": (211, 437, 759, 48, 759),
+        "shuffled": (201, 434, 752, 39, 749),
+    }.items():
+        trips = saved[editor]
+        assert len(trips) == 91
+        assert list(trips) == list(saved["primary"])
+        control = [row["plain"]["Scene coverage"] for row in trips.values()]
+        grouped = [
+            row.get("grouped", row["plain"])["Scene coverage"] for row in trips.values()
+        ]
+        assert (
+            sum(row["five_best_in_five"] for row in control),
+            sum(row["hits"][1] for row in control),
+            sum(row["hits"][5] for row in control),
+            sum(row["needed"] <= 30 for row in control),
+            sum(row["hits"][5] for row in grouped),
+        ) == totals
+        for key, row in trips.items():
+            assert row["total"] == 100 and row["picks"] == 10
+            assert list(row["plain"]) == list(coverage_audit.METHODS)
+            for mode in ("plain", "grouped"):
+                name = mode if mode in row else "plain"
+                if key in latest and editor == "primary":
+                    assert row[name] == latest[key][mode]
+                    for field in ("shared", "union"):
+                        assert row[field][name] == latest[key][field][mode]
+                ref = saved["primary"][key]
+                assert row["union"][name]["reviewed"] == ref["union"][name]["reviewed"]
+
+
+def test_replay_rejects_repeated_members_across_groups(monkeypatch):
+    from evals.selection import coverage_audit, travel_regression
+
+    groups = {"trip": [[1, 2], [2, 4]]}
+    monkeypatch.setattr(coverage_audit, "_read", lambda _: groups)
+    with pytest.raises(ValueError, match="distinct"):
+        travel_regression.replay_curves({"trip": []}, {}, {}, {"trip": {}}, None)

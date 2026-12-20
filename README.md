@@ -6,7 +6,7 @@ Turn a folder of photos into a shortlist. Review the strongest frames, inspect s
 
 For a test that needs no personal labels, open **Selection benchmarks → AI travel edits**. On [15 new trips](evals/selection/COVERAGE.md#fresh-result--20-december-2026), **Travel editor · Scene coverage** in 0.6.7 found **126 of 150** independent AI choices in the first 30 of 100 photographs per trip. Eight trips reached nine exact matches. With five slots each, the app and editor shared 30 of 75 strongest choices. At ten they shared 77 of 150. Keep the originals.
 
-The [historical replay](evals/selection/COVERAGE.md#replaying-all-91-trips) includes the same 15 trips plus 76 earlier ones. Scene coverage found **770 of 910** choices and reached nine on **46 of 91** trips. Run `uv run --offline --frozen python -m evals.selection.travel_regression --frozen` in a prepared environment to recalculate the counts without photos or model downloads.
+Choose **Selection benchmarks → Replay 91 trips** in desktop 0.6.8 to compare three independent AI edits against the same rankings. The [historical replay](evals/selection/COVERAGE.md#replaying-all-91-trips) includes the same 15 trips plus 76 earlier ones. Scene coverage found **770 of 910** original choices and reached nine on **46 of 91** trips. Run `uv run --offline --frozen python -m evals.selection.travel_regression --frozen` in a prepared environment to recalculate the counts without photos or model downloads.
 
 ## Start in your browser
 
