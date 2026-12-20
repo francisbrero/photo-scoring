@@ -1,0 +1,51 @@
+"""Audit development comparisons without inference, model files or photos."""
+
+import json
+
+import pytest
+
+from evals.selection import context_audit as audit
+
+
+def test_replacements_reference_original_ranks():
+    order = list(range(100, 0, -1))
+    assert audit.apply(order, []) == order[15:30]
+    assert audit.apply(order, [16, 30, 31, 100]) == order[16:29] + [70, 1]
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [[15, 31], [16, 30], [31, 32], [16, 31, 31, 17], [16, 31.0], [16, 101], None],
+)
+def test_bad_changes_cannot_expand_or_reorder_the_opening(changed):
+    with pytest.raises(ValueError, match="requires one"):
+        audit.apply(list(range(1, 101)), changed)
+
+
+@pytest.mark.parametrize("problem", ["variant", "trip"])
+def test_only_expected_comparisons(tmp_path, problem):
+    data = json.loads(audit.CHANGES.read_text(encoding="utf-8"))
+    if problem == "variant":
+        del data["fg"]
+    else:
+        data["fg"]["extra"] = [16, 31]
+    file = tmp_path / "changes.json"
+    file.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="comparisons|Unknown trip"):
+        audit.audit(file)
+
+
+def test_paired_results_for_both_original_edits():
+    runs = audit.audit()
+    for row in runs.values():
+        assert row["trips"] == 142
+        assert row["app"] == dict(primary=1172, repeat=1179, edits=136, both=43)
+        delta = row["gained"] - row["lost"]
+        assert sum(row["fold_changes"]) == delta
+        assert row["completed"]["primary"] + row["completed"]["repeat"] == 2351 + delta
+    joint = runs["joint"]
+    assert joint["fold_changes"] == [11, 13, 1, 1, 12]
+    assert joint["completed"] == dict(primary=1192, repeat=1197, edits=145, both=45)
+    assert (joint["slots"], joint["gained"], joint["lost"]) == (411, 85, 47)
+    assert joint["difference_pp"] == 1.34
+    assert joint["interval_pp"] == [0.39, 2.29]

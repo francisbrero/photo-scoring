@@ -213,3 +213,7 @@ We tested [Qwen3.5-4B in four bits](https://huggingface.co/mlx-community/Qwen3.5
 A supervised projection of the hidden vector at the last prompt token after block 30 of 32 performed better. Use both long edits for the projection, with the same nested exclusions as in [the visual model](VISUAL.md). Add the total and the within-trip standardized score to its two final readouts. This exploratory fit recovered **2,357** choices and passed 137 edits. The five fold totals were 465, 479, 464, 481 and 468. The six extra matches were all on the original reference. It missed the requirements for a new trial.
 
 In a separate 30-trip pilot [Qwen3-VL-Reranker-2B](https://huggingface.co/Qwen/Qwen3-VL-Reranker-2B) with [eight-bit weights](https://huggingface.co/mlx-community/Qwen3-VL-Reranker-2B-8bit/tree/e9cd8bbefa68882550b30cfe1c9905b882965888) compared a travel photography brief with individual images. We used the model’s reranking prompt and log odds of yes over no. With the same diversity rule it recovered 271/600 choices against 523/600 for the visual model. Neither model is required by the app.
+
+### Combining an album model with independent scores
+
+The [context comparison](CONTEXT.md) kept the first fifteen suggestions fixed. Combining attention across the album with three additional local models replaced 411 of the next 2,130 suggestions. It recovered 85 missed choices and displaced 47, for a net gain of 38. This fell 19 matches short of the development screen, so we kept the existing download and preserved the unused test trips.
