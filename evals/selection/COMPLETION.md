@@ -17,3 +17,20 @@ Three fresh editors each see 50 independent, anonymous sheets. Use [the frozen a
 Count each of the two previous [ten-photo edits](repeatability.py) separately, including when both chose the same frame. The main comparison is the change in exact hits at 30 between the app and the edit completed by the first assigned reviewer. Report both reference totals, how many of 282 edits reach nine, how many of 141 trips reach nine twice, and exact hits gained and lost. Use a paired 95% percentile interval for the recall difference, resampling whole trips with both edits together 20,000 times using NumPy’s default generator with seed 20261220. For the nine secondary reviews report overlap between the additions and the change in hits.
 
 This is a development diagnostic. Keep all prospective test trips and personal photographs out. Do not fit or tune a ranker on these new answers. The fifteen fixed suggestions already reflect training on other folds. Keep the original ten-photo references and all review budgets unchanged.
+
+## Results · 20 December 2026
+
+The [new reviewers](completion-edits.json) recovered **2,394 of 2,820** independent choices. They added 254 exact matches and displaced 193 matches from the first 30. The net gain was **2.16 percentage points** with a paired interval of +0.46 to +3.83 points. On the nine trips shown twice, the two completions shared 86 of 135 additions. The secondary readings recovered two more matches on those trips. Only first readings enter the table.
+
+| Filling the remaining slots | Original picks | Repeat picks | Combined recall | Edits with 9+ of 10 | Trips with 9+ twice |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Stop at 15 | 862 | 872 | 61.49% | 13 | 0 |
+| Next 15 from app | 1,164 | 1,169 | 82.73% | 135 | 43 |
+| New editor sees first 15 | 1,196 | 1,198 | 84.89% | 151 | 53 |
+| Independent edit in original order | 1,325 | 1,249 | 91.28% | 219 | 90 |
+| Independent edit in shuffled order | 1,272 | 1,290 | 90.85% | 215 | 87 |
+| Independent edit on one new sheet | 1,272 | 1,248 | 89.36% | 201 | 78 |
+
+In the last three rows the editor first chose ten standouts and then twenty more without seeing any app suggestions. We took the first fifteen pictures they chose outside the fixed set. The layout, brief and editors also differed, so these rows cannot isolate the effect of showing prior selections. Even the strongest result still missed the per-trip goal on 51 trips for at least one of the two edits. This supports trying a separate ranking of the whole trip before combining suggestions. These comparisons require an external editor and do not change the app’s measured recall.
+
+The [plan and scoring code](https://github.com/francisbrero/photo-scoring/commit/b84a726) preceded the new reviews. Reproduce the counts from the anonymous ballots with `uv run --offline --frozen python -m evals.selection.completion`. Each reviewer has one array of 50 pages, each with fifteen one-based positions among the 85 candidates.

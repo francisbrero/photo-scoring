@@ -199,3 +199,17 @@ We also presented two images at a time. We paired the app’s positions 23–30 
 | First five, strongest five picks | 150 | 59 | 49 | 19 | 36 |
 
 The model favored the second image in 404 of 480 presentations near the review cutoff, favored the first in 73 and tied in three. Even requiring both orders to favor the challenger yielded zero net gains in 30 slots and six fewer matches at five. Keep this comparison out of the app.
+
+### Can an independent edit recover misses?
+
+In a [blind comparison](COMPLETION.md), holding the first fifteen app suggestions fixed and letting another assistant fill the remaining slots recovered 61 extra reference choices on 141 trips. An assistant making an independent ranking of the whole trip helped more. Neither experiment supplies a ranking at runtime.
+
+We also tried using how editors treated visually similar pictures in other albums. Both the common test fold and each query album’s own fold were excluded from the examples. We compared photo embeddings directly and relative to their own trip, using both the seven closest examples and similarity-weighted votes. None of the combinations improved on the visual model in 30 slots. Estimating how similar each picture was to other likely picks in its own album, then using those estimates only after the first fifteen places, also fell short. One variant added three exact matches and lost four.
+
+### Editorial prompts on individual photos
+
+We tested [Qwen3.5-4B in four bits](https://huggingface.co/mlx-community/Qwen3.5-4B-MLX-4bit/tree/32f3e8ecf65426fc3306969496342d504bfa13f3) on the same 142 development and 96 additional training trips. One preview at a time, fit within 288 pixels, got a score from 0 to 4 for inclusion in a travel essay. The expected grade with the existing diversity rule recovered **1,567/2,840** choices. Five of 284 edits reached nine.
+
+A supervised projection of the hidden vector at the last prompt token after block 30 of 32 performed better. Use both long edits for the projection, with the same nested exclusions as in [the visual model](VISUAL.md). Add the total and the within-trip standardized score to its two final readouts. This exploratory fit recovered **2,357** choices and passed 137 edits. The five fold totals were 465, 479, 464, 481 and 468. The six extra matches were all on the original reference. It missed the requirements for a new trial.
+
+In a separate 30-trip pilot [Qwen3-VL-Reranker-2B](https://huggingface.co/Qwen/Qwen3-VL-Reranker-2B) with [eight-bit weights](https://huggingface.co/mlx-community/Qwen3-VL-Reranker-2B-8bit/tree/e9cd8bbefa68882550b30cfe1c9905b882965888) compared a travel photography brief with individual images. We used the model’s reranking prompt and log odds of yes over no. With the same diversity rule it recovered 271/600 choices against 523/600 for the visual model. Neither model is required by the app.

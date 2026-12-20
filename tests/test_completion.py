@@ -49,3 +49,15 @@ def test_gain_and_loss_against_paired_edits():
     assert result["interval_pp"] == [15, 15]
     with pytest.raises(ValueError, match="already included"):
         completion.compare(order, refs, {"a": list(range(15, 30))})
+
+
+def test_frozen_edits_and_budgets():
+    result = completion.audit()
+    assert result["trips"] == 141
+    assert result["app"] == dict(primary=1164, repeat=1169, edits=135, both=43)
+    assert result["completed"] == dict(primary=1196, repeat=1198, edits=151, both=53)
+    assert (result["gained"], result["lost"]) == (254, 193)
+    assert result["agreement"] == dict(trips=9, shared_additions=86, change_in_hits=2)
+    assert result["original"]["edits"] == 219
+    assert result["shuffled"]["edits"] == 215
+    assert result["mosaic"]["edits"] == 201
