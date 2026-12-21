@@ -10,7 +10,7 @@ Photo Scoring is a monorepo for analyzing photo collections using vision models 
 
 **Selection benchmarks** use fixed answer keys. Reuse the saved AI picks, scores and rankings for the same photographs. Do not send them to Codex, another reviewer or a scoring API again for a replay. Run `python3 -m evals.selection.frozen_inputs` to check the records, then use `evals.selection.joint_audit` for the twelve-trip comparison or `evals.selection.travel_regression --frozen` for the earlier 91 trips. For engine checks, use `--saved-only` or **Use saved reviews**. A missing measurement should be reported explicitly. For public development score comparisons use `python3 -S -m evals.selection.signal_replay` and the [fixed columns](evals/selection/DOMINANCE.md#file-contents). Keep new experiments in separate files.
 
-**Cost**: ~$0.005 per image (7 API calls).
+**Cost**: Frozen replays and saved-only runs make no model requests. Offline estimates and local models use the device. A fresh direct OpenRouter review uses a single prompt. The separate calibration command can make seven requests per image. Do not use calibration to replay a benchmark.
 
 ## Repository Structure
 
@@ -120,7 +120,7 @@ npm run dist:mac   # Package for macOS
 
 ## Environment Variables
 
-- `OPENROUTER_API_KEY` - Required for vision model inference (root CLI and API)
+- `OPENROUTER_API_KEY` - Required for new direct OpenRouter reviews. Offline and saved-only commands do not need it.
 - Supabase credentials in `packages/api/.env` for the cloud backend
 
 ## Architecture
@@ -129,8 +129,8 @@ npm run dist:mac   # Package for macOS
 
 1. **Discovery** (`photo_score/ingestion/discover.py`) - Recursive image discovery with SHA256 hashing
 2. **EXIF** (`photo_score/ingestion/metadata.py`) - Extract camera metadata
-3. **Inference** (`photo_score/inference/`) - Two-pass: aesthetic prompt + technical prompt via OpenRouter
-4. **Caching** (`photo_score/storage/cache.py`) - SQLite at `~/.photo_score/cache.db` keyed by SHA256
+3. **Inference** (`photo_score/inference/`) - Local estimates, optional local models or an explicit cloud review
+4. **Caching** (`photo_score/storage/cache.py`) - SQLite at `~/.photo_score/cache.db` keyed by file SHA256, model and revision. Use `run --saved-only` to export a complete set. Saved-only triage also stops on missing measurements.
 5. **Scoring** (`photo_score/scoring/reducer.py`) - Weighted sum with hard thresholds
 6. **Explanations** (`photo_score/scoring/explanations.py`) - Template-driven, deterministic, no LLM calls
 7. **Output** (`photo_score/output/csv_writer.py`) - Ranked CSV

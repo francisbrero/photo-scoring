@@ -17,6 +17,11 @@ let mainWindow: BrowserWindow | null = null;
 let sidecarManager: SidecarManager | null = null;
 
 const isDev = !app.isPackaged && process.env.NODE_ENV === 'development';
+// Playwright supplies a private profile. Keep test windows off the user's
+// screen and out of the Dock, including when opening an extracted package.
+const hiddenTest =
+  process.env.PHOTO_SCORE_TEST_HIDDEN === '1' && app.commandLine.hasSwitch('user-data-dir');
+if (hiddenTest && process.platform === 'darwin') app.setActivationPolicy('accessory');
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -28,9 +33,11 @@ function createWindow(): void {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      backgroundThrottling: !hiddenTest,
     },
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     show: false,
+    focusable: !hiddenTest,
   });
 
   const contents = mainWindow.webContents;
@@ -41,9 +48,9 @@ function createWindow(): void {
     return { action: 'deny' };
   });
 
-  mainWindow.once('ready-to-show', () => {
-    mainWindow?.show();
-  });
+  if (!hiddenTest) {
+    mainWindow.once('ready-to-show', () => mainWindow?.show());
+  }
 
   if (isDev) {
     const devServerUrl = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5174';

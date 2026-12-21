@@ -197,7 +197,7 @@ def cached_reviews(
         if attrs is None:
             if required:
                 raise ModelNotAvailableError(
-                    "Some saved reviews are missing or incomplete. Set up the model and retry."
+                    "Some saved reviews are missing or incomplete. No new reviews requested."
                 )
             return None
         results.append(reducer.compute_scores(r.image_id, r.relative_path, attrs))

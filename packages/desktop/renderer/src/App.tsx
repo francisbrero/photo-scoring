@@ -32,6 +32,7 @@ import {
 } from './services/sidecar';
 
 function App() {
+  const [savedOnly, setSavedOnly] = useState(() => localStorage.getItem('saved-only') === 'true');
   const [ready, setReady] = useState<boolean | null>(null);
   const [appleVision, setAppleVision] = useState(false);
   const [mix, setMix] = useState(() => loadWeight() ?? 60);
@@ -61,7 +62,7 @@ function App() {
     getLastDirectory,
     folderLibrary,
     removeFromLibrary,
-  } = usePhotos();
+  } = usePhotos(savedOnly);
   const selection = useSelection(photos, currentDirectory);
 
   useEffect(() => {
@@ -82,7 +83,7 @@ function App() {
 
   // A local session does not need to look up an account, even if a login is saved.
   useEffect(() => {
-    if (!ready || backend !== 'cloud' || panel || scoringAll) return;
+    if (savedOnly || !ready || backend !== 'cloud' || panel || scoringAll) return;
     let active = true;
     getAuthStatus()
       .then((status) => {
@@ -94,10 +95,10 @@ function App() {
     return () => {
       active = false;
     };
-  }, [ready, backend, panel, scoringAll]);
+  }, [ready, backend, panel, scoringAll, savedOnly]);
 
   useEffect(() => {
-    if (!ready || backend !== 'openrouter' || panel) return;
+    if (savedOnly || !ready || backend !== 'openrouter' || panel) return;
     let active = true;
     getApiKeyStatus()
       .then((status) => {
@@ -109,7 +110,7 @@ function App() {
     return () => {
       active = false;
     };
-  }, [ready, backend, panel]);
+  }, [ready, backend, panel, savedOnly]);
 
   const restore = useCallback(
     (review: ResumedTriage | null) => {
@@ -173,10 +174,12 @@ function App() {
 
   const scoring = scoringAll || photos.some((p) => p.isScoring);
   const remaining = photos.filter((photo) => !photo.score).length;
+  const reused = photos.filter((photo) => photo.score?.cached).length;
   const count = photos.length;
   const name = folderLibrary.find((folder) => folder.path === currentDirectory)?.name;
   const loggedOut = backend === 'cloud' && account && !account.authenticated;
   const blocked =
+    savedOnly ||
     (backend === 'local' && !setup.available) ||
     (backend === 'cloud' && !account?.authenticated) ||
     (backend === 'openrouter' && !hasKey);
@@ -195,6 +198,11 @@ function App() {
       onSettingsClick={() => setPanel('settings')}
       onTriageClick={() => setPanel('triage')}
       onCheckPicksClick={() => setPanel('test')}
+      savedOnly={savedOnly}
+      toggleSavedOnly={() => {
+        localStorage.setItem('saved-only', String(!savedOnly));
+        setSavedOnly(!savedOnly);
+      }}
       busy={scoring || isLoading || !ready || !initialized}
     >
       {!ready || !initialized ? (
@@ -305,9 +313,14 @@ function App() {
                   >
                     {name}
                   </h2>
-                  <span className="text-sm text-gray-400 tabular-nums">
-                    {count - remaining}/{count} scored
-                  </span>
+                  <div className="text-sm text-gray-400 tabular-nums">
+                    <span>{count - remaining}/{count} scored</span>
+                    {reused > 0 && (
+                      <span className="block text-xs text-violet-300" title="Loaded from saved reviews">
+                        {reused} reused
+                      </span>
+                    )}
+                  </div>
                   <label className="control">
                     {backend === 'local' ? (
                       <Cpu size={16} />
@@ -334,9 +347,10 @@ function App() {
                       Stop
                     </button>
                   ) : (
-                    selection.pending.size > 0 && (
+                    !savedOnly && selection.pending.size > 0 && (
                       <button
                         className="control primary"
+                        title="Only score photos missing a rating for this mode"
                         onClick={() => scoreAllPhotos(selection.pending)}
                         disabled={scoring || isLoading || blocked}
                       >
@@ -354,12 +368,23 @@ function App() {
                     <RotateCw size={17} />
                   </button>
                 </div>
-                {backend === 'local' && (
+                {savedOnly && !isLoading && (
+                  <p className="px-6 py-2 text-sm text-violet-200">
+                    Saved only is on.{' '}
+                    {remaining
+                      ? `${remaining} of ${count} missing in this mode. ` +
+                        (remaining < count
+                          ? 'Filter to “Scored only” to export existing ratings.'
+                          : 'Choose a mode with saved scores.')
+                      : 'All scores are available. Adjust weights or export without a new review.'}
+                  </p>
+                )}
+                {!savedOnly && backend === 'local' && (
                   <div className="px-6 py-2">
                     <LocalModel setup={setup} />
                   </div>
                 )}
-                {backend === 'cloud' && (
+                {!savedOnly && backend === 'cloud' && (
                   <div className="px-6 py-2 text-sm text-gray-300">
                     Resized previews go to OpenRouter via your account. Each new review uses one
                     credit.{' '}
@@ -375,7 +400,7 @@ function App() {
                     )}
                   </div>
                 )}
-                {backend === 'openrouter' && (
+                {!savedOnly && backend === 'openrouter' && (
                   <div className="px-6 py-2 text-sm text-gray-300">
                     New reviews send resized photos to Gemini via OpenRouter. Provider charges
                     apply.{' '}
@@ -396,6 +421,7 @@ function App() {
                 )}
                 <PhotoGrid
                   photos={photos}
+                  savedOnly={savedOnly}
                   mix={mix}
                   setMix={setMix}
                   directory={currentDirectory!}
@@ -415,6 +441,7 @@ function App() {
       )}
       {reviewing && (
         <TriageView
+          requireSaved={savedOnly}
           resumed={resumed}
           startTest={panel === 'test'}
           appleVision={appleVision}

@@ -1,6 +1,7 @@
 """CLI for photo scoring."""
 
 import logging
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Annotated, Optional
 
@@ -191,6 +192,13 @@ def run(
             help="Inference backend: quick (offline), cloud, local (Qwen), or auto.",
         ),
     ] = None,
+    saved_only: Annotated[
+        bool,
+        typer.Option(
+            "--saved-only",
+            help="Export existing ratings only. Stop without writing if any are missing.",
+        ),
+    ] = False,
     overwrite: Annotated[
         bool,
         typer.Option(
@@ -222,6 +230,8 @@ def run(
     _check_output(output_file, overwrite)
     config = _scoring_config(config_file, backend)
     effective_backend = config.model.backend
+    if saved_only and effective_backend not in ("quick", "local", "cloud"):
+        raise typer.BadParameter("Choose quick, local or cloud for --saved-only.")
     if effective_backend in ("cloud", "auto") and config.model.name.startswith(
         "local/"
     ):
@@ -250,11 +260,16 @@ def run(
     results: list[ScoringResult] = []
     exit_code = 0
     try:
-        with create_inference_client(
-            backend=effective_backend,
-            model_name=config.model.name,
-            model_version=config.model.version,
-        ) as client:
+        if saved_only:
+            typer.echo("Using saved reviews only. No models will run.")
+            context = nullcontext(None)
+        else:
+            context = create_inference_client(
+                backend=effective_backend,
+                model_name=config.model.name,
+                model_version=config.model.version,
+            )
+        with context as client:
             pipeline = ScoringPipeline(config, Cache(), client)
             typer.echo(
                 f"Using {effective_backend} backend: {pipeline.name} ({pipeline.version})"
@@ -276,10 +291,20 @@ def run(
         typer.echo(f"Error: {e}", err=True)
         raise typer.Exit(code=1)
     except KeyboardInterrupt:
+        if saved_only:
+            typer.echo("Interrupted. Output unchanged.", err=True)
+            raise typer.Exit(130)
         typer.echo("\nInterrupted. Saving partial results...")
         exit_code = 130
 
     # Write output
+    if saved_only and len(results) != len(images):
+        typer.echo(
+            f"Found saved ratings for {len(results)} of {len(images)} photos. "
+            "Check the model and revision. Output unchanged.",
+            err=True,
+        )
+        raise typer.Exit(1)
     if results:
         write_csv(results, output_file, config)
         pipeline.cache.record_ranking(
@@ -673,7 +698,7 @@ def triage(
         bool,
         typer.Option(
             "--saved-only",
-            help="Use saved reviews for local Qwen or an offline keeper ranking. Stop if any are missing.",
+            help="Require existing quick, local Qwen or offline keeper scores. Stop if any are missing.",
         ),
     ] = False,
     aesthetic_weight: Annotated[
@@ -839,10 +864,8 @@ def triage(
         raise typer.BadParameter(
             "--compare-similar requires --backend apple, apple-scenes or apple-five."
         )
-    if saved_only and backend not in ("local", *KEEPER_MODES):
-        raise typer.BadParameter(
-            "--saved-only requires local Qwen or an offline keeper ranking."
-        )
+    if saved_only and backend == "cloud":
+        raise typer.BadParameter("--saved-only requires an offline triage method.")
     if aesthetic_weight is not None:
         if backend not in ("quick", "local") or criteria not in ("", "portfolio"):
             raise typer.BadParameter(

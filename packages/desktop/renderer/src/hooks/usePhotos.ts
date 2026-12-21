@@ -59,7 +59,7 @@ function addToFolderLibrary(directory: string): FolderInfo[] {
   return folders;
 }
 
-export function usePhotos() {
+export function usePhotos(savedOnly: boolean) {
   const [backend, setBackend] = useState<Backend>(() =>
     localStorage.getItem('photo-scoring-mode') === 'local' ? 'local' : 'quick',
   );
@@ -124,7 +124,8 @@ export function usePhotos() {
   const scoreSinglePhoto = useCallback(
     async (imageId: string) => {
       const photo = photos.find((p) => p.image_id === imageId);
-      if (!photo || isLoading || scoring.current.has(imageId)) return false;
+      if (savedOnly || !photo || isLoading || scoring.current.has(imageId)) return false;
+      if (photo.score) return true;
       const run = generation.current;
       scoring.current.add(imageId);
       if (!batch.current) setError(null);
@@ -153,12 +154,12 @@ export function usePhotos() {
         scoring.current.delete(imageId);
       }
     },
-    [photos, backend, isLoading],
+    [photos, backend, isLoading, savedOnly],
   );
 
   const scoreAllPhotos = useCallback(
     async (unscored: ReadonlySet<string>) => {
-      if (batch.current || isLoading) return;
+      if (savedOnly || batch.current || isLoading) return;
       const controller = new AbortController();
       batch.current = controller;
       setScoringAll(true);
@@ -175,7 +176,7 @@ export function usePhotos() {
         setScoringAll(false);
       }
     },
-    [backend, isLoading, scoreSinglePhoto],
+    [backend, isLoading, scoreSinglePhoto, savedOnly],
   );
 
   // Get the last opened directory (for auto-loading on startup)

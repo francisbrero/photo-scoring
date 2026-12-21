@@ -89,8 +89,9 @@ def _nested_album(album):
 
 
 @pytest.mark.parametrize("weight", [60, 0, 37, 100])
+@pytest.mark.parametrize("saved_only", [False, True])
 def test_library_uses_only_cached_scores_with_full_slider_precision(
-    client, album, weight, monkeypatch
+    client, album, weight, monkeypatch, saved_only
 ):
     (album / "bad.jpg").unlink()
     ref = _reference(client, album)
@@ -125,6 +126,7 @@ def test_library_uses_only_cached_scores_with_full_slider_precision(
         album,
         mode="library",
         library=library,
+        saved_only=saved_only,
         check_blind=True,
         group_similar=False,
     )
@@ -460,7 +462,11 @@ def test_visual_passes_and_replay_of_the_same_edit(
     status = client.get(f"{BASE}/{start['job_id']}/status").json()
     assert status["status"] == "failed" and "saved reviews" in status["error_message"]
     assert not calls
-    for forbidden in ({"mode": "quick"}, {"include_qwen": True}):
+    for forbidden in (
+        {"mode": "openrouter"},
+        {"mode": "account"},
+        {"include_qwen": True},
+    ):
         response = client.post(BASE + "/start", json={**config, **forbidden})
         assert response.status_code == 400
 
@@ -543,13 +549,18 @@ async def test_cancel_during_qwen_saves_progress_without_starting_scene_models(
     assert cache.Cache().get_inference(key, qwen_vision.MODEL, qwen_vision.REVISION)
 
 
-def test_local_qwen_saved_only_never_fills_missing_reviews(client, album, monkeypatch):
+@pytest.mark.parametrize(
+    "mode,model", [("quick", QuickClient), ("local", QwenLocalClient)]
+)
+def test_saved_only_never_fills_missing_reviews(
+    client, album, monkeypatch, mode, model
+):
     (album / "bad.jpg").unlink()
     rows = _reference(client, album)["photos"]
     monkeypatch.setattr(
         triage.local_ai, "_review", lambda _: pytest.fail("No inference")
     )
-    request = {"mode": "local", "saved_only": True, "directory": str(album)}
+    request = {"mode": mode, "saved_only": True, "directory": str(album)}
     response = client.post(BASE + "/start", json=request)
     state = client.get(f"{BASE}/{response.json()['job_id']}/status").json()
     assert state["status"] == "failed" and "saved reviews" in state["error_message"]
@@ -562,12 +573,12 @@ def test_local_qwen_saved_only_never_fills_missing_reviews(client, album, monkey
         db.store_attributes(
             row.model_copy(
                 update={
-                    "model_name": QwenLocalClient.model_name,
-                    "model_version": QwenLocalClient.model_version,
+                    "model_name": model.model_name,
+                    "model_version": model.model_version,
                 }
             )
         )
-    assert _run(client, album, mode="local", saved_only=True)["pass1_survivors"] == len(
+    assert _run(client, album, mode=mode, saved_only=True)["pass1_survivors"] == len(
         rows
     )
     response = client.post(BASE + "/start", json={**request, "include_builtins": True})

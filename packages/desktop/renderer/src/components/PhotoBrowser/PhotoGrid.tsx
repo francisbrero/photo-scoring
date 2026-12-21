@@ -28,6 +28,7 @@ interface PhotoGridProps {
   onScorePhoto: (imageId: string) => void;
   busy: boolean;
   blocked: boolean;
+  savedOnly: boolean;
   error: string | null;
 }
 
@@ -67,6 +68,7 @@ export function PhotoGrid({
   onScorePhoto,
   busy,
   blocked,
+  savedOnly,
   error,
 }: PhotoGridProps) {
   const [sort, setSort] = useState<Sort>('score_desc');
@@ -158,7 +160,11 @@ export function PhotoGrid({
         </button>
         <button
           className="inline-flex items-center gap-2 hover:text-white"
-          disabled={busy || !visible.some((photo) => photo.score)}
+          disabled={
+            busy ||
+            !visible.some((photo) => photo.score) ||
+            (savedOnly && visible.some((photo) => !photo.score))
+          }
           onClick={() => exportScored(visible, favorites)}
           title="Export visible scores to CSV"
         >

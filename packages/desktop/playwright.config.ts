@@ -1,5 +1,6 @@
 import { defineConfig } from '@playwright/test';
 
+process.env.PHOTO_SCORE_TEST_HIDDEN ??= '1';
 const packaged = process.env.PHOTO_SCORE_TEST_PACKAGED === '1';
 
 export default defineConfig({

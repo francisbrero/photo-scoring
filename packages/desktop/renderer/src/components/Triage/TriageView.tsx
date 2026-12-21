@@ -39,6 +39,7 @@ type Comparison =
       travel?: TravelSource;
     };
 interface TriageViewProps {
+  requireSaved: boolean;
   resumed: ResumedTriage | null;
   startTest: boolean;
   appleVision: boolean;
@@ -86,6 +87,7 @@ function showSetup({ status, error }: ModelSetup) {
 }
 
 export function TriageView({
+  requireSaved,
   resumed,
   startTest,
   appleVision,
@@ -192,11 +194,13 @@ export function TriageView({
     ({ status, pending }) => status && !pending && status.state !== 'installing',
   );
   // Both scene modes can replay a complete folder even if setup checks are unavailable.
-  const canUseSaved = usesSceneModels || ((mode === 'local' || keeperMode) && setupSettled);
+  const canUseSaved = requireSaved
+    ? onDevice
+    : mode === 'quick' || usesSceneModels || ((mode === 'local' || keeperMode) && setupSettled);
   const partialSetup =
     usesQwenVision && !modelsReady && setupSettled && requiredModels.some((model) => model.available);
   const canStart = modelsReady || partialSetup;
-  const compareModels = onDevice && !!comparison && canStart;
+  const compareModels = !requireSaved && onDevice && !!comparison && canStart;
   const source = mode === 'library' ? currentScores?.backend : mode;
   const extraMethods = [
     source !== 'quick' && 'Quick estimates',
@@ -382,8 +386,9 @@ export function TriageView({
     setMode(next);
   }
 
-  async function start(useSaved = false) {
-    if (!directory || !ready || needsReference || (testing && !onDevice)) return;
+  async function start(savedRequest = false) {
+    if (!directory || !ready || needsReference || ((testing || requireSaved) && !onDevice)) return;
+    const useSaved = requireSaved || savedRequest;
     const compare = compareModels && !useSaved;
     try {
       const config: TriageConfig = {
@@ -795,7 +800,7 @@ export function TriageView({
                       <option value="quick">Local estimates</option>
                       <option value="local">Local AI · Qwen</option>
                     </optgroup>
-                    <optgroup label="Paid cloud review" disabled={testing}>
+                    <optgroup label="Paid cloud review" disabled={testing || requireSaved}>
                       <option value="account">AI with account credits</option>
                       <option value="openrouter">AI with OpenRouter key</option>
                     </optgroup>
@@ -835,7 +840,7 @@ export function TriageView({
                     strong photos from the same scene can return.
                   </p>
                 )}
-                {partiallyScored && directory === initialDirectory && !currentScores && !testing && (
+                {!requireSaved && partiallyScored && directory === initialDirectory && !currentScores && !testing && (
                   <p className="-mt-2 text-sm leading-5 text-gray-300">
                     This folder is partly scored. Triage ranks it separately. To use Library scores,
                     finish scoring every photo in the grid first.
@@ -851,10 +856,16 @@ export function TriageView({
                       : 'This method ranks photos separately. Choose Library scores to match your grid.'}
                   </p>
                 )}
-                {requiredModels.length === 1 && (
+                {requireSaved && (
+                  <p className="text-sm leading-5 text-violet-200">
+                    Saved only is on. Every photo needs saved scores for this method.
+                    No new reviews or extra comparisons will run.
+                  </p>
+                )}
+                {!requireSaved && requiredModels.length === 1 && (
                   <LocalModel key={mode} setup={requiredModels[0]} />
                 )}
-                {requiredModels.length > 1 && (
+                {!requireSaved && requiredModels.length > 1 && (
                   <div className="-mt-2 divide-y divide-gray-700 rounded-xl border border-gray-700 bg-gray-900 px-4">
                     <p className="py-2.5 text-gray-300">
                       <span className="font-medium text-violet-300">Experimental</span> ·{' '}
@@ -879,8 +890,9 @@ export function TriageView({
                 )}
                 {fiveTogether ? (
                   <p className="-mt-2 text-sm leading-5 text-gray-300">
-                    “Use saved reviews” needs extra scene details that “Start Triage” saves in
-                    this mode. The first run may revisit photos with older reviews.{' '}
+                    {requireSaved
+                      ? 'Older reviews can lack the scene details Five together needs.'
+                      : '“Use saved reviews” needs extra scene details that “Start Triage” saves in this mode. The first run may revisit photos with older reviews.'}{' '}
                     <button
                       type="button"
                       className="text-violet-300 hover:underline"
@@ -890,7 +902,7 @@ export function TriageView({
                     </button>{' '}
                     to use those reviews as they are.
                   </p>
-                ) : canUseSaved && !modelsReady && (
+                ) : !requireSaved && canUseSaved && !modelsReady && (
                   <p className="-mt-2 text-sm text-gray-300">
                     {usesQwenVision
                       ? '“Use saved reviews” needs results from every model and Apple Vision for each photo.'
@@ -1146,7 +1158,7 @@ export function TriageView({
                 <div className="flex items-center gap-2">
                   {canUseSaved && directory && ready && count > 0 && count <= 2000 && (
                     <button
-                      className="control"
+                      className={requireSaved ? 'control primary' : 'control'}
                       disabled={busy || needsReference}
                       title="Require saved reviews for every photo and skip new analysis and extra comparisons"
                       onClick={() => run(() => start(true))}
@@ -1154,21 +1166,23 @@ export function TriageView({
                       Use saved reviews
                     </button>
                   )}
-                  <button
-                    onClick={() => run(start)}
-                    disabled={
-                      !directory ||
-                      !count ||
-                      count > 2000 ||
-                      !ready ||
-                      needsReference ||
-                      busy ||
-                      !canStart
-                    }
-                    className="control primary"
-                  >
-                    {busy ? 'Working…' : 'Start Triage'}
-                  </button>
+                  {!requireSaved && (
+                    <button
+                      onClick={() => run(start)}
+                      disabled={
+                        !directory ||
+                        !count ||
+                        count > 2000 ||
+                        !ready ||
+                        needsReference ||
+                        busy ||
+                        !canStart
+                      }
+                      className="control primary"
+                    >
+                      {busy ? 'Working…' : 'Start Triage'}
+                    </button>
+                  )}
                 </div>
               </div>
             </>

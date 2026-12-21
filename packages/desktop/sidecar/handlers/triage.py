@@ -681,10 +681,10 @@ async def _prepare_triage(config: TriageConfig, background_tasks: BackgroundTask
         raise HTTPException(400, "A sealed collection requires a blind check.")
     checking = config.keeper_folder is not None or config.check_blind
     extra = config.include_builtins or config.include_curator or config.include_qwen
-    if config.saved_only and (config.mode not in ("local", *KEEPER_MODES) or extra):
+    if config.saved_only and (not config.on_device or extra):
         raise HTTPException(
             400,
-            "Use saved reviews with local Qwen or a keeper ranking and no extra comparisons.",
+            "Use saved reviews with an offline ranking and no extra comparisons.",
         )
     if extra and not checking:
         raise HTTPException(400, "Choose your keepers before comparing rankings.")
@@ -874,7 +874,11 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
         )
     elif job.config.saved_only:
         reviews = await asyncio.to_thread(
-            cached_reviews, job.records, cache, QwenLocalClient, required=True
+            cached_reviews,
+            job.records,
+            cache,
+            QwenLocalClient if job.config.mode == "local" else QuickClient,
+            required=True,
         )
         ratings = ratings_from_reviews(reviews, job.config.criteria)
     else:

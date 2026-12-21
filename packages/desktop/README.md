@@ -6,6 +6,16 @@ With a [local Mac package](#local-apple-silicon-package), open `packages/release
 
 To compare ratings with triage using only saved public counts, open `packages/release/Photo-Scorer-Saved-Scores.html`. The [standalone comparison](../../evals/selection/DOMINANCE.md#explore-the-difference-in-a-browser) can also be built from a clean checkout. It covers the development sets. The in-app twelve-trip replay covers a separate test.
 
+## Changes in 0.6.17
+
+Turn on **Saved only** in the top bar before opening a folder. The switch is off on first launch and the app remembers your choice. It covers the library and new triage jobs.
+
+- The library shows the number of files with reused ratings for the current scoring mode. A renamed or copied file can reuse the same result. Moving the weight slider updates the order without a model call.
+- With **Saved only** on, a partially scored view cannot be exported by accident. Choose **Scored only** under the filter to export the available rows. To fill gaps, turn the switch off and choose **Score All**. The number in parentheses counts the distinct missing photos in the current selection.
+- In triage, choose **Use saved reviews**. A missing measurement stops the job. Paid contact-sheet modes and extra comparisons are disabled. **Replay 12 trips** always uses the built-in counts, even when the switch is off.
+
+The CLI and desktop use the same local database. A complete Qwen or direct OpenRouter review can restore missing ratings after an interrupted save. When both programs request the same new review at the same time, one waits for the other. The file contents, model and revision must match. A changed file or a different model needs its own measurements. If the process stops before saving any response, there is nothing to recover locally.
+
 ## Changes in 0.6.16
 
 Choose **Check my picks → Replay 12 trips** before loading any photos. **Selection benchmarks** on the welcome screen and in Settings opens on the same results. The [12 public trips](../../evals/selection/JOINT-OPENING.md#twelve-new-trips--21-december-2026) have five rankings, each judged against the same three AI edits. Select a trip, change the budget or compare the saved edits. The app reads only packaged counts. It needs no sample files, model downloads, photo library or credentials.
@@ -239,7 +249,7 @@ npm run test:e2e
 (cd sidecar && uv sync --frozen --extra dev && PYTHONPATH=../../.. .venv/bin/python -m pytest -q)
 ```
 
-The Electron test uses an isolated profile, the ten bundled samples and temporary folders. For live editing run `npm run dev` and then `NODE_ENV=development npm start` in another terminal. Vite serves the renderer on port 5174.
+The Electron tests use isolated profiles, the ten bundled samples and temporary folders. Test windows stay hidden by default. To watch a test, set `PHOTO_SCORE_TEST_HIDDEN=0` for that invocation. For live editing run `npm run dev` and then `NODE_ENV=development npm start` in another terminal. Vite serves the renderer on port 5174.
 
 **Apple Vision memory check in 0.5.7.** The app releases the image request handler while the current photo’s autorelease pool is still active. The [regression test](../../tests/test_apple_vision.py) checks this on success and failure. On an arm64 Mac with macOS 26.7.3, the same 96 photos from the [Davis street project](../../evals/selection/HISTORY.md) produced byte-identical scores and scene results. The Python process ended the loop at 204 MiB resident, down from 636 MiB. Processing all 201 photos four times in the same process peaked at 207 MiB. These measurements cover aesthetic scoring and scene analysis and exclude the Electron window. Existing scores and saved tests remain compatible.
 

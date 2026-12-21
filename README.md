@@ -2,7 +2,9 @@
 
 Turn a folder of photos into a shortlist. Review the strongest frames, inspect six ratings and change the balance between aesthetics and technical quality without repeating the analysis.
 
-**See the results without scoring a photo.** In desktop 0.6.16 choose **Check my picks → Replay 12 trips**, or run `photo-score replay`. The app and CLI read the same fixed counts. On [12 trips](evals/selection/JOINT-OPENING.md#twelve-new-trips--21-december-2026), Five together found **102 of 120** original AI picks (85%) in 30 reviews per trip. Eight trips reached nine. Try other budgets and editors offline, even with no photos, models or saved reviews on your machine.
+**See the results without scoring a photo.** Choose **Check my picks → Replay 12 trips**, or run `photo-score replay`. The app and CLI read the same fixed counts. On [12 trips](evals/selection/JOINT-OPENING.md#twelve-new-trips--21-december-2026), Five together found **102 of 120** original AI picks (85%) in 30 reviews per trip. Eight trips reached nine. Try other budgets and editors offline, even with no photos, models or saved reviews on your machine.
+
+**Keep your existing ratings.** Turn on [Saved only](packages/desktop/README.md#changes-in-0617) in the desktop toolbar. It stays on across restarts. The library shows how many scores it reused, and triage stops on missing measurements. For the CLI add `--saved-only` to `run` or offline `triage`.
 
 **Run the app on sample photos.** Choose **Check my picks → All three AI edits → Load sample trips**. The [optional sample](#run-the-15-trip-test) has 1,500 public photos. Choose **Travel editor · Scene coverage**, **30%** per folder and grouping off. Click **Use saved reviews** to require existing measurements. **Start Triage** can compute missing measurements locally. The first AI edit sets the target. Compare the same shortlist with the other edits and inspect missed photos.
 
@@ -61,6 +63,15 @@ uv run --frozen photo-score rescore -i packages/webapp/public/samples -o adjuste
 ```
 
 Replace the sample path with a photo directory to scan recursively. JPEG, PNG, WebP, HEIC, HEIF and AVIF are recognized. Format support depends on your decoder. The CLI writes paths relative to that directory. Use a new output file or pass `--overwrite` to replace an old CSV.
+
+To require a complete saved set, select the same backend as the original run. These commands read the files to identify them, then use previously saved ratings. Neither needs model weights or an API key. A missing rating leaves the output unchanged, even with `--overwrite`.
+
+```sh
+photo-score run -i ./photos -o ratings.csv -b local --saved-only
+photo-score triage -i ./photos -o ./picks --backend local --criteria portfolio --top 30% --saved-only
+```
+
+For pixel estimates use `quick` in both commands. For saved direct OpenRouter ratings, use `run -b cloud --saved-only` with the original model and revision. Cloud **triage** uses a separate paid contact-sheet workflow and rejects `--saved-only`. Use `rescore` to export a partial cache with a chosen configuration.
 
 The first run computes six attributes per unique image. SQLite stores them in `~/.photo_score/cache.db` by SHA256 hash, model and revision. Copy [quick.yaml](configs/quick.yaml) and add a section like the one below to favor technical quality, then pass the edited file to `rescore`. Rescoring only reads stored measurements and reports cache misses.
 
