@@ -104,3 +104,25 @@ def test_twenty_backup_choices_cannot_help_the_reference(monkeypatch, example):
     assert result["scores"][B]["shuffled"]["total"]["hits_in_ten"] == 0
     with pytest.raises(ValueError):
         audit.answers({"z084"})
+
+
+def test_locked_sample_checks_old_contributors_and_size_study_rows(monkeypatch):
+    trips = audit.manifest()
+    assert len(trips) == 12
+    assert len({r["region"] for r in trips.values()}) == 8
+    monkeypatch.setattr(audit, "_read", lambda _: trips)
+    record = trips["z084"]
+    sample = next(iter(audit.folder_sizes.manifest().values()))
+    previous = next(iter(audit.seasons.previous().values()))
+    for key, value in [
+        ("rows", sample["rows"][:1] + record["rows"][1:]),
+        ("region", "0" * 64),
+        ("license", "missing"),
+        ("credit", previous["credit"]),
+        ("collection", trips["z085"]["collection"]),
+    ]:
+        original = record[key]
+        record[key] = value
+        with pytest.raises(ValueError):
+            audit.manifest()
+        record[key] = original
