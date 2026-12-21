@@ -7,6 +7,11 @@ from itertools import combinations
 from . import repeatability, stories
 
 
+def _digest(trip: str, pair: tuple[int, int], suffix: str) -> bytes:
+    a, b = pair
+    return hashlib.sha256(f"finalists-v1/{trip}/{a}/{b}/{suffix}".encode()).digest()
+
+
 def pilot_order(keys: list[str]) -> list[str]:
     return sorted(
         keys,
@@ -43,8 +48,7 @@ def sample(trip: str, similarities, edits: dict[str, list[int]]) -> list[stories
     ]
 
     def digest(pair, suffix):
-        a, b = pair
-        return hashlib.sha256(f"finalists-v1/{trip}/{a}/{b}/{suffix}".encode()).digest()
+        return _digest(trip, pair, suffix)
 
     eligible.sort(key=lambda pair: digest(pair, "draw"))
     common = [pair for pair in eligible if set(pair) <= tens]
@@ -95,12 +99,17 @@ def validate(
     seen = {tuple(sorted(row)) for row in zip(*previous[:2], strict=True)}
     ten = {f for row in edits.values() for f in row[:10]}
     pool = {f for row in edits.values() for f in row}
+    last_order = b""
     for x, y, label in zip(a, b, groups, strict=True):
         if type(x) is not int or type(y) is not int or x == y:
             raise ValueError(f"Invalid frame number on {key}.")
         pair = tuple(sorted((x, y)))
         if pair in seen or not {x, y} <= pool:
             raise ValueError(f"Repeated or ineligible pair on {key}.")
+        order = _digest(key, pair, "order")
+        if order <= last_order or (x > y) != (_digest(key, pair, "side")[0] < 128):
+            raise ValueError(f"Incorrect display order on {key}.")
+        last_order = order
         overlap = len({x, y} & ten)
         if (
             not overlap
@@ -136,3 +145,11 @@ def summarize(rows: dict[str, list], *, pilot: bool = False) -> dict:
         for label, data in groups.items()
         if data
     }
+
+
+if __name__ == "__main__":
+    import json
+    from pathlib import Path
+
+    source = Path(__file__).with_name("finalist-votes.json")
+    print(json.dumps(summarize(json.loads(source.read_text())), indent=2))

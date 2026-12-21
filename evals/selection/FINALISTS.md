@@ -47,3 +47,18 @@ Use the [same selection](finalists.py), divide the remaining 264 trips in digest
    - Use both changes at the same multiplier.
    - Check the preference even between dissimilar frames. Take the average of `2p − 1` across competitors, excluding the photo itself. Center and divide by its standard deviation across the pool. Add this to each score at **half** the multiplier.
 4. **Report all 48 comparisons.** Apply the unchanged exact-frame decisions, including both reference edits and the 30-photo limit. Count recurring misses recovered, gains, losses and close pairs. Check again on the other 288 trips. Verify pair symmetry, fold exclusions, exact search on smaller pools and order without extra weights. If any method qualifies, repeat the comparison with the [other initializations](MARGINALS.md) and review repetition on changed openings independently before considering a new test. No new method earns credit by using the pair reviewers on a new trip.
+
+## Additional 264 trips
+
+Two independent AI reviewers per group of 24 saw the same pairs, with the photographs on opposite sides. None chose a tie. They agreed which photograph to keep in **4,318 of 5,280** comparisons (81.8%). They agreed whether the story repeated in **4,904** (92.9%). The reviewers flagged 2,127 and 2,095 pairs respectively, including 1,923 in common. Positive agreement was 91.1%.
+
+| Sampling rule | Pairs | Both flag a repeat | Agree on repeat | Agree on grade | Choose same frame |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Opening | 1,584 | 43 | 1,560 | 1,560 | 1,268 |
+| Appearance | 1,320 | 1,115 | 1,201 | 1,092 | 1,089 |
+| Subject | 1,320 | 725 | 1,119 | 1,080 | 1,091 |
+| Alternatives | 1,056 | 40 | 1,024 | 1,023 | 870 |
+
+Including the pilot gives 4,719 shared preferences, 5,354 agreements on repetition and 5,196 identical grades in 5,760 pairs. Preference agreement varied little across the four groups even though the share of pairs both reviewers considered repetitive ranged from 2.5% to 84.0%.
+
+Run `uv run python -m evals.selection.finalists` to reproduce agreement from the [independent votes](finalist-votes.json). Each trip stores the first reviewer’s left and right photo numbers, a letter per sampling rule and the two **original** answer strings. The check reverses the second reviewer’s choices, verifies the display order, validates pair eligibility and checks for overlap with the original training pairs. The two samples share no pair.

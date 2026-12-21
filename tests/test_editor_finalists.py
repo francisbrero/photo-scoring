@@ -79,3 +79,14 @@ def test_pilot_order_is_reproducible():
     keys = [f"u{i:03}" for i in range(1, 97)] + [f"v{i:03}" for i in range(1, 193)]
     assert finalists.pilot_order(keys) == finalists.pilot_order(keys[::-1])
     assert len(set(finalists.pilot_order(keys)[:24])) == 24
+
+
+def test_wrong_side_or_row_changes_the_meaning_of_a_vote(ballots):
+    _, previous, _, rows = setup_pairs(ballots)
+    a, b, groups, first, second = rows
+    with pytest.raises(ValueError, match="display order"):
+        finalists.validate("u022", [b, a, groups, first, second], ballots, previous)
+    with pytest.raises(ValueError, match="display order"):
+        finalists.validate(
+            "u022", [a[::-1], b[::-1], groups[::-1], first, second], ballots, previous
+        )
