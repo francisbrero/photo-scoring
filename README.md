@@ -131,7 +131,7 @@ uv run --frozen --offline --extra curator photo-score triage \
 
 ### Run the 15-trip test
 
-The results separate agreement on a short edit from recall at the review limit. With **First AI edit** and **Scene coverage**, the first five photos per trip match **30/75** of the editor’s strongest choices. The first ten match **77/150** of the full edits. Reviewing 30 per trip finds **70/75** of the strongest choices and **126/150** overall. The goal requires at least nine of ten on each trip. Eight trips reach it.
+The [test results](evals/selection/EDITOR.md#testing-the-current-app) separate agreement on a short edit from recall at the review limit. With **First AI edit** and **Scene coverage**, the first five photos per trip match **30/75** of the editor’s strongest choices. The first ten match **77/150** of the full edits. Reviewing 30 per trip finds **70/75** of the strongest choices and **126/150** overall. The goal requires at least nine of ten on each trip. Eight trips reach it.
 
 The sample is separate from the app and the optional [travel models](#travel-editor). With the models installed, our [empty-cache run](evals/selection/COVERAGE.md#running-the-installed-sample) on an M4 Pro took 6 minutes 8 seconds for all 1,500 photos. Each subsequent edit took under five seconds to show results using saved measurements.
 

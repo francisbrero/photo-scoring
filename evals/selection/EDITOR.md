@@ -4,6 +4,30 @@
 
 For each unseen collection, show at most **30%** of its distinct photos and recover at least **90%** of the exact frames the assistant would choose. Use one offline method in desktop and CLI. The reference editor is the assistant in this conversation. This changes whose preferences we measure. Results against photographer choices stay separate.
 
+## Testing the current app
+
+The 90% goal remains open. Version 0.6.13 uses the ranking introduced in 0.6.7. The test measures agreement with an independent AI edit. It needs no personal keepers, feedback or owner ratings. It also cannot tell us which personal memories someone would keep.
+
+In **Check my picks** choose **All three AI edits → Load sample trips**. Use **Travel editor · Scene coverage** with 30% per trip and grouping off. Click **Start Triage** or **Use saved reviews**. The first AI edit determines the result. The other two help diagnose misses. Use **Compare edits** to see where the lists disagree. Revealing an additional photo counts against the review limit. See [the sample and the CLI equivalent](COVERAGE.md#checking-all-three-ai-edits-in-0613).
+
+| Question | What the first edit shows on 15 new trips |
+| --- | --- |
+| Would we publish the same opening five? | 30 of the 75 strongest frames agree (40%). |
+| Would we choose the same ten? | 77 of 150 agree (51.3%). |
+| Does reviewing 30 of 100 recover those ten? | 126 of 150 found (84%). Eight trips reached nine. |
+| Would a larger review solve this on the sample? | It would take 37 reviews a trip for 90% in aggregate, 57 for every trip to pass. Both exceed budget. |
+
+These are [the same 15 trips](COVERAGE.md#every-trip) as in the result below. The [91-trip replay](COVERAGE.md#replaying-all-91-trips) includes them. At the same limit it finds 770 of 910 choices, with 46 trips reaching nine. Open **Selection benchmarks → Replay 91 trips** to check this without installing photos or weights.
+
+## Where the shortlist falls short
+
+These are development comparisons. We withhold a whole region at a time, compare the same 142 trips against two fixed edits and include a separate check on the other 288 training trips where available. We have tried many settings on these data. The [criteria for trying a new method](ALTERNATIVES.md#how-to-check-a-candidate) limit which ones advance. Only a separate, prospective test can establish performance on unseen trips.
+
+- **Repeating scenes.** Two blind reviewers agreed on 124 repeated pairs in the app’s first five. Only 27 pairs appeared together in either reference opening. The edits had [similar rates of repetition](STORIES.md#what-the-reference-edits-repeat) but usually repeated different pictures. [Removing every pair over a similarity threshold](SUBSTITUTES.md) cost 15 exact choices. [Picking five jointly](FIVE.md), [combining models](ENSEMBLE.md) and [accounting for their disagreement](REGRET.md) still left the short edit below its threshold.
+- **Missing important moments.** In [four independent edits](SUPPORT.md) the app missed 25 of the 604 photos every editor picked. Some are well below the cutoff. [Changing one photo](RELIABILITY.md#repeated-decisions-on-the-same-16-trips) can help every reviewer or displace another keeper. The [recurring misses](PERSISTENT-MISSES.md) survived a wide range of changes to the ranking.
+- **How the reference was made.** A second editor can choose differently. The [repeated panel](RELIABILITY.md#would-a-different-reference-change-the-conclusion) tests how much the outcome changes. [Moving an image on the contact sheet](DISPLAY.md) can affect a choice. The app never gets the sheet position. [Extra edits](VOTES.md), [visual reasons](REASONS.md), [pair preferences](PREFERENCE.md) and [longer trips](SEASONS.md) all have separate comparisons.
+- **What the model can see.** We tested [local detail](DETAIL.md), [its role in the album network](DETAIL-NETWORK.md), [different amounts of competition](ATTENTION.md), [caption-like prompts](LANGUAGE.md), [small previews together](CONTACT.md) and [adapting an image encoder](ADAPTATION.md). [Better estimates of individual probabilities](CALIBRATION.md) can leave the shortlist entirely unchanged. The decision always counts exact frames within the original budget.
+
 ## Current comparison · 0.6.7
 
 On [15 new trips](COVERAGE.md#fresh-result--20-december-2026), **Travel editor · Scene coverage** recovered **126 of my 150 picks (84%)** in 450 reviews. Eight trips reached nine. The 0.6.6 comparison on the same inputs recovered 123 with six trips at nine. The difference is uncertain. Both methods recovered 30 of my 75 strongest choices at five slots and 77 of 150 at ten. The ranking needs no owner decisions. The new scene models are optional.

@@ -22,6 +22,8 @@ The earlier studies below measure agreement with photographers. Keep their resul
 
 ## What remains after 0.6.7
 
+The [development summary](../../evals/selection/EDITOR.md#where-the-shortlist-falls-short) groups the evidence on repeated scenes, missed moments and the reliability of AI edits. Keep those comparisons separate from the [tests on new trips](../../evals/selection/EDITOR.md#testing-the-current-app).
+
 We still need to recover more exact frames and to improve the first five. The two objectives can be tested independently. The [frozen trial](../../evals/selection/COVERAGE.md) shows that the 30-slot set can be useful on a trip where the opening misses all five strongest choices.
 
 - Work on the 142 development trips with the same five folds. Keep all test trips, their regions, Amsterdam as a fitting example and private photographs out of training. Use the same primary and repeat edits. Log the other development edits as sensitivity checks.
