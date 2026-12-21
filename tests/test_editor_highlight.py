@@ -53,6 +53,18 @@ def test_refuse_missing_albums_models_duplicates_and_out_of_range_ids():
             highlight.evaluate(orders, answers)
 
 
+def test_new_pilots_cannot_swap_app_photos_even_if_all_hit_counts_are_identical():
+    ranks = highlight.frozen_orders()
+    assert highlight.compare_pilot(ranks, highlight.METHODS)["30"]["app"]["hits"] == 542
+    app = ranks["u089"]["app"]
+    app[-2], app[-1] = app[-1], app[-2]
+    with pytest.raises(ValueError, match="same app rankings"):
+        highlight.compare_pilot(ranks, highlight.METHODS)
+    del ranks["u089"]
+    with pytest.raises(ValueError, match="exactly"):
+        highlight.compare_pilot(ranks, highlight.METHODS)
+
+
 def test_frozen_highlight_pilot_matches_the_original_two_edits():
     sample = list(highlight.pilot())
     assert len(sample) == 32

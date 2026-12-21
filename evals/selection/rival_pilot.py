@@ -4,7 +4,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from .highlight_model import compare_orders, pilot
+from .highlight_model import compare_pilot
 
 LETTERS = "ABCDEFGHIJ"
 METHODS = (
@@ -72,16 +72,10 @@ def replay() -> dict:
 
     rankings = read("rival-orders.json")
     responses = read("rival-answers.json")
-    control = read("highlight-pilot.json")
-    reference = pilot()
-    if reference.keys() != responses.keys() or reference.keys() != control.keys():
+    if rankings.keys() != responses.keys():
         raise ValueError("The answers and previous pilot must cover the same albums.")
-    results = compare_orders(rankings, reference, METHODS)
-    if any(rankings[k]["app"] != control[k]["app"] for k in reference):
-        raise ValueError("The two pilots must use the same app rankings.")
+    results = compare_pilot(rankings, METHODS)
     for name, row in results["30"].items():
-        if row["denom"] != 640 or row["missed"] != 98:
-            raise ValueError("The pilot uses 640 choices with 98 misses by the app.")
         if name not in ("app", "control"):
             row["qualifies"] = qualifies(row["hits"], row["gain"])
     return {"answers": answers(responses), "results": results}

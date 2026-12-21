@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 import numpy as np
-from .highlight_model import compare_orders, pilot
+from .highlight_model import compare_pilot
 from .rival_pilot import qualifies
 
 DIRECT = ("whole", "weakest")
@@ -70,12 +70,10 @@ def advance(name: str, hits: int, gain: int, base_hits: int, base_gain: int) -> 
 
 
 def evaluate(orders: dict) -> dict:
-    results = compare_orders(orders, pilot(), METHODS)
+    results = compare_pilot(orders, METHODS)
     at30 = results["30"]
     base = at30["base"]
     for name, row in at30.items():
-        if row["denom"] != 640 or row["missed"] != 98:
-            raise ValueError("Expected the pilot edits with 98 misses by the app.")
         row["qualifies"] = advance(
             name, row["hits"], row["gain"], base["hits"], base["gain"]
         )
@@ -83,17 +81,8 @@ def evaluate(orders: dict) -> dict:
 
 
 def replay() -> dict:
-    def read(name: str) -> dict:
-        return json.loads(Path(__file__).with_name(name).read_text(encoding="utf-8"))
-
-    ranks = read("crop-orders.json")
-    control = read("highlight-pilot.json")
-    results = evaluate(ranks)
-    if control.keys() != ranks.keys() or any(
-        v["app"] != control[k]["app"] for k, v in ranks.items()
-    ):
-        raise ValueError("The two pilots must use the same app rankings.")
-    return results
+    path = Path(__file__).with_name("crop-orders.json")
+    return evaluate(json.loads(path.read_text(encoding="utf-8")))
 
 
 if __name__ == "__main__":

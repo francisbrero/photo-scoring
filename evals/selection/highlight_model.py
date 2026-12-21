@@ -94,6 +94,26 @@ def compare_orders(orders: dict, references: dict, methods: tuple[str, ...]) -> 
     return results
 
 
+def frozen_orders() -> dict:
+    """Full rankings of the original app and two local highlight models."""
+    path = Path(__file__).with_name("highlight-pilot.json")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def compare_pilot(orders: dict, methods: tuple[str, ...]) -> dict:
+    """Use exactly the same app rankings and 64 reference edits in every follow-up."""
+    results = compare_orders(orders, pilot(), methods)
+    control = frozen_orders()
+    if control.keys() != orders.keys() or any(
+        row["app"] != control[key]["app"] for key, row in orders.items()
+    ):
+        raise ValueError("The two pilots must use the same app rankings.")
+    app = results["30"]["app"]
+    if app["denom"] != 640 or app["missed"] != 98:
+        raise ValueError("The pilot uses 640 choices with 98 misses by the app.")
+    return results
+
+
 def evaluate(orders: dict, references: dict) -> dict:
     results = compare_orders(orders, references, METHODS)
     for name in ("base", "adapter"):
@@ -105,8 +125,7 @@ def evaluate(orders: dict, references: dict) -> dict:
 
 
 def replay() -> dict:
-    path = Path(__file__).with_name("highlight-pilot.json")
-    return evaluate(json.loads(path.read_text(encoding="utf-8")), pilot())
+    return evaluate(frozen_orders(), pilot())
 
 
 if __name__ == "__main__":
