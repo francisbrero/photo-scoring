@@ -22,3 +22,35 @@ Give every editor on the trip the same weight. There are four mutually exclusive
 Convert cumulative probabilities to log odds. Standardize the estimates of each seed and size separately within the trip as in the release. Test each model, their equal average in standardized units, and the separate-loss four-edit control. Use either all three sizes or only the 30-photo estimate, standardized after averaging. Replace the network half of the existing coverage score, or average that component equally with the original. The specified comparison uses **shortlist first, all three sizes, replacement**. Preserve all earlier per-photo scores, the first fifteen positions and both repetition costs. Seal all 16 orders before counting.
 
 Use the [existing screen](ALTERNATIVES.md#how-to-check-a-candidate) including exact gains and losses and unchanged early budgets. Check the other 288 trips separately. Report movements among the 260 choices supported by both lists and on the 181 choices outside the old pool. These subsets have already been examined and cannot replace the original target. No evidence on the 103 test trips enters this comparison.
+
+## Results
+
+No variant passed. The specified method found 27 of the 260 misses independently included in both other shortlists. It displaced **45 choices with that same support**. None of the 16 settings improved the count of such choices. The two stages learned to predict some individual probabilities better, while changes to the first 30 lost exact matches. Leave the app unchanged.
+
+| Method | In 30 / 2,840 | Edits ≥9 / 284 | Both / 142 | Swaps | Gained / lost | Supported gains / losses | Other 288 / 5,760 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Current | 2410 | 155 | 53 | 0 | 0 / 0 | 0 / 0 | 4879 |
+| Shortlist first, all sizes (specified) | 2391 | 142 | 46 | 229 | +34 / −53 | +27 / −45 | 4868 |
+| Favorites first, all sizes | 2388 | 134 | 41 | 208 | +32 / −54 | +29 / −44 | 4891 |
+| Equal average, all sizes | 2394 | 143 | 46 | 195 | +34 / −50 | +26 / −45 | 4887 |
+| Four edits, separate losses, all sizes | 2388 | 143 | 48 | 163 | +20 / −42 | +16 / −36 | 4875 |
+| Equal average, all sizes, half change (best) | 2403 | 148 | 51 | 99 | +16 / −23 | +13 / −20 | 4885 |
+
+The specified method found 1,203 choices on the first edit and 1,188 on the repeat. Its counts fell on both. Across the 16 alternatives only five photos entered from outside the union of the earlier shortlists. None matched any of the 181 previously missed choices.
+
+### Probability checks
+
+The first two edits on each album supply ten-photo targets. The other two supply separate 30-photo targets. Average the three seeds’ probabilities before calculating binary log loss. Lower values are better. Omit Amsterdam here because it has no extended pair. A violation occurs if a frame's estimated chance at five exceeds its chance at ten, or its chance at ten exceeds its chance at thirty.
+
+| Model | Development 10 | Development 30 | Other trips 10 | Other trips 30 | Violations across 42,900 frames |
+|---|---:|---:|---:|---:|---:|
+| Current | 0.23708 | 0.40837 | 0.23185 | 0.41405 | 168 |
+| Four edits, separate losses | 0.23363 | 0.40810 | 0.22925 | 0.41245 | 151 |
+| Shortlist first | 0.23014 | 0.41017 | 0.22750 | 0.41506 | 0 |
+| Favorites first | 0.22974 | 0.40735 | 0.22686 | 0.41428 | 0 |
+
+### Checks
+
+The [likelihood](edit_stages.py) has [numeric tests](../../tests/test_editor_edit_stages.py). A separate finite-difference calculation matched all 1,200 checked derivatives within 0.000000001. The training input hashes and all five regional masks matched. Before the experiment the two earlier control calculations reproduced all 4,260 saved positions. To preserve the production baseline even where half precision affected a score, we added half the difference between standardized network estimates to the original coverage scores. For the half change, we used one quarter. Each seed and output was standardized before averaging.
+
+A memory stop left 27 fits on disk. Verified all 27 checksums on resumption and kept them. The 30-fit manifest has SHA-256 `93aef61a0a0be93cc502cfaa3db30c1127b1080519d5bce5aa19bb49c1d28486`. The 16 orders were locked before comparison under manifest `b7515fed61be3e130bed2021ec6beca99ba8e4387a89d6bd09273dc82e88962a`. An independent implementation reconstructed the marginal logits to within 0.00000000000001 and verified all 688,000 positions and reference counts.

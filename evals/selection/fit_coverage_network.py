@@ -94,7 +94,10 @@ def _train(
     epochs: int = _EPOCHS,
     *,
     extra_loss: Callable[[mx.array, mx.array], mx.array] | None = None,
+    criterion: Callable[[mx.array, mx.array], mx.array] | None = None,
 ) -> coverage.Weights:
+    if criterion is not None and extra_loss is not None:
+        raise ValueError("Use either a replacement loss or an extra term.")
     rng = np.random.default_rng(seed)
     w = _initialize(rng, images.shape[-1], hints.shape[-1])
     mx.eval(w)
@@ -103,6 +106,8 @@ def _train(
 
     def loss(w, x, s, h, y):
         logits = scores(w, x, s, h)
+        if criterion is not None:
+            return criterion(logits, y)
         error = mx.logaddexp(logits, mx.zeros_like(logits)) - y * logits
         value = mx.mean(mx.sum(error * weights, axis=-1))
         if extra_loss is not None:
