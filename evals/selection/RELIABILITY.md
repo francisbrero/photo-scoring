@@ -84,3 +84,16 @@ uv run --offline --frozen --with scipy==1.17.1 python -m evals.selection.reliabi
 ```
 
 With the development albums available locally, add `--gallery build/recall-lab/editor/AGREEMENT.html` to the first command. In that private file, choose **View 7 shared misses** at 30%. Use the arrow keys to step through the seven photographs and **Open this trip** to see a photo alongside the other selections. Switching between all twelve AI edits changes which photos count as matches. The app order stays fixed.
+
+## Can changing the ranking reliably recover the missed choices?
+
+### Plan before replay · 21 December 2026
+
+Use the twelve fixed edits above only for measurement. Start with the [Scene coverage](COVERAGE.md) control on the same withheld folds. Take the other decisions from precisely the 23 files in the [recurring miss study](PERSISTENT-MISSES.md). This set predates the new detail experiments. Include each stored selection even if it performed poorly on the two original edits. Check every ranking on all 142 trips, then restrict each one to the same 16 trips for this analysis. Collapse repeated membership decisions over those 16 trips. Never combine the opening test and coverage test into one ranking.
+
+1. For the control, measure exact choices at five, ten and thirty. For the other decisions, report the range covered by **one** method and the ceiling from choosing a different method for every album in hindsight. Give all twelve edits the same shortlist within each trip.
+2. At 30 measure separately the maximum number of matches among the 1,920 choices, edits reaching nine, trips passing for all twelve, unique chosen frames recovered and number of unanimous choices found. These maxima need not come from the same run. Count the choices missed by every method. Trace these to how many of the twelve reviewers selected each frame.
+3. Next pool every frame that any run shortlisted. This exceeds the review budget. Report the resulting costs and how many matches are possible even if an oracle could pick the best 30 from the pool. Check whether any feasible choice of 30 from the pool could meet nine on every edit. Each of the 16 trips had at most 30 distinct choices among the twelve reference edits. This lets us include all possible hits simultaneously in the hypothetical best set of 30.
+4. Calculate how the measured result of Scene coverage could vary if only one of these twelve edits were used on each trip. Treat each trip’s twelve answers as an empirical distribution. Enumerate the exact distribution of pooled hits, number of passing trips and the chance of all 16 passing, assuming an independent uniform draw on each trip. This measures sensitivity to the selection of reference answers on a **fixed** collection of trips. It does not estimate uncertainty from changing trips or briefing a different AI.
+
+Use no new AI reviews, new photo inference, private photos or test albums. These are limits on recombining earlier answers. No earlier ranking can become eligible for release through this exercise.
