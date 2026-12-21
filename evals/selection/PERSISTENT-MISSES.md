@@ -66,3 +66,29 @@ Reproduce the original fit, then compare four variants, all with the same three 
 4. As a separate comparison, use the original network with no offset and a focal loss. Multiply each positive's logistic loss by the squared predicted probability of a negative, and vice versa. Apply this before averaging votes. Check derivatives of all four objectives against independent numerical calculations.
 
 For each alternative use the sum of the correction and its offset, or the direct output for focal loss. Substitute the three standardized predictions at full weight and at half weight with the released networks. Keep the two existing linear scores, scene costs and [original decisions](ALTERNATIVES.md#how-to-check-a-candidate). Test the sequential and exhaustive openings without changing 30-photo membership. For coverage leave the released fifteen untouched. Count exact hits, gains, losses and the number of the 206 recurring misses recovered by each change. Keep the original references and denominators. No new test or app change without a qualifying result.
+
+### What the changes recovered
+
+**None of the eight rankings recovered any of the 206 recurring misses.** The closest one displaced 24 choices while recovering 17 other misses. It also lost five edits at nine and three trips that passed twice. No opening found any of the 519 recurring misses at five. We kept the released ranking.
+
+At five the control is the [alternative opening](ALTERNATIVES.md) or an [exhaustive search](FIVE.md) of all five-frame subsets within the first thirty. The released ordering itself finds 657. Full refers to the new networks' share of the network term. Half gives the new and released networks equal weight. The two linear predictors are unchanged.
+
+| Loss | Weight | Sequential five | Exhaustive five | In 30 | Found | Lost | Edits at nine | Trips twice |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control | — | 678 | 684 | 2,410 | 0 | 0 | 155 | 53 |
+| Offset | Full | 651 | 648 | 2,394 | 40 | 56 | 153 | 52 |
+| Offset | Half | 656 | 655 | 2,398 | 23 | 35 | 150 | 52 |
+| Outside budget | Full | 652 | 654 | 2,391 | 36 | 55 | 146 | 48 |
+| Outside budget | Half | 667 | 670 | 2,387 | 11 | 34 | 143 | 49 |
+| Rare positives | Full | 661 | 663 | 2,389 | 29 | 50 | 147 | 47 |
+| Rare positives | Half | 663 | 667 | 2,403 | 17 | 24 | 150 | 50 |
+| Focal | Full | 654 | 655 | 2,378 | 29 | 61 | 137 | 44 |
+| Focal | Half | 657 | 668 | 2,388 | 17 | 39 | 144 | 46 |
+
+Mean log loss for individual inclusion in the first ten also rose from 0.23958 to 0.24411, 0.24184, 0.24799 and 0.27115 respectively. This comparison uses each variant’s uncalibrated logits averaged across seeds. Focal loss in particular can change the probability scale. We checked the derivatives against finite differences, verified the nested estimates and training masks, and reproduced the 60 new and 15 original prediction sets with NumPy to within 0.000006. The original control fit reproduced the weights exactly.
+
+Replay the sequential and coverage choices, including the combined gains and losses and each reference's exact matches.
+
+```sh
+uv run --offline --frozen python -m evals.selection.validation_screen --paired evals/selection/rescue-orders.json
+```
