@@ -2,6 +2,7 @@
 
 from unittest.mock import AsyncMock, patch
 
+import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -99,6 +100,80 @@ def test_direct_openrouter_reuses_cli_cache_without_account(tmp_path, monkeypatc
             json={"image_paths": [str(photo)], "backend": mode},
         ).json()
         assert batch["scores"][str(photo)] == (second if mode == "openrouter" else None)
+
+
+@pytest.mark.parametrize("backend", ["local", "openrouter"])
+def test_complete_review_without_normalized_row(tmp_path, monkeypatch, backend):
+    photo = tmp_path / "frame.png"
+    Image.new("RGB", (28, 28), "gray").save(photo)
+    cache = Cache(tmp_path / "scores.db")
+    monkeypatch.setattr(inference, "Cache", lambda: cache)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    name, version = (
+        (inference.local_ai.model_name, inference.local_ai.model_version)
+        if backend == "local"
+        else (inference.DEFAULT_VISION_MODEL, inference.CLI_REVISION)
+    )
+    key = inference.compute_image_id(photo), name, version
+    cache.store_inference(
+        *key,
+        {
+            "composition": 0.8,
+            "subject_strength": 0.75,
+            "visual_appeal": 0.9,
+            "sharpness": 0.8,
+            "exposure_balance": 0.8,
+            "noise_level": 0.7,
+            "description": "Grey frame",
+            "critique": "Clean lines",
+            "tip": "Crop",
+        },
+    )
+    original = cache.get_inference(*key)
+    client = TestClient(app)
+    prefix = "/api/inference/"
+    request = {"image_path": str(photo)}
+    with (
+        patch.object(inference.local_ai, "analyze_photo", side_effect=AssertionError),
+        patch.object(
+            inference.OpenRouterClient, "call_api", side_effect=AssertionError
+        ),
+    ):
+        batch = client.post(
+            prefix + "cached-scores",
+            json={"image_paths": [str(photo)], "backend": backend},
+        ).json()
+        cached = batch["scores"][str(photo)]
+        assert cached["cached"] and cached["explanation"] == "Clean lines"
+        assert cached["attributes"]["model_version"] == version
+        assert not cache.has_attributes(*key)
+        rescore = client.post(prefix + "rescore?backend=" + backend, json=request)
+        assert rescore.json() == cached
+        assert not cache.has_attributes(*key)
+        assert client.post(prefix + backend + "-score", json=request).json() == cached
+        assert cache.get_inference(*key) == original
+
+
+def test_broken_paid_review_never_starts_another_request(tmp_path, monkeypatch):
+    photo = tmp_path / "frame.png"
+    Image.new("RGB", (28, 28), "gray").save(photo)
+    cache = Cache(tmp_path / "scores.db")
+    monkeypatch.setattr(inference, "Cache", lambda: cache)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "unused")
+    cache.store_inference(
+        inference.compute_image_id(photo),
+        inference.DEFAULT_VISION_MODEL,
+        inference.CLI_REVISION,
+        {"description": "Partial"},
+    )
+    with patch.object(
+        inference.OpenRouterClient, "call_api", side_effect=AssertionError
+    ):
+        response = TestClient(app).post(
+            "/api/inference/openrouter-score", json={"image_path": str(photo)}
+        )
+    assert response.status_code == 422
+    assert "No new review requested" in response.json()["detail"]
 
 
 def test_cloud_preview_has_no_exif(tmp_path):

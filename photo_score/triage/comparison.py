@@ -22,7 +22,7 @@ from photo_score.inference.local import (
 )
 from photo_score.inference.local.qwen_client import QwenLocalClient
 from photo_score.inference.quick import QuickClient
-from photo_score.scoring.pipeline import ScoringPipeline
+from photo_score.scoring.pipeline import ScoringPipeline, saved_attributes
 from photo_score.scoring.reducer import ScoringReducer
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord, ScoringResult
@@ -191,7 +191,9 @@ def cached_reviews(
     reducer = ScoringReducer(get_default_config())
     results = []
     for r in records:
-        attrs = cache.get_attributes(r.image_id, model.model_name, model.model_version)
+        attrs = saved_attributes(
+            cache, r.image_id, model.model_name, model.model_version
+        )
         if attrs is None:
             if required:
                 raise ModelNotAvailableError(
@@ -211,8 +213,8 @@ def _technical_from_both(
     for r in records:
         attrs = cache.get_attributes(
             r.image_id, QuickClient.model_name, QuickClient.model_version
-        ) or cache.get_attributes(
-            r.image_id, QwenLocalClient.model_name, QwenLocalClient.model_version
+        ) or saved_attributes(
+            cache, r.image_id, QwenLocalClient.model_name, QwenLocalClient.model_version
         )
         if attrs is None:
             return None

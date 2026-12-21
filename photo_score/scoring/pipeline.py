@@ -6,12 +6,18 @@ from datetime import datetime, timezone
 from photo_score.config import ScoringConfig
 from photo_score.inference.base import InferenceClient, ReviewClient
 from photo_score.inference.errors import InferenceError
+from photo_score.inference.quick import QuickClient
 from photo_score.inference.schemas import MetadataResponse, PhotoReview
 from photo_score.ingestion.metadata import extract_exif
 from photo_score.scoring.explanations import ExplanationGenerator
 from photo_score.scoring.reducer import ScoringReducer
 from photo_score.storage.cache import Cache
-from photo_score.storage.models import ImageMetadata, ImageRecord, ScoringResult
+from photo_score.storage.models import (
+    ImageMetadata,
+    ImageRecord,
+    NormalizedAttributes,
+    ScoringResult,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +31,43 @@ def saved_review(
         return PhotoReview.model_validate(stored.raw_response) if stored else None
     except (TypeError, ValueError):
         return None
+
+
+def saved_attributes(
+    cache: Cache,
+    image_id: str,
+    model_name: str,
+    model_version: str,
+    *,
+    repair: bool = False,
+) -> NormalizedAttributes | None:
+    """Reuse a completed review even if saving its separate ratings was interrupted."""
+    key = image_id, model_name, model_version
+    damaged = None
+    try:
+        attrs = cache.get_attributes(*key)
+        if attrs is not None or model_name == QuickClient.model_name:
+            return attrs
+    except ValueError as exc:
+        # A valid review can also recover an unreadable ratings row.
+        damaged = exc
+    try:
+        stored = cache.get_inference(*key)
+        if stored is None:
+            if damaged:
+                raise damaged
+            return None
+        review = PhotoReview.model_validate(stored.raw_response)
+        attrs = review.attributes(*key)
+        attrs.scored_at = stored.created_at.astimezone(timezone.utc)
+    except (TypeError, ValueError) as exc:
+        if model_name.startswith("local/"):
+            return None
+        # A corrupt paid review must not silently become a new purchase.
+        raise ValueError("Saved review is damaged. No new review requested.") from exc
+    if repair:
+        cache.store_attributes(attrs)
+    return attrs
 
 
 class ScoringPipeline:
@@ -47,7 +90,7 @@ class ScoringPipeline:
     def process(self, image: ImageRecord) -> ScoringResult | None:
         image.require_current()
         key = (image.image_id, self.name, self.version)
-        attrs = self.cache.get_attributes(*key)
+        attrs = saved_attributes(self.cache, *key, repair=self.client is not None)
         if attrs is None:
             self.misses += 1
             if self.client is None:
@@ -97,6 +140,13 @@ class ScoringPipeline:
                 result.metadata = self._save_metadata(image, vision)
             except (InferenceError, OSError, ValueError) as exc:
                 logger.warning("Missing metadata for %s: %s", image.filename, exc)
+        if result.metadata is None and stored:
+            # A cache-only export can recover the caption without opening the file.
+            result.metadata = ImageMetadata(
+                description=stored.description,
+                location_name=stored.location_name,
+                location_country=stored.location_country,
+            )
         return result
 
     @property

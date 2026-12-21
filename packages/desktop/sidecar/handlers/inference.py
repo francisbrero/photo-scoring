@@ -23,7 +23,7 @@ from photo_score.inference.quick import QuickClient
 from photo_score.ingestion.discover import compute_image_id, image_record
 from photo_score.models import CLI_REVISION, CLOUD_REVISION, DEFAULT_VISION_MODEL
 from photo_score.scoring.explanations import ExplanationGenerator
-from photo_score.scoring.pipeline import ScoringPipeline, saved_review
+from photo_score.scoring.pipeline import ScoringPipeline, saved_attributes, saved_review
 from photo_score.scoring.reducer import ScoringReducer
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord, NormalizedAttributes
@@ -112,11 +112,14 @@ def cached_attributes(
             image_id, QuickClient.model_name, QuickClient.model_version
         )
     if backend == "local":
-        return cache.get_attributes(
-            image_id, local_ai.model_name, local_ai.model_version
+        return saved_attributes(
+            cache, image_id, local_ai.model_name, local_ai.model_version
         )
     if backend == "openrouter":
-        return cache.get_attributes(image_id, DEFAULT_VISION_MODEL, CLI_REVISION)
+        try:
+            return saved_attributes(cache, image_id, DEFAULT_VISION_MODEL, CLI_REVISION)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
     current = cache.get_attributes(image_id, CLOUD_MODEL_NAME, CLOUD_MODEL_VERSION)
     # A previous paid desktop review remains available under its original identity.
     return current or cache.get_attributes(
