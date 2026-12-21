@@ -42,3 +42,46 @@ For each model compare seven groups of measurements.
 - For each size, changes in the means of the 72 measurements from isolation.
 
 Standardize each measurement within the trip, center and scale each group to a mean squared row length of one. In two further comparisons concatenate the relative measurements across sizes and models, then separately all shape measurements including the changes. This gives 16 groups and 96 paired tests. Compare the direct sort of mean log cell share for each model and their average, with the control using the sum of squares in isolation. No individual review or sheet position enters either sort.
+
+## Results
+
+**An attention map alone missed most exact choices.** Ranking by the share of attention on a 20-photo grid, averaged in log space across the two models, found 1,171 of 2,840. None of the 284 edits reached nine for that rule. A random set of 30 has an expected 852 matches on the same ballots. The current app found 2,410, with 155 edits reaching nine. These maps predict attention. They do not measure where the AI editor actually looked.
+
+### Direct sorts
+
+The first five count the strongest five choices of each edit. The other budgets count all ten. The last two columns cover the 288 additional training trips. On the 142 development trips no direct sort reached nine on both edits of the same trip.
+
+| Predictor and group size | Five | Ten | Thirty | First | Repeat | Edits at nine | Other 288 at 30 | Other edits at nine |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| SALICON alone | 124 | 366 | 993 | 498 | 495 | 0 | 1,955 | 1 |
+| SALICON, four | 124 | 431 | 1,113 | 540 | 573 | 0 | 2,145 | 0 |
+| SALICON, twenty | 114 | 446 | 1,155 | 572 | 583 | 1 | 2,210 | 0 |
+| MediaAttention-Ads alone | 113 | 387 | 958 | 487 | 471 | 0 | 1,826 | 0 |
+| MediaAttention-Ads, four | 90 | 353 | 1,013 | 486 | 527 | 0 | 2,011 | 0 |
+| MediaAttention-Ads, twenty | 131 | 447 | 1,169 | 577 | 592 | 1 | 2,261 | 0 |
+| Both alone | 132 | 401 | 986 | 495 | 491 | 0 | 1,928 | 0 |
+| Both, four | 116 | 412 | 1,092 | 535 | 557 | 0 | 2,123 | 1 |
+| Both, twenty | 111 | 456 | 1,171 | 578 | 593 | 0 | 2,298 | 0 |
+
+### Added to the trip ranking
+
+The leading 30-photo variant used the shape of the SALICON map on a single image. It found 23 previously missed choices and displaced 21. The first edit stayed at 1,216 and the repeat rose to 1,196. **Three fewer edits reached nine and four fewer trips passed twice.** Keep the app unchanged.
+
+Each row takes the best opening and best coverage separately in that group. The opening test rearranges only the first 30. The coverage test preserves the first fifteen. The total shown at ten is for the winning five-slot comparison. The last two columns use the coverage winner on the other 288 trips with each trip's entire region withheld.
+
+| Measurements | Opening 5 / 10 | Thirty | Gained / lost | Edits at nine | Trips passing twice | Other trips at 30 | Other edits at nine |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Current app | 657 / 1,419 | 2,410 | 0 / 0 | 155 | 53 | 4,879 | 313 |
+| Isolated shape | 668 / 1,427 | 2,412 | 23 / 21 | 152 | 49 | 4,865 | 310 |
+| Relative share | 667 / 1,427 | 2,405 | 18 / 23 | 153 | 50 | 4,874 | 305 |
+| Shape on page | 673 / 1,433 | 2,405 | 16 / 21 | 150 | 50 | 4,861 | 308 |
+| Change from alone | 669 / 1,432 | 2,409 | 18 / 19 | 154 | 51 | 4,888 | 314 |
+| Combined | 664 / 1,424 | 2,397 | 20 / 33 | 151 | 48 | 4,887 | 315 |
+
+All 129,000 page placements were processed with both sets of weights, including the 43,000 individual views. Checks of the 96 comparisons found between 630 and 673 strongest choices in five slots and 2,353 to 2,412 exact choices in 30. Between them they recovered 12 of the [206 recurring misses](PERSISTENT-MISSES.md), nine ranked below 40. They recovered none of the six with four votes. No method qualified.
+
+Replay the [nine distinct decisions](gaze-orders.json) from the table. The two combined winners coincide.
+
+```sh
+uv run --offline --frozen python -m evals.selection.validation_screen --paired evals/selection/gaze-orders.json
+```
