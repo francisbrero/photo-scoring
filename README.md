@@ -2,7 +2,7 @@
 
 Turn a folder of photos into a shortlist. Review the strongest frames, inspect six ratings and change the balance between aesthetics and technical quality without repeating the analysis.
 
-**Test the app against independent AI picks.** In desktop 0.6.11 choose **Check my picks → Load sample trips**. The [optional sample](#run-the-15-trip-test) has 1,500 public photos and three AI edits. Select **Travel editor · Scene coverage**, **30%** per folder and grouping off. Click **Start Triage** to rank the actual photos. Choose **Next folder below 90%** to inspect what the app missed. No uploads or account are required.
+**Test the app against independent AI picks.** In desktop 0.6.12 choose **Check my picks → Load sample trips**. The [optional sample](#run-the-15-trip-test) has 1,500 public photos and three AI edits. Select **Travel editor · Scene coverage**, **30%** per folder and grouping off. Click **Start Triage** to rank the actual photos. Choose **Compare edits** to see which frames differ or **Next folder below 90%** to inspect a shortfall. No uploads or account are required.
 
 **Testing a shoot for the first time?** In the [desktop app](packages/desktop/README.md#check-a-shortlist-against-your-picks), choose **Check my picks** before scoring the folder. Supply exact copies of your keepers or mark them blind. A 30% shortlist missed many of the photographers’ choices on our [public tests](evals/selection/REPORT.md#four-new-shoots). Keep the originals and use **Create shortlist** for a first pass.
 
@@ -141,8 +141,10 @@ To install the sample from [verified public originals](evals/selection/COVERAGE.
 uv run --offline --frozen python -m evals.selection.coverage_audit --install-sample
 uv run --offline --frozen --extra siglip photo-score triage \
   -i "$HOME/.photo_score/examples/travel-15" --travel-edit primary \
-  --backend apple-scenes --top 30% -o ./travel-shortlist
+  --backend apple-scenes --top 30% --compare-edits -o ./travel-shortlist
 ```
+
+The optional `--compare-edits` flag prints relative filenames, app ranks and which edit contains each frame. It also works with `--keepers` and `--check-blind`. Leave it out to omit the extra list. The shareable test summary excludes filenames.
 
 Choose **First AI edit** or `--travel-edit primary` for the recorded test. **Second edit** (`same`) and **Shuffled edit** (`shuffled`) check how different edits of the same photographs affect recall. Use separate output folders. Rankings can be reused with **Use saved reviews** or `--saved-only` once all required measurements have been cached. Repeating the test checks the implementation. A new performance claim requires new trips and independent choices.
 

@@ -156,6 +156,68 @@ def test_cli_budgets_are_local_and_edits_do_not_change_the_ranking(batch, tmp_pa
     assert selections[0] == selections[1]
 
 
+def test_compare_edits_reports_ranked_union_only_in_the_terminal(batch, tmp_path):
+    summary = tmp_path / "summary.txt"
+    result = invoke(
+        batch,
+        tmp_path / "comparison",
+        "shuffled",
+        "--backend",
+        "apple",
+        "--compare-edits",
+        "--test-summary",
+        str(summary),
+    )
+    assert result.exit_code == 0, (result.exception, result.output)
+    assert result.output.count("Compare edits · Top 5 · 0/5 shared") == 2
+    assert result.output.count("Compare edits · Top 10 · 0/10 shared") == 2
+    assert result.output.count(" · App only · ") == 30
+    assert result.output.count(" · Reference only · ") == 30
+    for trip in ("Trip-69", "Trip-70"):
+        assert result.output.count(f"Rank 1 · App only · {trip}/{trip}-001.jpg") == 2
+        assert (
+            result.output.count(f"Rank 91 · Reference only · {trip}/{trip}-091.jpg")
+            == 2
+        )
+        assert (
+            result.output.count(f"Rank 100 · Reference only · {trip}/{trip}-100.jpg")
+            == 1
+        )
+    assert ".jpg" not in summary.read_text()
+    assert "Trip-" not in summary.read_text()
+
+    match = invoke(
+        batch, tmp_path / "match", "primary", "--backend", "apple", "--compare-edits"
+    )
+    assert match.exit_code == 0
+    assert match.output.count(" · Shared · ") == 30
+    assert "Reference only" not in match.output
+    assert "App only" not in match.output
+
+
+def test_compare_edits_requires_a_reference(batch, tmp_path):
+    destination = tmp_path / "missing"
+    result = CliRunner().invoke(
+        cli.app,
+        [
+            "triage",
+            "-i",
+            str(batch / "Photos"),
+            "-o",
+            str(destination),
+            "--top",
+            "30%",
+            "--backend",
+            "apple",
+            "--compare-edits",
+        ],
+        terminal_width=180,
+    )
+    assert result.exit_code != 0
+    assert "--compare-edits requires" in result.output
+    assert not destination.exists()
+
+
 def test_no_opening_guessed_for_older_samples_and_wrong_key_fails_before_scoring(
     batch, tmp_path
 ):

@@ -1718,6 +1718,31 @@ def test_changed_strongest_group_invalidates_preview_without_scoring(
     assert client.post(REFERENCE + "/folder", json=payload).status_code == 400
 
 
+def test_comparison_returns_strongest_ids_only_after_ranking(client, album, tmp_path):
+    from photo_score.triage.reference import write_strongest
+
+    folder = tmp_path / "edit"
+    folder.mkdir()
+    for name in ("a.png", "flat-2.png"):
+        (folder / name).write_bytes((album / name).read_bytes())
+    records = triage._records(album, strict=True)
+    ids = triage.folder_keepers(records, folder)
+    write_strongest(folder, records, ids, ids[1:])
+    request = {"directory": str(album), "keeper_folder": str(folder)}
+    checked = client.post(REFERENCE + "/folder", json=request).json()
+    assert "strongest_ids" not in checked
+    result = _run(
+        client,
+        album,
+        keeper_folder=str(folder),
+        keeper_folder_id=checked["keeper_folder_id"],
+    )
+    assert result["strongest_ids"] == list(ids[1:])
+    assert set(result["keeper_report"]["keeper_ranks"]) == set(ids)
+    first = result["selected_photos"][0]["image_id"]
+    assert result["keeper_report"]["strongest"]["same_size_hits"] == (first in ids[1:])
+
+
 def test_travel_test_loads_an_independent_edit_without_scoring(
     client, tmp_path, monkeypatch
 ):

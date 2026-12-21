@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FolderReview } from './FolderReview';
 import { EditorAgreement } from './EditorAgreement';
+import { CompareEdits } from './CompareEdits';
 import { libraryModels, libraryOverlap } from '../../libraryScores';
 import { keeperVerdict, percent, previewState } from './target';
 import {
@@ -501,7 +502,21 @@ export function Shortlist({
             )}
             {!scope && actions}
           </div>
-          <EditorAgreement reports={[report]} />
+          <div className="flex items-center flex-wrap gap-x-5">
+            <EditorAgreement reports={[report]} />
+            <CompareEdits
+              key={folder}
+              folder={scope?.name}
+              results={results}
+              report={report}
+              base={base}
+              seen={seen}
+              countExtras={countExtras}
+              counting={counting}
+              countError={countError}
+              inspect={setDetail}
+            />
+          </div>
           {report.grouping && (
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-300">
               <span>

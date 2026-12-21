@@ -554,6 +554,7 @@ export interface TriageResults {
   selected_photos: TriagePhoto[];
   remaining_photos: TriagePhoto[];
   keeper_report: KeeperReport | null;
+  strongest_ids?: string[];
   primary_ranking: string;
   saved_rankings: ComparisonRow[];
   saved_keeper_ranks: Record<string, Record<string, number>>;

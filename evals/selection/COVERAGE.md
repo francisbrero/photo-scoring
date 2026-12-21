@@ -126,6 +126,14 @@ The first five and the full ten in each edit are frozen separately. We now save 
 
 We extracted the updated app and portable sample, then checked all four rankings on all three edits using saved measurements. All 5,400 desktop positions agreed with the frozen orders. The CLI exported the same photos. All 180 per-trip reports matched the four columns of counts and the rank of the ninth choice. The 7,500 cached measurements stayed unchanged. This verifies the comparison and leaves the selection algorithm unchanged.
 
+### Comparing exact frames in 0.6.12
+
+Choose **Compare edits** in a folder's results. Both rows use the original app ranking. The reference specifies a set of strongest pictures and a full set. Reordering the copies or changing which app photos are checked cannot affect these comparisons. **Differences only** removes frames that appear in both sets. On Trip 70 of the sample, one of the first five matches the primary strongest five. The other four appear at ranks 10, 12, 18 and 23.
+
+Only previews from the initial shortlist and photos already opened in this test appear automatically. An individual reveal adds one new review. **Reveal page** charges once per distinct new frame on the current page, including frames that appear in both rows. An extra review can put a folder over its budget. It never gives credit for a missed keeper. The CLI flag `--compare-edits` lists the same ranks, relative filenames and membership without displaying previews. Those names stay out of the shareable summary.
+
+Using the extracted Mac app and the CLI, I checked all 15 trips across all four rankings and three AI edits with their original measurements. All 5,400 selected positions, 360 equal-size comparisons and 180 ninth-choice ranks matched the frozen data. The desktop checks covered 7,172 displayed images and 1,586 covered positions with the different filters. Some images appear more than once. The CLI printed the expected 4,379 entries, counting a shared photo once in each comparison. All 7,500 measurements remained unchanged. This verifies the comparison using existing data. The ranking is unchanged.
+
 ## Replaying all 91 trips
 
 The [earlier 76 trips](OPENING.md#replaying-76-trips) and the [15 new ones](#fresh-result--20-december-2026) give 9,100 photos from 91 public albums. Only the last 15 were fresh for version 0.6.7. This replay measures the same four rankings on all 91 using the original ten picks for each album. It cannot replace a new trial.

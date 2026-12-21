@@ -696,6 +696,13 @@ def triage(
             help="Compare against the sealed blind review from the desktop app.",
         ),
     ] = False,
+    compare_edits: Annotated[
+        bool,
+        typer.Option(
+            "--compare-edits",
+            help="List filenames and ranks for the app and reference picks at equal sizes.",
+        ),
+    ] = False,
     test_summary: Annotated[
         Path | None,
         typer.Option(
@@ -825,6 +832,10 @@ def triage(
         raise typer.BadParameter("Grouping and keeper checks require a local mode.")
     if keepers and check_blind:
         raise typer.BadParameter("Choose --keepers or --check-blind.")
+    if compare_edits and not (keepers or check_blind):
+        raise typer.BadParameter(
+            "--compare-edits requires --keepers, --check-blind or --travel-edit."
+        )
     if test_summary is not None:
         if not (keepers or check_blind):
             raise typer.BadParameter(
@@ -1101,13 +1112,17 @@ def triage(
         elif issue:
             typer.echo(_LATE_REFERENCE)
         met = 0
-        for scope, report in reports:
+        for index, (scope, report) in enumerate(reports):
             if per_folder:
                 typer.echo(f"\nFolder {scope.name} · {len(scope.records)} photos")
             extra = sum(r.image_id in extras for r in scope.records)
             if report.passed and report.reviewed + extra <= report.budget:
                 met += 1
             _print_keeper_report(report, scope.records, issue, extra)
+            if compare_edits and report.keeper_count:
+                _print_equal_edits(
+                    report, scope.records, shortlists[index].ranking.ordered, strongest
+                )
         if per_folder:
             from photo_score.triage.summary import folder_matches
 
@@ -1149,6 +1164,37 @@ def triage(
                 typer.echo(f"Could not save the test summary: {exc}", err=True)
                 raise typer.Exit(1) from exc
             typer.echo("Saved keeper test summary.")
+
+
+def _print_equal_edits(
+    report: KeeperReport,
+    images: list[ImageRecord],
+    ranked: list[ImageRecord],
+    strongest: set[str] | None,
+) -> None:
+    """Keep local paths out of the shareable summary and the selection itself."""
+    keepers = set(report.keeper_ranks)
+    opening = keepers.intersection(strongest or ())
+    by_id = {photo.image_id: photo.relative_path for photo in images}
+    for edit in [opening, keepers] if opening and opening != keepers else [keepers]:
+        size = len(edit)
+        if size > len(ranked):
+            typer.echo(f"Top {size} comparison unavailable. Only {len(ranked)} scored.")
+            continue
+        top = {photo.image_id: i for i, photo in enumerate(ranked[:size], 1)}
+        typer.echo(
+            f"Compare edits · Top {size} · {len(edit.intersection(top))}/{size} shared"
+        )
+        for key, rank in top.items():
+            label = "Shared" if key in edit else "App only"
+            typer.echo(f"  Rank {rank} · {label} · {by_id[key]}")
+        for key in sorted(
+            edit.difference(top),
+            key=lambda k: (report.keeper_ranks[k] or len(images) + 1, k),
+        ):
+            rank = report.keeper_ranks[key]
+            where = f"Rank {rank}" if rank is not None else "Unscored"
+            typer.echo(f"  {where} · Reference only · {by_id[key]}")
 
 
 def _print_keeper_report(

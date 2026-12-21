@@ -4,6 +4,12 @@ Work directly with folders, review a shortlist and copy full-resolution original
 
 With a [local Mac package](#local-apple-silicon-package), open `packages/release/Photo Scorer.app`. For a first pass, choose [Create shortlist](#triage-a-folder). For a test, choose [Check my picks](#check-a-shortlist-against-your-picks) **before** scoring. On macOS 15+ you can try Apple Vision at 30% with no model download. Keep the rest of the shoot. [Public tests](../../evals/selection/REPORT.md) show that every ranking can miss important frames.
 
+## Changes in 0.6.12
+
+After **Check my picks**, choose **Compare edits** in the current folder's results. The app and reference rows follow the app's original ranking. In the [15-trip sample](../../README.md#run-the-15-trip-test), switch between **Top 5** and **Top 10**. Use **Differences only** to hide exact matches. Click any visible photo for a larger view.
+
+The comparison works with your own keeper folder, too. Click one covered photo or choose **Reveal page** to view all covered photos on the current page. Each new photo you reveal beyond the shortlist adds one review, even when it appears in both rows. Opening it again costs nothing. Original hits stay fixed even if you reveal a missed photo, and the budget indicator shows whether the extra review put the folder above 30%. The CLI option `--compare-edits` prints the corresponding ranks and filenames.
+
 ## Changes in 0.6.11
 
 The [15-trip test](../../README.md#run-the-15-trip-test) now shows **Top 5 overlap**, **Top 10 overlap** and **Strongest 5 in shortlist** for the selected trip and across all 15. For example, the first edit shares 30 of its 75 strongest picks with the app’s first five per trip. At 30 slots, 70 of those 75 make the shortlist. The goal still counts all ten choices on each trip.

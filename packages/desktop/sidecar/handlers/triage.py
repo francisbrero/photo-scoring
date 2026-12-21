@@ -230,6 +230,7 @@ class TriageResultsResponse(BaseModel):
     target: str
     criteria: str
     keeper_report: KeeperReport | None
+    strongest_ids: list[str]
     primary_ranking: str
     folders: list[FolderResult]
     reviewed_extras: list[str]
@@ -1233,6 +1234,7 @@ async def get_triage_results(job_id: str, thumbnails: bool = True):
         target=job.config.target,
         criteria=job.config.criteria,
         keeper_report=job.keeper_report,
+        strongest_ids=sorted(job.strongest_ids or ()),
         folders=job.folders,
         reviewed_extras=snapshot.reviewed_extras() if snapshot else [],
         review_receipt=snapshot.receipt() if snapshot else None,
