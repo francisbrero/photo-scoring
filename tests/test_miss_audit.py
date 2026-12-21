@@ -66,3 +66,21 @@ def test_replay_of_saved_development_decisions():
     assert full["counts"]["both_pass"] == 79
     assert full["counts"]["four_unrecovered"] == 6
     assert full["union_slots"]["total"] == 5995
+
+
+def test_expanded_archive_separates_hindsight_from_fixed_budget_recall():
+    data = replay(all_frozen=True)
+    assert len(data["runs"]) == 59 and sum(data["runs"].values()) == 680
+    assert len(data["qualified"]) == 5
+    assert all(study == "rank-fusion-sets" for study, _ in data["qualified"])
+    full = data["30"]
+    assert full["best_one_run"] == 2419
+    counts = full["counts"]
+    assert counts["best_by_trip"] == 2583
+    assert counts["both_pass"] == 88
+    assert counts["same_run_passes"] == 220
+    assert counts["independent_passes"] == 225
+    assert counts["union_passes"] == 244
+    assert full["union_slots"]["median"] == 45
+    assert counts["choices"] - counts["union_hits"] == 181
+    assert counts["four_unrecovered"] == 5

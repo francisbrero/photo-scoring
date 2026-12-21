@@ -27,8 +27,10 @@ def reference_order() -> dict[str, list[int]]:
 
 def compare(candidate: dict[str, list[int]]) -> dict:
     """Compare exact frames independently at each budget and on both edits."""
-    control = reference_order()
-    edits = repeatability.development_edits()
+    return _compare(candidate, reference_order(), repeatability.development_edits())
+
+
+def _compare(candidate: dict, control: dict, edits: dict) -> dict:
     if (
         not isinstance(candidate, dict)
         or candidate.keys() != control.keys()
@@ -95,7 +97,10 @@ def compare(candidate: dict[str, list[int]]) -> dict:
 
 def compare_orders(orders: dict) -> dict:
     """Test a new opening and a replacement second fifteen independently."""
-    original = reference_order()
+    return _compare_orders(orders, reference_order(), repeatability.development_edits())
+
+
+def _compare_orders(orders: dict, original: dict, edits: dict) -> dict:
     if not isinstance(orders, dict) or orders.keys() != original.keys():
         raise ValueError("Expected exactly the 142 development trips.")
     short, full = {}, {}
@@ -111,8 +116,8 @@ def compare_orders(orders: dict) -> dict:
         short[key] = first + [i for i in control if i not in first]
         full[key] = control[:15] + last
     return {
-        "opening": compare(short),
-        "coverage": compare(full),
+        "opening": _compare(short, original, edits),
+        "coverage": _compare(full, original, edits),
     }
 
 
@@ -124,7 +129,13 @@ def compare_experiments(runs: dict) -> dict:
         or not all(isinstance(key, str) and key.strip() for key in runs)
     ):
         raise ValueError("Expected a mapping of experiment names to rankings.")
-    return {key: compare_orders(orders) for key, orders in runs.items()}
+    # Use one snapshot for the whole batch. Never reload either edit between
+    # the two budgets or between individual candidate rankings.
+    original = reference_order()
+    edits = repeatability.development_edits()
+    return {
+        key: _compare_orders(orders, original, edits) for key, orders in runs.items()
+    }
 
 
 if __name__ == "__main__":

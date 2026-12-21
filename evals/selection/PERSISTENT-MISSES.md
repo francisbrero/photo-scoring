@@ -92,3 +92,22 @@ Replay the sequential and coverage choices, including the combined gains and los
 ```sh
 uv run --offline --frozen python -m evals.selection.validation_screen --paired evals/selection/rescue-orders.json
 ```
+
+## All frozen comparisons · 21 December 2026
+
+The original 23-file comparison above remains reproducible. Including the 36 later files in the same format gives 680 experiments across 59 files, with 541 distinct sets of decisions at 30 including the control. This follow-up is descriptive. All models and choices were already fixed. A replay checks the [archived records](frozen.sha256) and compares identifiers. It never opens a photograph, calls an editor or runs inference.
+
+```sh
+uv run --offline --frozen python -m evals.selection.miss_audit --all-frozen
+```
+
+| Rule on the 142 development trips | Edits reaching nine out of 284 | Trips passing on both edits out of 142 |
+| --- | ---: | ---: |
+| Scene coverage | 155 | 53 |
+| Choose a recorded shortlist separately for each trip after seeing both edits | 220 | 88 |
+| Choose a different recorded shortlist for each edit after seeing it | 225 | — |
+| Review the union of every shortlist, 39 to 53 frames per trip | 244 | 108 |
+
+Each row with hindsight is an upper bound for that rule. Maximizing matches on both edits per trip gives 2,583/2,840. Maximizing the number of passing edits instead gives the 220 above. Neither decision is available before seeing the answers. The best **single** recorded method reached 2,419/2,840. Five [opening changes](RANK-FUSION.md) cleared the short-edit screen. None passed the screen for replacing photos in the 30.
+
+Even with an independent choice of shortlist per edit, 59 edits could never reach nine. Taking every shortlist together would require 6,375 reviews (median 45 per trip), leaving 40 edits below nine. Of the 430 misses in Scene coverage, 181 votes on 164 distinct photos were absent from the entire union. Both original editors chose 17 of those photos. All four editors chose five. Choosing among existing whole shortlists alone cannot meet the per-trip goal.

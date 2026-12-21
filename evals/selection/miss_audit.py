@@ -1,16 +1,24 @@
 """Audit recurring misses using frozen development decisions. No test photographs."""
 
+import argparse
 import json
 from collections import Counter
-from pathlib import Path
 from statistics import median
 
-from . import repeatability, support, validation_screen
+from . import frozen_inputs, repeatability, support, validation_screen
 
 STUDIES = (
     "adapt budget completion contact contrast detail ensemble five language "
     "marginal memory modulation nested pair pool preferences reasons "
     "representatives story substitutes support vote vote-pilot"
+).split()
+ADDITIONAL = (
+    "attention captions changed-areas changed-areas-sets composition cutoff "
+    "cutoff-sets depth detail-network display evidence facility finalists gaze "
+    "halves landmarks lens nine nine-sets order-average rank-fusion "
+    "rank-fusion-sets regions regions-sets regret rescue scale-detail scene-tree "
+    "seasons set-probability sources sources-sets stability stability-sets "
+    "subjects transfer"
 ).split()
 Decision = tuple[int, ...]
 Reference = tuple[set[int], set[int]]
@@ -89,17 +97,18 @@ def summarize(
     }
 
 
-def replay() -> dict:
+def replay(*, all_frozen: bool = False) -> dict:
     """Reconstruct two independent budgets for each run and verify the screens."""
+    frozen_inputs.verify()
     app = support.ranked_shortlists()
     refs = repeatability.development_edits()
     panel, _ = support.panels()
     candidates = {5: [], 30: []}
     sizes = {}
     qualified = []
-    for study in STUDIES:
-        file = Path(__file__).with_name(f"{study}-orders.json")
-        runs = json.loads(file.read_text(encoding="utf-8"))
+    studies = sorted(STUDIES + ADDITIONAL) if all_frozen else STUDIES
+    for study in studies:
+        runs = json.loads(frozen_inputs.read(f"{study}-orders.json"))
         results = validation_screen.compare_experiments(runs)
         sizes[study] = len(runs)
         openings, sets = set(), set()
@@ -134,4 +143,10 @@ def replay() -> dict:
 
 
 if __name__ == "__main__":
-    print(json.dumps(replay(), indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--all-frozen",
+        action="store_true",
+        help="Include all 59 archived comparisons on the same development trips.",
+    )
+    print(json.dumps(replay(all_frozen=parser.parse_args().all_frozen), indent=2))
