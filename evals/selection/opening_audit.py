@@ -128,20 +128,31 @@ def orders(
     return ranked, close
 
 
-def compare(ids: dict, ranked: dict, edits: dict, close: dict) -> dict:
+def compare_short_edits(
+    ids: dict,
+    ranked: dict,
+    edits: dict,
+    close: dict,
+    *,
+    baseline: str,
+    candidate: str,
+    prefix: int,
+) -> dict:
     """Use only the first reference to decide whether to offer the short edit."""
-    if not {BASELINE, CANDIDATE} <= ranked.keys() or any(
+    if baseline == candidate or prefix not in (15, 30):
+        raise ValueError("Expected two rankings and a protected boundary of 15 or 30.")
+    if not {baseline, candidate} <= ranked.keys() or any(
         rows.keys() != ids.keys() for rows in ranked.values()
     ):
         raise ValueError("Expected complete orders for both models.")
     for key, frames in ids.items():
-        before, after = ranked[BASELINE][key], ranked[CANDIDATE][key]
+        before, after = ranked[baseline][key], ranked[candidate][key]
         if (
             any(sorted(rows[key]) != sorted(frames) for rows in ranked.values())
-            or before[15:] != after[15:]
+            or before[prefix:] != after[prefix:]
         ):
             raise ValueError(f"Incomplete ranking or changed protected set on {key}.")
-    if close.keys() != {CANDIDATE, BASELINE} or any(
+    if close.keys() != {candidate, baseline} or any(
         row.keys() != ids.keys()
         or any(type(n) is not int or not 0 <= n <= 10 for n in row.values())
         for row in close.values()
@@ -150,11 +161,11 @@ def compare(ids: dict, ranked: dict, edits: dict, close: dict) -> dict:
     scores = {
         label: expansion.evaluate(ids, rows, edits) for label, rows in ranked.items()
     }
-    a, b = [scores[k]["primary"]["total"] for k in (BASELINE, CANDIDATE)]
+    a, b = [scores[k]["primary"]["total"] for k in (baseline, candidate)]
     passed = (
         b["five_best_in_five"] > a["five_best_in_five"]
         and b["hits_in_ten"] >= a["hits_in_ten"]
-        and sum(close[CANDIDATE].values()) <= sum(close[BASELINE].values())
+        and sum(close[candidate].values()) <= sum(close[baseline].values())
     )
     return {
         "passed_short_edit_checks": passed,
@@ -164,13 +175,25 @@ def compare(ids: dict, ranked: dict, edits: dict, close: dict) -> dict:
     }
 
 
-def changes(scores: dict) -> dict:
+def compare(ids: dict, ranked: dict, edits: dict, close: dict) -> dict:
+    return compare_short_edits(
+        ids, ranked, edits, close, baseline=BASELINE, candidate=CANDIDATE, prefix=15
+    )
+
+
+def changes(
+    scores: dict,
+    *,
+    baseline: str = BASELINE,
+    candidate: str = CANDIDATE,
+    seed: int = 20261220,
+) -> dict:
     """Bootstrap whole trips, pairing the two methods at every budget."""
     import numpy as np
 
-    before = scores[BASELINE]["primary"]["trips"]
-    after = scores[CANDIDATE]["primary"]["trips"]
-    rng = np.random.default_rng(20261220)
+    before = scores[baseline]["primary"]["trips"]
+    after = scores[candidate]["primary"]["trips"]
+    rng = np.random.default_rng(seed)
     sample = rng.integers(len(before), size=(20_000, len(before)))
     result = {}
     for metric, size in (("five_best_in_five", 5), ("hits_in_ten", 10)):
