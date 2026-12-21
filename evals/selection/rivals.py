@@ -38,9 +38,7 @@ def evidence(weights: np.ndarray, values: np.ndarray) -> tuple[np.ndarray, np.nd
     return np.log(np.maximum(share, 1e-8)), projection
 
 
-def combine(
-    layout: np.ndarray, scores: np.ndarray, *, adjust: bool = True
-) -> np.ndarray:
+def align(layout: np.ndarray, scores: np.ndarray, *, adjust: bool = True) -> np.ndarray:
     """Map all presentations of one album back to its original image order."""
     order = np.asarray(layout)
     x = np.asarray(scores, dtype=np.float64)
@@ -61,9 +59,14 @@ def combine(
     if adjust:
         x = x - x.mean(axis=1, keepdims=True)
     by_image = x.reshape(*positions.shape, *x.shape[3:])
-    return by_image[np.arange(len(order))[:, None], positions.argsort(axis=1)].mean(
-        axis=0
-    )
+    return by_image[np.arange(len(order))[:, None], positions.argsort(axis=1)]
+
+
+def combine(
+    layout: np.ndarray, scores: np.ndarray, *, adjust: bool = True
+) -> np.ndarray:
+    """Average measurements after aligning all presentations."""
+    return align(layout, scores, adjust=adjust).mean(axis=0)
 
 
 def ridge(train: np.ndarray, targets: np.ndarray, query: np.ndarray) -> np.ndarray:
