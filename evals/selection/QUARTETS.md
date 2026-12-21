@@ -20,3 +20,33 @@ Use the [same preselected 32 training trips](RIVALS.md) with 100 pictures each. 
 3. Before collecting more judgments, require at least 60% exact agreement on the favorite and 45% on the cut. Require the diagnostic to improve both edits and to recover at least ten extra choices overall compared with the released ranking of 542 of 640. Require at least ten more than the cyclic control too. These thresholds check whether a modest adjustment using even the **actual answers** helps before asking if a local model can learn it. No result here counts toward the app's recall. If the check passes, fix a method and verification plan before collecting more votes.
 
 Leave the [independent development criteria](ALTERNATIVES.md#how-to-check-a-candidate) unchanged. The app cannot have advance access to these decisions on a new collection.
+
+## Pilot outcome
+
+**Even with the new answers in hand, the adjustment gained eight matches overall.** This fell two short of the requirement. Both editors’ counts improved, and the comparison beat the shifted control by 27. All 32 trips are training trips. Keep the released method. We will not collect additional votes under this plan.
+
+| Source | First / 320 | Second / 320 | Both / 640 | Gained / lost | Edits at nine / 64 | Trips twice / 32 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| App alone | 266 | 276 | 542 | 0 / 0 | 31 | 8 |
+| With answers from both reviewers | 269 | 281 | 550 | 22 / 14 | 38 | 13 |
+| With shifted answers | 258 | 265 | 523 | 12 / 31 | 28 | 9 |
+
+The two reviewers agreed on **629/800 favorites**, **641/800 cuts** and both decisions on 508 rows. No row had an exact reversal of both choices after restoring the common orientation. Both ranked 42 of the app’s 98 misses first in their group, counting both edits. A favorite still has to displace another photo within a fixed budget. The adjusted shortlist improved on 14 trips, tied on ten and lost on eight.
+
+| Reference | Groups with one choice | Highest in app matched it | Reviewer 0 matched | Reviewer 1 matched | Both favored a miss / all misses |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First edit | 238 | 170 | 182 | 178 | 23 / 54 |
+| Second edit | 232 | 172 | 185 | 183 | 19 / 44 |
+
+The last column counts misses in **all** groups. The other comparisons use only groups where the edit chose exactly one frame.
+
+| Letter as displayed | A | B | C | D |
+| --- | ---: | ---: | ---: | ---: |
+| Reviewer 0, favorite | 179 | 204 | 210 | 207 |
+| Reviewer 0, cut | 205 | 225 | 188 | 182 |
+| Reviewer 1, favorite | 195 | 184 | 216 | 205 |
+| Reviewer 1, cut | 183 | 208 | 198 | 211 |
+
+[Votes](quartet-votes.json) give the two reviewers’ original letters in group order for each trip. Take two letters per group. A separate calculation restored the file identities from all 160 sheets, checked the app orders against the saved ranks and verified all three sets of 32 trip changes in the [pilot’s sampling order](highlight_model.py). The order matters for that list of changes. Rankings, position counts and aggregate comparisons are independent of trip order.
+
+Run `uv run --offline --frozen python -m evals.selection.quartets` to check all counts from decisions alone.

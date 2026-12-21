@@ -76,3 +76,14 @@ def test_reliability_and_lift_are_both_required():
     assert not q.qualifies(800, 480, 360, r | dict(cyclic=dict(hits=543)))
     r["votes"]["edit"] = [270, 282]
     assert not q.qualifies(800, 480, 360, r)
+
+
+def test_fixed_quartet_pilot():
+    v = q.replay()
+    assert v["groups"] == 800
+    assert (v["favorite"], v["cut"], v["both"], v["reversed"]) == (629, 641, 508, 0)
+    assert v["results"]["app"]["hits"] == 542
+    assert v["results"]["votes"]["edit"] == [269, 281]
+    assert v["results"]["cyclic"]["edit"] == [258, 265]
+    assert sum(r["missed"] for r in v["by_edit"]) == 98
+    assert not v["eligible"]
