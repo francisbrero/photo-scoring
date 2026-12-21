@@ -21,6 +21,7 @@ from photo_score.inference.local import (
     curator,
     qwen_vision,
     scene_models,
+    scene_stages,
     siglip,
 )
 from photo_score.inference.local.qwen_client import QwenLocalClient
@@ -294,11 +295,19 @@ def test_travel_editor_uses_model_and_vision_features_without_raw_scores(
     }
 
 
-@pytest.mark.parametrize("with_scenes", [False, True])
+@pytest.mark.parametrize(
+    "mode,title",
+    [
+        ("apple-siglip-qwen", "Travel editor · SigLIP + Qwen"),
+        ("apple-scenes", "Travel editor · Scene coverage"),
+        ("apple-five", "Travel editor · Five together"),
+    ],
+)
 def test_visual_passes_and_replay_of_the_same_edit(
-    client, album, monkeypatch, with_scenes
+    client, album, monkeypatch, mode, title
 ):
     (album / "bad.jpg").unlink()
+    with_scenes = mode in ("apple-scenes", "apple-five")
     if with_scenes:
         _nested_album(album)
     ref = _reference(client, album)
@@ -343,6 +352,13 @@ def test_visual_passes_and_replay_of_the_same_edit(
             vector(path, 1024), vector(path, 768)
         )
 
+    def with_stages(path):
+        assert mode == "apple-five"
+        return coverage(path), scene_stages.Assessment.from_vectors(
+            np.tile(vector(path, 1024), (scene_stages.PE_SHAPE[0], 1)),
+            np.tile(vector(path, 768), (scene_stages.FG_SHAPE[0], 1)),
+        )
+
     monkeypatch.setattr(apple, "scene", scene)
     # Keep one extra comparison on every platform.
     monkeypatch.setattr(apple, "available", lambda: False)
@@ -350,6 +366,7 @@ def test_visual_passes_and_replay_of_the_same_edit(
     monkeypatch.setattr(triage.siglip, "assess", aesthetic)
     monkeypatch.setattr(triage.qwen_vision, "assess", vision)
     monkeypatch.setattr(triage.scene_models, "assess", coverage)
+    monkeypatch.setattr(triage.scene_models, "assess_with_stages", with_stages)
     workers = [triage.siglip, triage.qwen_vision]
     if with_scenes:
         workers.append(triage.scene_models)
@@ -365,7 +382,6 @@ def test_visual_passes_and_replay_of_the_same_edit(
     monkeypatch.setattr(
         triage.local_ai, "_review", lambda _: pytest.fail("Unused Qwen")
     )
-    mode = "apple-scenes" if with_scenes else "apple-siglip-qwen"
     opts = dict(mode=mode, check_blind=True, group_similar=False)
     fresh = _run(client, album, include_builtins=True, **opts)
     paths = [path for _, path in calls[:size]]
@@ -376,11 +392,12 @@ def test_visual_passes_and_replay_of_the_same_edit(
         assert steps[phase * size][2] == f"{worker.label} · photo 1 of {size}"
     assert steps[-size][2] == f"Comparing Quick estimates 1 of {size}"
     combined = "Travel editor · SigLIP + Qwen"
-    title = "Travel editor · Scene coverage" if with_scenes else combined
     assert fresh["primary_ranking"] == title
     assert {"Travel editor · SigLIP", combined, title} <= set(
         fresh["saved_keeper_ranks"][keeper]
     )
+    if mode == "apple-five":
+        assert "Travel editor · Scene coverage" in fresh["saved_keeper_ranks"][keeper]
     assert all(
         p["rating"] is None
         for p in fresh["selected_photos"] + fresh["remaining_photos"]
@@ -413,6 +430,11 @@ def test_visual_passes_and_replay_of_the_same_edit(
             )
             assert [row["target"] for row in split["folders"]] == [1, 0, 1, 2]
             row = next(row for row in split["folders"] if keeper in row["image_ids"])
+            # Each individual folder is too small to change the opening five.
+            assert (
+                row["saved_keeper_ranks"][keeper]["Travel editor · Scene coverage"]
+                == row["keeper_report"]["keeper_ranks"][keeper]
+            )
             assert (
                 row["saved_keeper_ranks"][keeper][title]
                 == row["keeper_report"]["keeper_ranks"][keeper]
@@ -423,11 +445,15 @@ def test_visual_passes_and_replay_of_the_same_edit(
     assert saved["saved_keeper_ranks"] == fresh["saved_keeper_ranks"]
 
     # Even if one worker is available, a damaged cache must never start it.
-    final = scene_models if with_scenes else qwen_vision
+    final = {
+        "apple-siglip-qwen": qwen_vision,
+        "apple-scenes": scene_models,
+        "apple-five": scene_stages,
+    }[mode]
     damaged = {}
     if with_scenes:
         damaged = db.get_inference(keeper, final.MODEL, final.REVISION).raw_response
-        damaged["aesthetics"] = "A" * 2048  # Right size, invalid zero vector.
+        damaged["aesthetics"] = "A" * len(damaged["aesthetics"])
     db.store_inference(keeper, final.MODEL, final.REVISION, damaged)
     config = {**opts, "directory": str(album), "saved_only": True}
     start = client.post(BASE + "/start", json=config).json()
@@ -437,6 +463,13 @@ def test_visual_passes_and_replay_of_the_same_edit(
     for forbidden in ({"mode": "quick"}, {"include_qwen": True}):
         response = client.post(BASE + "/start", json={**config, **forbidden})
         assert response.status_code == 400
+
+    if mode == "apple-five":
+        # None of the individual folders is large enough to rerank the first five.
+        state["scene-models"] = "missing"
+        small = _run(client, album, mode=mode, per_folder=True, check_blind=True)
+        assert small["selected_photos"] == split["selected_photos"]
+        assert not calls
 
     # Validate the absent pass before doing any work with the installed one.
     db.store_inference(keeper, siglip.MODEL, siglip.REVISION, {})

@@ -26,6 +26,7 @@ from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.scoring.reducer import ScoringReducer
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord, ScoringResult
+from photo_score.triage import joint_opening, opening_reviews
 from photo_score.triage.editor import editor_priorities, siglip_priorities
 from photo_score.triage.highlights import highlight_priorities
 from photo_score.triage.keepers import evaluate_keepers
@@ -47,6 +48,7 @@ RANKERS = {
     "apple-siglip": "Travel editor · SigLIP",
     "apple-siglip-qwen": "Travel editor · SigLIP + Qwen",
     "apple-scenes": "Travel editor · Scene coverage",
+    "apple-five": "Travel editor · Five together",
     "curator": "Curator",
     "apple-curator": "Apple Vision + Curator",
 }
@@ -237,6 +239,15 @@ def _saved_visual_scores(
             rows[key] = row
         features[argument] = rows
         yield RANKERS[mode], siglip_priorities(scenes=scenes, **features)
+    if joint_opening.pool_size(len(scenes)) and all(
+        opening_reviews.saved(cache, key) is not None for key in scenes
+    ):
+        yield (
+            RANKERS["apple-five"],
+            siglip_priorities(
+                scenes=scenes, opening=opening_reviews.opening(cache), **features
+            ),
+        )
 
 
 def saved_scores(
@@ -356,6 +367,15 @@ def comparison_details(
             # shortlisting. Never present that different order as the primary.
             continue
         orders.append((name, order))
+        # A tiny folder uses the scene order directly. Keep the requested
+        # primary label in that folder's comparison without duplicating it
+        # in every other report or loading an unused model.
+        if (
+            name == RANKERS["apple-scenes"]
+            and not joint_opening.pool_size(len(order))
+            and primary_order == (RANKERS["apple-five"], order)
+        ):
+            orders.append(primary_order)
     for name, order in orders:
         report = evaluate_keepers(ids, keeper_ids, order)
         combined.update(order[: report.budget])

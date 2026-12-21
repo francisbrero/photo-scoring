@@ -8,6 +8,7 @@ import numpy as np
 from photo_score.inference.local.scene_stages import FG_SHAPE, PE_SHAPE, Assessment
 
 _BATCH = 128
+Source = Mapping[str, Assessment] | Callable[[str], Assessment]
 
 
 def _summaries(
@@ -101,7 +102,7 @@ def fields(
 
 def from_cache(
     keys: list[str],
-    stages: Mapping[str, Assessment],
+    stages: Source,
     cancelled: Callable[[], bool] | None = None,
 ) -> np.ndarray | None:
     """Decode only the selected keys and retain the saved precision."""
@@ -111,7 +112,8 @@ def from_cache(
         if cancelled and cancelled():
             return None
         try:
-            pe[i], fg[i] = stages[key].vectors()
+            review = stages(key) if callable(stages) else stages[key]
+            pe[i], fg[i] = review.vectors()
         except KeyError as exc:
             raise ValueError(
                 "Missing scene measurements for the joint opening."

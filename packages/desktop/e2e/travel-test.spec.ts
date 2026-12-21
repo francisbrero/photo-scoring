@@ -269,6 +269,10 @@ test('compare similar picks only within the visible trip and keep the original b
     await expect(open).toBeVisible({ timeout: 60000 });
     const report = modal.getByRole('region', { name: 'Keeper test' });
     await expect(report).toContainText('30% to review');
+    // Let all 30 previews finish before comparing the full verdict text.
+    // The pending verdict can change while a pair is open.
+    await modal.locator('button[aria-pressed][aria-label$=".webp"] img').last().scrollIntoViewIfNeeded();
+    await expect(report).toContainText('Target met', { timeout: 15000 });
     const before = await report.textContent();
     expect(requests).toEqual([]);
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(800, 600));

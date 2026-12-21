@@ -84,6 +84,7 @@ export function personalMethods(published) {
     ...published, 'Travel highlights', 'Travel editor', 'Travel editor · SigLIP',
     'Travel editor · SigLIP + Qwen',
     'Travel editor · Scene coverage',
+    'Travel editor · Five together',
   ];
   for (const source of ['Local estimate', 'Qwen', 'Cloud AI', 'OpenRouter']) {
     for (let weight = 0; weight <= 100; weight++) {

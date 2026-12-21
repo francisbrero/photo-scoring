@@ -29,10 +29,10 @@ const models = {
       'Remove Qwen Vision and its libraries? The CLI shares this model. Your photos, saved reviews and other models will stay.',
   },
   'scene-models': {
-    intro: 'For Scene coverage at 30%. Also needs SigLIP, Qwen Vision and Apple Vision.',
+    intro: 'For Scene coverage and Five together. Also needs SigLIP, Qwen Vision and Apple Vision.',
     download: '1.87 GB for PE-Core L14 and FGAesQ plus libraries',
     details:
-      'Choose Travel editor · Scene coverage in Triage with SigLIP and Qwen Vision. The first 15% stays in SigLIP + Qwen order.',
+      'In Triage, Travel editor · Scene coverage and Travel editor · Five together use these models with SigLIP, Qwen Vision and Apple Vision.',
     remove:
       'Remove both scene models and their libraries? The CLI shares these files. Your photos, saved reviews and other models will stay.',
   },

@@ -9,7 +9,7 @@ from dataclasses import replace
 from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 import pytest
@@ -649,3 +649,58 @@ def test_visual_worker_downloads_only_during_setup(capsys, model_id):
         {"invalid": True},
         {"assessment": result.model_dump()},
     ]
+
+
+def test_scene_worker_can_switch_edits_in_one_process(tmp_path, capsys, monkeypatch):
+    photo = (tmp_path / "é\n photo.png").resolve()
+    normal = local_ai.scene_model.Assessment.from_vectors(
+        np.eye(1, 1024)[0], np.eye(1, 768)[0]
+    )
+    stages = local_ai.scene_stages.Assessment.from_vectors(
+        np.eye(*local_ai.scene_stages.PE_SHAPE), np.eye(*local_ai.scene_stages.FG_SHAPE)
+    )
+    requests = [str(photo), {"path": str(photo), "with_stages": True}]
+    lines = "".join(json.dumps(request) + "\n" for request in requests)
+    with (
+        patch.object(sys, "stdin", StringIO(lines)),
+        patch.object(ai_worker.SceneModels, "load") as load,
+        patch.object(ai_worker.SceneModels, "assess", return_value=normal) as assess,
+        patch.object(
+            ai_worker.SceneModels, "assess_with_stages", return_value=(normal, stages)
+        ) as both,
+    ):
+        ai_worker.run_editor(False, "scene-models")
+    load.assert_called_once()
+    assess.assert_called_once_with(photo)
+    both.assert_called_once_with(photo)
+
+    # Feed the exact worker responses back through the desktop pipe reader.
+    process = Mock(stdin=StringIO(), stdout=StringIO(capsys.readouterr().out))
+    process.poll.return_value = None
+    worker = local_ai.LocalSceneModels(tmp_path)
+    monkeypatch.setattr(worker, "_device", lambda: "mps")
+    monkeypatch.setattr(worker, "_spawn", Mock(return_value=process))
+    try:
+        assert worker.assess(photo) == normal
+        assert worker.assess_with_stages(photo) == (normal, stages)
+        worker._spawn.assert_called_once_with(
+            worker._python_command("--serve"), offline=True
+        )
+        assert [
+            json.loads(line) for line in process.stdin.getvalue().splitlines()
+        ] == requests
+    finally:
+        worker.close()
+
+
+def test_joint_scene_response_requires_both_valid_assessments(tmp_path):
+    worker = local_ai.LocalSceneModels(tmp_path)
+    normal = local_ai.scene_model.Assessment.from_vectors(
+        np.eye(1, 1024)[0], np.eye(1, 768)[0]
+    ).model_dump()
+    for reply in ({"assessment": normal}, {"assessment": normal, "stages": normal}):
+        with (
+            patch.object(worker, "_call", return_value=reply),
+            pytest.raises(LocalInferenceError, match="stopped"),
+        ):
+            worker.assess_with_stages(tmp_path / "photo.png")

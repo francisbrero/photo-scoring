@@ -35,6 +35,7 @@ RULES = {
     ),
 }
 
+RULES["apple-five"] = RULES["apple-scenes"]
 _LIMIT = 5
 
 
@@ -42,7 +43,7 @@ def _features(record: ImageRecord, cache: Cache, mode: str, saved_only: bool) ->
     record.require_current()
     try:
         scene, _ = selection.scene_prediction(
-            record, cache, saved_only=saved_only or mode == "apple-scenes"
+            record, cache, saved_only=saved_only or mode in selection.SCENE_MODES
         )
     except ModelNotAvailableError as exc:
         if mode == "apple" and saved_only:
@@ -129,7 +130,7 @@ def compare_picks(
     """Use only the original picks in rank order from a single collection."""
     if mode not in RULES:
         raise ValueError(
-            "Compare similar picks requires Apple Vision or Scene coverage."
+            "Compare similar picks requires Apple Vision, Scene coverage or Five together."
         )
     ids = [r.image_id for r in picks]
     if len(set(ids)) != len(ids):

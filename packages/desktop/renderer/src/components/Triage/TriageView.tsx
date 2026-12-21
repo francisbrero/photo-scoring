@@ -62,6 +62,24 @@ const criteriaOptions = [
   { value: 'portfolio', label: 'Portfolio', description: 'Best overall' },
 ];
 
+const percentagePresets = ['5%', '10%', '20%', '30%'];
+
+const rankers = {
+  apple: 'Apple Vision',
+  'apple-highlights': 'Travel highlights',
+  'apple-editor': 'Travel editor',
+  'apple-siglip': 'Travel editor · SigLIP',
+  'apple-siglip-qwen': 'Travel editor · SigLIP + Qwen',
+  'apple-scenes': 'Travel editor · Scene coverage',
+  'apple-five': 'Travel editor · Five together',
+  'apple-curator': 'Apple Vision + Curator',
+  curator: 'Local AI · Curator',
+};
+
+function isKeeperMode(mode: TriageConfig['mode']): mode is keyof typeof rankers {
+  return Object.hasOwn(rankers, mode);
+}
+
 // Keep setup reachable after a failed status check so the user can retry.
 function showSetup({ status, error }: ModelSetup) {
   return status ? !status.unsupported_reason : !!error;
@@ -153,26 +171,28 @@ export function TriageView({
   const supportsScenes = supportsCombined && showSetup(models['scene-models']);
   const hasScores = mode === 'quick' || mode === 'local';
   const sceneCoverage = mode === 'apple-scenes';
-  const usesQwenVision = mode === 'apple-siglip-qwen' || mode === 'apple-scenes';
+  const fiveTogether = mode === 'apple-five';
+  const usesSceneModels = sceneCoverage || fiveTogether;
+  const usesQwenVision = mode === 'apple-siglip-qwen' || usesSceneModels;
   const usesSiglip = mode === 'apple-siglip' || usesQwenVision;
   const editorMode = mode === 'apple-editor' || usesSiglip;
   const travelMode = mode === 'apple-highlights' || editorMode;
   const usesCurator = mode === 'curator' || mode === 'apple-curator' || mode === 'apple-editor';
-  const keeperMode = usesCurator || mode === 'apple' || travelMode;
+  const keeperMode = isKeeperMode(mode);
   const onDevice = hasScores || keeperMode || mode === 'library';
   const requiredModels: ModelSetup[] = [];
   if (mode === 'local') requiredModels.push(models.qwen);
   if (usesCurator) requiredModels.push(models.curator);
   if (usesSiglip) requiredModels.push(models.siglip);
   if (usesQwenVision) requiredModels.push(models['qwen-vision']);
-  if (sceneCoverage) requiredModels.push(models['scene-models']);
+  if (usesSceneModels) requiredModels.push(models['scene-models']);
   const missingModels = requiredModels.filter((model) => !model.available);
   const modelsReady = missingModels.length === 0;
   const setupSettled = requiredModels.every(
     ({ status, pending }) => status && !pending && status.state !== 'installing',
   );
-  // Scene coverage can replay a complete folder even if setup checks are unavailable.
-  const canUseSaved = sceneCoverage || ((mode === 'local' || keeperMode) && setupSettled);
+  // Both scene modes can replay a complete folder even if setup checks are unavailable.
+  const canUseSaved = usesSceneModels || ((mode === 'local' || keeperMode) && setupSettled);
   const partialSetup =
     usesQwenVision && !modelsReady && setupSettled && requiredModels.some((model) => model.available);
   const canStart = modelsReady || partialSetup;
@@ -190,6 +210,7 @@ export function TriageView({
   const offerCurator = models.curator.available && !usesCurator;
   const offerQwen = models.qwen.available && source !== 'local';
   const target = chosenTarget ?? (onDevice ? '30%' : '10%');
+  const presets = fiveTogether ? ['5', ...percentagePresets] : percentagePresets;
   const split = perFolder && onDevice;
   const layout = useFolderLayout(
     split && !processing && !results && count ? directory : null,
@@ -212,16 +233,6 @@ export function TriageView({
     ? selected.size - results.selected_photos.filter((photo) => selected.has(photo.image_id)).length
     : 0;
   const custom = onDevice ? '' : customCriteria.trim();
-  const rankers = {
-    apple: 'Apple Vision',
-    'apple-highlights': 'Travel highlights',
-    'apple-editor': 'Travel editor',
-    'apple-siglip': 'Travel editor · SigLIP',
-    'apple-siglip-qwen': 'Travel editor · SigLIP + Qwen',
-    'apple-scenes': 'Travel editor · Scene coverage',
-    'apple-curator': 'Apple Vision + Curator',
-    curator: 'Local AI · Curator',
-  };
   const libraryName = currentScores && libraryModels[currentScores.backend];
   const libraryLabel = currentScores
     ? `Library scores · ${libraryName} · ${currentScores.weight}% aesthetic / ${100 - currentScores.weight}% technical`
@@ -244,6 +255,8 @@ export function TriageView({
       'Qwen Vision uses visual features to rank photos. It does not write critiques or library scores.',
     'apple-scenes':
       'PE-Core L14 and FGAesQ run together on this Mac. Your photos stay offline and your library scores stay unchanged.',
+    'apple-five':
+      'Uses the same models as Scene coverage. Your photos stay on this Mac and your library scores stay unchanged.',
     'apple-editor':
       'An experimental ranking trained on blind AI picks from public travel albums. Curator and Apple Vision compare photos on this Mac. Your photos stay offline.',
     'apple-curator':
@@ -361,6 +374,12 @@ export function TriageView({
     setIncludeCurator(false);
     setIncludeQwen(false);
     dialog.current?.scrollTo(0, 0);
+  }
+
+  function changeMode(next: TriageConfig['mode']) {
+    setError('');
+    if (perFolder) layout.refresh();
+    setMode(next);
   }
 
   async function start(useSaved = false) {
@@ -541,7 +560,7 @@ export function TriageView({
                   {mode === 'quick' && 'Quick · '}
                   {mode === 'local' && 'Qwen · '}
                   {criteriaLabel} · {results.final_selected} of {results.total_input} shortlisted
-                  {travelMode && ' · Different scenes first'}
+                  {travelMode && !fiveTogether && ' · Different scenes first'}
                   {onDevice && groupSimilar && ' · One per burst first'}
                 </p>
                 <Shortlist
@@ -744,11 +763,7 @@ export function TriageView({
                     className="control"
                     disabled={busy}
                     value={mode}
-                    onChange={(event) => {
-                      setError('');
-                      if (perFolder) layout.refresh();
-                      setMode(event.target.value as TriageConfig['mode']);
-                    }}
+                    onChange={(event) => changeMode(event.target.value as TriageConfig['mode'])}
                   >
                     {currentScores && <option value="library">Library scores · {libraryName}</option>}
                     <optgroup label="Offline shortlist">
@@ -758,8 +773,11 @@ export function TriageView({
                       {(supportsCombined || mode === 'apple-siglip-qwen') && (
                         <option value="apple-siglip-qwen">{rankers['apple-siglip-qwen']}</option>
                       )}
-                      {(supportsScenes || sceneCoverage) && (
-                        <option value="apple-scenes">{rankers['apple-scenes']}</option>
+                      {(supportsScenes || usesSceneModels) && (
+                        <>
+                          <option value="apple-scenes">{rankers['apple-scenes']}</option>
+                          <option value="apple-five">{rankers['apple-five']}</option>
+                        </>
                       )}
                       {appleVision && (
                         <option value="apple-editor">{rankers['apple-editor']} · Curator</option>
@@ -786,18 +804,29 @@ export function TriageView({
                 {sceneCoverage ? (
                   <p className="-mt-2 text-sm leading-5 text-gray-300">
                     Keeps the first 15% in SigLIP + Qwen order, then compares subjects and
-                    similar scenes. Try it at 30%. For 5% or 10%,{' '}
+                    similar scenes. Try it at 30%. For a five-photo edit,{' '}
                     <button
                       type="button"
                       className="text-violet-300 hover:underline"
-                      onClick={() => {
-                        setError('');
-                        setMode('apple-siglip-qwen');
-                      }}
+                      onClick={() => changeMode('apple-five')}
+                    >
+                      try Five together
+                    </button>. For 5% or 10%,{' '}
+                    <button
+                      type="button"
+                      className="text-violet-300 hover:underline"
+                      onClick={() => changeMode('apple-siglip-qwen')}
                     >
                       use SigLIP + Qwen
                     </button>{' '}
                     alone.
+                  </p>
+                ) : fiveTogether ? (
+                  <p className="-mt-2 text-sm leading-5 text-gray-300">
+                    Chooses the first five photos as a set. It can reorder only the first 30
+                    photos or 30% of the folder, whichever is smaller. With grouping off, the
+                    30% shortlist contains the same photos as Scene coverage. Folders under
+                    20 photos keep the Scene coverage order.
                   </p>
                 ) : travelMode && (
                   <p className="-mt-2 text-sm leading-5 text-gray-300">
@@ -836,7 +865,7 @@ export function TriageView({
                         </>
                       ) : modelsReady ? (
                         'Ready to rank offline with Apple Vision.'
-                      ) : sceneCoverage ? (
+                      ) : usesSceneModels ? (
                         'For new photos, set up all three to run offline with Apple Vision.'
                       ) : (
                         'New photos need both models. They run offline with Apple Vision.'
@@ -847,7 +876,20 @@ export function TriageView({
                     ))}
                   </div>
                 )}
-                {canUseSaved && !modelsReady && (
+                {fiveTogether ? (
+                  <p className="-mt-2 text-sm leading-5 text-gray-300">
+                    “Use saved reviews” needs extra scene details that “Start Triage” saves in
+                    this mode. The first run may revisit photos with older reviews.{' '}
+                    <button
+                      type="button"
+                      className="text-violet-300 hover:underline"
+                      onClick={() => changeMode('apple-scenes')}
+                    >
+                      Switch to Scene coverage
+                    </button>{' '}
+                    to use those reviews as they are.
+                  </p>
+                ) : canUseSaved && !modelsReady && (
                   <p className="-mt-2 text-sm text-gray-300">
                     {usesQwenVision
                       ? '“Use saved reviews” needs results from every model and Apple Vision for each photo.'
@@ -856,15 +898,15 @@ export function TriageView({
                 )}
                 <fieldset>
                   <legend className="font-medium mb-2">Keep</legend>
-                  <div className="grid grid-cols-5 gap-2">
-                    {['5%', '10%', '20%', '30%'].map((value) => (
+                  <div className={`grid gap-2 ${fiveTogether ? 'grid-cols-6' : 'grid-cols-5'}`}>
+                    {presets.map((value) => (
                       <button
                         key={value}
                         className={`control ${value === target ? 'primary' : ''}`}
                         aria-pressed={value === target}
                         onClick={() => setTarget(value)}
                       >
-                        Top {value}
+                        {value === '5' ? '5 photos' : `Top ${value}`}
                       </button>
                     ))}
                     <input

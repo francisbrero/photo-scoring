@@ -23,6 +23,7 @@ from photo_score.inference.errors import (
 )
 from photo_score.inference.local import qwen_vision as qwen_vision_model
 from photo_score.inference.local import scene_models as scene_model
+from photo_score.inference.local import scene_stages
 from photo_score.inference.local import siglip as siglip_model
 from photo_score.inference.local.artifacts import CheckpointManager
 from photo_score.inference.local.curator import Assessment, CuratorManager
@@ -424,7 +425,7 @@ class _Worker:
             self.cancel()
             self._stop_worker()
 
-    def _call(self, path: Path) -> dict:
+    def _call(self, path: Path, *, with_stages: bool = False) -> dict:
         with self._lock:
             if self._stage or not self._device():
                 raise ModelNotAvailableError(
@@ -456,9 +457,15 @@ class _Worker:
         watchdog.daemon = True
         watchdog.start()
         try:
-            process.stdin.write(json.dumps(str(path.resolve())) + "\n")
+            filename = str(path.resolve())
+            request = (
+                {"path": filename, "with_stages": True} if with_stages else filename
+            )
+            process.stdin.write(json.dumps(request) + "\n")
             process.stdin.flush()
             message = json.loads(process.stdout.readline())
+            if not isinstance(message, dict):
+                raise ValueError("Invalid local worker response.")
             if message.get("invalid"):
                 raise InvalidReview("Unable to read or review this photo.")
             if "error" in message:
@@ -509,12 +516,12 @@ class LocalCurator(_Worker):
 
 
 class _VisualWorker(_Worker):
-    def _call(self, path: Path) -> dict:
+    def _call(self, path: Path, *, with_stages: bool = False) -> dict:
         # Any earlier pass may have been fully cached, including on a retry.
         for peer in (siglip, qwen_vision, scene_models):
             if peer is not self:
                 peer.release_if_unused()
-        return super()._call(path)
+        return super()._call(path, with_stages=with_stages)
 
 
 class LocalSiglip(_VisualWorker):
@@ -546,6 +553,16 @@ class LocalSceneModels(_VisualWorker):
     def assess(self, path: Path) -> scene_model.Assessment:
         with self._request_slot():
             return scene_model.Assessment.model_validate(self._call(path)["assessment"])
+
+    def assess_with_stages(
+        self, path: Path
+    ) -> tuple[scene_model.Assessment, scene_stages.Assessment]:
+        with self._request_slot():
+            message = self._call(path, with_stages=True)
+            return (
+                scene_model.Assessment.model_validate(message["assessment"]),
+                scene_stages.Assessment.model_validate(message["stages"]),
+            )
 
 
 siglip = LocalSiglip(Path.home() / ".photo_score")

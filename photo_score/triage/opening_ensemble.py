@@ -4,14 +4,15 @@ Only this estimate and its supporting measurements are new. Scene coverage
 still decides which 30 photos and which later positions are eligible.
 """
 
-from collections.abc import Iterator, Mapping
+import hashlib
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 
-from photo_score.inference.local import scene_stages
+from photo_score.inference.errors import ModelNotAvailableError
 
 from . import coverage, opening_network, stage_affinity
 from .coverage import Cancel, Weights
@@ -41,6 +42,8 @@ _EXTRA = {
 }
 # Keep the size of every photo-by-photo attention matrix bounded.
 _MAX_IMAGES = 512
+WEIGHTS = Path(__file__).with_name("_joint.npz")
+SHA256 = "cd83b2278113e9d276c8b9cfae18c39af4428d4bff747a3807af16eb55f6a49e"
 
 
 def check(w: Weights) -> None:
@@ -68,6 +71,16 @@ def check(w: Weights) -> None:
 
 @lru_cache(maxsize=1)
 def load(path: Path) -> Weights:
+    if path == WEIGHTS:
+        try:
+            with path.open("rb") as file:
+                if hashlib.file_digest(file, "sha256").hexdigest() != SHA256:
+                    raise ValueError("Invalid joint opening weights.")
+        except (OSError, ValueError) as exc:
+            raise ModelNotAvailableError(
+                "The installed Five together model is missing or damaged. "
+                "Reinstall Photo Scorer or choose Scene coverage."
+            ) from exc
     with np.load(path, allow_pickle=False) as archive:
         w = dict(archive)
     check(w)
@@ -219,7 +232,7 @@ class Opening:
     """Additional parameters and per-image measurements for the joint edit."""
 
     weights: Weights
-    stages: Mapping[str, scene_stages.Assessment]
+    stages: stage_affinity.Source
 
     def estimate(
         self,

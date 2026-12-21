@@ -85,6 +85,7 @@ export function Shortlist({
   const scope = all.folders?.[folder];
   const ids = useMemo(() => (scope ? new Set(scope.image_ids) : null), [scope]);
   const results = useMemo(() => folderResults(all, folder, ids), [all, folder, ids]);
+  const canComparePicks = mode === 'apple' || mode === 'apple-scenes' || mode === 'apple-five';
   const [showRanks, setShowRanks] = useState(false);
   const overlap = useMemo(
     () => libraryOverlap(compareLibrary, results, !!scope),
@@ -372,7 +373,7 @@ export function Shortlist({
         failed={failed}
         actions={actions}
       />
-      {(mode === 'apple' || mode === 'apple-scenes') && results.selected_photos.length > 1 && (
+      {canComparePicks && results.selected_photos.length > 1 && (
         <SimilarPicks
           key={`${all.job_id}/${folder}`}
           jobId={all.job_id}

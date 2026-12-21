@@ -70,6 +70,7 @@ from photo_score.triage.reference import (
 from photo_score.triage.selection import (
     KEEPER_MODES,
     QWEN_VISION_MODES,
+    SCENE_MODES,
     TRAVEL_MODES,
     VISUAL_PASS_NAMES,
     check_visual_cache,
@@ -132,6 +133,7 @@ class TriageConfig(BaseModel):
         "apple-siglip",
         "apple-siglip-qwen",
         "apple-scenes",
+        "apple-five",
         "apple-curator",
         "curator",
         "account",
@@ -810,7 +812,7 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
         include_qwen=job.config.include_qwen,
     )
     size = len(job.records)
-    uses_scenes = job.config.mode == "apple-scenes"
+    uses_scenes = job.config.mode in SCENE_MODES
     uses_qwen_vision = job.config.mode in QWEN_VISION_MODES
     primary_passes = 1 + int(uses_qwen_vision) + int(uses_scenes)
 
@@ -848,6 +850,8 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
                 has_qwen=qwen_vision.status().state == "ready",
                 has_scene_models=not uses_scenes
                 or scene_models.status().state == "ready",
+                joint=job.config.mode == "apple-five",
+                per_folder=job.config.per_folder,
                 cancelled=cancelled,
             )
             if cancelled():
@@ -860,6 +864,7 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
             assess_siglip=siglip.assess,
             assess_qwen_vision=qwen_vision.assess,
             assess_scene_models=scene_models.assess,
+            assess_scene_stages=scene_models.assess_with_stages,
             mode=job.config.mode,
             saved_only=job.config.saved_only,
             per_folder=job.config.per_folder,
@@ -1342,7 +1347,8 @@ async def similar_picks(job_id: str, folder: int | None = None):
         raise HTTPException(409, "Open the completed shortlist first.")
     if job.config.mode not in repeats.RULES:
         raise HTTPException(
-            400, "Select Apple Vision or Scene coverage to compare picks."
+            400,
+            "Select Apple Vision, Scene coverage or Five together to compare picks.",
         )
     if job.config.per_folder:
         if folder is None or not 0 <= folder < len(job.folders):

@@ -75,8 +75,17 @@ def album(tmp_path, monkeypatch):
         )
 
     def rank(
-        keys, assessments, scenes, cancelled, alternatives, qwen, *, scene_features=None
+        keys,
+        assessments,
+        scenes,
+        cancelled,
+        alternatives,
+        qwen,
+        *,
+        scene_features=None,
+        opening=None,
     ):
+        assert opening is None
         assert not active
         assert set(keys) == assessments.keys() == scenes.keys()
         if scene_features is None:
@@ -239,8 +248,10 @@ def test_saved_only_cli_keeps_folder_budgets_grouping_and_comparison_labels(
     assert {p.resolve() for p in dest.iterdir()} == expected
     assert "API calls: 0" in result.output and "Cached reviews: 8" in result.output
     assert "Folders meeting both targets: 2/2" in result.output
+    assert "Using saved reviews only. No models will run." in result.output
+    assert "Reviewing " not in result.output
     for model in ("SigLIP", "Qwen Vision", "Scene models"):
-        assert f"{model} · Reviewing 1/8" in result.output
+        assert result.output.count(f"{model} · Reading saved reviews") == 1
     assert LABEL in summary.read_text()
     result = _invoke("compare", *common)
     assert result.exit_code == 0, result.output

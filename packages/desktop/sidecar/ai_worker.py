@@ -1,6 +1,6 @@
 """Run in the optional Python environment, never in the frozen sidecar.
 
-Only explicit setup may access the network. The worker receives one JSON path
+Only explicit setup may access the network. The worker receives one JSON request
 per line over a private pipe. Photo content and scores never need a web server.
 """
 
@@ -94,8 +94,15 @@ def run_editor(installing: bool, model: str) -> None:
         return
     for line in sys.stdin:
         try:
-            result = client.assess(Path(json.loads(line)))
-            send(assessment=result.model_dump())
+            match model, json.loads(line):
+                case _, str(path):
+                    result = client.assess(Path(path))
+                    send(assessment=result.model_dump())
+                case "scene-models", {"path": str(path), "with_stages": True}:
+                    result, stages = client.assess_with_stages(Path(path))
+                    send(assessment=result.model_dump(), stages=stages.model_dump())
+                case _:
+                    send(error="Invalid local review request.")
         except InvalidReview:
             send(invalid=True)
 

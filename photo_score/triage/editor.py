@@ -9,6 +9,7 @@ from operator import mul
 from photo_score.inference.local import qwen_vision, scene_models, siglip
 from photo_score.inference.local.apple import Scene
 from photo_score.inference.local.curator import Assessment
+from photo_score.triage.opening_ensemble import Opening
 from photo_score.triage.similarity import cosine_rows
 
 
@@ -154,6 +155,7 @@ def siglip_priorities(
     weights: SiglipWeights | None = None,
     qwen: Mapping[str, qwen_vision.Assessment] | None = None,
     scene_features: Mapping[str, scene_models.Assessment] | None = None,
+    opening: Opening | None = None,
 ) -> dict[str, float]:
     """Use the current travel edit unless replaying a frozen linear model."""
     if assessments.keys() != scenes.keys():
@@ -162,6 +164,8 @@ def siglip_priorities(
         raise ValueError(
             "The combined edit needs Qwen features for every candidate and its own weights."
         )
+    if opening is not None and scene_features is None:
+        raise ValueError("Five together requires scene coverage.")
     if scene_features is not None and (
         qwen is None or scene_features.keys() != scenes.keys()
     ):
@@ -183,6 +187,7 @@ def siglip_priorities(
                 alternatives,
                 qwen,
                 scene_features=scene_features,
+                opening=opening,
             )
         return priorities(keys, assessments, scenes, cancelled, alternatives, qwen)
     vision = [array("f", scenes[k].vector()) for k in keys]

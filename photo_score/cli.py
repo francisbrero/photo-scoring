@@ -639,7 +639,7 @@ def triage(
         str,
         typer.Option(
             "--backend",
-            help="Use quick estimates, apple, apple-highlights, apple-editor (Curator), apple-siglip, apple-siglip-qwen, apple-scenes, apple-curator, curator, local Qwen, or paid cloud grids.",
+            help="Use quick estimates, apple, apple-highlights, apple-editor (Curator), apple-siglip, apple-siglip-qwen, apple-scenes, apple-five (Five together), apple-curator, curator, local Qwen, or paid cloud grids.",
         ),
     ] = "quick",
     saved_only: Annotated[
@@ -676,7 +676,7 @@ def triage(
         bool,
         typer.Option(
             "--compare-similar",
-            help="List up to five possible repeats within each shortlist. Works with apple and apple-scenes. Keeps all picks.",
+            help="List up to five possible repeats within each shortlist. Works with apple, apple-scenes and apple-five. Keeps all picks.",
         ),
     ] = False,
     keepers: Annotated[
@@ -763,6 +763,9 @@ def triage(
         photo-score models download --scene-models
         photo-score triage -i ./vacation -o ./scenes --top 30% --backend apple-scenes
 
+        # Choose five photos as a set using the same installed scene models
+        photo-score triage -i ./vacation -o ./five --top 5 --backend apple-five
+
         # Check the offline Curator against previously chosen originals
         photo-score triage -i ./vacation -o ./best --top 30% --backend curator --keepers ./chosen
 
@@ -791,6 +794,7 @@ def triage(
     from photo_score.triage.selection import (
         KEEPER_MODES,
         QWEN_VISION_MODES,
+        SCENE_MODES,
         VISUAL_PASS_NAMES,
         check_visual_cache,
         keeper_ratings,
@@ -802,11 +806,11 @@ def triage(
 
     if backend not in ("quick", "local", *KEEPER_MODES, "cloud"):
         raise typer.BadParameter(
-            "Choose quick, local, apple, apple-highlights, apple-editor, apple-siglip, apple-siglip-qwen, apple-scenes, apple-curator, curator or cloud."
+            "Choose quick, local, apple, apple-highlights, apple-editor, apple-siglip, apple-siglip-qwen, apple-scenes, apple-five, apple-curator, curator or cloud."
         )
     if compare_similar and backend not in RULES:
         raise typer.BadParameter(
-            "--compare-similar requires --backend apple or apple-scenes."
+            "--compare-similar requires --backend apple, apple-scenes or apple-five."
         )
     if saved_only and backend not in ("local", *KEEPER_MODES):
         raise typer.BadParameter(
@@ -971,7 +975,15 @@ def triage(
                 if travel_edit == "all":
                     other_edits = travel.OtherEdits.load(input_dir, keepers, images)
 
+            if saved_only:
+                typer.echo("Using saved reviews only. No models will run.")
+
             def progress(i: int, n: int) -> None:
+                if saved_only:
+                    if backend in QWEN_VISION_MODES and i % len(images) == 0:
+                        label = VISUAL_PASS_NAMES[i // len(images)]
+                        typer.echo(f"{label} · Reading saved reviews")
+                    return
                 if backend in QWEN_VISION_MODES:
                     label = VISUAL_PASS_NAMES[i // len(images)]
                     typer.echo(
@@ -995,8 +1007,10 @@ def triage(
                         cache,
                         has_siglip=SiglipManager().is_model_available(),
                         has_qwen=QwenVisionManager().is_model_available(),
-                        has_scene_models=backend != "apple-scenes"
+                        has_scene_models=backend not in SCENE_MODES
                         or SceneModelsManager().is_model_available(),
+                        joint=backend == "apple-five",
+                        per_folder=per_folder,
                     )
                 ratings, hits = keeper_ratings(
                     images,
@@ -1075,6 +1089,9 @@ def triage(
                 grids_processed=0,
                 api_calls=0,
             )
+    except InferenceError as e:
+        typer.echo(f"Error during triage: {e}", err=True)
+        raise typer.Exit(code=1) from e
     except Exception as e:
         logger.exception("Triage failed")
         typer.echo(f"Error during triage: {e}")

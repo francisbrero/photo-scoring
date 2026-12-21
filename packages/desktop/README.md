@@ -4,6 +4,14 @@ Work directly with folders, review a shortlist and copy full-resolution original
 
 With a [local Mac package](#local-apple-silicon-package), open `packages/release/Photo Scorer.app`. For a first pass, choose [Create shortlist](#triage-a-folder). For a test, choose [Check my picks](#check-a-shortlist-against-your-picks) **before** scoring. On macOS 15+ you can try Apple Vision at 30% with no model download. Keep the rest of the shoot. [Public tests](../../evals/selection/REPORT.md) show that every ranking can miss important frames.
 
+## Changes in 0.6.15
+
+Under **Triage mode** choose **Travel editor · Five together**. Use **5 photos** for an exact count or **Top 5%** for a fraction of the collection. With grouping off, this option selects five as a set and reorders the opening within Scene coverage's first 30 photos or 30%, whichever is smaller. It leaves the rest of the shortlist alone. In folders under 20 photos it uses the Scene coverage order. **Compare similar picks** also works in this mode.
+
+**Use saved reviews** runs only when every required measurement is present. It never falls back to fresh analysis. Five together uses the same installed image models as Scene coverage. If an older cache lacks intermediate scene details, **Start Triage** can run the scene encoders locally once to collect them. It keeps existing measurements. Changing a review budget or reference does not require another model pass.
+
+In the [twelve-trip test](../../evals/selection/JOINT-OPENING.md#twelve-new-trips--21-december-2026) the new edit recovered one more of the 60 strongest choices. Both methods recovered 102 of 120 in 30 slots. The 15-trip sample still opens in Scene coverage.
+
 ## Changes in 0.6.14
 
 After triage with **Apple Vision** or **Travel editor · Scene coverage**, choose **Compare similar picks** above the grid. It appears when the current shortlist has at least two photos. For separate folder budgets, open the folder you want to check. The app shows up to five pairs. Click a photo to inspect the two originals. Toggle **Selected** under either photo to change what you favorite or copy. You can keep both.

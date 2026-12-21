@@ -5,14 +5,18 @@ import * as path from 'path';
 import { packagedPath } from './packaged';
 
 // Installation and removal must only touch private copies in a throwaway home.
-export async function exerciseTravelEditor(mode: 'apple-siglip' | 'apple-siglip-qwen' | 'apple-scenes') {
+export async function exerciseTravelEditor(mode: 'apple-siglip' | 'apple-siglip-qwen' | 'apple-scenes' | 'apple-five') {
   const combined = mode !== 'apple-siglip';
-  const scenes = mode === 'apple-scenes';
+  const joint = mode === 'apple-five';
+  const scenes = mode === 'apple-scenes' || joint;
+  const size = joint ? 24 : 10;
+  const count = Math.floor(size * 0.3);
   test.setTimeout((scenes ? 75 : combined ? 50 : 30) * 60 * 1000);
   const title = {
     'apple-siglip': 'Travel editor · SigLIP',
     'apple-siglip-qwen': 'Travel editor · SigLIP + Qwen',
     'apple-scenes': 'Travel editor · Scene coverage',
+    'apple-five': 'Travel editor · Five together',
   }[mode];
   const info = test.info();
   const home = info.outputPath('profile');
@@ -54,9 +58,13 @@ export async function exerciseTravelEditor(mode: 'apple-siglip' | 'apple-siglip-
       );
     }
   }
-  for (let n = 1; n <= 10; n++) {
-    const file = n + '.webp';
-    await fs.copyFile(path.resolve('../webapp/public/samples', file), path.join(folder, file));
+  // The set search needs at least 20 distinct photos. Use a public study
+  // album supplied outside git for that opt-in test.
+  const source = joint ? process.env.PHOTO_SCORE_TEST_FIVE_DIR : '../webapp/public/samples';
+  if (!source) throw new Error('Provide a 100-photo study album for Five together.');
+  for (let n = 1; n <= size; n++) {
+    const file = joint ? String(n).padStart(3, '0') + '.jpg' : n + '.webp';
+    await fs.copyFile(path.resolve(source, file), path.join(folder, file));
   }
   const launch = () =>
     electron.launch({
@@ -85,7 +93,7 @@ export async function exerciseTravelEditor(mode: 'apple-siglip' | 'apple-siglip-
     await window.getByTitle('Triage Photos').click({ timeout: 30000 });
     const dialog = window.getByRole('dialog', { name: 'Photo Triage' });
     await dialog.getByRole('button', { name: 'Browse' }).click();
-    await expect(dialog.getByText('10 distinct photos')).toBeVisible();
+    await expect(dialog.getByText(size + ' distinct photos')).toBeVisible();
     const picker = dialog.getByLabel('Triage mode');
     await expect(picker).toHaveValue('apple-highlights');
     await picker.selectOption(mode);
@@ -103,16 +111,17 @@ export async function exerciseTravelEditor(mode: 'apple-siglip' | 'apple-siglip-
     await button('Blind review').click();
     if (!reuse) {
       await button('Keep').click();
-      for (let i = 1; i < 10; i++) await button('Pass').click();
+      for (let i = 1; i < size; i++) await button('Pass').click();
       await button('Seal choices').click();
     }
     await expect(dialog.getByText('Testing against 1 sealed keeper')).toBeVisible();
   }
 
   async function shortlist(dialog: Locator, timeout: number) {
-    await expect(dialog.getByText(title + ' · 3 of 10 shortlisted')).toBeVisible({ timeout });
-    const picks = dialog.locator('button[aria-pressed="true"][aria-label$=".webp"]');
-    await expect(picks).toHaveCount(3);
+    await expect(dialog.getByText(title + ' · ' + count + ' of ' + size + ' shortlisted')).toBeVisible({ timeout });
+    const suffix = joint ? '.jpg' : '.webp';
+    const picks = dialog.locator(`button[aria-pressed="true"][aria-label$="${suffix}"]`);
+    await expect(picks).toHaveCount(count);
     await expect(picks.locator('data')).toHaveCount(0);
     return picks.evaluateAll((items) => items.map((item) => item.getAttribute('aria-label')));
   }
@@ -176,6 +185,9 @@ export async function exerciseTravelEditor(mode: 'apple-siglip' | 'apple-siglip-
       if (scenes) {
         await expect(table.getByText('Travel editor · SigLIP + Qwen', { exact: true })).toBeVisible();
       }
+      if (joint) {
+        await expect(table.getByText('Travel editor · Scene coverage', { exact: true })).toBeVisible();
+      }
       await window.screenshot({ path: info.outputPath('comparison.png'), scale: 'css' });
       await dialog.getByRole('button', { name: 'Explore results' }).click();
       const report = window.frameLocator('iframe[title="Selection results"]');
@@ -212,7 +224,8 @@ export async function exerciseTravelEditor(mode: 'apple-siglip' | 'apple-siglip-
           expect(await shortlist(partial.dialog, 10000)).toEqual(first);
           await partial.dialog.getByRole('button', { name: 'New Triage' }).click();
 
-          const revision = path.basename(installed.directory);
+          const revision = joint && installed.name === 'Scene models'
+            ? 'scene-stages-v1' : path.basename(installed.directory);
           const changes = execFileSync('/usr/bin/sqlite3', [
             path.join(home, '.photo_score/cache.db'),
             `DELETE FROM inference_results WHERE rowid = (

@@ -21,6 +21,9 @@ from photo_score.triage import repeats
 
 def test_parameters_are_the_frozen_fits():
     expected = repeat_calibration.replay()
+    # Both scene rankings reuse the very same fitted comparison.
+    expected["apple-five"] = expected["apple-scenes"]
+    assert repeats.RULES["apple-five"] is repeats.RULES["apple-scenes"]
     assert expected.keys() == repeats.RULES.keys()
     for mode, rule in repeats.RULES.items():
         assert rule.cutoff == expected[mode].cutoff

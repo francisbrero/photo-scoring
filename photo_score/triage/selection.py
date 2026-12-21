@@ -16,6 +16,7 @@ from photo_score.inference.local import (
 )
 from photo_score.storage.cache import Cache
 from photo_score.storage.models import ImageRecord
+from photo_score.triage import joint_opening, opening_reviews
 from photo_score.triage.editor import (
     SiglipWeights,
     editor_priorities,
@@ -32,7 +33,8 @@ from photo_score.triage.local import folder_sets
 
 FINGERPRINT_MODEL = "local/visual-groups"
 VISUAL_PASS_NAMES = ("SigLIP", "Qwen Vision", "Scene models")
-QWEN_VISION_MODES = ("apple-siglip-qwen", "apple-scenes")
+SCENE_MODES = ("apple-scenes", "apple-five")
+QWEN_VISION_MODES = ("apple-siglip-qwen", *SCENE_MODES)
 SIGLIP_MODES = ("apple-siglip", *QWEN_VISION_MODES)
 EDITOR_MODES = ("apple-editor", *SIGLIP_MODES)
 TRAVEL_MODES = ("apple-highlights", *EDITOR_MODES)
@@ -115,9 +117,16 @@ def check_visual_cache(
     has_siglip: bool,
     has_qwen: bool,
     has_scene_models: bool = True,
+    joint: bool = False,
+    per_folder: bool = False,
     cancelled: Callable[[], bool] | None = None,
 ) -> None:
     """Check absent models before starting any potentially long inference pass."""
+    detailed = (
+        opening_reviews.eligible(records, per_folder)
+        if joint and not has_scene_models
+        else set()
+    )
     for installed, name, model in zip(
         (has_siglip, has_qwen, has_scene_models),
         VISUAL_PASS_NAMES,
@@ -134,6 +143,15 @@ def check_visual_cache(
                 raise ModelNotAvailableError(
                     f"Some saved {name} reviews are missing or incomplete. "
                     f"Set up {name} and retry."
+                )
+            if (
+                model is scene_models
+                and record.image_id in detailed
+                and opening_reviews.saved(cache, record.image_id) is None
+            ):
+                raise ModelNotAvailableError(
+                    "Five together needs more scene details. Set up Scene models and retry, "
+                    "or choose Scene coverage."
                 )
 
 
@@ -225,6 +243,7 @@ def keeper_ratings(
     assess_siglip: Callable[[Path], siglip.Assessment] | None = None,
     assess_qwen_vision: Callable[[Path], qwen_vision.Assessment] | None = None,
     assess_scene_models: Callable[[Path], scene_models.Assessment] | None = None,
+    assess_scene_stages: opening_reviews.Assess | None = None,
     saved_only: bool = False,
     siglip_weights: SiglipWeights | None = None,
     per_folder: bool = False,
@@ -240,12 +259,15 @@ def keeper_ratings(
         raise ValueError("The combined edit requires its own weights.")
     qwen = {}
     scene_features = {}
+    detailed = (
+        opening_reviews.eligible(records, per_folder) if mode == "apple-five" else set()
+    )
     extra_passes = []
     if combined_edit:
         extra_passes.append(
             (qwen_vision, assess_qwen_vision, qwen_vision.QwenVision, qwen)
         )
-    if mode == "apple-scenes":
+    if mode in SCENE_MODES:
         extra_passes.append(
             (
                 scene_models,
@@ -315,7 +337,17 @@ def keeper_ratings(
     # The desktop does the equivalent with separate worker processes.
     predictors.clear()
     for phase, (model, assessor, factory, features) in enumerate(extra_passes, 1):
-        predict = assessor or _visual_predictor(factory)
+        # A mixed batch can include small folders using only the ordinary
+        # features. Share a single lazy encoder across those two calls.
+        with_stages = None
+        if model is scene_models and detailed:
+            encoder = scene_models.SceneModels()
+            predict = assessor or encoder.assess
+            with_stages = assess_scene_stages or encoder.assess_with_stages
+            del encoder
+        else:
+            predict = assessor or _visual_predictor(factory)
+        pair = (model.MODEL, model.REVISION)
         for index, record in enumerate(records, phase * len(records)):
             if cancelled and cancelled():
                 hits = (
@@ -329,14 +361,23 @@ def keeper_ratings(
                 continue
             record.require_current()
             try:
-                features[key], hit = _prediction(
-                    record,
-                    cache,
-                    (model.MODEL, model.REVISION),
-                    predict,
-                    require_vector=False,
-                    saved_only=saved_only,
-                )
+                if with_stages is not None and key in detailed:
+                    features[key], hit = opening_reviews.predict(
+                        record,
+                        cache,
+                        saved_prediction(key, cache, pair),
+                        with_stages,
+                        saved_only=saved_only,
+                    )
+                else:
+                    features[key], hit = _prediction(
+                        record,
+                        cache,
+                        pair,
+                        predict,
+                        require_vector=False,
+                        saved_only=saved_only,
+                    )
             except InvalidReview:
                 # Never silently fill a missing result with a different edit.
                 del scenes[key]
@@ -344,7 +385,7 @@ def keeper_ratings(
                 continue
             if not hit:
                 cached.discard(key)
-        del predict
+        del predict, with_stages
     hits = len(cached)
     if mode in ("apple-curator", *TRAVEL_MODES):
         combined = {}
@@ -370,7 +411,10 @@ def keeper_ratings(
                         weights=siglip_weights,
                         qwen={k: qwen[k] for k in keys} if combined_edit else None,
                         scene_features={k: scene_features[k] for k in keys}
-                        if mode == "apple-scenes"
+                        if mode in SCENE_MODES
+                        else None,
+                        opening=opening_reviews.opening(cache)
+                        if detailed and joint_opening.pool_size(len(keys))
                         else None,
                     )
                 else:

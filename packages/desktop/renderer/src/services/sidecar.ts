@@ -320,6 +320,7 @@ export interface TriageConfig {
     | 'apple-siglip'
     | 'apple-siglip-qwen'
     | 'apple-scenes'
+    | 'apple-five'
     | 'apple-curator'
     | 'curator'
     | 'account'

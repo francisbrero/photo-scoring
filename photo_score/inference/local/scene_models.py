@@ -12,7 +12,7 @@ from photo_score.inference.errors import (
     LocalInferenceError,
     ModelNotAvailableError,
 )
-from photo_score.inference.local import siglip
+from photo_score.inference.local import scene_stages, siglip
 from photo_score.inference.local.artifacts import Artifact, CheckpointManager
 from photo_score.inference.local.model_manager import DEFAULT_MODEL_DIR
 
@@ -115,5 +115,19 @@ class SceneModels:
         try:
             with Image.open(path) as source, ImageOps.exif_transpose(source) as image:
                 return Assessment.from_vectors(*self.encoder.encode(image))
+        except (OSError, ValueError, Image.DecompressionBombError) as exc:
+            raise InvalidReview("Unable to read or encode this photo.") from exc
+
+    def assess_with_stages(
+        self, path: Path
+    ) -> tuple[Assessment, scene_stages.Assessment]:
+        """One pass through both encoders serves both offline scene rankings."""
+        self.load()
+        try:
+            with Image.open(path) as source, ImageOps.exif_transpose(source) as image:
+                a, b, pe, fg = self.encoder.encode_with_stages(image)
+            return Assessment.from_vectors(a, b), scene_stages.Assessment.from_vectors(
+                pe, fg
+            )
         except (OSError, ValueError, Image.DecompressionBombError) as exc:
             raise InvalidReview("Unable to read or encode this photo.") from exc

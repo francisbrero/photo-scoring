@@ -150,7 +150,7 @@ With `--travel-edit all` the first edit sets the target. The same 450 review slo
 
 The optional `--compare-edits` flag prints relative filenames, app ranks and membership in the main comparison. It marks picks common to all three edits when using `all`. It also works with `--keepers` and `--check-blind`. Leave it out to omit the extra list. The shareable test summary excludes filenames.
 
-Add `--compare-similar` to a triage command using `--backend apple` or `--backend apple-scenes` to list up to five pairs of possible repeats per shortlist. This also works without a reference. All selected files are still linked. No extra review slots are needed. Apple Vision measures scene similarity locally on the shortlisted photos the first time you request it. With `--saved-only`, the command stops before export if any needed measurements are missing.
+Add `--compare-similar` to a triage command using `--backend apple`, `--backend apple-scenes` or `--backend apple-five` to list up to five pairs of possible repeats per shortlist. This also works without a reference. All selected files are still linked. No extra review slots are needed. Apple Vision measures scene similarity locally on the shortlisted photos the first time you request it. With `--saved-only`, the command stops before export if any needed measurements are missing.
 
 Choose **First AI edit** or `--travel-edit primary` for the recorded test. **Second edit** (`same`) and **Shuffled edit** (`shuffled`) check how different edits of the same photographs affect recall. Use separate output folders. Rankings can be reused with **Use saved reviews** or `--saved-only` once all required measurements have been cached. Repeating the test checks the implementation. A new performance claim requires new trips and independent choices.
 
@@ -167,6 +167,18 @@ New AI edits and travel test exports keep the strongest group in `.photo-score-s
 The [CLI instructions](evals/selection/EDITOR.md#preparing-an-independent-edit-of-another-folder) use `photo-score blind prepare` and `photo-score blind seal`. The app and CLI can open each other’s tests. An independent edit requires a separate assistant to view all the previews once. Running ordinary triage needs neither an edit nor any owner ratings.
 
 ### Travel editor
+
+**Five together** in 0.6.15 selects a set of five within Scene coverage’s opening pool. Choose **5 photos** for exactly five or **Top 5%** for a percentage. With grouping off, the 30% shortlist is unchanged. On [12 new trips](evals/selection/JOINT-OPENING.md#twelve-new-trips--21-december-2026), Five together found 30 of the 60 strongest picks in the first five. Scene coverage found 29. Both recovered 102/120 at 30%, and eight trips reached nine.
+
+To check the [frozen records](evals/selection/frozen.sha256) and replay the comparison without processing any pictures, use the first two commands. The third runs Five together on a previously analyzed folder. It stops if any measurements are missing.
+
+```sh
+python3 -m evals.selection.frozen_inputs
+uv run --offline --frozen python -m evals.selection.joint_audit
+uv run --offline --frozen photo-score triage -i ./photos -o ./five --backend apple-five --top 5 --saved-only
+```
+
+In the app, **Use saved reviews** has the same guarantee. Five together uses the same local encoders as Scene coverage. The first run with older reviews needs additional scene details for folders with at least 20 pictures. **Start Triage** can save those details locally. It leaves existing scores intact.
 
 Choose **Triage → Travel editor · SigLIP** on an Apple silicon Mac running macOS 15 or later. This experimental model learns from independent AI edits of public travel albums. It compares photographs across a collection and reduces repeats in the first few slots. In 0.6.2 a second pass uses the same cached features to weigh each frame against alternatives. **Travel editor · Curator** provides a smaller CPU alternative on Macs with Apple Vision. Both leave the grid scores alone. A fully scored folder still opens in Library scores mode.
 
