@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import agreement, expansion
+from . import expansion
 from .repeatability import _check
 
 HERE = Path(__file__).parent
@@ -52,6 +52,9 @@ def _check_panel(panel: list[list[int]]) -> None:
 
 
 def compare(original: list[int], panel: list[list[int]], app: list[int]) -> dict:
+    # Only the minimum-size calculation requires SciPy.
+    from . import agreement
+
     _check(original, 10)
     _check(app, 100)
     _check_panel(panel)

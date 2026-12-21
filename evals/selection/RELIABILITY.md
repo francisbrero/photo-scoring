@@ -97,3 +97,40 @@ Use the twelve fixed edits above only for measurement. Start with the [Scene cov
 4. Calculate how the measured result of Scene coverage could vary if only one of these twelve edits were used on each trip. Treat each trip’s twelve answers as an empirical distribution. Enumerate the exact distribution of pooled hits, number of passing trips and the chance of all 16 passing, assuming an independent uniform draw on each trip. This measures sensitivity to the selection of reference answers on a **fixed** collection of trips. It does not estimate uncertainty from changing trips or briefing a different AI.
 
 Use no new AI reviews, new photo inference, private photos or test albums. These are limits on recombining earlier answers. No earlier ranking can become eligible for release through this exercise.
+
+### Repeated decisions on the same 16 trips
+
+**Picking the most favorable earlier ranking separately for each trip still falls short of 90% overall.** It recovers 1,689 of 1,920 choices (88.0%). It would take 1,728 to reach 90% across these edits. Only four trips have a single recorded decision that passes on all twelve edits. The pattern of misses leaves room to improve *which frames enter consideration*.
+
+The 230 recorded runs and the control produced 195 distinct membership decisions at 30 on these trips. For each measure the range uses one method for all trips. The next column permits a different run on each trip. The last column also permits combining frames from several runs within a trip using the answers. Each measure gets its own best case. None of the choices with hindsight count as a product result.
+
+| Measure | Scene coverage | Range with one method | Best per trip | Best 30 from the pool |
+| --- | ---: | ---: | ---: | ---: |
+| Strongest in 5, of 960 | 353 | 353–422 | 485 | — |
+| Matches in 10, of 1,920 | 826 | 826–885 | 934 | — |
+| Matches in 30, of 1,920 | 1,596 | 1,508–1,611 | 1,689 | 1,748 |
+| Edits at nine, of 192 | 94 | 66–102 | 139 | 151 |
+| Trips passing all 12 edits, of 16 | 2 | 0–4 | 4 | 6 |
+| Different chosen photos recovered, of 336 | 242 | 230–249 | 266 | 287 |
+| Unanimous choices recovered, of 54 | 51 | 49–51 | 52 | 52 |
+
+The full pool contains 682 photos, against a budget of 480. It ranges from 38 to 47 per trip with a median of 42. The oracle can keep every possible match while staying at 30 because at most 30 distinct photos got a vote per trip. It needs all the reference answers to do so. Even this gives only six trips passing all twelve edits.
+
+Of the 94 different choices Scene coverage missed, 49 never appeared in any of the earlier shortlists. They account for 172 misses. Of these 49, 21 received one vote each and 12 received at least seven. The two unanimous cases were in the strongest five of all twelve edits.
+
+| Missed by every ranking | App rank | Score alone | Remove penalties after 15 |
+| --- | ---: | ---: | ---: |
+| x020 frame 79, three players at the dugout rail | 51 | 53 | 53 |
+| x032 frame 68, a surfer turning beside the pier | 50 | 58 | 58 |
+
+On x020, the visually closest shortlisted frame was number 24, where another player obscures a face. None of the twelve edits chose it. Replacing it with frame 79 would raise the total from 84 to 96 of 120. On x032 the nearest frame was number 8, a surfer falling away from the board. All twelve chose that photo too. Swapping them would leave the total unchanged. The closest frame here has the highest mean of the six image cosines. The comparisons use the [withheld rankings and penalty controls](SUPPORT.md#did-the-penalties-for-similar-frames-hide-the-unanimous-picks). They do not prove why the model missed either frame.
+
+### Would a different reference change the conclusion?
+
+For each trip draw an edit uniformly from the twelve, independently across trips. The central 95% of outcomes for the app is **128–138 matches out of 160** and **5–11 trips passing out of 16**. The expected count is 133 matches (83.1%). Exactly 4,743,163,287,144 of the 184,884,258,895,036,416 draws reach at least 144. That is about **0.0026%**. No draw can pass every trip. On x020 and x032 none of the twelve edits reached nine.
+
+The [replay](repeat_panel.py) convolves the sixteen histograms with integer counts. A separate calculation using the full development rankings, binary membership arrays and polynomial multiplication gave the same results. These are repeated votes on the same pictures and in the same display order. Generalization still requires fresh albums.
+
+```sh
+uv run --offline --frozen python -m evals.selection.repeat_panel
+```
