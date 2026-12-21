@@ -17,3 +17,32 @@ For each frame scale the keys in each head by the root mean square of their vari
 Use the pooled values before the final projection, normalized to unit length both as a whole and after subtracting their trip average. Supply them in place of the usual six image vectors to the [album network](fit_coverage_network.py). Keep the existing hints, four similarity matrices, three targets and loss weights. Match the optimizer, masks, data order and random seed between the three comparisons. Check that the trainable versions change the attention on previously unseen frames, even if the rankings stay similar.
 
 Combine the three seeds at 22 epochs in each fold. Compare the resulting prediction alone and averaged equally with the release network prediction before the existing linear estimates and scene penalties. Use the same opening and coverage comparisons as in the [training vote study](VOTES.md#is-there-a-signal-in-a-second-vote).
+
+## Results on development trips · 21 December 2026
+
+**Changing the attention weights changed what the model saw, but lost exact matches.** Across 43,000 held-fold frames and three seeds, the learned query moved an average 25.9% of the attention between regions. The image-dependent version moved 58.3%. These are means of the total variation distance for each attention head, averaged over the batches used in prediction. Yet the best of the six comparisons found only 2,396 of the 2,840 choices, down 14. None qualified.
+
+The fixed, learned and adaptive trials use the same local image encoder. Each row marked “+ control” averages its predictions with those of the released networks. All counts at five and ten use the alternative opening within the original thirty. The 30-photo comparison instead preserves the first fifteen. The last two columns check whether changes carry over to the 288 other training trips with their own folds held out.
+
+| Trial | In 5 | Editors at 5 | In 10 | In 30 | Editors at 30 | Edits at nine | Trips twice | Other trips in 5 | Other trips in 30 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 678 | 342 + 336 | 1,431 | 2,410 | 1,216 + 1,194 | 155 | 53 | 1,309 | 4,879 |
+| Fixed | 655 | 334 + 321 | 1,430 | 2,382 | 1,198 + 1,184 | 142 | 49 | 1,293 | 4,871 |
+| Fixed + control | 666 | 338 + 328 | 1,427 | 2,392 | 1,204 + 1,188 | 143 | 46 | 1,312 | 4,885 |
+| Learned | 647 | 330 + 317 | 1,430 | 2,389 | 1,202 + 1,187 | 143 | 48 | 1,292 | 4,853 |
+| Learned + control | 662 | 338 + 324 | 1,430 | 2,394 | 1,206 + 1,188 | 143 | 48 | 1,314 | 4,884 |
+| Adaptive | 653 | 326 + 327 | 1,422 | 2,377 | 1,192 + 1,185 | 141 | 48 | 1,270 | 4,848 |
+| Adaptive + control | 668 | 337 + 331 | 1,429 | 2,396 | 1,205 + 1,191 | 144 | 47 | 1,291 | 4,868 |
+
+| Log loss at ten | 142 development trips | 288 other training trips |
+| --- | ---: | ---: |
+| Original | 0.239583 | 0.235076 |
+| Fixed | 0.227690 | 0.225878 |
+| Learned | 0.228494 | 0.225825 |
+| Adaptive | 0.240195 | 0.239675 |
+
+The strongest probability improvement came from the fixed readout alone. On the 142 trips its log loss at ten fell by 0.01189 (paired 95% interval 0.00851 to 0.01529). That version recovered 28 fewer choices at 30. A loss change across all 100 photographs can hide worse decisions near the boundary.
+
+### Checks
+
+The compressed representation reconstructed the initial direction with cosine similarity above 0.99998 in every frame. All 45 runs checked training targets against their fold. I recomputed each trip’s log loss from both reference edits and the saved predictions, then compared every short and full count with the [recorded orders](pool-orders.json). Replay with `uv run --offline --frozen python -m evals.selection.validation_screen --paired evals/selection/pool-orders.json`. No change to desktop or CLI ranking.
