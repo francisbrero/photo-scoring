@@ -42,3 +42,34 @@ Collection stopped at the laptop's memory limit. The current [fixed-input policy
 * Use the 126 changes above. Each feature group gets one weighted least squares step on the residuals of the five saved predictions with penalty 1.5 and 13 conjugate gradient steps. Standardize within each trip before and after averaging the relevant channels. Use the [alternative opening](ALTERNATIVES.md) for the short test and the unchanged first fifteen for the 30-photo test. Keep the two decisions separate.
 * Also test whether these representations could find choices far from the cutoff if used alone. For each of the 21 groups take one step starting from a constant probability of 0.1 for each photo, using the existing fractional ten-choice targets, the same penalty and iteration count. Rank by this signal alone, with no control prefix or similarity costs. The main diagnostic uses all four focus layers. This is a diagnostic only, never a release candidate.
 * Check the identities, original records and compression for every available trip. Freeze the resulting orders before looking up any matches. Report coverage of the [181 choices](CROSS-VIEW.md) missed by all 680 earlier comparisons separately from net gains. Apply the criteria already defined for the two release decisions. Keep all new calculations separate from the locked inputs.
+
+## Result on existing data
+
+**Retain the current ranking.** The proposed 30-photo change lost two choices for every one it recovered. The strongest of the 126 changes at 30 was six behind the control. At five the strongest change recovered 675, short of the screening threshold of 686 and the [later five-photo release](RANK-FUSION.md) at 689. No candidate passed. All calculations reused the original picks and numerical measurements.
+
+| Development comparison | Five of 1,420 | Ten of 2,840 | Found in 30 of 2,840 | Edits at nine of 284 | Both edits of 142 |
+|---|---:|---:|---:|---:|---:|
+| Scene coverage | 657 | 1,419 | 2,410 | 155 | 53 |
+| Focus, proposed opening | 663 | 1,431 | 2,410 | 155 | 53 |
+| Focus, proposed coverage | 657 | 1,419 | 2,398 | 148 | 48 |
+| Focus alone, diagnostic | 430 | 982 | 1,907 | 26 | 8 |
+| Highest at five, difference in block 20 | 675 | 1,430 | 2,410 | 155 | 53 |
+| Highest at 30, picture in block 28 | 657 | 1,419 | 2,404 | 149 | 49 |
+| Highest alone at 30, end in block 12 | 470 | 1,014 | 1,992 | 39 | 8 |
+
+The main opening swapped 151 slots at five, gaining 86 and losing 80 choices. Its two editor totals were 335 and 328. The main coverage comparison swapped 136 slots at 30, gaining 12 and losing 24 choices. The two totals were 1,210 and 1,188. Across all 126 coverage trials just three of the 181 previously unrecovered choices appeared even once. A different, unconstrained ranking from the focus signal alone recovered 46 of those choices, but lost 628 of the original matches.
+
+| Additional training trips | Five on 206 available | Ten on 206 | In 30 on 206 | In 30 on 82 missing | In 30 on all 288 |
+|---|---:|---:|---:|---:|---:|
+| Scene coverage | 902 | 2,027 | 3,501 | 1,378 | 4,879 |
+| Proposed opening | 945 | 2,122 | 3,501 | 1,378 | 4,879 |
+| Proposed coverage | 902 | 2,027 | 3,497 | 1,378 | 4,875 |
+| Focus alone | 627 | 1,494 | 2,876 | 1,378 | 4,254 |
+
+In a follow-up check, 97 photos outside the previous union appeared in at least 19 of the 21 direct shortlists. They accounted for eight choices, including one photo selected by both editors. The last five slots of the control contained 159 choices in 710 photos. This compares aggregate rates. A paired swap would depend on which trips contain those frames. The 21 predictions share a model and training data, so agreement need not be independent.
+
+### Checks and limits
+
+* Verified 34,800 distinct identities, the original inputs and the stored compression checks. Minimum cosine after compression was 0.999866. The two earlier numerical implementations differed on 199 of 27,840 letter decisions. The weakest attention correlation was 0.998045, and the median per-trip median logit difference was 0.03021. The original measurements remain in place.
+* The five fits used 268, 272, 279, 285 and 284 training trips. A separate calculation reproduced all 4,384,800 held-out numbers to within 0.000003 and verified the training masks and the final equation residuals. The fixed 13 steps are approximate. The median relative residual across 630 systems was 2.84% and the largest was 40.47%. These findings apply to that fixed procedure.
+* A second implementation checked all 11,739,000 positions from 126 openings, 126 coverage changes and 21 standalone diagnostics. It checked the original order for every missing trip and all three sets of counts. The local input manifest SHA-256 is `20f53a967e43e7b70768a2d42e3a7b1f1da7a5dd9bfc644d66d03079060ddff1`. The order manifest SHA-256 before counting is `eb54e1a5b08033363eb732668aed75b853653ab8913e6e5e0f36c64ea6e98141`.
