@@ -46,3 +46,23 @@ The original photo ranked first in **48 of 48** at both sizes, with and without 
 The local reference calculation used the installed Transformers model in float32. The 96 generated sequences exactly matched the most likely tokens on a second pass that supplied the preceding text. The maximum absolute logit difference was under 0.000039. All 384 combinations of four images and four captions, over 12 groups and two resolutions, reproduced the original probabilities on the diagonal. The first six images at the smaller size also have a full 6-by-6 comparison. An independently implemented MLX CPU pass reproduced those six captions exactly, with a maximum absolute difference in conditional log probability of 0.000047. Every image input came from a verified file. The two most similar scenes in this exercise may be easy compared with five close neighbors selected from a hundred photos.
 
 These comparisons stayed local. The original, full-size reference check on the first image used 1,331 MiB of resident memory and stopped at the memory check. Running the image and text components in separate passes reproduced the first result exactly and kept the later measurements below 965 MiB. Neither a source match nor a single text score earns any credit toward the selection goal.
+
+## Distinguishing a repeated moment
+
+**Pictures were more useful than captions here.** Within 38 development trips we could compare a pair both editors called a repeat with a pair from the same trip that at least one editor considered distinct. There were 106 such comparisons. Plain image similarity ranked the repeated pair higher in **93**, caption transfer in **82**. In 77 comparisons both got it right, in 16 only image similarity did, in five only caption transfer did and in eight neither did. No ties. Several comparisons can involve the same photograph.
+
+Of the [previously judged pairs](STORIES.md), a pair is eligible when either picture is among the five nearest neighbors of the other. The 288 training trips contribute 4,058 eligible pairs out of 5,760. Both reviewers called 3,526 repeats. The 142 development trips contribute 246 pairs out of 3,788, with 98 called repeats by both. Sampling differed. The training exercise deliberately sought out close alternatives. The development pairs came from five-photo edits.
+
+| Score | Training area | Within trips | Development area | Within trips | Development, first editor | Development, second editor |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Six image similarities | .932 | .924 | .870 | .877 | .850 | .891 |
+| Caption transfer | .844 | .825 | .809 | .774 | .803 | .805 |
+| Without the stop token | .844 | .826 | .810 | .764 | .803 | .806 |
+
+Area reports how often a repeat outranks a non-repeat, with half credit for ties and a chance level of .5. The last two columns use each editor's own binary label across development trips. Excluding the stop token changed one within-trip comparison on development. The [saved pair ranks](caption-pairs.json) preserve ties and include no images or text. We verified all counts against a second implementation using average ranks. This comparison alone says nothing about recovering an editor's exact picks.
+
+The offline model processed all 43,000 photos. Of 552,704 predicted tokens, none changed when scored with the same preceding text in the second pass. Twelve captions reached the length limit without ending. None were empty. We verified 355,204 directed combinations of photos and captions including the originals, using both directions for every eligible pair. On a hundred photos processed separately on CPU and GPU all captions agreed. The maximum difference in individual token log probabilities was under 0.000062. For the mean negative log probabilities of the 822 combinations it was under 0.000024.
+
+```sh
+uv run --offline --frozen python -m evals.selection.caption_pairs
+```
