@@ -34,3 +34,52 @@ Each group of 16 neighboring cells in memory represents one photograph. Use an e
 Concatenate the 16 projected values, their squares, their differences from the corresponding neighbor values, their products with those neighbor values, the largest matching cosine, row and column coordinates and their absolute values. Coordinates run from −1 to 1 in steps of 2/3. Use zeros for absent comparisons. Only the matched version uses the cosine.
 
 Map those 69 inputs to 24 hidden values with bias and the same approximate GELU as in the main network. Four linear readouts of those hidden values supply the attention logits over 16 cells, with equal weights for the mean control. For each head average both the 16 projections and the 24 hidden values. Flatten the result and subtract its mean over the 100 photos. Map the 160 values to 35 initial fields with a single matrix, starting at zero. Add them before the usual nonlinearities and album attention. Use independent normal weights with standard deviations 1/√69 and 1/√24 for the two hidden and attention maps. All additional biases start at zero. Keep the existing optimization settings throughout.
+
+## Results · 21 December 2026
+
+**Learning to match details did not recover more keeper choices.** In 30 slots, the primary rule gained 23 choices and displaced 35. The two strongest mixtures each recovered 2,403, seven fewer than the release. All eight scored below the current method on both original edits. No new method reached the [development thresholds](ALTERNATIVES.md#how-to-check-a-candidate). No test trips were opened.
+
+### Exact frames recovered in 30 slots
+
+The main comparison has 2,840 choices across 284 edits, grouped in 142 trips. “Twice” counts trips reaching nine on both edits. The last three columns use the 288 additional training trips with each trip’s fold excluded, giving 5,760 choices across 576 edits. Gains and losses compare the 142 trips to the existing networks. “+ existing” means averaging equally with those networks.
+
+| Method | Hits | First + repeat | Gained / lost | Edits at nine | Twice | Other hits | Other edits at nine | Other twice |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Existing networks | 2410 | 1216 + 1194 | 0 / 0 | 155 | 53 | 4879 | 313 | 107 |
+| Mean | 2395 | 1207 + 1188 | 19 / 34 | 143 | 48 | 4865 | 311 | 110 |
+| Mean + existing | 2401 | 1210 + 1191 | 12 / 21 | 148 | 51 | 4875 | 314 | 110 |
+| Focus | 2398 | 1208 + 1190 | 20 / 32 | 146 | 50 | 4870 | 312 | 111 |
+| Focus + existing | 2403 | 1211 + 1192 | 12 / 19 | 151 | 52 | 4872 | 312 | 109 |
+| Neighbors | 2398 | 1210 + 1188 | 18 / 30 | 144 | 47 | 4877 | 313 | 113 |
+| Neighbors + existing | 2403 | 1212 + 1191 | 7 / 14 | 152 | 51 | 4878 | 313 | 110 |
+| Matched | 2398 | 1208 + 1190 | 23 / 35 | 145 | 50 | 4875 | 307 | 108 |
+| Matched + existing | 2398 | 1207 + 1191 | 9 / 21 | 148 | 50 | 4878 | 311 | 108 |
+
+No version retrieved any of the [206 recurring misses](PERSISTENT-MISSES.md). Log loss for membership in the first ten rose on both sets of trips. On the main trips the existing networks scored 0.23958, compared with 0.23990 for mean, 0.24012 for focus, 0.24041 for neighbors and 0.24030 for matched regions.
+
+### Opening within the existing 30
+
+The first row uses the current networks in the [alternative opening](ALTERNATIVES.md), including the [joint five-photo search](FIVE.md). The actual released ordering scored 657 of 1,420 at five and 1,419 of 2,840 at ten, with 21 close pairs. Each column headed “Five / ten” reports the two budgets separately. Numbers separated by + give the two editors at five. The last column gives the two searches at five on the other 288 trips. No new close pair was introduced. None of the 519 earlier persistent misses at five was recovered.
+
+| Method | Five / ten | Editors | Pairs | Joint five / ten | Joint editors | Joint pairs | Other at five, sequential / joint |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Existing networks | 678/1431 | 342+336 | 15 | 684/1433 | 343+341 | 16 | 1309 / 1300 |
+| Mean | 667/1430 | 339+328 | 16 | 666/1430 | 337+329 | 15 | 1303 / 1302 |
+| Mean + existing | 673/1430 | 341+332 | 16 | 672/1432 | 339+333 | 15 | 1308 / 1305 |
+| Focus | 668/1430 | 339+329 | 16 | 668/1432 | 338+330 | 14 | 1305 / 1302 |
+| Focus + existing | 670/1431 | 339+331 | 16 | 672/1432 | 339+333 | 15 | 1309 / 1306 |
+| Neighbors | 672/1431 | 343+329 | 17 | 669/1432 | 340+329 | 16 | 1295 / 1295 |
+| Neighbors + existing | 675/1431 | 343+332 | 16 | 677/1432 | 343+334 | 16 | 1304 / 1304 |
+| Matched | 670/1427 | 341+329 | 16 | 668/1428 | 337+331 | 14 | 1305 / 1303 |
+| Matched + existing | 673/1429 | 341+332 | 16 | 673/1430 | 338+335 | 14 | 1312 / 1310 |
+
+### Verification
+
+All 43,000 image identities matched. Against the stored whole-image summaries, minimum cosine similarity was 0.99943 across the three outputs. Comparing the batched encoder to the independent CPU pass on twelve training examples gave a minimum of 0.99930 for individual cells. Across the 430 trips the minimum cosine before versus after compression was 0.99990 or higher. These checks cover computation of the visual measurements and carry no credit for recall.
+
+We checked 256 derivatives, reproduced a baseline training run, and used a separate NumPy calculation for all 60 new fits and 15 existing fits. The maximum absolute difference in any prediction was 0.000021. Both comparisons below verify [the opening](regions-orders.json) and [the joint search](regions-sets-orders.json) against the original choices without models or photos. The 30-photo changes in both files are identical.
+
+```sh
+uv run --offline --frozen python -m evals.selection.validation_screen --paired evals/selection/regions-orders.json
+uv run --offline --frozen python -m evals.selection.validation_screen --paired evals/selection/regions-sets-orders.json
+```
