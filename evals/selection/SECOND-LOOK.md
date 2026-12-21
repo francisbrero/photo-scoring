@@ -24,3 +24,28 @@ Freeze both sets of answers and check numbering before decoding them. A judgment
 4. Require the average of the two new editors to find at least ten percentage points more of the eligible choices than that control. Require both steps one and four to collect the other 240 trips. Report separately the results on the pilot and on later groups, including photos with zero, one and two votes from the first two editors at thirty. No selection from the third or fourth editor is shown to any new reviewer.
 
 This measures whether independent judgments about the remaining photographs contain information beyond agreement on earlier alternatives. Even a very high rate on the reduced sets cannot establish that the app can reach 90% on a new trip. Fix any comparison of trained models before fitting. Keep the original [development decisions](ALTERNATIVES.md#how-to-check-a-candidate) and a separate trial before changing the app.
+
+## Pilot result
+
+**Stop at 48 trips.** The new editors agreed on 288 of 480 choices (60%), enough for the first requirement. They recovered 126 and 122 of 201 eligible choices. The average was 61.69%, compared with 62.46% for the control. The difference of −0.77 percentage points fell short of the required +10. An interval from 20,000 paired trip resamples was −7.83 to +6.61 points, using NumPy’s default generator with seed 20261221. This interval measures variation across these trips.
+
+Of the third and fourth editors’ 960 choices, only 201 were among the 50 candidates per album. Each of the two new editors had 480 slots. The control had the same total, ten per trip. Its expected count can be fractional where photographs tied for a last place.
+
+| Earlier selections in 30 | Eligible choices | First new edit | Second new edit | Control |
+| --- | ---: | ---: | ---: | ---: |
+| Neither | 7 | 1 | 1 | 0 |
+| One | 64 | 32 | 29 | 3.78 |
+| Both | 130 | 93 | 92 | 121.77 |
+| Total | 201 | 126 | 122 | 125.55 |
+
+The new judgments recovered many more of the frames with one earlier vote. They also displaced almost as many that both earlier editors included. Compared with the control, the mean count improved on 24 trips, tied on two and fell on 22. At five the two new editors shared 134 of 240 choices. Neither the new choices nor the control are available on a new trip without asking someone to inspect the photos. Neither changes the app’s measured recall.
+
+### Verification
+
+Two fresh assistant contexts saw 48 pages each. The two versions covered the same 2,400 photographs. We checked every sheet digest, presentation order, excluded photo and display number, then froze both answers before measuring agreement. Independently deriving the counterfactual credit for a tied photograph by counting occupied ranks reproduced each trip’s result.
+
+Replay the [original pages’ answer numbers](second-look-edits.json) against the full-length training edits. Rows belong to editors in page order, with five strongest then five more. The [replay](second_look.py) reconstructs the different order for each editor. The stop rule leaves the other 240 trips unreviewed for this study.
+
+```sh
+uv run --offline --frozen python -m evals.selection.second_look
+```

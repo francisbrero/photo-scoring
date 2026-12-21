@@ -78,3 +78,14 @@ def test_inclusive_pilot_requirements_against_two_separate_edits():
         )["difference"]
         is None
     )
+
+
+def test_pilot_counts_the_original_eligible_choices_and_stops():
+    report = reduced.replay()
+    assert set(report) == {"pilot"}
+    pilot = report["pilot"]
+    assert pilot["shared"] == [134, 288]
+    assert pilot["eligible"] == [7, 64, 130]
+    assert pilot["found"] == [[1, 32, 93], [1, 29, 92]]
+    assert sum(pilot["control"]) == pytest.approx(125.54715155845187)
+    assert not pilot["continue"]
