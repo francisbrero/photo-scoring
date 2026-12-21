@@ -80,3 +80,20 @@ def test_fixed_location_pilot():
     assert total["eligible"] and total["kappa"] == pytest.approx(0.680202248)
     assert total["local_expected"] == pytest.approx(0.147894228)
     assert sum(v["photos"] for v in report["by_reason"].values()) == 576
+
+
+def test_location_ballots_still_match_the_frozen_training_sample():
+    report = loc.replay()
+    more = report["remaining"]["total"]
+    total = report["all"]["total"]
+    assert (more["photos"], more["exact"], more["local"], more["local_exact"]) == (
+        6336,
+        4497,
+        5913,
+        4315,
+    )
+    assert more["off_center"] == 2496
+    assert not more["eligible"]
+    assert (total["photos"], total["local"], total["local_exact"]) == (6912, 6455, 4713)
+    assert total["kappa"] == pytest.approx(0.659601697)
+    assert sum(v["photos"] for v in report["all"]["by_reason"].values()) == 6912

@@ -154,6 +154,7 @@ def measure(reviews: dict) -> dict:
 
 
 PILOT_SHA256 = "3e9a0c9a7ff11da59dd67113d1c43a49ec9f65958ee372fd0476ffa710d9cd37"
+REVIEWS_SHA256 = "7933c6c8b231b87426a63e33809dee6110361067b5d9e1b0ca81f75acded1e04"
 
 
 def replay() -> dict:
@@ -164,6 +165,9 @@ def replay() -> dict:
     raw = json.dumps(pilot, sort_keys=True, allow_nan=False).encode("ascii")
     if hashlib.sha256(raw).hexdigest() != PILOT_SHA256:
         raise ValueError("The frozen location pilot changed.")
+    raw = json.dumps(reviews, sort_keys=True, allow_nan=False).encode("ascii")
+    if hashlib.sha256(raw).hexdigest() != REVIEWS_SHA256:
+        raise ValueError("The full location review changed.")
     return measure(reviews)
 
 

@@ -68,3 +68,37 @@ Compare the prior, the predicted distribution and the predicted distribution wit
 Center each summary within its trip and scale it to unit root mean square length. Use the [same residual fit and checks](CHANGED-AREAS.md#decisions-and-checks) on each summary and a fifth equal-weight concatenation. Fit only on trips outside `g`, with the nested predictions above. Independently recompute point weights, area matches and final decisions. The primary proposal is the fourth summary with unsharpened predictions at weight 0.06, using short at five and tall at 30. Compare all three existing target combinations at both 0.06 and 0.16 with sequential and joint opening selection.
 
 Keep the [eligibility criteria](ALTERNATIVES.md#how-to-check-a-candidate), two original development edits and close-pair checks unchanged. Compare each variant with its corresponding prior control. Report recovered and displaced choices and the training-trip check with held regions. This experiment uses no additional models or labels in the app.
+
+## Additional reviews
+
+All 14 reviewers completed their assignments. We reconstructed both display orders and verified all 864 sheet hashes and mappings back to the original images. A second calculation using a 17-by-17 table of joint counts verified the totals including the pilot. The SHA-256 of the full answers in the same format as the pilot is `7933c6c8b231b87426a63e33809dee6110361067b5d9e1b0ca81f75acded1e04`.
+
+| Sample | Exact including XX | Kappa | Same point / jointly local | Same point | Expected | Outside center |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Pilot | 417/576 | 0.680 | 398/542 | 73.43% | 14.79% | 289/1084 (26.66%) |
+| Remaining | 4497/6336 | 0.658 | 4315/5913 | 72.97% | 16.56% | 2496/11826 (21.11%) |
+| Combined | 4914/6912 | 0.660 | 4713/6455 | 73.01% | 16.39% | 2785/12910 (21.57%) |
+
+The added trips did not pass the reliability check. On those photos, both editors localized a detail 93.32% of the time. For 5,694 of the 5,913 pairs of locations they were at most one square apart on both axes. Both chose the whole photo on 182 frames.
+
+| Earlier reason, all trips | Matched including XX | Local points match | Kappa, all |
+| --- | ---: | ---: | ---: |
+| Action or expression | 942/1258 | 942/1256 | 0.691 |
+| Subject | 975/1367 | 958/1317 | 0.647 |
+| Design | 620/906 | 562/781 | 0.639 |
+| Mood or light | 687/953 | 621/828 | 0.679 |
+| Place | 889/1330 | 853/1238 | 0.615 |
+| Different reasons | 801/1098 | 777/1035 | 0.682 |
+
+### Why stop here?
+
+The extra trips cleared every requirement except the minimum 25% of points outside the central four squares. **2,496 of 11,826** were outside. Of 4,315 exact local matches, 3,496 were in the center. This could reflect where photographers place their subjects, a preference among the reviewers or both. It does not show that points elsewhere are unreliable. When both pointed outside, they picked the same square on 819 of 977 photos.
+
+| Votes on the additional trips when both gave points | A | B | C | D |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 52 | 373 | 379 | 59 |
+| 2 | 275 | 2,813 | 2,657 | 339 |
+| 3 | 242 | 2,065 | 1,795 | 292 |
+| 4 | 25 | 203 | 200 | 57 |
+
+The check stops **before training a point predictor**. We tested the [planned calculations](https://github.com/francisbrero/photo-scoring/blob/42c6c3174ae9335124be0be8cdb7a98358e31fd3/evals/selection/location_model.py) with synthetic targets and verified region matching on three training trips. No location vote was used for fitting or ranking. This study provides no new recall estimate.
