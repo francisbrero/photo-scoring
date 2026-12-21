@@ -26,3 +26,9 @@ Report both fixed-budget decisions, reference counts, passes, changes and [recur
 Using Transformers on CPU, collect separate causal traces for the same first ten training photos, in both directions and with both questions. All the previous attention and answer measurements reproduced exactly. The lower-memory implementation on CPU also reproduced its own earlier measurements exactly. A test with random queries, keys and values agreed with a direct calculation to within 0.000002. Across the four summaries and four blocks, the minimum cosine against the separate runs on the real photos was 0.9926. The lowest median was 0.9996. These are numerical checks, independent of votes.
 
 A synthetic input test exercised all 21 combinations. The largest discrepancy in the score calculation against a separate implementation was below 0.00001.
+
+### Numerical correction before the larger comparison
+
+The original half-precision GPU implementation preserved the earlier answer and attention measurements exactly, but the added **difference** had a worst cosine of 0.92948 against a separate float32 calculation in the last block. Its median in that block was 0.99957. The worst case missed the 0.94 check, so do not use that path for the detail experiment. Retain the original path for the [original measurements](EVIDENCE.md) and check it separately. Keep every forecast independent.
+
+For the four summaries only, repeat the same model on the same recorded inputs, using float32 for floating-point arithmetic throughout. Keep the four-bit weight codes and their specified scales. Require minimum cosine above 0.999 and median above 0.9999 for each kind against the independent causal passes. Check the original two-question pilot remains unchanged. Record the difference between the two calculations in the letter choice and attention measurements for all 430 trips. Do not mix the recomputed letter choices into the opponent comparison.
