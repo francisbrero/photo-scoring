@@ -44,3 +44,14 @@ Recompute the page, row, edge and corner comparisons and both models without pho
 ```sh
 uv run --offline --frozen python -m evals.selection.display
 ```
+
+## Follow-up before training · Account for placement in the training loss
+
+Keep the original [album training](TRAIN-COVERAGE.md#what-is-learned) and answer keys. Compare the original network with four variants. Use the same three seeds, 22 passes, feature masks, optimizer and first-stage inputs. All five outer folds, the Amsterdam exclusion and the [decision criteria](ALTERNATIVES.md#how-to-check-a-candidate) remain fixed. Train only on the original 430 albums outside the held fold. No new test or personal photographs. The 224 trips above do not enter any fit.
+
+1. For each outer fold and each ballot length, fit the additive page, row and column model using the four edits on eligible trips among the 288. Exclude **all** votes from held folds. Add the learned position effect to the predicted log odds only during training. Average the binary logistic losses for the original presentations of each photo. Give the extra [single-sheet vote](LEARNING.md) zero offset. Its weight is unchanged.
+2. Repeat with half of those offsets.
+3. Try the individual cell model at full strength.
+4. Use the first method's learned effects assigned to the **unrelated** control positions. This holds the magnitude of the corrections fixed and breaks the link with what was shown.
+
+The predicted log odds at selection time never use any layout, numbers, file order or editor identity. Check the original fit with zero offsets and compare derivatives to computing a separate logistic loss per vote. Measure the alternative five-photo opening both sequentially and [as a set](FIVE.md). For coverage keep the first fifteen slots. Test full and half weight on the new networks with the two current linear predictors. Compare the original two reference edits, gains, losses and the [206 recurring misses](PERSISTENT-MISSES.md) without ever identifying these cases to the model.
