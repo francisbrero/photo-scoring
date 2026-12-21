@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FolderReview } from './FolderReview';
-import { EditorAgreement } from './EditorAgreement';
+import { EditorAgreement, TravelAgreement } from './EditorAgreement';
 import { CompareEdits } from './CompareEdits';
 import { libraryModels, libraryOverlap } from '../../libraryScores';
 import { keeperVerdict, percent, previewState } from './target';
@@ -122,12 +122,16 @@ export function Shortlist({
     .filter((p) => !seen.has(p.image_id))
     .slice(0, reviewCount < budget ? Math.min(step, budget - reviewCount) : step);
   const after = reviewCount + next.length;
+  const unanimous = missed.filter((photo) => report?.other_edits?.unanimous_ids.includes(photo.image_id));
+  const additional = unanimous.filter((photo) => !seen.has(photo.image_id)).length;
   const extra =
     expanded === 'missed'
       ? missed
-      : expanded === 'skipped'
-        ? skipped
-        : (alternatives[expanded] ?? []);
+      : expanded === 'unanimous'
+        ? unanimous
+        : expanded === 'skipped'
+          ? skipped
+          : (alternatives[expanded] ?? []);
   const winner = results.selected_photos.find((p) => p.image_id === expanded);
   const comparison = winner ? [winner, ...extra] : extra;
   const previews = previewState(results.final_selected, allLoaded, previewError);
@@ -517,6 +521,28 @@ export function Shortlist({
               inspect={setDetail}
             />
           </div>
+          {report.other_edits && (
+            <div className="flex items-center flex-wrap gap-x-5">
+              <TravelAgreement reports={[report]} />
+              {unanimous.length > 0 && (
+                <button
+                  type="button"
+                  className="text-sm text-violet-300 hover:underline mt-2"
+                  disabled={counting}
+                  aria-expanded={expanded === 'unanimous'}
+                  onClick={() => reveal('unanimous', unanimous)}
+                >
+                  {expanded === 'unanimous' ? 'Hide' : 'Show'} {unanimous.length} missed unanimous{' '}
+                  {unanimous.length === 1 ? 'pick' : 'picks'}
+                  {additional > 0 && (
+                    <> · +{additional} {additional === 1 ? 'review' : 'reviews'}
+                      {reviewCount + additional > budget && ' (over budget)'}
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+          )}
           {report.grouping && (
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-300">
               <span>
@@ -589,7 +615,9 @@ export function Shortlist({
                 ? 'Compare similar frames'
                 : expanded === 'skipped'
                   ? 'Skipped photos'
-                  : 'Missed keepers'}
+                  : expanded === 'unanimous'
+                    ? 'Missed unanimous picks'
+                    : 'Missed keepers'}
             </h3>
             <button className="control" onClick={() => setExpanded('')}>
               Close comparison
@@ -600,7 +628,7 @@ export function Shortlist({
               These photos could not be scored. Check the originals before deciding what to keep.
             </p>
           )}
-          {expanded === 'missed' && (
+          {(expanded === 'missed' || expanded === 'unanimous') && (
             <p className="mb-3 text-xs text-gray-300">
               {results.final_selected
                 ? `The shortlist ended at rank ${results.final_selected}. Closest misses appear first, followed by any unscored photos.`

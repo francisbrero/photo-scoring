@@ -27,6 +27,8 @@ import {
 } from '../../services/sidecar';
 
 type LocalMode = 'quick' | 'local';
+type TravelSource = Pick<TravelTest, 'trips' | 'layout_id' | 'other_edits_id'>;
+
 type Comparison =
   | { kind: 'blind'; count: number; collectionId: string }
   | {
@@ -34,7 +36,7 @@ type Comparison =
       count: number;
       path: string;
       folderId: string;
-      travel?: { trips: number; layoutId: string };
+      travel?: TravelSource;
     };
 interface TriageViewProps {
   resumed: ResumedTriage | null;
@@ -116,6 +118,13 @@ export function TriageView({
         path: previous.keeper_folder,
         folderId: previous.keeper_folder_id,
         count: resumed.job.keeper_count,
+        travel: previous.other_edits_id && previous.layout_id
+          ? {
+              trips: resumed.job.keeper_count / 10,
+              layout_id: previous.layout_id,
+              other_edits_id: previous.other_edits_id,
+            }
+          : undefined,
       };
     }
     if (previous?.check_blind && resumed) {
@@ -188,7 +197,7 @@ export function TriageView({
   );
   const validTarget = targetSize(target, count) > 0;
   const keep = split ? layout.slots : targetSize(target, count);
-  const changedTrips = !!travelTest && !!layout.id && layout.id !== travelTest.layoutId;
+  const changedTrips = !!travelTest && !!layout.id && layout.id !== travelTest.layout_id;
   const ready = validTarget && (!split || !!layout.id) && !changedTrips && (keep > 0 || !!comparison);
   const warning = split
     ? layout.folders.some(({ total, slots }) => slots * 10 > total * 3) &&
@@ -326,14 +335,14 @@ export function TriageView({
     applyMatch(await checkKeeperFolder(directory, folder));
   }
 
-  function applyMatch(matched: MatchedFolder, travel?: { trips: number; layoutId: string }) {
+  function applyMatch(matched: MatchedFolder | TravelTest) {
     setCount(matched.total_input);
     setComparison({
       kind: 'folder',
       path: matched.keeper_folder,
       count: matched.keeper_count,
       folderId: matched.keeper_folder_id,
-      travel,
+      travel: 'trips' in matched ? matched : undefined,
     });
   }
 
@@ -341,7 +350,7 @@ export function TriageView({
     layout.refresh();
     setDirectory(test.directory);
     setTesting(true);
-    applyMatch(test, { trips: test.trips, layoutId: test.layout_id });
+    applyMatch(test);
     setTarget('30%');
     setPerFolder(true);
     setGroupSimilar(false);
@@ -379,6 +388,7 @@ export function TriageView({
         keeper_folder: onDevice && comparison?.kind === 'folder' ? comparison.path : undefined,
         keeper_folder_id:
           onDevice && comparison?.kind === 'folder' ? comparison.folderId : undefined,
+        other_edits_id: split ? travelTest?.other_edits_id : undefined,
       };
       await startJob(config);
       onStarted(config);
@@ -672,7 +682,9 @@ export function TriageView({
                       <span className="mr-auto text-violet-200 truncate">
                         {comparison.kind === 'blind'
                           ? `Testing against ${comparison.count} sealed ${comparison.count === 1 ? 'keeper' : 'keepers'}`
-                          : `Testing against ${comparison.path.split(/[\\/]/).pop()}`}
+                          : travelTest?.other_edits_id
+                            ? 'All three AI edits · First edit sets the target'
+                            : `Testing against ${comparison.path.split(/[\\/]/).pop()}`}
                       </span>
                       {comparison.kind === 'folder' && (
                         <>

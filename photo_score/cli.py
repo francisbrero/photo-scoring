@@ -686,7 +686,7 @@ def triage(
         str | None,
         typer.Option(
             "--travel-edit",
-            help="Open a travel test batch from --input. Choose primary, same or shuffled. Sets --per-folder.",
+            help="Use primary, same, shuffled or all from a travel test batch. All compares three edits with primary as the target. Sets --per-folder.",
         ),
     ] = None,
     check_blind: Annotated[
@@ -924,6 +924,7 @@ def triage(
             )
     reports = []
     reference = None
+    other_edits = None
     primary = None
     cache = Cache()
     try:
@@ -954,6 +955,8 @@ def triage(
             if travel_edit is not None:
                 travel.validate_trips(images, reference or [], strongest=strongest)
                 typer.echo(f"Travel test against {keepers.name}")
+                if travel_edit == "all":
+                    other_edits = travel.OtherEdits.load(input_dir, keepers, images)
 
             def progress(i: int, n: int) -> None:
                 if backend in QWEN_VISION_MODES:
@@ -1031,7 +1034,12 @@ def triage(
             if reference is not None:
                 keys = set(reference)
                 reports = [
-                    (row.scope, row.evaluate(keys, strongest=strongest))
+                    (
+                        row.scope,
+                        row.evaluate(
+                            keys, strongest=strongest, other_edits=other_edits
+                        ),
+                    )
                     for row in shortlists
                 ]
             elif per_folder:
@@ -1176,6 +1184,9 @@ def _print_equal_edits(
     keepers = set(report.keeper_ranks)
     opening = keepers.intersection(strongest or ())
     by_id = {photo.image_id: photo.relative_path for photo in images}
+    if report.other_edits:
+        for key in report.other_edits.unanimous_ids:
+            by_id[key] += " · All three AI edits"
     for edit in [opening, keepers] if opening and opening != keepers else [keepers]:
         size = len(edit)
         if size > len(ranked):
@@ -1224,10 +1235,12 @@ def _print_keeper_report(
             f"Equal-size overlap: {report.same_size_hits}/{report.keeper_count} "
             f"in the top {report.keeper_count}."
         )
-    if report.strongest:
-        from photo_score.triage.summary import opening_matches
+    from photo_score.triage.summary import edit_matches, opening_matches
 
+    if report.strongest:
         typer.echo(opening_matches([report]))
+    if edits := edit_matches([report]):
+        typer.echo(edits)
     verdict = "met" if report.passed else "missed"
     if issue:
         verdict = "exploratory"

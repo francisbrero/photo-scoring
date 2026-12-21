@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from 'react';
 import type { TriageResults } from '../../services/sidecar';
-import { EditorAgreement } from './EditorAgreement';
+import { EditorAgreement, TravelAgreement } from './EditorAgreement';
 import { folderLabel, keeperVerdict, percent, previewState } from './target';
 
 interface Props {
@@ -41,6 +41,15 @@ export function FolderReview({ results, current, open, seen, loaded, failed, act
     report && report.hits < report.needed_hits ? [i] : [],
   );
   const next = gaps.find((i) => i > current) ?? gaps[0];
+  const sharedMisses = rows.flatMap(({ report }, i) => {
+    const edits = report?.other_edits;
+    return edits && edits.unanimous_hits < edits.unanimous_ids.length ? [i] : [];
+  });
+  const nextShared = sharedMisses.find((i) => i > current) ?? sharedMisses[0];
+  function jump(index: number) {
+    open(index);
+    list.current?.children[index]?.scrollIntoView({ block: 'nearest' });
+  }
   return (
     <section aria-label="Folder results" className="mb-5">
       <div className="flex items-center justify-between gap-3 mb-2">
@@ -63,24 +72,33 @@ export function FolderReview({ results, current, open, seen, loaded, failed, act
               {' · '}Previews loaded in {ready} of {rows.length} folders
             </p>
             <EditorAgreement reports={rows.map(({ report }) => report)} />
+            <TravelAgreement reports={rows.map(({ report }) => report)} />
           </div>
-          {next != null && next !== current && (
-            <button
-              type="button"
-              className="text-violet-300 hover:underline"
-              onClick={() => {
-                open(next);
-                list.current?.children[next]?.scrollIntoView({ block: 'nearest' });
-              }}
-            >
-              Next folder below 90%
-            </button>
-          )}
+          <div className="flex flex-wrap items-start gap-x-5 gap-y-2">
+            {next != null && next !== current && (
+              <button
+                type="button"
+                className="text-violet-300 hover:underline"
+                onClick={() => jump(next)}
+              >
+                Next folder below 90%
+              </button>
+            )}
+            {nextShared != null && nextShared !== current && (
+              <button
+                type="button"
+                className="text-violet-300 hover:underline"
+                onClick={() => jump(nextShared)}
+              >
+                Next trip with a missed unanimous pick
+              </button>
+            )}
+          </div>
         </div>
       )}
       <div
         ref={list}
-        className="max-h-48 overflow-y-auto rounded-lg border border-gray-700 divide-y divide-gray-700 bg-gray-900"
+        className={`${first?.other_edits ? 'max-h-36 [@media(max-height:700px)]:max-h-28' : 'max-h-48'} overflow-y-auto rounded-lg border border-gray-700 divide-y divide-gray-700 bg-gray-900`}
       >
         {rows.map(({ name, total, report, spent, over, previews }, index) => {
           const status = report
@@ -103,7 +121,12 @@ export function FolderReview({ results, current, open, seen, loaded, failed, act
               onClick={() => open(index)}
               className={`grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 px-3 py-2 text-left text-xs hover:bg-gray-700 ${current === index ? 'bg-violet-400/15 text-violet-200' : 'text-gray-300'}`}
             >
-              <span className="break-all font-medium text-sm">{folderLabel(name)}</span>
+              <span className="break-all font-medium text-sm">
+                {folderLabel(name)}
+                {sharedMisses.includes(index) && (
+                  <span className="ml-3 text-xs text-amber-200">Missed a unanimous pick</span>
+                )}
+              </span>
               <span className="tabular-nums text-right">
                 {report && (
                   <span className="block">

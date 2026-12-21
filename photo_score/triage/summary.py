@@ -37,6 +37,24 @@ def opening_matches(reports: list[KeeperReport]) -> str | None:
     return " ".join(rows)
 
 
+def edit_matches(reports: list[KeeperReport]) -> str | None:
+    """Keep the original denominator and the much smaller shared set distinct."""
+    edits = [r.other_edits for r in reports if r.other_edits is not None]
+    if not edits or len(edits) != len(reports):
+        return None
+    size = sum(r.keeper_count for r in reports)
+    shared = sum(len(e.unanimous_ids) for e in edits)
+    found = sum(e.unanimous_hits for e in edits)
+    common = (
+        f"Unanimous picks found {found}/{shared}." if shared else "No unanimous picks."
+    )
+    return (
+        f"AI edits on the initial shortlist  First (target) {sum(r.hits for r in reports)}/{size}. "
+        f"Second {sum(e.second_hits for e in edits)}/{size}. "
+        f"Shuffled {sum(e.shuffled_hits for e in edits)}/{size}. {common}"
+    )
+
+
 def folder_matches(reports: list[KeeperReport]) -> str | None:
     """Compare like-sized tests without pooling away an unmeasured folder."""
     sizes = {(r.total_input, r.keeper_count) for r in reports}
@@ -45,8 +63,9 @@ def folder_matches(reports: list[KeeperReport]) -> str | None:
     hits = sum(r.hits for r in reports)
     picks = sum(r.keeper_count for r in reports)
     text = f"Initial matches  {hits}/{picks} ({keeper_percent(hits / picks)} overall)."
-    opening = opening_matches(reports)
-    return f"{text}\n{opening}" if opening else text
+    return "\n".join(
+        filter(None, (text, opening_matches(reports), edit_matches(reports)))
+    )
 
 
 def _verdict(
@@ -160,6 +179,8 @@ def keeper_summary(
                 )
             if opening := opening_matches([report]):
                 lines.append(opening)
+            if edits := edit_matches([report]):
+                lines.append(edits)
     if per_folder:
         totals = folder_matches([scope.report for scope in reports])
         if totals:

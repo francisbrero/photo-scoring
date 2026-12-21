@@ -245,3 +245,65 @@ def test_cli_rejects_ambiguous_or_unsafe_travel_tests(batch, tmp_path):
     result = invoke(batch, batch / "Shuffled edit", "primary", "--overwrite")
     assert result.exit_code == 2 and "outside the travel test" in result.output
     assert not out.exists()
+
+
+def test_cli_checks_all_edits_without_combining_targets_or_exporting_labels(
+    batch, tmp_path
+):
+    primary = tmp_path / "first"
+    result = invoke(batch, primary, "primary", "--backend", "apple")
+    assert result.exit_code == 0
+    assert "AI edits on the initial shortlist" not in result.output
+    target = tmp_path / "all"
+    summary = tmp_path / "agreement.txt"
+    result = invoke(
+        batch,
+        target,
+        "all",
+        "--backend",
+        "apple",
+        "--saved-only",
+        "--compare-edits",
+        "--test-summary",
+        str(summary),
+    )
+    assert result.exit_code == 0, (result.exception, result.output)
+    for output in (result.output, summary.read_text()):
+        assert (
+            "First (target) 20/20. Second 20/20. Shuffled 0/20. No unanimous picks."
+            in output
+        )
+        assert output.count("First (target) 10/10. Second 10/10. Shuffled 0/10.") == 2
+    assert "By count  2/2 folders" in summary.read_text()
+    assert ".jpg" not in summary.read_text() and "Trip-" not in summary.read_text()
+    assert "All three AI edits" not in result.output
+    assert {f.resolve() for f in target.rglob("*") if f.is_symlink()} == {
+        f.resolve() for f in primary.rglob("*") if f.is_symlink()
+    }
+
+
+def test_travel_all_validates_each_edit_before_inference(batch, tmp_path, monkeypatch):
+    def forbidden(*args, **kwargs):
+        pytest.fail("Started inference on an incomplete travel test.")
+
+    monkeypatch.setattr(apple, "assess", forbidden)
+    photos, primary = travel.directories(batch, "all")
+    records = discover_images(photos)
+    edits = travel.OtherEdits.load(photos, primary, records)
+    assert edits.identity != travel.OtherEdits(edits.shuffled, edits.second).identity
+    with pytest.raises(ValueError, match="same travel test"):
+        travel.OtherEdits.load(photos, batch / "Shuffled edit", records)
+    next((batch / "Second edit").rglob("*.jpg")).unlink()
+    result = invoke(batch, tmp_path / "out", "all", "--backend", "apple")
+    assert result.exit_code and "10 matching picks" in result.output
+    assert not (tmp_path / "out").exists()
+    assert travel.directories(batch, "primary") == (photos, primary)
+
+
+def test_same_shortlist_counts_unanimous_picks_per_trip_with_missing_ranks():
+    edits = travel.OtherEdits(frozenset("abcdx"), frozenset("abcex"))
+    report = edits.compare(set("abcde"), {"b", "c", "d", "g"})
+    assert report.unanimous_ids == ["a", "b", "c"]
+    assert report.unanimous_hits == 2
+    assert report.second_hits == 3 and report.shuffled_hits == 2
+    assert edits.compare({"x"}, set()).unanimous_hits == 0

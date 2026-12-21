@@ -71,6 +71,7 @@ export function ReferenceOptions({
               <option value="primary">First AI edit</option>
               <option value="same">Second edit</option>
               <option value="shuffled">Shuffled edit</option>
+              <option value="all">All three AI edits</option>
             </select>
             <button type="button" className="control" onClick={() => run(() => loadTravel(false))}>
               Load sample trips
@@ -83,6 +84,12 @@ export function ReferenceOptions({
               <FolderOpen size={15} /> Open test folder
             </button>
           </div>
+          {edit === 'all' && (
+            <p className="text-sm text-gray-300 mt-2">
+              The first edit sets the target. See how the same shortlist does against the
+              other two and which photos all three editors picked.
+            </p>
+          )}
         </section>
       </>
     );

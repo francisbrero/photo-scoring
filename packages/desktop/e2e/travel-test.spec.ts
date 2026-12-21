@@ -4,6 +4,50 @@ import * as path from 'path';
 import { test, expect } from '@playwright/test';
 import { launchDesktop } from './desktop';
 
+async function createTravelTest(root: string) {
+  // Identical pixels rank in digest order. One unanimous pick lies outside the second shortlist.
+  for (const name of ['AI picks', 'Second edit', 'Shuffled edit']) {
+    await fs.mkdir(path.join(root, name), { recursive: true });
+  }
+  const inputs: string[] = [];
+  const keepers: string[] = [];
+  const strongest: string[] = [];
+  for (const n of [1, 2]) {
+    const folder = path.join(root, 'Photos', 'Trip ' + n);
+    await fs.mkdir(folder, { recursive: true });
+    const photo = await fs.readFile(path.resolve('../webapp/public/samples/' + n + '.webp'));
+    const files = [];
+    for (let i = 0; i < 100; i++) {
+      const name = n + '-' + i + '.webp';
+      const bytes = Buffer.concat([photo, Buffer.from(String(i))]);
+      await fs.writeFile(path.join(folder, name), bytes);
+      files.push({ name, hash: createHash('sha256').update(bytes).digest('hex') });
+    }
+    files.sort((a, b) => a.hash.localeCompare(b.hash));
+    for (const [i, { name, hash }] of files.entries()) {
+      inputs.push(hash);
+      // 18/20 overall still leaves one folder below the goal.
+      const primary = n === 1 ? i < 10 : i < 8 || i === 45 || i === 46;
+      if (primary) keepers.push(hash);
+      if (n === 1 ? i < 5 : [2, 5, 6, 45, 46].includes(i)) strongest.push(hash);
+      const picks = [
+        primary && 'AI picks',
+        (i < 6 || [20, 21, 45, 46].includes(i)) && 'Second edit',
+        (i < 4 || (i >= 40 && i <= 45)) && 'Shuffled edit',
+      ];
+      for (const edit of picks) {
+        if (edit) await fs.copyFile(path.join(folder, name), path.join(root, edit, name));
+      }
+    }
+  }
+
+  const digest = (ids: string[]) => createHash('sha256').update(ids.sort().join('\n')).digest('hex');
+  await fs.writeFile(
+    path.join(root, 'AI picks', '.photo-score-strongest.json'),
+    JSON.stringify({ collection: digest(inputs), edit: digest(keepers), strongest: strongest.sort() }),
+  );
+}
+
 test('load a travel edit and run independent 30% tests without personal labels', async () => {
   const info = test.info();
   const root = info.outputPath('profile', '.photo_score', 'examples', 'travel-15');
@@ -21,43 +65,7 @@ test('load a travel edit and run independent 30% tests without personal labels',
     await expect(modal.getByRole('alert')).toContainText('No sample installed');
     await expect(modal.getByText('Choose a folder', { exact: true })).toBeVisible();
 
-    // Identical pixels rank in digest order. Each answer set uses different originals.
-    for (const name of ['AI picks', 'Shuffled edit']) {
-      await fs.mkdir(path.join(root, name), { recursive: true });
-    }
-    const inputs: string[] = [];
-    const keepers: string[] = [];
-    const strongest: string[] = [];
-    for (const n of [1, 2]) {
-      const folder = path.join(root, 'Photos', 'Trip ' + n);
-      await fs.mkdir(folder, { recursive: true });
-      const photo = await fs.readFile(path.resolve('../webapp/public/samples/' + n + '.webp'));
-      const files = [];
-      for (let i = 0; i < 100; i++) {
-        const name = n + '-' + i + '.webp';
-        const bytes = Buffer.concat([photo, Buffer.from(String(i))]);
-        await fs.writeFile(path.join(folder, name), bytes);
-        files.push({ name, hash: createHash('sha256').update(bytes).digest('hex') });
-      }
-      files.sort((a, b) => a.hash.localeCompare(b.hash));
-      for (const [i, { name, hash }] of files.entries()) {
-        inputs.push(hash);
-        // 18/20 overall still leaves one folder below the goal.
-        const primary = n === 1 ? i < 10 : i < 8 || i === 45 || i === 46;
-        if (primary) keepers.push(hash);
-        if (n === 1 ? i < 5 : [2, 5, 6, 45, 46].includes(i)) strongest.push(hash);
-        if (primary || i >= 90) {
-          const answers = primary ? 'AI picks' : 'Shuffled edit';
-          await fs.copyFile(path.join(folder, name), path.join(root, answers, name));
-        }
-      }
-    }
-
-    const digest = (ids: string[]) => createHash('sha256').update(ids.sort().join('\n')).digest('hex');
-    await fs.writeFile(
-      path.join(root, 'AI picks', '.photo-score-strongest.json'),
-      JSON.stringify({ collection: digest(inputs), edit: digest(keepers), strongest: strongest.sort() }),
-    );
+    await createTravelTest(root);
     await edit.selectOption('shuffled');
     await app.evaluate(({ dialog }, folder) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
@@ -152,6 +160,82 @@ test('load a travel edit and run independent 30% tests without personal labels',
     await expect(compare).toContainText('31 of 100 reviewed');
     await expect(reference.locator('img')).toHaveCount(4);
     expect(errors).toEqual([]);
+  } finally {
+    await app.close();
+  }
+});
+
+test('compare three AI edits without increasing the budget until a missed pick is revealed', async () => {
+  const info = test.info();
+  const root = info.outputPath('profile', '.photo_score', 'examples', 'travel-15');
+  await createTravelTest(root);
+  const app = await launchDesktop(info);
+  try {
+    const win = await app.firstWindow();
+    await win.getByRole('button', { name: 'Check my picks' }).click({ timeout: 20000 });
+    const modal = win.getByRole('dialog', { name: 'Photo Triage' });
+    await modal.getByLabel('Travel reference').selectOption('all');
+    await expect(modal.getByText(/The first edit sets the target/)).toBeVisible();
+    await modal.getByRole('button', { name: 'Load sample trips' }).click();
+    await expect(modal.getByText('All three AI edits · First edit sets the target')).toBeVisible();
+    await modal.getByLabel('Triage mode').selectOption('quick');
+    await modal.getByRole('button', { name: 'Start Triage' }).click();
+
+    const totals = modal.getByRole('group', { name: 'All folders' });
+    await expect(totals).toContainText('1 of 2 folders reached 90% recall', { timeout: 30000 });
+    const counts = totals.getByRole('group', { name: 'AI picks in initial shortlist' });
+    await expect(counts).toContainText('First edit (target) · 18/20');
+    await expect(counts).toContainText('Second edit · 16/20');
+    await expect(counts).toContainText('Shuffled edit · 8/20');
+    await expect(counts).toContainText('Unanimous picks found · 8/9');
+
+    const selected = modal.getByRole('region', { name: 'Keeper test' });
+    await expect(selected).toContainText('Unanimous picks found · 4/4');
+    await totals.getByRole('button', { name: 'Next trip with a missed unanimous pick' }).click();
+    await expect(selected).toContainText('Unanimous picks found · 4/5');
+    const reveal = selected.getByRole('button', { name: /Show 1 missed unanimous pick/ });
+    await expect(reveal).toContainText('+1 review (over budget)');
+    await selected.getByRole('button', { name: 'Compare edits' }).click();
+    const compare = win.getByRole('dialog', { name: 'Compare edits' });
+    const common = compare.getByRole('button', { name: /Reveal Rank 46, one extra review, picked in all three AI edits/ });
+    await expect(common).toContainText('3/3');
+    await expect(common.locator('img')).toHaveCount(0);
+    await expect(compare).toContainText('30 of 100 reviewed');
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(800, 600));
+    await expect.poll(() => win.evaluate(() => window.innerWidth)).toBeLessThanOrEqual(820);
+    const bottom = await compare.evaluate(el => {
+      const last = el.querySelectorAll('section')[1];
+      return last.getBoundingClientRect().bottom - el.querySelector('footer')!.getBoundingClientRect().top;
+    });
+    expect(bottom).toBeLessThanOrEqual(0);
+    await win.keyboard.press('Escape');
+    await reveal.click();
+    const extras = modal.getByRole('region', { name: 'Extra photos' });
+    await expect(extras).toContainText('Missed unanimous picks');
+    await expect(extras.locator('img')).toHaveCount(1);
+    await expect(selected).toContainText('Over 30% budget');
+    await extras.getByRole('button', { name: 'Close comparison' }).click();
+    await expect(reveal).not.toContainText('+1 review');
+    await selected.getByRole('button', { name: 'Compare edits' }).click();
+    await expect(compare).toContainText('31 of 100 reviewed');
+    await expect(common).toHaveCount(0);
+    await expect(compare.getByRole('button', { name: /Reveal Rank 47/ })).toBeVisible();
+    await expect(counts).toContainText('Unanimous picks found · 8/9');
+    await win.screenshot({ path: info.outputPath('unanimous.png'), scale: 'css' });
+    await win.keyboard.press('Escape');
+    await win.reload();
+    await expect(selected).toContainText('Unanimous picks found · 4/5', { timeout: 15000 });
+    await expect(selected).toContainText('Over 30% budget');
+    await expect(reveal).not.toContainText('+1 review');
+    const snapshot = info.outputPath('three-edits.txt');
+    await app.evaluate(({ session }, file) => {
+      session.defaultSession.once('will-download', (_event, item) => item.setSavePath(file));
+    }, snapshot);
+    await modal.getByRole('button', { name: 'Save test summary' }).click();
+    await expect.poll(() => fs.readFile(snapshot, 'utf8').catch(() => '')).toContain(
+      'First (target) 18/20. Second 16/20. Shuffled 8/20. Unanimous picks found 8/9.',
+    );
+    expect(await fs.readFile(snapshot, 'utf8')).toContain('Review  31/100 photos (31.0%).');
   } finally {
     await app.close();
   }

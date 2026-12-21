@@ -341,6 +341,7 @@ export interface TriageConfig {
   blind_collection_id?: string;
   keeper_folder?: string;
   keeper_folder_id?: string;
+  other_edits_id?: string;
 }
 
 export interface FolderLayout {
@@ -373,6 +374,12 @@ export interface KeeperReport {
   budget: number;
   needed_hits: number;
   keeper_ranks: Record<string, number | null>;
+  other_edits?: {
+    second_hits: number;
+    shuffled_hits: number;
+    unanimous_ids: string[];
+    unanimous_hits: number;
+  } | null;
   same_size_hits: number | null;
   strongest?: {
     count: number;
@@ -406,11 +413,12 @@ interface KeeperMatch {
 }
 
 export type MatchedFolder = KeeperMatch & { keeper_folder: string };
-export type TravelEdit = 'primary' | 'same' | 'shuffled';
+export type TravelEdit = 'primary' | 'same' | 'shuffled' | 'all';
 export interface TravelTest extends MatchedFolder {
   directory: string;
   trips: number;
   layout_id: string;
+  other_edits_id?: string;
 }
 
 export interface EditorSheets {

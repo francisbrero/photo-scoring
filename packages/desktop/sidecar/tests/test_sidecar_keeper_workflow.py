@@ -1790,6 +1790,117 @@ def test_travel_test_loads_an_independent_edit_without_scoring(
     assert cache.Cache().get_stats()["total_entries"] == 0
 
 
+def test_travel_all_keeps_first_edit_and_checks_the_others_before_start(
+    client, tmp_path
+):
+    root = tmp_path / "example"
+    endpoint = REFERENCE + "/travel"
+    photos = root / "Photos" / "Trip 1"
+    photos.mkdir(parents=True)
+    edit_ids = [set(range(10)), set(range(3, 13)), set(range(6, 16))]
+    for folder in triage.travel.EDIT_FOLDERS.values():
+        (root / folder).mkdir()
+    for i in range(100):
+        image = photos / f"{i}.png"
+        Image.new("RGB", (25, 30), (i, i, 127)).save(image)
+        for folder, picked in zip(
+            triage.travel.EDIT_FOLDERS.values(), edit_ids, strict=True
+        ):
+            if i in picked:
+                (root / folder / image.name).write_bytes(image.read_bytes())
+
+    def prepare(edit):
+        response = client.post(endpoint, json={"directory": str(root), "edit": edit})
+        assert response.status_code == 200
+        data = response.json()
+        assert "unanimous_ids" not in response.text
+        return {
+            key: value
+            for key, value in data.items()
+            if key.endswith("_id") or key == "keeper_folder"
+        }
+
+    group = prepare("all")
+    primary = prepare("primary")
+    assert group["keeper_folder_id"] == primary["keeper_folder_id"]
+    config = {"directory": str(photos.parent), **group}
+    assert client.post(BASE + "/start", json=config).status_code == 400
+    config["per_folder"] = True
+    # Replace one choice with a different original. Both edits still contain ten.
+    replacement = root / "Second edit" / "3.png"
+    replacement.write_bytes((photos / "83.png").read_bytes())
+    assert client.post(BASE + "/start", json=config).status_code == 409
+    assert cache.Cache().get_stats()["total_entries"] == 0
+    replacement.write_bytes((photos / "3.png").read_bytes())
+    base = _run(client, photos.parent, per_folder=True, group_similar=False, **primary)
+    full = _run(client, photos.parent, per_folder=True, group_similar=False, **group)
+    assert base["selected_photos"] == full["selected_photos"]
+    report = full["folders"][0]["keeper_report"]
+    edits = report.pop("other_edits")
+    original = base["folders"][0]["keeper_report"]
+    assert original.pop("other_edits") is None
+    assert original == report
+    selected = {int(Path(p["filename"]).stem) for p in full["selected_photos"]}
+    assert len(selected) == 30
+    assert edits["second_hits"] == len(selected & edit_ids[1])
+    assert edits["shuffled_hits"] == len(selected & edit_ids[2])
+    common = set.intersection(*edit_ids)
+    assert len(edits["unanimous_ids"]) == len(common) == 4
+    assert set(edits["unanimous_ids"]) <= set(report["keeper_ranks"])
+    assert edits["unanimous_hits"] == len(selected & common)
+
+    url = f"{BASE}/{full['job_id']}"
+    alias = tmp_path / "answer-alias"
+    alias.symlink_to(root / "Second edit", target_is_directory=True)
+    for folder in (photos, alias, root / "Shuffled edit"):
+        dest = folder / "export"
+        assert (
+            client.post(
+                url + "/copy-selected", params={"destination": str(dest)}
+            ).status_code
+            == 400
+        )
+        assert not dest.exists()
+
+    # A restarted engine must still export the comparison that was shown.
+    triage._triage_jobs.clear()
+    replacement.unlink()
+    response = client.post(
+        f"{BASE}/{full['job_id']}/summary",
+        json={
+            "receipt": full["review_receipt"],
+            "loaded": [0],
+            "failed": [],
+            "extras": [],
+        },
+    )
+    assert response.status_code == 200
+    text = response.json()["text"]
+    assert f"Unanimous picks found {len(selected & common)}/4." in text
+    assert ".png" not in text and not any(i in text for i in edits["unanimous_ids"])
+    item = full["selected_photos"][0]
+    copy = {
+        "directory": str(photos.parent),
+        "keeper_folder": primary["keeper_folder"],
+        "selected": {item["relative_path"]: item["image_id"]},
+    }
+    for folder in (photos, alias, root / "Shuffled edit", root / "AI picks"):
+        dest = folder / "export"
+        assert (
+            client.post(
+                url + "/copy-reviewed", json={**copy, "destination": str(dest)}
+            ).status_code
+            == 400
+        )
+        assert not dest.exists()
+    assert (
+        client.post(
+            url + "/copy-reviewed", json={**copy, "destination": str(root / "out")}
+        ).status_code
+        == 200
+    )
+
+
 def test_copy_cannot_change_a_keeper_folder_or_its_subfolders(client, album, tmp_path):
     keepers = tmp_path / "previous"
     keepers.mkdir()

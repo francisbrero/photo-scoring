@@ -12,6 +12,7 @@ from photo_score.triage.local import folder_sets
 from photo_score.triage.reference import collection_digest, collection_id
 from photo_score.triage.selection import Selection, rank_photos
 from photo_score.triage.selector import target_size
+from photo_score.triage.travel import OtherEdits
 
 
 def layout_id(records: list[ImageRecord]) -> str:
@@ -51,9 +52,13 @@ class Shortlist:
         return self.ranking.ordered[: self.scope.target]
 
     def evaluate(
-        self, reference: set[str], *, strongest: set[str] | None = None
+        self,
+        reference: set[str],
+        *,
+        strongest: set[str] | None = None,
+        other_edits: OtherEdits | None = None,
     ) -> KeeperReport:
-        return evaluate_keepers(
+        report = evaluate_keepers(
             [r.image_id for r in self.scope.records],
             self.scope.keepers(reference),
             [r.image_id for r in self.ranking.ordered],
@@ -61,6 +66,11 @@ class Shortlist:
             before_grouping=self.ranking.before_grouping,
             strongest_ids=self.scope.keepers(strongest) if strongest else None,
         )
+        if other_edits is not None:
+            report.other_edits = other_edits.compare(
+                set(report.keeper_ranks), {photo.image_id for photo in self.picks}
+            )
+        return report
 
 
 def rank_collections(

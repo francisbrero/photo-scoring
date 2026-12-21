@@ -4,6 +4,14 @@ Work directly with folders, review a shortlist and copy full-resolution original
 
 With a [local Mac package](#local-apple-silicon-package), open `packages/release/Photo Scorer.app`. For a first pass, choose [Create shortlist](#triage-a-folder). For a test, choose [Check my picks](#check-a-shortlist-against-your-picks) **before** scoring. On macOS 15+ you can try Apple Vision at 30% with no model download. Keep the rest of the shoot. [Public tests](../../evals/selection/REPORT.md) show that every ranking can miss important frames.
 
+## Changes in 0.6.13
+
+Open **Check my picks** and choose **All three AI edits** in the Travel test menu. Choose **Load sample trips** or open a test folder with `Photos`, `AI picks`, `Second edit` and `Shuffled edit`. The app checks each edit for ten matching photos per trip before ranking. Choose **Start Triage** or **Use saved reviews**.
+
+The first edit determines whether a folder reached the goal. The other two counts show how the same shortlist performs against alternate choices. **Unanimous picks found** counts photos all three editors chose among their ten. Choose **Next trip with a missed unanimous pick** to inspect a shortfall. The app shows how many extra reviews it would cost to reveal just those misses. Extra reviews leave the original counts unchanged.
+
+The CLI accepts `--travel-edit all` and the shareable summary includes counts for all three edits. The [sample walkthrough](../../README.md#run-the-15-trip-test) shows the command.
+
 ## Changes in 0.6.12
 
 After **Check my picks**, choose **Compare edits** in the current folder's results. The app and reference rows follow the app's original ranking. In the [15-trip sample](../../README.md#run-the-15-trip-test), switch between **Top 5** and **Top 10**. Use **Differences only** to hide exact matches. Click any visible photo for a larger view.

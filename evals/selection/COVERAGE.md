@@ -134,6 +134,23 @@ Only previews from the initial shortlist and photos already opened in this test 
 
 Using the extracted Mac app and the CLI, I checked all 15 trips across all four rankings and three AI edits with their original measurements. All 5,400 selected positions, 360 equal-size comparisons and 180 ninth-choice ranks matched the frozen data. The desktop checks covered 7,172 displayed images and 1,586 covered positions with the different filters. Some images appear more than once. The CLI printed the expected 4,379 entries, counting a shared photo once in each comparison. All 7,500 measurements remained unchanged. This verifies the comparison using existing data. The ranking is unchanged.
 
+### Checking all three AI edits in 0.6.13
+
+Choose **All three AI edits** in **Check my picks** before loading the sample. In the CLI use `--travel-edit all`. The primary edit remains the target. For each trip the other two edits need ten original photos each. Both checks use the same initial shortlist. The app validates all three sets, checks for changes between loading and starting, and passes only the original photographs to the ranking step. No additional inference is needed. The comparison can reuse saved measurements.
+
+| Same 30 slots per trip | First edit of 150 | Second edit of 150 | Shuffled edit of 150 | Unanimous picks of 88 |
+|---|---:|---:|---:|---:|
+| Scene coverage | 126 | 131 | 131 | 81 |
+| SigLIP + Qwen | 123 | 118 | 120 | 76 |
+| SigLIP | 116 | 118 | 117 | 74 |
+| Apple Vision | 52 | 45 | 50 | 29 |
+
+The unanimous column counts the photographs selected in all three ten-photo edits. Although Scene coverage recovered 92% of this subset, it still missed 24 of the first editor's 150 choices. Across all 15 trips only eight recovered nine or more. **Compare edits** marks the unanimous choices with **3/3** even when viewing the first five. This tells you about the full ten-photo edits. The top-five match is separate.
+
+The extracted Mac app and local CLI reproduced all 1,800 selected positions, 60 trip reports and the frozen choices at five, ten and thirty. The 7,500 cached measurements stayed unchanged. The desktop checks verified 2,438 visible previews and 508 covered positions across the comparisons and filters. The CLI comparison printed 1,473 entries. Counts in the shareable summary exclude filenames and identities.
+
+In a separate app profile with the original measurements, I used **Show missed unanimous picks** to reveal all seven on six trips. Trip 78 needed two additional reviews. The other five needed one each. I opened the same photos again and exported the results. The initial result remained 126/150. Only seven trips now satisfied both numeric limits because Trip 69, with nine matches in 30, had passed before its 31st review. This verifies how the review budget is charged. The extra frames are never included in the original result.
+
 ## Replaying all 91 trips
 
 The [earlier 76 trips](OPENING.md#replaying-76-trips) and the [15 new ones](#fresh-result--20-december-2026) give 9,100 photos from 91 public albums. Only the last 15 were fresh for version 0.6.7. This replay measures the same four rankings on all 91 using the original ten picks for each album. It cannot replace a new trial.

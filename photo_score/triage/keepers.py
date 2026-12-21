@@ -41,6 +41,15 @@ class StrongestMatches(BaseModel):
     in_shortlist: int
 
 
+class EditAgreement(BaseModel):
+    """Supplementary counts for the same shortlist against two further edits."""
+
+    second_hits: int
+    shuffled_hits: int
+    unanimous_ids: list[str]
+    unanimous_hits: int
+
+
 class KeeperReport(BaseModel):
     """Fractions use the 0–1 scale. No positive labels means no verdict."""
 
@@ -63,6 +72,7 @@ class KeeperReport(BaseModel):
     passed: bool | None
     grouping: GroupingEffect | None = None
     strongest: StrongestMatches | None = None
+    other_edits: EditAgreement | None = None
 
     @computed_field
     @property

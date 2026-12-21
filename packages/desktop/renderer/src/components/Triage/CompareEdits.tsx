@@ -100,12 +100,14 @@ function EditDialog({
             const position = rank.get(id);
             const label = position ? `Rank ${position}` : 'Unscored';
             const matched = shared.has(id);
+            const unanimous = report.other_edits?.unanimous_ids.includes(id);
             return (
               <button
                 key={id}
                 type="button"
-                aria-label={canView ? `Inspect ${photo.filename}, ${label}` : `Reveal ${label}, one extra review`}
-                className="min-w-0 w-full max-w-[330px] rounded-lg border border-gray-700 bg-gray-800 overflow-hidden text-left hover:border-violet-400 focus-visible:ring-2 focus-visible:ring-violet-400 [&>:first-child]:max-h-[clamp(84px,calc(46vh-184px),240px)]"
+                aria-label={(canView ? `Inspect ${photo.filename}, ${label}` : `Reveal ${label}, one extra review`)
+                  + (unanimous ? ', picked in all three AI edits' : '')}
+                className="flex flex-col min-w-0 w-full max-w-[330px] rounded-lg border border-gray-700 bg-gray-800 overflow-hidden text-left hover:border-violet-400 focus-visible:ring-2 focus-visible:ring-violet-400 [&>:first-child]:max-h-[clamp(84px,calc(46vh-184px),240px)]"
                 disabled={!canView && counting}
                 onClick={() => {
                   if (!canView) {
@@ -124,7 +126,7 @@ function EditDialog({
                     <span>+1 review</span>
                   </span>
                 )}
-                <span className="block px-2 py-1.5 text-xs">
+                <span className="block w-full px-2 py-1.5 text-xs">
                   <span className="flex items-center justify-between gap-1 flex-wrap tabular-nums">
                     {label}
                     {matched && (
@@ -133,8 +135,13 @@ function EditDialog({
                       </span>
                     )}
                   </span>
-                  <span className="mt-1 block truncate text-gray-400">
-                    {canView ? photo.filename : 'Outside shortlist'}
+                  <span className="mt-1 flex items-center justify-between gap-1 text-gray-400">
+                    <span className="truncate">{canView ? photo.filename : 'Outside shortlist'}</span>
+                    {unanimous && (
+                      <span className="shrink-0 text-emerald-300 font-semibold" title="All three AI edits included this photo">
+                        3/3
+                      </span>
+                    )}
                   </span>
                 </span>
               </button>
@@ -217,10 +224,14 @@ function EditDialog({
           {complete ? (
             <>
               <p className="text-sm text-gray-400 mt-2">
-                Both rows follow the app’s ranking. Shared photos match exactly.
+                {report.other_edits
+                  ? 'Both rows follow the app’s ranking. 3/3 means all three editors picked that photo in their top ten.'
+                  : 'Both rows follow the app’s ranking. Shared photos match exactly.'}
               </p>
               {row('Photo Scorer', appPage)}
-              {row(strongest ? 'Reference · strongest picks' : 'Reference picks', referencePage)}
+              {row(report.other_edits
+                ? (strongest ? 'First AI edit · strongest picks' : 'First AI edit')
+                : (strongest ? 'Reference · strongest picks' : 'Reference picks'), referencePage)}
             </>
           ) : (
             <p role="alert" className="mt-4 text-amber-200">Could not verify the two edits for this folder.</p>

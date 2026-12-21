@@ -61,6 +61,7 @@ from photo_score.triage.reference import (
     check_separate_folders,
     collection_digest,
     collection_id,
+    contains_directory,
     folder_keepers,
     read_strongest,
     reference_for,
@@ -155,6 +156,7 @@ class TriageConfig(BaseModel):
     saved_only: bool = False
     keeper_folder: Path | None = None
     keeper_folder_id: str | None = None
+    other_edits_id: str | None = None
     check_blind: bool = False
     blind_collection_id: str | None = None
 
@@ -322,6 +324,11 @@ def open_travel_test(request: TravelRequest):
         keepers = folder_keepers(records, folder)
         strongest = read_strongest(folder, records, keepers)
         trips = travel.validate_trips(records, keepers, strongest=strongest)
+        other_edits = (
+            travel.OtherEdits.load(photos, folder, records)
+            if request.edit == "all"
+            else None
+        )
     except (OSError, ValueError) as exc:
         raise HTTPException(400, str(exc)) from exc
     return {
@@ -332,6 +339,7 @@ def open_travel_test(request: TravelRequest):
         "keeper_count": len(keepers),
         "keeper_folder_id": _folder_id(records, keepers, strongest),
         "layout_id": layout_id(records),
+        **({"other_edits_id": other_edits.identity} if other_edits else {}),
     }
 
 
@@ -552,6 +560,7 @@ class Job:
     ratings: dict[str, float] = field(default_factory=dict)
     keeper_ids: list[str] | None = None
     strongest_ids: set[str] | None = None
+    other_edits: travel.OtherEdits | None = None
     keeper_report: KeeperReport | None = None
     primary_ranking: str = ""
     saved_rankings: list[ComparisonRow] = field(default_factory=list)
@@ -661,6 +670,10 @@ async def _prepare_triage(config: TriageConfig, background_tasks: BackgroundTask
         raise HTTPException(400, "Compare the library with another offline method.")
     if config.keeper_folder_id is not None and config.keeper_folder is None:
         raise HTTPException(400, "Select a keeper folder for this comparison.")
+    if config.other_edits_id is not None and not (
+        config.per_folder and config.layout_id and config.keeper_folder_id
+    ):
+        raise HTTPException(400, "Load the travel test with all three AI edits first.")
     if config.blind_collection_id is not None and not config.check_blind:
         raise HTTPException(400, "A sealed collection requires a blind check.")
     checking = config.keeper_folder is not None or config.check_blind
@@ -727,6 +740,7 @@ async def _prepare_triage(config: TriageConfig, background_tasks: BackgroundTask
         raise HTTPException(400, str(exc)) from exc
     keepers = None
     strongest = None
+    other_edits = None
     if checking:
         try:
             keepers = await asyncio.to_thread(
@@ -740,7 +754,16 @@ async def _prepare_triage(config: TriageConfig, background_tasks: BackgroundTask
                 strongest = await asyncio.to_thread(
                     read_strongest, config.keeper_folder, records, keepers
                 )
-        except ValueError as exc:
+                if config.other_edits_id is not None:
+                    travel.validate_trips(records, keepers, strongest=strongest)
+                    other_edits = await asyncio.to_thread(
+                        travel.OtherEdits.load, directory, config.keeper_folder, records
+                    )
+                    if other_edits.identity != config.other_edits_id:
+                        raise HTTPException(
+                            409, "The AI edits changed. Reload the travel test."
+                        )
+        except (OSError, ValueError) as exc:
             raise HTTPException(400, str(exc)) from exc
     if config.keeper_folder is not None and keepers is not None:
         stamp = _folder_id(records, keepers, strongest)
@@ -760,7 +783,13 @@ async def _prepare_triage(config: TriageConfig, background_tasks: BackgroundTask
     _triage_jobs.clear()
     job_id = str(uuid.uuid4())
     job = Job(
-        config, records, target, scopes, keeper_ids=keepers, strongest_ids=strongest
+        config,
+        records,
+        target,
+        scopes,
+        keeper_ids=keepers,
+        strongest_ids=strongest,
+        other_edits=other_edits,
     )
     _triage_jobs[job_id] = job
     background_tasks.add_task(run_triage_background, job)
@@ -930,7 +959,9 @@ async def _rank_local(job: Job) -> list[ImageRecord]:
             target=row.scope.target,
         )
         if reference:
-            report = row.evaluate(reference, strongest=job.strongest_ids)
+            report = row.evaluate(
+                reference, strongest=job.strongest_ids, other_edits=job.other_edits
+            )
             job.reports.append(
                 SummaryGroup(
                     target=row.scope.target,
@@ -1326,6 +1357,25 @@ async def cancel_triage(job_id: str):
     return {"message": "Triage job cancelled"}
 
 
+def _check_destination(directory: Path, keepers: Path, destination: Path) -> None:
+    """Protect the other travel edits, including after the engine restarts."""
+    try:
+        check_separate_folders(directory, keepers, destination)
+        if (
+            directory.name == "Photos"
+            and directory.parent == keepers.parent
+            and keepers.name in travel.EDIT_FOLDERS.values()
+        ):
+            for name in travel.EDIT_FOLDERS.values():
+                folder = directory.parent / name
+                if folder.is_dir():
+                    check_separate_folders(directory, folder, destination)
+            if contains_directory(directory, destination):
+                raise ValueError("Choose a destination outside the travel test photos.")
+    except (OSError, ValueError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
 @router.post("/{job_id}/copy-reviewed")
 def copy_reviewed(job_id: str, request: CopyRequest):
     """Resolve explicit choices against discovery, including CLI shortlist links."""
@@ -1345,10 +1395,7 @@ def copy_reviewed(job_id: str, request: CopyRequest):
         )
         keepers = request.keeper_folder
     if keepers is not None:
-        try:
-            check_separate_folders(request.directory, keepers, request.destination)
-        except ValueError as exc:
-            raise HTTPException(400, str(exc)) from exc
+        _check_destination(request.directory, keepers, request.destination)
     files = {
         r.file_path: r.image_id
         for r in records
@@ -1367,12 +1414,9 @@ def copy_selected_photos(
     """Only copy checked results. Never overwrite an original or follow a destination link."""
     job = _get_job(job_id, completed=True)
     if job.config.keeper_folder is not None:
-        try:
-            check_separate_folders(
-                Path(job.config.directory), job.config.keeper_folder, Path(destination)
-            )
-        except ValueError as exc:
-            raise HTTPException(400, str(exc)) from exc
+        _check_destination(
+            Path(job.config.directory), job.config.keeper_folder, Path(destination)
+        )
     wanted = (
         set(selected_ids)
         if selected_ids is not None
