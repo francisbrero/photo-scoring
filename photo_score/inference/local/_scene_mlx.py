@@ -1,6 +1,6 @@
 """MLX inference for the pinned PE-Core L/14 and FGAesQ visual encoders."""
 
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from pathlib import Path
 
 import mlx.core as mx
@@ -37,8 +37,27 @@ def _rotate(x: mx.array, cos: mx.array, sin: mx.array) -> mx.array:
     return out.reshape(x.shape).astype(x.dtype)
 
 
+def _summaries(
+    tokens: mx.array, patch_count: int | None = None
+) -> tuple[mx.array, mx.array, mx.array]:
+    """Keep the class token, average patch and spread of normalized patches."""
+    patches = tokens[:, 1:].astype(mx.float32)
+    if patch_count is not None:
+        # FGAesQ's padding participates in attention but not in patch statistics.
+        patches = patches[:, :patch_count]
+    unit = patches / mx.maximum(1e-8, mx.linalg.norm(patches, axis=2, keepdims=True))
+    if patch_count is None:
+        spread = mx.std(unit, axis=1)
+    else:
+        centered = unit - mx.mean(unit, axis=1, keepdims=True)
+        spread = mx.sqrt(mx.mean(centered**2, axis=1) + 1e-9)
+    return tokens[:, 0].astype(mx.float32), mx.mean(patches, axis=1), spread
+
+
 class _Transformer:
     """Both visual encoders use pre-norm residual blocks and 64-wide heads."""
+
+    stage_blocks: tuple[int, ...]
 
     def __init__(self, weights: dict[str, mx.array], *, quick_gelu: bool):
         self.weights = weights
@@ -58,7 +77,13 @@ class _Transformer:
         return self.linear(x, prefix + "mlp.c_proj")
 
     def transform(
-        self, x: mx.array, depth: int, rotary: tuple[mx.array, mx.array] | None = None
+        self,
+        x: mx.array,
+        depth: int,
+        rotary: tuple[mx.array, mx.array] | None = None,
+        *,
+        stages: list[mx.array] | None = None,
+        patch_count: int | None = None,
     ) -> mx.array:
         x = self.norm(x, "ln_pre")
         for i in range(depth):
@@ -73,10 +98,14 @@ class _Transformer:
                 q, k = _rotate(q, *rotary), _rotate(k, *rotary)
             x = x + self.linear(_attention(q, k, v), prefix + "attn.out_proj")
             x = x + self.mlp(self.norm(x, prefix + "ln_2"), prefix)
+            if stages is not None and i in self.stage_blocks:
+                stages.extend(_summaries(x, patch_count))
         return x
 
 
 class _Perception(_Transformer):
+    stage_blocks = (7, 15, 19, 21, 23)
+
     def __init__(self, path: Path):
         weights = mx.load(str(path), format="safetensors")
         # Release each float32 source tensor as soon as its half copy is ready.
@@ -102,7 +131,9 @@ class _Perception(_Transformer):
         y = y + self.mlp(self.norm(y, "attn_pool.layernorm"), "attn_pool.")
         return (y[:, 0] @ w["proj"])[0]
 
-    def features(self, image: Image.Image) -> mx.array:
+    def features(
+        self, image: Image.Image, stages: list[mx.array] | None = None
+    ) -> mx.array:
         preview = image.resize((336, 336), Image.Resampling.BILINEAR).convert("RGB")
         pixels = np.asarray(preview, dtype=np.float32) / 127.5 - 1
         rgb = mx.array(pixels[None], dtype=mx.float16)
@@ -110,13 +141,25 @@ class _Perception(_Transformer):
         cls = self.weights["class_embedding"].reshape(1, 1, 1024)
         tokens = mx.concatenate([cls, patches.reshape(1, 576, 1024)], axis=1)
         x = self.transform(
-            tokens + self.weights["positional_embedding"], 24, self.rotary
+            tokens + self.weights["positional_embedding"],
+            24,
+            self.rotary,
+            stages=stages,
         )
-        return self._pool(self.norm(x, "ln_post"))
+        x = self.norm(x, "ln_post")
+        if stages is not None:
+            stages.extend(_summaries(x))
+        pooled = self._pool(x)
+        if stages is not None:
+            stages.append(pooled[None].astype(mx.float32))
+        return pooled
 
 
 class _Aesthetics(_Transformer):
+    stage_blocks = (5, 8, 11)
+
     def __init__(self, path: Path):
+        self.path = path
         weights = {}
         for name, value in _fgaesq.weights(path):
             if name == "positional_embedding":
@@ -133,19 +176,39 @@ class _Aesthetics(_Transformer):
 
         self.positions = positions
 
-    def features(self, image: Image.Image) -> mx.array:
+    @cached_property
+    def _projection(self) -> dict[str, mx.array]:
+        weights = {
+            key: mx.array(value).astype(mx.float16)
+            for key, value in _fgaesq.projection(self.path).items()
+        }
+        mx.eval(weights)
+        return weights
+
+    def features(
+        self, image: Image.Image, stages: list[mx.array] | None = None
+    ) -> mx.array:
         h, w, tiles = _fgaesq.patches(image)
         kernel = self.weights["conv1.weight"].reshape(768, -1)
         patches = mx.array(tiles, dtype=mx.float16) @ kernel.T
         # The learned padding tokens participate in attention, including on
         # unusually narrow frames. The first scale is the small-image branch.
         mask = self.weights["mask_token"][0]
-        padding = mx.broadcast_to(mask, (511 - h * w, 768))
+        count = h * w
+        padding = mx.broadcast_to(mask, (511 - count, 768))
         seq = mx.concatenate([patches, padding]) + self.weights["scale_embedding"][0, 0]
         cls = self.weights["class_embedding"][None]
         tokens = mx.concatenate([cls, seq]) + self.positions(h, w)
+        x = self.transform(tokens[None], 12, stages=stages, patch_count=count)
+        if stages is not None:
+            weights = self._projection
+            post = mx.fast.layer_norm(
+                x[:, 0], weights["ln_post.weight"], weights["ln_post.bias"], 1e-5
+            )
+            projected = (post @ weights["proj"]).astype(mx.float32)
+            stages.append(mx.pad(projected, [(0, 0), (0, 256)]))
         # Use the final class token before the post-norm and regression head.
-        return self.transform(tokens[None], 12)[0, 0]
+        return x[0, 0]
 
 
 def _unit(values: mx.array) -> np.ndarray:
@@ -154,6 +217,12 @@ def _unit(values: mx.array) -> np.ndarray:
     if not np.isfinite(norm) or norm == 0:
         raise ValueError("Invalid scene features.")
     return vector / norm
+
+
+def _stage_vectors(stages: list[mx.array]) -> np.ndarray:
+    vectors = np.asarray(mx.concatenate(stages))
+    norms = np.linalg.norm(vectors, axis=1, keepdims=True)
+    return (vectors / np.maximum(norms, 1e-7)).astype(np.float16)
 
 
 class Encoder:
@@ -167,3 +236,13 @@ class Encoder:
         return _unit(self.perception.features(image)), _unit(
             self.aesthetics.features(image)
         )
+
+    def encode_with_stages(
+        self, image: Image.Image
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """Return the usual two scene vectors plus both sets of stage summaries."""
+        pe_stages: list[mx.array] = []
+        fg_stages: list[mx.array] = []
+        pe = _unit(self.perception.features(image, pe_stages))
+        fg = _unit(self.aesthetics.features(image, fg_stages))
+        return pe, fg, _stage_vectors(pe_stages), _stage_vectors(fg_stages)

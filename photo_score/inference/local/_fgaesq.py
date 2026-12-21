@@ -9,6 +9,23 @@ import numpy as np
 from PIL import Image
 
 
+def _tensor(archive: ZipFile, index: int, *shape: int) -> np.ndarray:
+    info = archive.getinfo(f"archive/data/{index}")
+    if info.file_size != math.prod(shape) * 4:
+        raise ValueError("Unexpected FGAesQ tensor size.")
+    return np.frombuffer(archive.read(info), dtype="<f4").reshape(shape)
+
+
+def projection(path: Path) -> dict[str, np.ndarray]:
+    """Read the visual projection only for the optional intermediate features."""
+    with ZipFile(path) as archive:
+        return {
+            "ln_post.weight": _tensor(archive, 155, 768),
+            "ln_post.bias": _tensor(archive, 156, 768),
+            "proj": _tensor(archive, 0, 768, 512),
+        }
+
+
 def weights(path: Path) -> Iterator[tuple[str, np.ndarray]]:
     """Read only the fixed raw float buffers from the verified PyTorch ZIP.
 
@@ -16,20 +33,13 @@ def weights(path: Path) -> Iterator[tuple[str, np.ndarray]]:
     encoder and prediction head are never read.
     """
     with ZipFile(path) as archive:
-
-        def tensor(index: int, *shape: int) -> np.ndarray:
-            info = archive.getinfo(f"archive/data/{index}")
-            if info.file_size != math.prod(shape) * 4:
-                raise ValueError("Unexpected FGAesQ tensor size.")
-            return np.frombuffer(archive.read(info), dtype="<f4").reshape(shape)
-
-        yield "scale_embedding", tensor(1, 1, 2, 768)
-        yield "mask_token", tensor(2, 1, 1, 768)
-        yield "class_embedding", tensor(6, 768)
-        yield "positional_embedding", tensor(7, 197, 768)
-        yield "conv1.weight", tensor(8, 768, 3, 16, 16)
-        yield "ln_pre.weight", tensor(9, 768)
-        yield "ln_pre.bias", tensor(10, 768)
+        yield "scale_embedding", _tensor(archive, 1, 1, 2, 768)
+        yield "mask_token", _tensor(archive, 2, 1, 1, 768)
+        yield "class_embedding", _tensor(archive, 6, 768)
+        yield "positional_embedding", _tensor(archive, 7, 197, 768)
+        yield "conv1.weight", _tensor(archive, 8, 768, 3, 16, 16)
+        yield "ln_pre.weight", _tensor(archive, 9, 768)
+        yield "ln_pre.bias", _tensor(archive, 10, 768)
         block = (
             ("attn.in_proj_weight", (2304, 768)),
             ("attn.in_proj_bias", (2304,)),
@@ -46,7 +56,10 @@ def weights(path: Path) -> Iterator[tuple[str, np.ndarray]]:
         )
         for i in range(12):
             for index, (name, shape) in enumerate(block, start=11 + i * len(block)):
-                yield f"transformer.resblocks.{i}.{name}", tensor(index, *shape)
+                yield (
+                    f"transformer.resblocks.{i}.{name}",
+                    _tensor(archive, index, *shape),
+                )
 
 
 def _fma(a: np.ndarray, b: np.ndarray | float, c: np.ndarray | float) -> np.ndarray:
