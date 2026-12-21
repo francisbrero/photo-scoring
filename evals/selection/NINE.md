@@ -26,3 +26,11 @@ Retain the original network, three seeds, 22 epochs, optimizer, masking, dropout
 | Middle | Nine using the ten-photo output alone |
 
 Verify the unchanged control against the original weights and predictions. Freeze the fits before scoring. Check each update at full strength and in an equal blend with the original predictions. Preserve the [opening comparison](ALTERNATIVES.md) within the same 30, the [joint five-photo search](FIVE.md) as a separate check, and the original first fifteen for [coverage](COVERAGE.md). Report matches, edits reaching nine, trips passing twice, gained and lost choices and recurring misses. Recompute the held-out predictions independently. Use the existing criteria for any fresh trip or change to the app. A softer training objective cannot relax the exact-frame goal.
+
+## Numerical checks
+
+The [recurrence](nine.py) and [tests](../../tests/test_editor_nine.py) run on CPU with NumPy. We compared them with every subset on small problems and with direct numerical derivatives. Equal logits gave the expected hypergeometric distribution. Shifting every score by the same amount, permuting photos and reversing the ten choices preserved the result. Large score separations which make the requested event numerically impossible raise an error.
+
+A separate full-sized implementation formed the coefficient polynomials directly. For each of the 100 photographs it formed them again with that photograph forced into the set. This gives another calculation of the derivative using inclusion probabilities. On 30 examples of 100 photographs the largest absolute differences in losses, gradients and count probabilities were below 0.000000000000001.
+
+Reconstructing all three training targets from the individual edits yielded 1,377 ten-photo ballots. The original targets contain two each on 192 trips, three each on 96 and five each on 141 trips. Amsterdam is excluded. We checked equal weighting of trips by duplicating ballots up to a common group size. The loss supplied to the training network matched the independent direction checks within 0.000004, including the use of an average of three scores.
