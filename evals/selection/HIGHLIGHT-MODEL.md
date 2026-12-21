@@ -20,3 +20,27 @@ Use the expected value of the six digit logits at the next token, normalizing wi
 Use 32 of the 288 [training albums](VOTES.md), first by SHA-256 of `cover-study-v1/{key}`. Use none of the 142 development comparisons, additional seasons, reserved or private photos. Verify file digests. Sort all 100 photographs by descending expected value, breaking ties in ascending file digest order. Measure the strongest five in five slots and all ten in both ten and thirty slots for the original two editors. Compare with the offline app's ranking that excluded that trip's fold. Separately count any rescues among the choices missed by the app. No reference choices enter inference.
 
 For a larger study require evidence on those 32 trips. Continue with a model that either recovers at least half the exact choices in 30 slots, or recovers at least 40% of the choices missed by the app at this budget. Record the time and memory cost. If warranted, specify a larger training comparison before testing it on the development trips. A new source of evidence still needs to pass the [same development checks](ALTERNATIVES.md#how-to-check-a-candidate) to justify a prospective trial. Neither this pilot nor training on the same albums can establish the product claim.
+
+## Pilot results
+
+**Neither model cleared the pilot.** Scoring each image on its own with the album-highlight adapter recovered 304 of the 640 choices. The base model found 307. The offline app, which compares photographs within an album, recovered 542 on the same inputs. Each individual model lost to the app on all 32 albums when counting both edits together at 30. The research comparison ends here. These are training albums used for a pilot and cannot be substituted for a test result.
+
+| Method | Strongest in 5 / 320 | In 10 / 640 | In 30 / 640 | First + second at 30 | Found / lost vs app | Edits at nine / 64 | Trips twice / 32 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Scene coverage | 134 | 313 | 542 | 266 + 276 | 0 / 0 | 31 | 8 |
+| Qwen3-VL-8B | 46 | 129 | 307 | 158 + 149 | 36 / 271 | 1 | 0 |
+| With the local AHR-PEC adapter | 46 | 111 | 304 | 157 + 147 | 35 / 273 | 0 | 0 |
+
+To continue we required 320 matches or at least 40 of the 98 misses recovered at 30. The best change recovered 36 misses (36.7%). A model pointing to a few individual misses can also exclude hundreds of good choices. This comparison assesses the specified low-resolution prompt and digit rule. It does not evaluate the authors’ complete system or the effect of showing multiple pictures together.
+
+### Verification
+
+- We checked both base shards and the adapter, totaling 5,935,328,342 bytes. The local inference used 351 visual tensors, 907 base language tensors and 504 adapter tensors. Six preview shapes occurred among the 3,200 photos. We checked one photo of each shape under both settings against a separate float32 PyTorch calculation using the same quantized weights.
+- GPU inference matched the reference token IDs exactly. The minimum cosine was 0.99911 across the visual comparisons and 0.999996 for the final language vectors. Median and maximum absolute differences in the expected score were 0.00054 and 0.01122 on the five-point scale. Reversing the inputs gave identical scores, logits and representations. Only these GPU runs supplied the rankings.
+- A separate batched CPU check also preserved the ranking of all six photos in both configurations. It failed a tighter numerical check on raw logits after reversing the batch. Twenty of 72 values exceeded the tolerance. The largest change was 0.02636 for a logit and 0.00120 for the resulting score. Repeating the CPU check one image at a time eliminated the order dependence. We obtained identical scores, logits and representations in both orders, with a median score difference of 0.00126 and a maximum of 0.03121 from the float32 reference. Tiny gaps at the cutoff can change the order when switching hardware.
+- The GPU runs for the first album and the remaining 31 took 79 and 2,303 seconds, including both settings. The largest reported MLX allocation was 387 MiB, and the peak resident process size was 339 MiB. The implementation read weights a layer at a time. Neither measurement includes the disk cache. In a separate calculation from the logits we reconstructed all 6,400 scores within 0.000001 and reproduced all 9,600 ranked positions, including the 3,200 control positions from the released model.
+- The [independent replay](highlight_model.py) compares the [three saved orders](highlight-pilot.json) with the two original edits. It requires neither photos nor model weights.
+
+```sh
+uv run --offline --frozen python -m evals.selection.highlight_model
+```
