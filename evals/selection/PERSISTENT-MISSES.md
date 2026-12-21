@@ -17,3 +17,37 @@ adapt budget completion contact contrast detail ensemble five language
 marginal memory modulation nested pair pool preferences reasons
 representatives story substitutes support vote vote-pilot
 ```
+
+## Findings
+
+**206 of 430 misses remained missing across the saved 30-photo shortlists.** These correspond to 187 distinct photographs. Nineteen were chosen by both original editors, of which six were also in both additional edits. Of the 206 missed choices, 49 were among an editor's strongest five.
+
+None of the 230 saved pairs of comparisons qualified for a new trial. Picking a different run for each trip **with knowledge of both edits** would find at most 2,552 of 2,840 (89.86%), four below 90% in aggregate. For a separate, more lenient check, give priority to whether each edit passes. Even with hindsight, only 79 of 142 trips had any recorded 30-photo set that reached nine on both edits. These bounds apply to the stored decisions. Other rankings can select other frames.
+
+| Choices measured on 142 trips | Strongest in five | Full edit in thirty |
+| --- | ---: | ---: |
+| Distinct decisions across all trips, including release | 223 | 202 |
+| Possible matches on both original edits | 1,420 | 2,840 |
+| Released | 657 | 2,410 |
+| Best single recorded decision | 685 | 2,419 |
+| Best per trip in hindsight | 815 | 2,552 |
+| All photos ever selected, with no review limit | 901 | 2,634 |
+| Reviews for that last comparison | 1,354 | 5,995 |
+| Median reviews per trip for that comparison | 9 | 42 |
+| Range of reviews per trip | 5–14 | 36–49 |
+
+At 30, the release passes 155 of 284 edits. Choosing a different run per trip with hindsight can pass 204, or 208 if each editor gets their own run. Combining every option exceeds the review limit on **every trip**, yet still leaves 51 edits below nine. At five, 519 of 763 missed choices stay outside all the recorded first fives.
+
+| Distinct missed photos | At five | Never seen at five | At thirty | Never seen at thirty |
+| --- | ---: | ---: | ---: | ---: |
+| In at least one original edit | 595 | 422 | 366 | 187 |
+| In both original edits | 168 | 97 | 64 | 19 |
+| In all four edits, excluding the pilot | 98 | 47 | 25 | 6 |
+
+The [unanimous cases](SUPPORT.md#did-the-penalties-for-similar-frames-hide-the-unanimous-picks) give concrete examples. A separate check against the local, complete 100-frame rankings put the six persistent cases at positions 39, 45, 46, 50, 57 and 65. Of all 206 unrecovered choices, **200 ranked beyond 40**. Limiting challengers to the next ten frames after position 30 would exclude all 200.
+
+The comparison uses exact choices and the two original edits throughout. It does not choose a run for deployment. Some files contain only the strongest variations of a previous study. The count of 230 covers saved entries, including repeated decisions, and does not count every parameter setting ever tested. In particular, the number of files that recover a choice is descriptive. These variations share training data, features and voting rules.
+
+### Reproduce
+
+Run `uv run --offline --frozen python -m evals.selection.miss_audit`. It checks every paired order, then reports the counts, exact pool sizes and distribution of missed votes by number of studies recovering them. An independent calculation with binary membership arrays and all 100 ranks reproduced the counts. The per-position breakdown above requires those local ranks.
