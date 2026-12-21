@@ -151,3 +151,21 @@ def measure(reviews: dict) -> dict:
             remaining=section(set(reviews) - pilot), all=section(set(reviews))
         )
     return result
+
+
+PILOT_SHA256 = "3e9a0c9a7ff11da59dd67113d1c43a49ec9f65958ee372fd0476ffa710d9cd37"
+
+
+def replay() -> dict:
+    """Verify the pilot did not change when adding the other six groups."""
+    path = Path(__file__).with_name("location-reviews.json")
+    reviews = json.loads(path.read_text(encoding="utf-8"))
+    pilot = {key: reviews.get(key) for key in (f"u{i:03}" for i in range(1, 25))}
+    raw = json.dumps(pilot, sort_keys=True, allow_nan=False).encode("ascii")
+    if hashlib.sha256(raw).hexdigest() != PILOT_SHA256:
+        raise ValueError("The frozen location pilot changed.")
+    return measure(reviews)
+
+
+if __name__ == "__main__":
+    print(json.dumps(replay(), sort_keys=True, indent=2, allow_nan=False))

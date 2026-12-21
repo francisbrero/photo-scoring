@@ -65,3 +65,18 @@ def test_partial_or_misaligned_replies_rejected():
     keys = {f"u{i:03}" for i in range(1, 25)}
     with pytest.raises(ValueError):
         loc.measure({k: [[2, "A1", "C2"]] for k in keys})
+
+
+def test_fixed_location_pilot():
+    report = loc.replay()["pilot"]
+    total = report["total"]
+    assert (total["photos"], total["exact"], total["local"], total["local_exact"]) == (
+        576,
+        417,
+        542,
+        398,
+    )
+    assert total["off_center"] == 289 and total["adjacent"] == 514
+    assert total["eligible"] and total["kappa"] == pytest.approx(0.680202248)
+    assert total["local_expected"] == pytest.approx(0.147894228)
+    assert sum(v["photos"] for v in report["by_reason"].values()) == 576
