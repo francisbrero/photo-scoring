@@ -34,3 +34,40 @@ The [recurrence](nine.py) and [tests](../../tests/test_editor_nine.py) run on CP
 A separate full-sized implementation formed the coefficient polynomials directly. For each of the 100 photographs it formed them again with that photograph forced into the set. This gives another calculation of the derivative using inclusion probabilities. On 30 examples of 100 photographs the largest absolute differences in losses, gradients and count probabilities were below 0.000000000000001.
 
 Reconstructing all three training targets from the individual edits yielded 1,377 ten-photo ballots. The original targets contain two each on 192 trips, three each on 96 and five each on 141 trips. Amsterdam is excluded. We checked equal weighting of trips by duplicating ballots up to a common group size. The loss supplied to the training network matched the independent direction checks within 0.000004, including the use of an average of three scores.
+
+## Results
+
+**Training directly for nine reduced the number of edits reaching nine from 155 to 139 out of 284.** That setting recovered 19 earlier misses and displaced 53 other choices. Its unblended ranking passed both edits on 47 of 142 trips, down from 53. The other objectives and their blends also fell short. Across all changes just one of the [206 recurring misses](PERSISTENT-MISSES.md) ever came back, photo 71 on x085. It was ninth on the first ballot. Three settings found it. None recovered a recurring miss below rank 40 or one of the six with four votes.
+
+The opening tests change only the order of the app's original 30. The coverage test keeps the first fifteen fixed. The control row repeats the previous [alternative opening](ALTERNATIVES.md) and [joint search](FIVE.md), both using the same released set of 30. The current app has 657 matches in five and 1,419 in ten. Each row for a blend uses half the new and half the original predictions. The two columns at right count the 288 extra trips separately, always excluding the current region.
+
+| Training | Sequential 5 / 10 | Joint 5 / 10 | At 30 | Gained / lost | Edits at nine | Trips passing twice | Other trips at 30 | Other edits at nine |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control | 678 / 1,431 | 684 / 1,433 | 2,410 | 0 / 0 | 155 | 53 | 4,879 | 313 |
+| Nine | 666 / 1,431 | 672 / 1,433 | 2,376 | 19 / 53 | 139 | 47 | 4,876 | 314 |
+| Nine blend | 670 / 1,430 | 678 / 1,431 | 2,382 | 8 / 36 | 143 | 49 | 4,874 | 308 |
+| Ten | 664 / 1,432 | 664 / 1,434 | 2,380 | 33 / 63 | 140 | 47 | 4,865 | 311 |
+| Ten blend | 672 / 1,432 | 672 / 1,434 | 2,396 | 18 / 32 | 144 | 47 | 4,876 | 313 |
+| Hits | 669 / 1,430 | 670 / 1,432 | 2,397 | 33 / 46 | 151 | 55 | 4,877 | 312 |
+| Hits blend | 672 / 1,428 | 679 / 1,430 | 2,392 | 12 / 30 | 145 | 51 | 4,883 | 312 |
+| Chance | 667 / 1,431 | 671 / 1,431 | 2,389 | 40 / 61 | 143 | 48 | 4,846 | 300 |
+| Chance blend | 673 / 1,429 | 672 / 1,429 | 2,398 | 25 / 37 | 150 | 51 | 4,873 | 310 |
+| Warm | 664 / 1,431 | 666 / 1,433 | 2,378 | 23 / 55 | 140 | 49 | 4,872 | 318 |
+| Warm blend | 672 / 1,430 | 679 / 1,432 | 2,388 | 13 / 35 | 145 | 50 | 4,881 | 319 |
+| Middle | 657 / 1,422 | 663 / 1,424 | 2,390 | 31 / 51 | 137 | 44 | 4,867 | 315 |
+| Middle blend | 672 / 1,429 | 675 / 1,431 | 2,388 | 15 / 37 | 142 | 48 | 4,878 | 310 |
+
+### Why a better training number can mislead
+
+We checked the raw network after the ranking comparison. This diagnostic leaves out both the other models and the repeated-scene penalties. At the training temperature of 0.6 a random 30-photo set drawn using the original network scores would reach nine on an expected 100.34 of the 284 development ballots. The Chance objective increased that to 119.60. But simply **doubling all the original scores**, with no change in any ordering, raised the same expectation to 122.44. The deterministic top 30 stayed at 2,350 exact matches with 132 passing ballots. The raw Chance network found 2,341 and passed 122. The distribution during training can become more concentrated without moving better photos into review. A follow-up should hold the score scale fixed and measure which choices actually cross the cutoff.
+
+### Verification
+
+The 1,377 ten-photo training ballots on 429 eligible albums reproduced the saved targets. We verified the separate five- and thirty-photo targets as well. The repeated control fit reproduced every weight and held-out prediction. The largest absolute directional derivative error for the new terms was below 0.0000035. An independent polynomial calculation agreed to within 3 × 10⁻¹⁶ on the 100-photo examples. Replaying all 90 new fits and 15 controls in NumPy gave a maximum absolute difference below 0.000016. We verified the two decision tables and the recovered and displaced choices directly. The first 15 positions and exact 30-photo membership were preserved in their respective tests.
+
+Replay the [sequential](nine-orders.json) and [joint](nine-sets-orders.json) decisions without images, a model or network access.
+
+```sh
+uv run --offline --frozen python -m evals.selection.validation_screen --paired evals/selection/nine-orders.json
+uv run --offline --frozen python -m evals.selection.validation_screen --paired evals/selection/nine-sets-orders.json
+```
