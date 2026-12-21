@@ -62,3 +62,40 @@ Two independent AI reviewers per group of 24 saw the same pairs, with the photog
 Including the pilot gives 4,719 shared preferences, 5,354 agreements on repetition and 5,196 identical grades in 5,760 pairs. Preference agreement varied little across the four groups even though the share of pairs both reviewers considered repetitive ranged from 2.5% to 84.0%.
 
 Run `uv run python -m evals.selection.finalists` to reproduce agreement from the [independent votes](finalist-votes.json). Each trip stores the first reviewer’s left and right photo numbers, a letter per sampling rule and the two **original** answer strings. The check reverses the second reviewer’s choices, verifies the display order, validates pair eligibility and checks for overlap with the original training pairs. The two samples share no pair.
+
+## Which judgments transferred?
+
+The combined training sample improved the number of preference matches on the 3,788 separate development pairs by **60 of 7,576 votes** over the original fit. On the 1,420 pairs in the app’s opening five, its 2,038 matches compared with 2,012 from the original pair model and 1,818 from simply preferring the higher-ranked photo. That result weakened when both reviewers judged the pair repetitive. Across these 124 pairs the original model matched 181 of 248 votes, the combined model 179 and the app order 167.
+
+| Fit | Evaluate on | Preference matches | Preference loss | Repeat loss | Near loss |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Original | Original | 8,439 / 11,506 | .5265 | .1708 | .2566 |
+| Finalists | Original | 8,295 / 11,506 | .5457 | .1784 | .2731 |
+| Both | Original | 8,353 / 11,506 | .5304 | .1714 | .2562 |
+| Original | Finalists | 8,103 / 11,520 | .5790 | .2460 | .1095 |
+| Finalists | Finalists | 8,189 / 11,520 | .5567 | .2416 | .1092 |
+| Both | Finalists | 8,211 / 11,520 | .5578 | .2397 | .1083 |
+| Original | Development | 5,371 / 7,576 | .5753 | .2687 | .0081 |
+| Finalists | Development | 5,381 / 7,576 | .5627 | .2892 | .0076 |
+| Both | Development | 5,431 / 7,576 | .5585 | .2766 | .0076 |
+
+The losses are binary cross entropies, lower is better. The near-substitute rate varies sharply by sample. Only three development pairs had two near-substitute votes. On the [93 repeated pairs with a shared favorite](CUT.md), the combined model fixed 15 of the 25 mistakes made by the app order and got nine of its 68 correct choices wrong. The result was 74 of 93 for the combined model, compared with 75 for the original pair model and 68 for the finalist model.
+
+We verified the original predictions on all 2,128,500 pairs. A second implementation used the saved coefficients and traversed the fitted trees for all three variants and all five folds. A separate check rebuilt the 15,308 pairs, grades and preferences from the displayed orientations and recomputed the counts, losses and areas for 42 comparisons.
+
+## Does this put the right frame in the shortlist?
+
+**No gain in the opening five or in 30 slots.** The best coverage change found 18 misses at the cost of 23 other choices. Across all 48 settings six of 206 recurring misses were recovered at least once. None of those six was a unanimous choice across the four edits. The strongest opening kept 15 of the visually close pairs, one fewer than the ordinary joint search. The remaining training albums did not confirm an advantage for that opening.
+
+Each row below gives the strongest change at five and the strongest change at 30 **separately**. The first uses the joint search within the current 30. The second keeps the released first fifteen. The two cannot be combined from this table.
+
+| Pair training | Best at five | At ten | Close pairs | Best at 30 | Found / lost | Edits at nine | Trips passing both | Other 288 at five / 30 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Joint five / released 30 | 684 | 1,433 | 16 | 2,410 | 0 / 0 | 155 | 53 | 1,300 / 4,879 |
+| Original | 683 | 1,434 | 14 | 2,403 | 7 / 14 | 150 | 50 | 1,293 / 4,875 |
+| Finalists | 683 | 1,433 | 15 | 2,402 | 8 / 16 | 154 | 51 | 1,295 / 4,871 |
+| Both | 684 | 1,433 | 15 | 2,405 | 18 / 23 | 152 | 51 | 1,295 / 4,877 |
+
+The strongest openings used only the cost for repetition, with multipliers 0.25, 0.25 and 0.125 respectively. The strongest 30 used local preference at 0.125 on the original sample, then preference across the whole trip at 0.125 and 0.25 for the remaining rows. For finalists alone two settings tied at 2,402 and the table takes the one with more edits reaching nine. The [existing criteria](ALTERNATIVES.md#how-to-check-a-candidate) are unchanged. No new test or app change.
+
+Run `uv run python -m evals.selection.validation_screen --paired evals/selection/finalists-orders.json` to replay the strongest opening and coverage decision per method.
