@@ -872,13 +872,21 @@
         chooseSet('personal');
         openFiles([new Blob([event.data.counts])],event.data.primary,event.data.curves,event.data.initial);
       });
-      // Escape in a focused child frame does not reach the native parent dialog.
+      // The focused frame receives both halves of Escape. Dismissing on
+      // keydown can detach the frame while Electron is delivering keyup.
+      let closing=false;
       document.addEventListener('keydown',event=>{
         if(event.key==='Escape' && !event.defaultPrevented){
           event.preventDefault();
-          parent.postMessage('close-selection-report','*');
+          if(!event.repeat)closing=true;
         }
       });
+      document.addEventListener('keyup',event=>{
+        if(event.key!=='Escape' || !closing)return;
+        closing=false;
+        parent.postMessage('close-selection-report','*');
+      });
+      window.addEventListener('blur',()=>{closing=false;});
     }
     el('openCsv').addEventListener('click',()=>el('csvFiles').click());
     el('csvFiles').addEventListener('change',e=>{

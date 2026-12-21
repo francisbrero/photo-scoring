@@ -362,13 +362,24 @@ test('desktop opens a folder, scores locally and shows the full review', async (
       await expect(picker.locator('option:checked')).toHaveText('Travel editor · Scene coverage');
       await expect(triage.getByText(/Keeps the first 15%/)).toBeVisible();
       await expect(results).toHaveCount(0);
-      await triage.getByRole('button', { name: 'Replay 91 trips' }).click();
+      const replayButton = triage.getByRole('button', { name: 'Replay 91 trips' });
       const replay = window.frameLocator('iframe[title="Selection results"]');
-      await expect(replay.locator('#hits')).toContainText('770 of 910');
-      await replay.getByRole('button', { name: /New edit · Shuffled/ }).click();
-      await window.keyboard.press('Escape');
-      await expect(report).toHaveCount(0);
-      await expect(picker).toHaveValue('apple-scenes');
+      // Escape must finish in the focused report without closing the outer dialog.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await replayButton.click();
+        await expect(replay.locator('#hits')).toContainText('770 of 910');
+        await replay.getByRole('button', { name: /New edit · Shuffled/ }).click();
+        if (attempt === 0) {
+          await window.keyboard.down('Escape');
+          await expect(report).toBeVisible();
+          await window.keyboard.up('Escape');
+        } else {
+          await window.keyboard.press('Escape');
+        }
+        await expect(report).toHaveCount(0);
+        await expect(replayButton).toBeFocused();
+        await expect(picker).toHaveValue('apple-scenes');
+      }
       const scenes = triage.getByRole('region', { name: 'Scene models setup' });
       await expect(scenes).toContainText('1.87 GB');
       await expect(triage.getByRole('button', { name: /^Download / })).toHaveCount(3);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { ChartNoAxesColumn, X } from 'lucide-react';
 
 export type ShortlistPreviews = 'ready' | 'pending' | 'failed' | 'empty';
@@ -22,27 +22,38 @@ interface Props {
 
 export function SelectionReport({ summary, replay = false }: Props) {
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     const node = dialog.current!;
+    const opener = trigger.current;
+    let closeFrame = 0;
     const handleClose = (event: MessageEvent) => {
-      if (event.data === 'close-selection-report' && event.source === frame.current?.contentWindow)
-        setOpen(false);
+      if (event.data !== 'close-selection-report' || event.source !== frame.current?.contentWindow) {
+        return;
+      }
+      // Move focus out of the sandbox. Let Electron finish delivering Escape
+      // before React detaches the frame that handled the key.
+      node.focus({ preventScroll: true });
+      if (!closeFrame) closeFrame = requestAnimationFrame(() => setOpen(false));
     };
     node.showModal();
     window.addEventListener('message', handleClose);
     return () => {
+      cancelAnimationFrame(closeFrame);
       window.removeEventListener('message', handleClose);
       node.close();
+      opener?.focus({ preventScroll: true });
     };
   }, [open]);
 
   return (
     <>
       <button
+        ref={trigger}
         type="button"
         className="inline-flex items-center gap-1.5 shrink-0 text-violet-300 hover:underline"
         onClick={() => setOpen(true)}
