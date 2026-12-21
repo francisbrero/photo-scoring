@@ -46,3 +46,23 @@ The first study summarized **how much** a photo differed and compared a few exis
 * Use the same three leave-one-out weight matrices as in the first experiment. Subtract the estimate from other frames from each complete 7,808-dimensional vector. Either scale the differences within the trip as a whole, or normalize each row separately to retain just its direction. Leave constant rows at zero. This yields six alternative representations.
 * For each held region use the calibrated ten-choice logits that exclude that region and each training trip's own region. Shift each album to ten expected choices. Fit a single penalized logistic regression step, accounting for the changing intercept on each trip. Use the existing fractional ten-choice targets. The two penalties are 1.5 and 15. Require a relative linear system residual below 0.0001 or report a failure at 120 iterations. Check against direct solutions on synthetic albums and independent multiplication on the real numbers.
 * Convert the change in log odds to the existing coverage scale using the held fold’s fitted positive slope. Apply half or all of it. Keep the first 15 and the existing penalties for subject and visual repetition. The primary proposal uses **subject neighbors, direction only, penalty 15, full change**. Lock all 28 rankings before counting. Check exact matches, passes, gains, losses and the 181 prior misses using the [same decision criteria](ALTERNATIVES.md#how-to-check-a-candidate) as before.
+
+### Direction results
+
+The specified variant lost seven choices. Four of the 28 trials improved on the current method in the development sample, by two to five choices. Even the best result falls 52 short of the 2,467 required to advance. The table includes the highest development count in each family, so those rows are optimistic.
+
+| Difference | Penalty | Fraction | In 30 / 2,840 | Edits ≥9 / 284 | Both / 142 | Swaps | Choices gained / lost | Other 288 / 5,760 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Current | — | — | 2410 | 155 | 53 | 0 | 0 / 0 | 4879 |
+| Subject, unit length (specified) | 15 | 1 | 2403 | 150 | 50 | 87 | +15 / −22 | 4873 |
+| Control | 1.5 | 1 | 2408 | 153 | 52 | 206 | +34 / −36 | 4878 |
+| Subject | 15 | 0.5 | 2405 | 149 | 50 | 44 | +8 / −13 | 4870 |
+| Subject, unit length | 15 | 0.5 | 2410 | 151 | 51 | 47 | +11 / −11 | 4871 |
+| Style | 15 | 0.5 | 2414 | 155 | 52 | 36 | +11 / −7 | 4881 |
+| Style, unit length | 15 | 0.5 | 2412 | 155 | 52 | 35 | +8 / −6 | 4880 |
+| All | 15 | 0.5 | 2412 | 152 | 51 | 39 | +11 / −9 | 4877 |
+| All, unit length | 15 | 0.5 | 2415 | 156 | 53 | 41 | +12 / −7 | 4878 |
+
+At most 59 trips reached nine on both edits (all, unit length, penalty 1.5, full change). That version lost nine choices overall. Across all versions only five distinct photos entered a shortlist from outside the union of 680 earlier trials. One of those photos matched one of the 181 previously unreachable choices. It had originally ranked 45th.
+
+All 70 fits met the requested tolerance by iteration 29. An independent calculation verified the linear equations (largest relative residual 0.000055), estimated corrections (maximum discrepancy under 0.000005) and all 1,204,000 positions in the locked rankings. The SHA-256 of the ranking manifest was `eb8c2863157f11ac25489cc6f6f17540f7c2b9e7ecadbcae870b1f661480fa75`. No change to the app or the held-out benchmark.

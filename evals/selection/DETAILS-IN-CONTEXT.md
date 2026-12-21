@@ -77,3 +77,13 @@ In a follow-up check, 97 photos outside the previous union appeared in at least 
 ### Numerical accuracy follow-up, before further calculation
 
 The fixed 13 steps left a substantial residual in some of the training equations. Check whether stopping early affected the decision. Resume the same 630 systems from their saved coefficients, residuals and search directions. Stop once each residual norm divided by its initial norm is below 0.0001, with a limit of 120 total steps. Check the residuals independently against the original equations. Hold the input records, regional splits, targets, weights, feature groups, fallback on missing trips, decisions and [screen](ALTERNATIVES.md#how-to-check-a-candidate) fixed. Compare the resulting 273 orders with the 13-step orders and the original control. This follow-up uses only saved numerical records.
+
+**The decision held.** Every system reached the tolerance by step 53. A separate calculation found a worst relative residual of 0.00009672 and reproduced the held-out values to within 0.000003. It verified all 11,739,000 resulting positions and the exact changes against the 13-step run. No setting passed the screen.
+
+| Main comparison | 13 steps | Tighter solve | Changed slots | Gained / lost vs 13 steps |
+|---|---:|---:|---:|---:|
+| Opening in five | 663 | 663 | 0 | 0 / 0 |
+| Coverage in 30 | 2,398 | 2,396 | 6 | 0 / 2 |
+| Focus alone in 30 | 1,907 | 1,903 | 93 | 24 / 28 |
+
+Across the 126 coverage trials the median change was five slots out of 4,260. The median change in recovered choices was zero, and the range was −8 to +8. The best setting stayed at 2,404 in 30. The best opening stayed at 675 in five. The diagnostic alone reached at most 1,987. The 82 fallback trips never changed. The new order manifest SHA-256 is `867be28dd20e5d1d5c310ee5010effc31ffc4306ff1f9769def8a1f67909a018`.
