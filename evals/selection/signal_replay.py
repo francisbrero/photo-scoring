@@ -91,7 +91,7 @@ def edits() -> dict[str, tuple[list[int], list[int]]]:
     return result
 
 
-def _pairs() -> Iterator[tuple[Trip, tuple[list[int], list[int]]]]:
+def pairs() -> Iterator[tuple[Trip, tuple[list[int], list[int]]]]:
     remaining = edits()
     for trip in trips():
         yield trip, remaining.pop(trip.key)
@@ -108,7 +108,7 @@ def compare(top: int = 30) -> dict:
         for group in GROUPS
     }
     sizes = dict.fromkeys(GROUPS, 0)
-    for trip, (first, repeat) in _pairs():
+    for trip, (first, repeat) in pairs():
         sizes[trip.group] += 1
         for signal, count in results[trip.group].items():
             chosen = set(trip.order(signal)[:top])
@@ -134,7 +134,7 @@ def limits() -> dict:
         }
         for group in GROUPS
     }
-    for trip, answers in _pairs():
+    for trip, answers in pairs():
         ref = np.asarray(answers) - 1
         position = -np.asarray(trip.values["position"], dtype=float)
         head = tuple(np.argsort(-position)[:15])

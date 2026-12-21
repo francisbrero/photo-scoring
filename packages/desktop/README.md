@@ -4,6 +4,8 @@ Work directly with folders, review a shortlist and copy full-resolution original
 
 With a [local Mac package](#local-apple-silicon-package), open `packages/release/Photo Scorer.app`. For a first pass, choose [Create shortlist](#triage-a-folder). For a test, choose [Check my picks](#check-a-shortlist-against-your-picks) **before** scoring. On macOS 15+ you can try Apple Vision at 30% with no model download. Keep the rest of the shoot. [Public tests](../../evals/selection/REPORT.md) show that every ranking can miss important frames.
 
+To compare ratings with triage using only saved public counts, open `packages/release/Photo-Scorer-Saved-Scores.html`. The [standalone comparison](../../evals/selection/DOMINANCE.md#explore-the-difference-in-a-browser) can also be built from a clean checkout. It covers the development sets. The in-app twelve-trip replay covers a separate test.
+
 ## Changes in 0.6.16
 
 Choose **Check my picks → Replay 12 trips** before loading any photos. **Selection benchmarks** on the welcome screen and in Settings opens on the same results. The [12 public trips](../../evals/selection/JOINT-OPENING.md#twelve-new-trips--21-december-2026) have five rankings, each judged against the same three AI edits. Select a trip, change the budget or compare the saved edits. The app reads only packaged counts. It needs no sample files, model downloads, photo library or credentials.

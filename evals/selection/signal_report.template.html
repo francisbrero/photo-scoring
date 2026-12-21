@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Ratings and triage · Photo Scorer</title>
+<style>
+  :root { --ink:#142d27; --muted:#51625b; --paper:#f6f6f1; --line:#d5ded8; --green:#087159; --tint:#e1f3eb; --rust:#ad4821; --gray:#576e8b }
+  * { box-sizing:border-box }
+  body { margin:0; color:var(--ink); background:var(--paper); font:15px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; font-variant-numeric:tabular-nums }
+  main { max-width:1130px; padding:24px 32px 38px; margin:auto }
+  header,.row,nav { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+  header,.row { justify-content:space-between }
+  header { padding-bottom:16px; border-bottom:1px solid var(--line); font-weight:650 }
+  header div { display:flex; gap:10px; align-items:center }
+  .tag, footer, p, .metric small, label { color:var(--muted) }
+  .tag { font-size:13px; font-weight:520 }
+  h1,h2,p { margin:0 }
+  h1 { margin:23px 0 7px; font-weight:650; letter-spacing:-.043em; font-size:clamp(28px,4vw,40px); line-height:1.08 }
+  h2 { font-size:19px; line-height:1.24; letter-spacing:-.025em }
+  .sub { max-width:810px; font-size:16px }
+  .controls, .cards { display:grid; gap:17px }
+  .controls { margin:24px 0 16px; grid-template-columns: 1fr 1.12fr 1.45fr; align-items:end }
+  select,button,input { cursor:pointer; font:inherit; color:inherit; accent-color:var(--green) }
+  button,select { background:#fff; border:1px solid #becdc4; border-radius:8px; padding:8px 11px }
+  select { display:block; width:100%; min-width:0; height:42px; margin-top:6px; color:var(--ink); font-size:15px; font-weight:500; text-overflow:ellipsis }
+  label { font-size:13px; font-weight:600; min-width:0 }
+  button { padding:3px 9px; font-size:13px; font-weight:550; min-height:29px }
+  nav { gap:5px }
+  button:hover { border-color:var(--green) }
+  button[aria-pressed=true] { border-color:var(--green); color:#fff; background:var(--green) }
+  button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible { outline:3px solid #1169c6; outline-offset:3px }
+  .budget { min-width:0 }
+  .budget .row { gap:5px }
+  .budget label { color:var(--ink); font-size:15px }
+  input { width:100%; margin:5px 0 0; height:26px; display:block }
+  .cards { grid-template-columns:minmax(0,1.8fr) minmax(320px,1fr) }
+  article,aside { min-width:0; background:#fff; border:1px solid var(--line); border-radius:16px; padding:24px }
+  .metrics { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin:18px 0 22px }
+  .metric { min-width:0; border-top:2px solid currentColor; padding-top:9px }
+  .metric span { font-size:14px; font-weight:620 }
+  .metric strong { display:block; margin:3px 0 4px; font-size:clamp(32px,4vw,44px); font-weight:620; letter-spacing:-.055em; line-height:1.07 }
+  .metric small { font-size:14px }
+  .app { color:var(--green) }
+  .alt { color:var(--rust) }
+  .chart { margin:30px 12px 0 44px; height:200px; position:relative; border-bottom:1px solid var(--line) }
+  .axis { position:absolute; color:var(--muted); font-size:12px; white-space:nowrap; line-height:1 }
+  .y { right:calc(100% + 10px); transform:translateY(-50%) }
+  .x { top:calc(100% + 10px); transform:translateX(-50%) }
+  .chart svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; cursor:crosshair; touch-action:pan-y }
+  .chart path, .chart line { vector-effect:non-scaling-stroke; fill:none }
+  .chart .path { stroke-width:2.6px; stroke-linejoin:round; stroke-linecap:round }
+  #second { stroke-dasharray:6 5 }
+  .marker { position:absolute; width:12px; height:12px; background:currentColor; border:2px solid white; border-radius:50%; transform:translate(-50%,-50%); pointer-events:none; box-shadow:0 0 0 1px currentColor }
+  #upper { width:10px; height:10px; border-radius:2px }
+  .caption { font-size:12px; text-align:center; margin:31px 0 14px; color:var(--muted) }
+  .hint { margin-top:13px; padding:13px 15px; font-size:14px; border-radius:10px; background:var(--tint); color:#144b3c }
+  #shared { font-size:28px; display:block; margin:17px 0 2px; font-weight:630; letter-spacing:-.03em }
+  .bar { width:100%; display:flex; overflow:hidden; background:#e9ede9; margin:15px 0; border-radius:5px; height:12px }
+  .bar div { height:100% }
+  #overlap,.both { background:var(--gray) }
+  .won { background:var(--green) }
+  .lost { background:var(--rust) }
+  .neither { background:#e1e6e2 }
+  hr { margin:21px 0; border:none; border-top:1px solid var(--line) }
+  dl { margin:10px 0 0 }
+  dl .row { flex-wrap:nowrap; gap:6px; margin:8px 0 }
+  dd { margin:0; font-weight:630 }
+  dt { display:flex; align-items:center; gap:9px }
+  i { display:inline-block; width:10px; height:10px; border-radius:3px; flex:none }
+  #net { font-weight:620; margin-top:19px; font-size:16px; color:var(--ink) }
+  .note { margin-top:13px; font-size:14px }
+  details { margin-top:18px; border-top:1px solid var(--line); padding:16px 0 0 }
+  summary { cursor:pointer; font-weight:620 }
+  details p { margin:8px 0; max-width:850px }
+  footer { margin-top:22px; font-size:13px; max-width:900px }
+  @media(max-width:900px) {
+    main { padding:16px 20px 34px }
+    .controls { grid-template-columns:1fr 1fr }
+    .budget { grid-column:1 / -1 }
+    .cards { grid-template-columns:minmax(0,1fr) }
+    article,aside { padding:20px }
+  }
+  @media(max-width:565px) {
+    main { padding:15px 12px 22px }
+    .controls { grid-template-columns:minmax(0,1fr); gap:11px; margin:17px 0 12px }
+    .metrics { gap:12px; margin:15px 0 }
+    .metric small,.metric span { font-size:13px }
+    .chart { height:170px; margin-left:38px }
+    article,aside { padding:16px }
+    h1 { margin-top:17px }
+    .sub { font-size:15px }
+    header { gap:8px; padding-bottom:12px }
+    .tag { font-size:12px }
+  }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true" fill="none" stroke="#087159" stroke-width="2.1"><rect x="7" y="3" width="18" height="17" rx="3"/><path d="M3 9v13q0 3 3 3h13M8 17l5-5 4 3 4-5 4 4"/><circle cx="13" cy="8" r="1"/></svg>Photo Scorer</div>
+  <span class="tag">Development results · Offline</span>
+</header>
+<h1>What changes when you use triage?</h1>
+<p class="sub">Compare Scene coverage with a single score. Each public trip has 100 photos and two independent AI edits of ten. Both lists get the same review budget.</p>
+<noscript>Enable JavaScript to explore the saved counts. This file runs entirely on your device.</noscript>
+<section class="controls" aria-label="Comparison controls">
+  <label>Public trips
+    <select id="group">
+      <option value="development">142 development trips</option>
+      <option value="additional">288 additional trips</option>
+    </select>
+  </label>
+  <label>Compare triage with
+    <select id="signal">
+      <option value="rating">Individual rating</option>
+      <option value="coverage">Coverage score</option>
+      <optgroup label="Score components">
+        <option value="linear">Linear estimate</option><option value="network">Network estimate</option>
+      </optgroup>
+      <optgroup label="Learned visual scores">
+        <option value="siglip">SigLIP estimate</option><option value="qwen">Qwen estimate</option>
+        <option value="pe">PE-Core estimate</option><option value="fgaesq">FGAesQ estimate</option>
+      </optgroup>
+      <optgroup label="Predicted inclusion">
+        <option value="five">Five picks</option><option value="ten">Ten picks</option><option value="thirty">Thirty picks</option>
+      </optgroup>
+    </select>
+  </label>
+  <div class="budget">
+    <div class="row"><label for="top">Review <output id="n" for="top">30</output> of 100</label>
+      <nav aria-label="Review presets"><button type="button" value="5">5%</button><button type="button" value="10">10%</button><button type="button" value="30">30%</button></nav>
+    </div>
+    <input id="top" type="range" min="1" max="100" step="1" value="30" aria-label="Photos reviewed per trip">
+  </div>
+</section>
+<section class="cards" aria-label="Recall and overlap">
+  <article>
+    <h2>Share of editor picks recovered</h2>
+    <div class="metrics" aria-live="polite">
+      <div class="metric app"><span>Scene coverage</span><strong id="rateA"></strong><small id="hitsA"></small></div>
+      <div class="metric alt"><span id="altName"></span><strong id="rateB"></strong><small id="hitsB"></small></div>
+    </div>
+    <div class="chart">
+      <svg id="plot" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Recall from zero to one hundred reviews. The dashed line shows the comparison.">
+        <rect width="30" height="100" fill="#eff8f2"/>
+        <path stroke="#dae2dc" d="M0 0H100 M0 25H100 M0 50H100 M0 75H100 M30 0V100"/>
+        <line x1="0" x2="100" y1="10" y2="10" stroke="#66786d" stroke-dasharray="3 4"/>
+        <path id="second" class="path" stroke="var(--rust)"/>
+        <path id="first" class="path" stroke="var(--green)"/>
+        <line id="cursor" y1="0" y2="100" stroke="#253c36"/>
+      </svg>
+      <span class="axis y" style="top:0">100%</span><span class="axis y" style="top:10%">90%</span>
+      <span class="axis y" style="top:25%">75%</span><span class="axis y" style="top:50%">50%</span>
+      <span class="axis y" style="top:75%">25%</span><span class="axis y" style="top:100%">0%</span>
+      <span class="axis x" style="left:0">0</span><span class="axis x" style="left:30%">30</span>
+      <span class="axis x" style="left:50%">50</span><span class="axis x" style="left:75%">75</span><span class="axis x" style="left:100%">100</span>
+      <span id="lower" class="marker alt"></span><span id="upper" class="marker app"></span>
+    </div>
+    <div class="caption">Photos reviewed per trip · Shaded area covers the 30% budget</div>
+    <p id="goal" class="hint"></p>
+  </article>
+  <aside>
+    <h2>How much do the lists overlap?</h2>
+    <strong id="shared"></strong>
+    <div class="bar" aria-hidden="true"><div id="overlap"></div></div>
+    <p id="fraction"></p>
+    <hr>
+    <h2>Which picks do they find?</h2>
+    <div id="split" class="bar" aria-hidden="true"><div class="both"></div><div class="won"></div><div class="lost"></div><div class="neither"></div></div>
+    <dl>
+      <div class="row"><dt><i class="both"></i>Both lists</dt><dd id="common"></dd></div>
+      <div class="row"><dt><i class="won"></i>Only triage</dt><dd id="won"></dd></div>
+      <div class="row"><dt><i class="lost"></i>Only the other list</dt><dd id="lost"></dd></div>
+      <div class="row"><dt><i class="neither"></i>Neither list</dt><dd id="miss"></dd></div>
+    </dl>
+    <p id="net"></p>
+    <p class="note">A photo chosen in both reference edits counts once for each edit.</p>
+  </aside>
+</section>
+<p id="source" class="note"></p>
+<details>
+  <summary>Why Score All and triage can disagree</summary>
+  <p>Score All gives each photo a rating from your selected library model. The individual rating here is AestheticSigLIP. Your library may use a different model.</p>
+  <p>Scene coverage chooses a travel edit. It keeps an opening sequence, then adjusts later choices for subjects and similar photos already included. Compare it with <b>Coverage score</b> to see what the learned estimate alone would select.</p>
+  <p>In the desktop app, open <b>Show library ranks</b> in your triage results to check which high-scoring files were left out. This works when the library has a score for every photo.</p>
+</details>
+<footer>These are development comparisons. Each prediction excludes its trip’s region from training. The separate 12-trip test is available in Photo Scorer under <b>Check my picks → Replay 12 trips</b>. This page uses saved counts, with no photo access or scoring calls.</footer>
+</main>
+<script>
+"use strict";
+const groups = __COUNTS__;
+const get = id => document.getElementById(id);
+const show = (id, value) => { get(id).textContent = value; };
+const number = n => n.toLocaleString("en-US");
+const percent = (n, d) => (100*n/d).toFixed(1).replace(/\.0$/, "")+"%";
+const slider = get("top");
+const compare = get("signal");
+const plot = get("plot");
+const sources = {
+  rating: "Individual rating sorts by AestheticSigLIP. Your Score All results depend on the library model you chose.",
+  coverage: "Coverage score sorts by the learned estimate alone, before the opening sequence and the penalties for repeated subjects.",
+  linear: "The linear estimate combines saved photo attributes and comparisons with similar photos.",
+  network: "The network estimate uses the other photographs in the trip to predict each choice.",
+  siglip: "This SigLIP estimate learns from travel edits. The individual rating uses AestheticSigLIP on its own.",
+  qwen: "This estimate learns from one saved Qwen representation of each photo.",
+  pe: "This estimate learns from saved PE-Core measurements.",
+  fgaesq: "This estimate learns from saved FGAesQ measurements.",
+};
+function refresh() {
+  const n = Number(slider.value);
+  const group = groups[get("group").value];
+  const size = group.trips, all = size*20, reviewed = size*n;
+  const key = compare.value;
+  const app = group.methods.position, alt = group.methods[key];
+  const a = app.hits[n], b = alt.hits[n], shared = alt.shared[n], common = alt.common[n];
+  show("n", n);
+  slider.setAttribute("aria-valuetext", n+" of 100 photos per trip");
+  document.querySelectorAll("nav button").forEach(button => button.setAttribute("aria-pressed", Number(button.value)===n));
+  show("altName",compare.selectedOptions[0].textContent);
+  show("source", sources[key] || "This score estimates inclusion in an edit of "+key+" photos. Both lists are still compared with each editor’s original ten.");
+  function series(data, name, line, point) {
+    const value = data.hits[n];
+    show("rate"+name, percent(value,all));
+    show("hits"+name, number(value)+" of "+number(all)+" picks");
+    get(line).setAttribute("d",data.hits.map((count,i) => (i ? "L" : "M")+i+" "+(100-100*count/all)).join(" "));
+    get(point).style.left = n+"%";
+    get(point).style.top = (100-100*value/all)+"%";
+  }
+  series(app,"A","first","upper");
+  series(alt,"B","second","lower");
+  get("cursor").setAttribute("x1",n);
+  get("cursor").setAttribute("x2",n);
+  let goal;
+  if (n<9) {
+    goal = "With "+n+(n===1?" photo":" photos")+", you can recover at most "+(n*10)+"% of ten picks. Finding nine takes at least nine review slots.";
+  } else {
+    goal = (n>30?"This exceeds the 30% budget. ":"")+"Triage finds at least nine picks on "+app.edits[n]+" of "+(2*size)+" edits, compared with "+alt.edits[n]+" for the other list. Triage reaches nine on both edits for "+app.both[n]+" of "+size+" trips.";
+  }
+  show("goal",goal);
+  show("shared",percent(shared,reviewed)+" in common");
+  get("overlap").style.width = (100*shared/reviewed)+"%";
+  show("fraction",number(shared)+" of "+number(reviewed)+" photos appear in both lists. "+(shared===reviewed?"The sets are identical.":"Each list has "+number(reviewed-shared)+(reviewed-shared===1?" photo":" photos")+" the other leaves out."));
+  const values = [common,a-common,b-common,all-a-b+common];
+  const names = ["common","won","lost","miss"];
+  document.querySelectorAll("#split div").forEach((item,i) => {
+    show(names[i], number(values[i]));
+    item.style.width = (100*values[i]/all)+"%";
+  });
+  const noun = Math.abs(a-b)===1?" pick":" picks";
+  show("net",a===b?"Both lists recover the same number of picks.":"Triage recovers "+number(Math.abs(a-b))+(a>b?" more":" fewer")+noun+" overall.");
+}
+function setBudget(n) {
+  slider.value = Math.max(1,Math.min(100,n));
+  refresh();
+}
+slider.addEventListener("input",refresh);
+[compare,get("group")].forEach(control => control.addEventListener("change",refresh));
+document.querySelectorAll("nav button").forEach(button => button.addEventListener("click",() => setBudget(Number(button.value))));
+plot.addEventListener("click",event => {
+  const rect=plot.getBoundingClientRect();
+  setBudget(Math.round(100*(event.clientX-rect.left)/rect.width));
+});
+refresh();
+</script>
+</body>
+</html>

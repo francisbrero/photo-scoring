@@ -76,3 +76,21 @@ python3 -m evals.selection.signal_replay --limits
 The archive is 4,343,173 bytes, with SHA-256 `b29f99c87f313396b26f9597f065b18cb956fe24c3ee278aabb5bd236ed89f75`. We verified all 516,000 entries and their sorted positions against the earlier local numerical records, plus results at 1, 5, 10, 30 and 100.
 
 **Use these scores for replay and fixed comparisons.** Each learned prediction excludes the current trip’s region. An example in another region may come from a fit that included this trip. For fitting a second model, use [nested exclusions](NESTED.md#splits) that also withhold the evaluation region from every training example. The archive alone cannot supply those additional predictions. Amsterdam is for evaluation only. The 103 test trips stay entirely separate.
+
+### Explore the difference in a browser
+
+From the repository root, build a standalone comparison from the fixed scores. Open the resulting HTML file directly. Its 2,200 settings use only aggregate counts. No local server, model download, photo folder or saved editor profile is required.
+
+```sh
+python3 -S -m evals.selection.signal_report --out packages/release/Photo-Scorer-Saved-Scores.html
+```
+
+The [report](signal_report.py) compares Scene coverage with each individual score at budgets from one to 100. The overlap counts each photo once per trip. Recall compares the lists with both edits, counting each editor’s choice separately. A list of five can recover at most half of an editor's ten. The **Individual rating** here uses AestheticSigLIP. Score All in a personal library depends on the selected model.
+
+| Review slots on each of 142 trips | Shared photos | Both found | Only Scene coverage | Only individual rating | Neither |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 5 | 127 / 710 | 168 | 731 | 172 | 1,769 |
+| 10 | 322 / 1,420 | 345 | 1,074 | 216 | 1,205 |
+| 30 | 1,841 / 4,260 | 1,138 | 1,272 | 129 | 301 |
+
+The last four columns partition the same 2,840 reference choices. To isolate the selection rules, choose **Coverage score**. At 30 the two shortlists then share 3,947 of 4,260 photos. Scene coverage recovers 73 choices that the score alone misses and displaces 35, a net gain of 38.
