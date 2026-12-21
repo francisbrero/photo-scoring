@@ -31,3 +31,38 @@ Verify both maxima and gradients by enumeration on small examples, including fix
 [The fixed-budget loss](cutoff.py) sorts the remaining reference photos and the remaining other photos separately. For any proposed number of matches, the two prefixes give the highest scoring eligible set. Compare the best passing choice with the highest score after adding the specified loss. This handles fixed photos on either side of the distinction. The derivative is the difference of the two membership vectors away from ties.
 
 [Direct enumeration](../../tests/test_editor_cutoff.py) checked both objectives, the selected counts and the derivative on small sets. Ties prefer more matches, then earlier positions within each group. All 1,377 ten-photo edits outside Amsterdam reproduced the originals’ training counts. On a numerical check of the six objectives, directional derivatives agreed within 0.000000002. Rerunning the unmodified training control on the first fold with seed 12 reproduced the original weights and every held-out prediction exactly.
+
+## Results
+
+**Every new setting lost more exact choices than it found.** Training with a margin for reaching nine added 32 matches, dropped 62 and reduced the number of passing edits from 155 to 138. The closest blends, normalized probability and event, lost eleven matches each. No setting found any of the [206 recurring misses](PERSISTENT-MISSES.md). None improved on the best earlier [five-photo result](ENSEMBLE.md).
+
+The hard nine-match comparison did improve the log loss for individual photos in ten-photo edits, from 0.239583 to 0.236034 on the first 142 trips and from 0.235076 to 0.232168 on the additional 288. This measure averages over all photos including those far from the cutoff. At the actual cutoff it lost matches on both reference edits on the first 142 trips. The fixed-opening blend passed both edits on one more trip but missed thirteen additional choices and passed six fewer edits.
+
+The control has the [alternative opening](ALTERNATIVES.md) or its [joint choice](FIVE.md) within the same 30. The coverage comparison starts with the released first 15. Each row has 1,420 strongest choices in five slots, 2,840 at ten and thirty, 284 edits and 142 trips. The last two columns are separate checks on the other 288 albums, with 5,760 choices and 576 edits. “+ control” averages the standardized network predictions before combining with the linear estimates.
+
+| Setting | Sequential 5 | In 10 | Joint 5 | In 10 | In 30 | First + second | Found / lost | Edits at nine | Trips twice | Other in 30 | Other at nine |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control | 678 | 1,431 | 684 | 1,433 | 2,410 | 1,216 + 1,194 | 0 / 0 | 155 | 53 | 4,879 | 313 |
+| Normalized probability | 653 | 1,428 | 654 | 1,426 | 2,387 | 1,196 + 1,191 | 34 / 57 | 142 | 45 | 4,860 | 305 |
+| Normalized probability + control | 664 | 1,431 | 662 | 1,431 | 2,399 | 1,205 + 1,194 | 20 / 31 | 149 | 48 | 4,879 | 310 |
+| Nine | 654 | 1,430 | 662 | 1,432 | 2,380 | 1,195 + 1,185 | 32 / 62 | 138 | 46 | 4,864 | 304 |
+| Nine + control | 671 | 1,428 | 676 | 1,430 | 2,398 | 1,209 + 1,189 | 15 / 27 | 148 | 52 | 4,888 | 314 |
+| Ten | 658 | 1,429 | 666 | 1,431 | 2,383 | 1,198 + 1,185 | 35 / 62 | 141 | 44 | 4,858 | 307 |
+| Ten + control | 677 | 1,430 | 680 | 1,432 | 2,385 | 1,199 + 1,186 | 15 / 40 | 141 | 45 | 4,880 | 315 |
+| Event | 657 | 1,429 | 659 | 1,431 | 2,389 | 1,200 + 1,189 | 33 / 54 | 141 | 50 | 4,858 | 301 |
+| Event + control | 672 | 1,427 | 670 | 1,429 | 2,399 | 1,208 + 1,191 | 20 / 31 | 146 | 52 | 4,881 | 310 |
+| Fixed opening | 665 | 1,427 | 670 | 1,428 | 2,381 | 1,194 + 1,187 | 22 / 51 | 143 | 51 | 4,872 | 315 |
+| Fixed opening + control | 662 | 1,429 | 668 | 1,431 | 2,397 | 1,205 + 1,192 | 14 / 27 | 149 | 54 | 4,879 | 314 |
+| Fixed with costs | 664 | 1,422 | 664 | 1,423 | 2,391 | 1,204 + 1,187 | 23 / 42 | 148 | 51 | 4,881 | 319 |
+| Fixed with costs + control | 665 | 1,427 | 670 | 1,427 | 2,394 | 1,206 + 1,188 | 15 / 31 | 150 | 52 | 4,882 | 318 |
+
+### Verification
+
+The 90 new fits used all six objectives, three seeds and five folds. An independent NumPy replay of the saved weights including the 15 controls agreed on every held-out prediction within 0.00001. The opening proxy and linear estimates were verified against the nested training folds. We checked both decision tables, the gains and losses and the recurring misses separately. No setting met the [requirements for a new trial](ALTERNATIVES.md#how-to-check-a-candidate).
+
+Recalculate the comparisons without images or model weights.
+
+```sh
+uv run --offline --frozen python -m evals.selection.validation_screen --paired evals/selection/cutoff-orders.json
+uv run --offline --frozen python -m evals.selection.validation_screen --paired evals/selection/cutoff-sets-orders.json
+```
