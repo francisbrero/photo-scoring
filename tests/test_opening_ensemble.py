@@ -110,3 +110,47 @@ def test_numeric_archive_requires_all_weights(tmp_path):
     np.savez(p, steps=np.ones((90, 35)))
     with pytest.raises(ValueError, match="opening weights"):
         ensemble.load(p)
+
+
+def test_large_album_does_not_decode_unsampled_measurements(monkeypatch):
+    n = 853
+    rng = np.random.default_rng(411)
+    original = rng.permutation(n).tolist()
+    subset = ensemble.sample(original)
+    asked = []
+
+    def lookup(keys, cache, cancelled):
+        asked.extend(keys)
+        return np.zeros((512, 255), np.float32)
+
+    monkeypatch.setattr(ensemble.stage_affinity, "from_cache", lookup)
+    fields = np.zeros((n, 453))
+    fields[:, 0] = np.arange(n)
+    data = coverage.Measurements(
+        [rng.standard_normal((n, 5), dtype=np.float32) for _ in range(6)],
+        np.zeros((n, 12)),
+        fields,
+        np.zeros((n, 66)),
+    )
+
+    def fake(w, ref, images, sims, hints, stop):
+        assert images.shape == (512, 30)
+        assert sims.shape == (4, 512, 512)
+        assert hints.shape == (512, 66)
+        return np.zeros((9, 512))
+
+    monkeypatch.setattr(ensemble, "families", fake)
+    w = {"base_linear": np.ones(453), "stage_linear": np.zeros((708, 3))}
+    keys = [str(i) for i in range(n)]
+    opening = ensemble.Opening(w, {})
+    assert opening.estimate(keys, original, {}, data, lambda: True) is None
+    assert asked == []
+    scores = opening.estimate(keys, original, {}, data)
+    assert asked == list(map(str, subset))
+    assert np.isfinite(scores[original[:30]]).all()
+    np.testing.assert_array_equal(np.flatnonzero(np.isfinite(scores)), subset)
+    np.testing.assert_allclose(
+        scores[subset], 0.25 * (subset - subset.mean()) / subset.std()
+    )
+    monkeypatch.setattr(ensemble, "families", lambda *a: None)
+    assert opening.estimate(keys, original, {}, data) is None

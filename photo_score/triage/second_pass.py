@@ -15,7 +15,7 @@ import numpy as np
 
 from photo_score.inference.local import apple, qwen_vision, scene_models, siglip
 
-from . import coverage
+from . import coverage, joint_opening, opening_ensemble
 from .editor import _inclusion, _rank
 from .opening import refine, relink
 
@@ -448,9 +448,12 @@ def priorities(
     alternatives: dict[str, str] | None,
     qwen: Mapping[str, qwen_vision.Assessment] | None = None,
     scene_features: Mapping[str, scene_models.Assessment] | None = None,
+    opening: opening_ensemble.Opening | None = None,
 ) -> dict[str, float]:
     """Rank from cached features alone. The caller supplies sorted, unique IDs."""
     n = len(keys)
+    if opening is not None and scene_features is None:
+        raise ValueError("The joint opening requires scene coverage.")
     if scene_features is not None and (
         qwen is None or scene_features.keys() != scenes.keys()
     ):
@@ -520,18 +523,38 @@ def priorities(
             if cancelled and cancelled():
                 return {}
             pe[i], aesthetics[i] = scene_features[key].vectors()
-        prediction = coverage.evaluate(
-            coverage.load(),
-            baseline.first,
+        weights = coverage.load()
+        data = coverage.measure(
+            weights,
             result.fields,
             [visual, vision, views[0], views[2], pe, aesthetics],
             cancelled,
         )
+        if data is None:
+            return {}
+        prediction = coverage.predict(weights, baseline.first, data, cancelled)
         if prediction is None:
             return {}
-        order = coverage.order(order, *prediction, visual, vision, cancelled)
+        order = coverage.order(
+            order, prediction, data.topics, visual, vision, cancelled
+        )
         if not order:
             return {}
+        if opening is not None and joint_opening.pool_size(n):
+            lead = opening.estimate(keys, order, weights, data, cancelled)
+            if lead is None:
+                return {}
+            order = joint_opening.order(
+                order,
+                lead,
+                0.5 * (prediction + estimates[:, 1]),
+                visual,
+                vision,
+                data.topics,
+                cancelled,
+            )
+            if not order:
+                return {}
         if alternatives is not None:
             links = relink(keys, order, vision, scenes, {}, cancelled)
             if links is None:

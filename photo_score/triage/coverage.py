@@ -9,6 +9,7 @@ are needed. Only a batch of pairwise comparisons is resident at a time.
 from collections.abc import Callable, Iterator
 from functools import cache
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
@@ -308,13 +309,21 @@ def network(
     return standard(np.mean(votes, axis=0).mean(axis=1))
 
 
-def evaluate(
+class Measurements(NamedTuple):
+    """Album inputs shared by coverage and the optional five-photo edit."""
+
+    views: list[np.ndarray]
+    topics: np.ndarray
+    fields: np.ndarray
+    hints: np.ndarray
+
+
+def measure(
     w: Weights,
-    first: np.ndarray,
     core: np.ndarray,
     views: list[np.ndarray],
     cancelled: Cancel = None,
-) -> tuple[np.ndarray, np.ndarray] | None:
+) -> Measurements | None:
     views = [_unit(v.astype(np.float32, copy=False)) for v in views]
     pe, aesthetic = views[-2:]
     ratings = core[:, 5]
@@ -326,17 +335,37 @@ def evaluate(
     fields = linear_fields(core, extra, topics, cancelled)
     if fields is None:
         return None
-    absolute = 0.25 * first + 0.75 * standard(fields @ w["linear"]).mean(axis=1)
     hints = overview(core, extra, views, cancelled)
     if hints is None:
         return None
-    relative = network(w, hints, views, cancelled)
+    return Measurements(views, topics[1], fields, hints)
+
+
+def predict(
+    w: Weights, first: np.ndarray, data: Measurements, cancelled: Cancel = None
+) -> np.ndarray | None:
+    absolute = 0.25 * first + 0.75 * standard(data.fields @ w["linear"]).mean(axis=1)
+    relative = network(w, data.hints, data.views, cancelled)
     if relative is None:
         return None
     result = 0.5 * (absolute + relative)
     if not np.isfinite(result).all():
         raise ValueError("Invalid scene coverage estimate.")
-    return result, topics[1]
+    return result
+
+
+def evaluate(
+    w: Weights,
+    first: np.ndarray,
+    core: np.ndarray,
+    views: list[np.ndarray],
+    cancelled: Cancel = None,
+) -> tuple[np.ndarray, np.ndarray] | None:
+    data = measure(w, core, views, cancelled)
+    if data is None:
+        return None
+    scores = predict(w, first, data, cancelled)
+    return None if scores is None else (scores, data.topics)
 
 
 def order(

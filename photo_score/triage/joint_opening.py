@@ -9,6 +9,12 @@ from . import coverage
 _BATCH = 4096
 
 
+def pool_size(n: int) -> int:
+    """Skip albums where there is no alternative to the first five."""
+    limit = min(30, 3 * n // 10)
+    return limit if limit >= 6 else 0
+
+
 def _best_five(
     lead: np.ndarray, cost: np.ndarray, cancelled: coverage.Cancel
 ) -> np.ndarray | None:
@@ -50,8 +56,8 @@ def order(
     """
     if cancelled and cancelled():
         return []
-    limit = min(30, 3 * len(original) // 10)
-    if limit < 6:
+    limit = pool_size(len(original))
+    if not limit:
         return original.copy()
     pool = np.array(sorted(original[:limit]))
     lead, follow = lead[pool].astype(float), follow[pool].astype(float)

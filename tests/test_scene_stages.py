@@ -130,3 +130,19 @@ def test_stage_fields_handle_empty_single_and_cancelled_albums() -> None:
     fg[0, 0, 0] = np.nan
     with pytest.raises(ValueError, match="values"):
         stage_affinity.fields(pe, fg)
+
+
+def test_stage_cache_uses_the_requested_order_and_fails_closed():
+    pe, fg = _album(8)
+    stages = {
+        str(i): scene_stages.Assessment.from_vectors(a, b)
+        for i, (a, b) in enumerate(zip(pe, fg, strict=True))
+    }
+    selected = [5, 4, 0, 6]
+    actual = stage_affinity.from_cache(list(map(str, selected)), stages)
+    np.testing.assert_array_equal(
+        actual, stage_affinity.fields(pe[selected], fg[selected])
+    )
+    assert stage_affinity.from_cache(["missing"], stages, lambda: True) is None
+    with pytest.raises(ValueError, match="Missing scene measurements"):
+        stage_affinity.from_cache(["0", "missing"], stages)

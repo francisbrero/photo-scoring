@@ -1,11 +1,11 @@
 """Compare how each photo's nearest alternatives change across visual layers."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from math import ceil
 
 import numpy as np
 
-from photo_score.inference.local.scene_stages import FG_SHAPE, PE_SHAPE
+from photo_score.inference.local.scene_stages import FG_SHAPE, PE_SHAPE, Assessment
 
 _BATCH = 128
 
@@ -97,3 +97,23 @@ def fields(
     features = np.column_stack(parts)
     scaled = (features - features.mean(axis=0)) / np.maximum(features.std(axis=0), 1e-7)
     return np.clip(scaled, -4, 4)
+
+
+def from_cache(
+    keys: list[str],
+    stages: Mapping[str, Assessment],
+    cancelled: Callable[[], bool] | None = None,
+) -> np.ndarray | None:
+    """Decode only the selected keys and retain the saved precision."""
+    pe = np.empty((len(keys), *PE_SHAPE), dtype=np.float16)
+    fg = np.empty((len(keys), *FG_SHAPE), dtype=np.float16)
+    for i, key in enumerate(keys):
+        if cancelled and cancelled():
+            return None
+        try:
+            pe[i], fg[i] = stages[key].vectors()
+        except KeyError as exc:
+            raise ValueError(
+                "Missing scene measurements for the joint opening."
+            ) from exc
+    return fields(pe, fg, cancelled)

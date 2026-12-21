@@ -4,13 +4,16 @@ Only this estimate and its supporting measurements are new. Scene coverage
 still decides which 30 photos and which later positions are eligible.
 """
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 
-from . import coverage, opening_network
+from photo_score.inference.local import scene_stages
+
+from . import coverage, opening_network, stage_affinity
 from .coverage import Cancel, Weights
 
 # Each entry indexes three seeds in training order, even where the architecture
@@ -209,3 +212,49 @@ def sample(order: list[int]) -> np.ndarray:
     count = _MAX_IMAGES - 30
     indices = 30 + (2 * np.arange(count) + 1) * (len(order) - 30) // (2 * count)
     return np.sort(np.concatenate([order[:30], np.asarray(order)[indices]]))
+
+
+@dataclass(frozen=True)
+class Opening:
+    """Additional parameters and per-image measurements for the joint edit."""
+
+    weights: Weights
+    stages: Mapping[str, scene_stages.Assessment]
+
+    def estimate(
+        self,
+        keys: list[str],
+        original: list[int],
+        reference: Weights,
+        data: coverage.Measurements,
+        cancelled: Cancel = None,
+    ) -> np.ndarray | None:
+        """Score every eligible photo in the context of a bounded album sample."""
+        if cancelled and cancelled():
+            return None
+        indices = sample(original)
+        stages = stage_affinity.from_cache(
+            [keys[i] for i in indices], self.stages, cancelled
+        )
+        if stages is None:
+            return None
+        views = (
+            [x[indices] for x in data.views] if len(indices) < len(keys) else data.views
+        )
+        images = np.column_stack(list(coverage.image_fields(views)))
+        similarities = np.stack([coverage._round(v @ v.T) for v in views[:4]])
+        votes = families(
+            self.weights,
+            reference,
+            images,
+            similarities,
+            data.hints[indices],
+            cancelled,
+        )
+        if votes is None:
+            return None
+        # The search uses only the first 30 eligible indices. Make accidental
+        # use of an unsampled score detectable by its finite-value check.
+        scores = np.full(len(keys), np.nan)
+        scores[indices] = merit(self.weights, votes, data.fields[indices], stages)
+        return scores

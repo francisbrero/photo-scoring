@@ -111,3 +111,80 @@ def test_rejects_bad_calibration(tmp_path):
         np.savez(file, **(weights | corruption))
         with pytest.raises(ValueError, match="scene coverage"):
             coverage.load(file)
+
+
+def test_joint_edit_reuses_coverage_measurements_and_relinks_after_search(monkeypatch):
+    from photo_score.triage import opening_ensemble as ensemble, second_pass
+
+    inputs, extra = album(100)
+    keys = sorted(extra)
+    args = dict(keys=keys, scene_features=extra, cancelled=None, **inputs)
+    initial = list(second_pass.priorities(**args, alternatives=None))
+    rows = [keys.index(k) for k in initial]
+    keep = [i for i in rows[5:30] if i not in (0, 99)][:5]
+    lead = np.zeros(len(keys))
+    lead[keep] = np.arange(20, 25)
+    calls = []
+
+    def and_check(w, ref, images, similarities, hints, cancelled):
+        assert ref is coverage.load()
+        assert images.shape == (100, 7808)
+        assert similarities.shape == (4, 100, 100)
+        assert hints.shape == (100, 66)
+        np.testing.assert_allclose(similarities[:, 0, -1], 1.0)
+        assert np.isfinite(images).all()
+        calls.append(True)
+        return np.tile(lead, (9, 1))
+
+    monkeypatch.setattr(ensemble, "families", and_check)
+    monkeypatch.setattr(
+        ensemble.stage_affinity,
+        "from_cache",
+        lambda ids, stages, stop: np.zeros((len(ids), 255), np.float32),
+    )
+    w = {"base_linear": np.zeros(453), "stage_linear": np.zeros((708, 3))}
+    candidate = ensemble.Opening(w, {})
+    links = {}
+    result = second_pass.priorities(**args, alternatives=links, opening=candidate)
+    selected = list(result)
+    assert calls == [True]
+    assert set(selected[:5]) == {keys[i] for i in keep}
+    assert sorted(selected[:30]) == sorted(initial[:30])
+    assert selected[30:] == initial[30:]
+    a, b = sorted((keys[0], keys[-1]), key=selected.index)
+    assert links == {b: a}
+    assert list(result.values()) == list(range(100, 0, -1))
+    assert list(second_pass.priorities(**args, alternatives=None)) == initial
+
+
+def test_joint_edit_needs_scene_coverage_and_never_uses_partial_scores(monkeypatch):
+    from photo_score.triage import opening_ensemble as ensemble, second_pass
+
+    candidate = ensemble.Opening({}, {})
+    for n in (19, 20):
+        inputs, extra = album(n)
+        args = dict(keys=sorted(extra), alternatives=None, cancelled=None, **inputs)
+        with pytest.raises(ValueError, match="requires scene coverage"):
+            second_pass.priorities(**args, opening=candidate)
+        if n == 19:
+            assert second_pass.priorities(
+                **args, scene_features=extra, opening=candidate
+            ) == second_pass.priorities(**args, scene_features=extra)
+            continue
+        with pytest.raises(ValueError, match="Missing scene measurements"):
+            second_pass.priorities(**args, scene_features=extra, opening=candidate)
+        progress = []
+
+        def stop(keys, stages, cancelled):
+            progress.append("stopped")
+            assert cancelled()
+            return None
+
+        monkeypatch.setattr(ensemble.stage_affinity, "from_cache", stop)
+        links = {"existing": "other"}
+        args.update(cancelled=lambda: bool(progress), alternatives=links)
+        assert (
+            second_pass.priorities(**args, scene_features=extra, opening=candidate)
+            == {}
+        )
+        assert progress and links == {"existing": "other"}
