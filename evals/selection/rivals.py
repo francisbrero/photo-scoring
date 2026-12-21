@@ -68,7 +68,9 @@ def combine(
 
 def ridge(train: np.ndarray, targets: np.ndarray, query: np.ndarray) -> np.ndarray:
     """Estimate centered inclusion rates. Fit scaling and coefficients on training data alone."""
-    x, y, z = (np.asarray(v, dtype=np.float64) for v in (train, targets, query))
+    x, y, z = (
+        np.array(v, dtype=np.float64, copy=True) for v in (train, targets, query)
+    )
     if (
         x.ndim != 2
         or z.ndim != 2
@@ -80,12 +82,21 @@ def ridge(train: np.ndarray, targets: np.ndarray, query: np.ndarray) -> np.ndarr
         raise ValueError(
             "Expected aligned, finite feature matrices and training selection rates."
         )
-    scale = np.maximum(np.sqrt(np.mean(x * x, axis=0)), 1e-5)
-    x, z = ((a / scale).clip(-5, 5) for a in (x, z))
+    # This pilot has up to 3,584 columns. Scale private copies in place so that
+    # temporary matrices do not dwarf the data and the training system.
+    scale = np.maximum(np.sqrt(np.einsum("ij,ij->j", x, x) / len(x)), 1e-5)
+    for a in (x, z):
+        a /= scale
+        np.clip(a, -5, 5, out=a)
     size = x.shape[1]
     if len(x) <= size:
-        # The dual and primal forms use the same normalized linear kernel.
-        return (z @ x.T / size) @ np.linalg.solve(
-            x @ x.T / size + np.eye(len(x)), y - 0.1
-        )
-    return z @ np.linalg.solve(x.T @ x + size * np.eye(size), x.T @ (y - 0.1))
+        # Multiplying the normalized system by size cancels the scale on the
+        # prediction. Recover a vector of coefficients before evaluating z.
+        gram = x @ x.T
+        gram[np.diag_indices_from(gram)] += size
+        coefficients = x.T @ np.linalg.solve(gram, y - 0.1)
+    else:
+        gram = x.T @ x
+        gram[np.diag_indices_from(gram)] += size
+        coefficients = np.linalg.solve(gram, x.T @ (y - 0.1))
+    return z @ coefficients

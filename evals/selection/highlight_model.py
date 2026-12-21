@@ -33,13 +33,15 @@ def _check(values: list[int], length: int) -> None:
         raise ValueError(f"Expected {length} distinct one-based photo numbers.")
 
 
-def evaluate(orders: dict, references: dict) -> dict:
+def compare_orders(orders: dict, references: dict, methods: tuple[str, ...]) -> dict:
     """Charge each method its own full prefix on each trip."""
+    if "app" not in methods or len(set(methods)) != len(methods):
+        raise ValueError("Supply the app and each method exactly once.")
     if not orders or orders.keys() != references.keys():
         raise ValueError("The rankings must cover exactly the pilot albums.")
     for key, rankings in orders.items():
-        if set(rankings) != set(METHODS):
-            raise ValueError("Expected the app, the base model and the adapter.")
+        if set(rankings) != set(methods):
+            raise ValueError(f"Expected methods {', '.join(methods)}.")
         for row in rankings.values():
             _check(row, 100)
         for editor in ("first", "second"):
@@ -50,7 +52,7 @@ def evaluate(orders: dict, references: dict) -> dict:
         per_edit = min(10, budget)
         total = len(orders) * 2 * per_edit
         rows = {}
-        for name in METHODS:
+        for name in methods:
             gained = lost = passed = both = 0
             counts = [0, 0]
             changes = []
@@ -87,10 +89,18 @@ def evaluate(orders: dict, references: dict) -> dict:
             }
             if budget == 30:
                 row.update(passes=passed, both=both)
-                if name != "app":
-                    row["qualifies"] = qualifies(hits, total, gained, missed)
             rows[name] = row
         results[str(budget)] = rows
+    return results
+
+
+def evaluate(orders: dict, references: dict) -> dict:
+    results = compare_orders(orders, references, METHODS)
+    for name in ("base", "adapter"):
+        row = results["30"][name]
+        row["qualifies"] = qualifies(
+            row["hits"], row["denom"], row["gain"], row["missed"]
+        )
     return results
 
 

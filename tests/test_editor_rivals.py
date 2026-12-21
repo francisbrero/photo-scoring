@@ -73,7 +73,10 @@ def test_ridge_uses_training_scale_and_matches_augmented_least_squares(
     scale[0] = 1e-5
     x = np.concatenate([(train / scale).clip(-5, 5), np.sqrt(p) * np.eye(p)])
     beta = np.linalg.lstsq(x, np.r_[y - 0.1, np.zeros(p)], rcond=None)[0]
+    original = [a.copy() for a in (train, y, query)]
     prediction = ridge(train, y, query)
+    for before, after in zip(original, (train, y, query), strict=True):
+        np.testing.assert_array_equal(before, after)
     np.testing.assert_allclose(
         prediction, (query / scale).clip(-5, 5) @ beta, atol=1e-13
     )
