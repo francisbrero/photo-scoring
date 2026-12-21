@@ -97,3 +97,71 @@ def match(
     weight = np.exp((cos - maxima[..., None]) / 0.08)
     weight /= weight.sum(axis=-1, keepdims=True)
     return near, weight.astype(np.float16), maxima.astype(np.float16)
+
+
+def pool(
+    projected: np.ndarray,
+    nearby: np.ndarray,
+    weights: np.ndarray,
+    best: np.ndarray,
+    parameters: dict[str, np.ndarray],
+    method: str,
+) -> np.ndarray:
+    """Map one album's projected cells to the 160 extra values before the readout."""
+    x = np.asarray(projected)
+    if method not in ("mean", "focus", "neighbors", "matched"):
+        raise ValueError("Invalid spatial comparison.")
+    if (
+        x.ndim != 3
+        or not x.size
+        or x.shape[1:] != (16, 16)
+        or x.dtype.kind != "f"
+        or not np.isfinite(x).all()
+    ):
+        raise ValueError("Expected 16 projected values for each of 16 cells.")
+    n = len(x)
+    difference = product = np.zeros_like(x)
+    cosine = np.zeros((n, 16, 1), dtype=x.dtype)
+    if method in ("matched", "neighbors"):
+        if (
+            nearby.shape != (n, 4)
+            or nearby.dtype.kind not in "iu"
+            or (nearby < 0).any()
+            or (nearby >= n).any()
+            or (nearby == np.arange(n)[:, None]).any()
+            or (np.diff(np.sort(nearby), axis=1) == 0).any()
+        ):
+            raise ValueError("Expected four distinct other photos per photo.")
+        others = x[nearby].reshape(n, 64, 16)
+        if method == "matched":
+            a = np.asarray(weights, dtype=x.dtype)
+            if (
+                a.shape != (n, 16, 64)
+                or best.shape != (n, 16)
+                or not np.isfinite(a).all()
+                or not np.isfinite(best).all()
+                or (a < 0).any()
+                or (a.sum(axis=-1) <= 0).any()
+            ):
+                raise ValueError("Expected valid matches and maximum cosines.")
+            comparison = (a / a.sum(axis=-1, keepdims=True)) @ others
+            cosine = np.asarray(best, dtype=x.dtype)[..., None]
+        else:
+            comparison = others.mean(axis=1, keepdims=True)
+        difference = x - comparison
+        product = x * comparison
+
+    positions = np.linspace(-1, 1, 4, dtype=x.dtype)
+    xy = np.stack([np.repeat(positions, 4), np.tile(positions, 4)], axis=-1)
+    coords = np.broadcast_to(np.column_stack([xy, abs(xy)]), (n, 16, 4))
+    z = np.concatenate([x, x * x, difference, product, cosine, coords], axis=-1)
+    hidden = z @ parameters["region_hidden"] + parameters["region_bias"]
+    hidden = hidden / (1 + np.exp(-1.7 * hidden))
+    logits = hidden @ parameters["region_query"]
+    if method == "mean":
+        logits.fill(0)
+    mass = np.exp(logits - logits.max(axis=1, keepdims=True))
+    heads = mass / mass.sum(axis=1, keepdims=True)
+    pooled = heads.transpose(0, 2, 1) @ np.concatenate([x, hidden], axis=-1)
+    flat = pooled.reshape(n, 160)
+    return flat - flat.mean(axis=0)

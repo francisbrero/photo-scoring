@@ -93,3 +93,50 @@ def test_reject_invalid_spatial_measurements(bad):
             op(np.full((5, 16, 64), bad))
     with pytest.raises(ValueError):
         match(np.ones((5, 16, 64)), np.full((4, 5, 5), bad))
+
+
+def test_comparison_uses_only_the_specified_neighbor_information():
+    from evals.selection.regions import pool
+
+    rng = np.random.default_rng(42)
+    x = rng.normal(size=(8, 16, 16))
+    s = unit(rng.normal(size=(4, 8, 20)))
+    near, weights, maxima = match(x, s @ s.transpose(0, 2, 1))
+    w = {
+        "region_hidden": rng.normal(size=(69, 24)) * 0.1,
+        "region_bias": rng.normal(size=24) * 0.1,
+        "region_query": rng.normal(size=(24, 4)) * 0.2,
+    }
+
+    def run(method, order=near, coefficients=weights, scores=maxima):
+        return pool(x, order, coefficients, scores, w, method)
+
+    a = run("mean").reshape(len(x), 4, 40)
+    v = x.mean(axis=1)
+    for i in range(4):
+        np.testing.assert_allclose(a[:, i, :16], v - v.mean(axis=0), atol=1e-14)
+    b = run("focus")
+    assert not np.allclose(b, a.reshape(len(x), -1))
+    for name in ("mean", "focus"):
+        np.testing.assert_array_equal(
+            run(name), run(name, near * 0, weights * 0, maxima * 0)
+        )
+
+    flat = np.ones_like(weights)
+    zero = np.zeros_like(maxima)
+    np.testing.assert_allclose(
+        run("neighbors"), run("matched", near, flat, zero), atol=1e-14
+    )
+    assert not np.allclose(run("neighbors"), run("matched"))
+    for name in ("mean", "focus", "neighbors", "matched"):
+        np.testing.assert_allclose(run(name).mean(0), 0, atol=1e-14)
+        p = rng.permutation(len(x))
+        perm = pool(x[p], np.argsort(p)[near[p]], weights[p], maxima[p], w, name)
+        np.testing.assert_allclose(perm, run(name)[p], atol=1e-14)
+
+    with pytest.raises(ValueError):
+        run("neighbors", near * 0)
+    with pytest.raises(ValueError):
+        run("matched", near, weights * 0)
+    with pytest.raises(ValueError):
+        run("invalid")

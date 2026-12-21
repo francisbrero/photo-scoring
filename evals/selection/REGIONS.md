@@ -26,3 +26,11 @@ Keep existing image vectors, similarities, hints, trip batches, loss and optimiz
 ### Decisions
 
 For each method use all three seeds. Compare its estimates on their own and equally averaged with the existing networks. Keep the readouts and penalties. Measure the [alternative opening](ALTERNATIVES.md) within the same 30 with both sequential and [joint selection](FIVE.md). For the separate coverage decision hold the first fifteen fixed. Report both original edits of the 142 trips, gains and losses, [recurring misses](PERSISTENT-MISSES.md), edits at nine and trips reaching nine twice. Check the original two votes of the other 288 trips separately. Use the existing [criteria](ALTERNATIVES.md#how-to-check-a-candidate) to decide whether to test a change on new photographs.
+
+### Network fixed before training
+
+Each group of 16 neighboring cells in memory represents one photograph. Use an extra random stream for the spatial input, with the run's seed plus 813,000. Apply the same 42% channel dropout to every cell of a trip. Use a 2,048 by 16 linear projection with independent zero-mean normal weights of standard deviation 0.6. Scale retained channels by 1/0.58. Centering, masking and the linear map commute. Use full precision after the storage boundary.
+
+Concatenate the 16 projected values, their squares, their differences from the corresponding neighbor values, their products with those neighbor values, the largest matching cosine, row and column coordinates and their absolute values. Coordinates run from −1 to 1 in steps of 2/3. Use zeros for absent comparisons. Only the matched version uses the cosine.
+
+Map those 69 inputs to 24 hidden values with bias and the same approximate GELU as in the main network. Four linear readouts of those hidden values supply the attention logits over 16 cells, with equal weights for the mean control. For each head average both the 16 projections and the 24 hidden values. Flatten the result and subtract its mean over the 100 photos. Map the 160 values to 35 initial fields with a single matrix, starting at zero. Add them before the usual nonlinearities and album attention. Use independent normal weights with standard deviations 1/√69 and 1/√24 for the two hidden and attention maps. All additional biases start at zero. Keep the existing optimization settings throughout.
