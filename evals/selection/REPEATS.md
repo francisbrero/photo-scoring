@@ -29,3 +29,28 @@ The [replay](repeat_calibration.py) needs only the earlier votes, fold assignmen
 ```sh
 uv run --offline --frozen python -m evals.selection.repeat_calibration
 ```
+
+### Blind comparison on 96 additional trips
+
+Both rules passed for an **optional comparison**. The first and second reviewers are separate AI reviews of the same two photographs with reversed presentation. They agreed on the presence of repetition for 2,697 of 2,880 pairs (93.6%), on the precise grade for 2,639 and on which to keep, including ties, for 2,380.
+
+| Ranking and budget | Trips with flags | Flags | Repeats by first / second | Both agree | Agreed fraction (95% interval) | Both see near substitutes | Both prefer lower rank | Different preferences |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Apple Vision, 30 | 89 | 336 | 309 / 310 | 299 | 89.0% (84.9–92.7) | 100 | 122 | 61 |
+| Scene coverage, 30 | 83 | 275 | 262 / 265 | 256 | 93.1% (89.8–96.0) | 83 | 82 | 50 |
+| Apple Vision, 5 | 41 | 51 | 48 / 45 | 44 | 86.3% (75.5–95.2) | 14 | 20 | 5 |
+| Scene coverage, 5 | 5 | 5 | 5 / 5 | 5 | 5 of 5 | 0 | 1 | 1 |
+
+Every pair in each five-photo opening was reviewed. Apple Vision had 136 agreed repeats in 960 pairs on 59 trips, including 22 near substitutes. Scene coverage had nine on eight trips, with no near substitutes. On 58 trips Apple Vision had more, 34 tied and four had fewer. The paired difference of 127 repeated pairs had a descriptive 95% resampling interval of 92 to 166.
+
+The flags found **44/136** and **5/9** of those repeats. A clean comparison can still miss a distracting pair. The five Scene coverage flags are too few to estimate precision reliably. At 30 only a sample of unflagged pairs was judged, so repeat detection recall is unknown. Of the 299 and 256 agreed repeats at 30, the reviewers both preferred the lower rank in 108 and 80 cases. Automatically dropping the lower rank could discard a better photo.
+
+A separate descriptive check against the [two previous album edits](SEASONS.md) found 837/960 and 843/960 exact choices with Scene coverage at 30, with 63 and 62 trips reaching nine. Apple Vision found 397/960 and 353/960 with no trips reaching nine. At five against the strongest five, the numbers were 243/480 and 238/480 for Scene coverage, 49/480 and 47/480 for Apple Vision. These are existing development contributors. None of the counts include changes made during comparison.
+
+### Replay
+
+[Recorded data](repeat-votes.json) include the first 30 positions of each ranking as one-based indices in the original album, the leading pair candidates as zero-based positions in that ranking and the rounded cosines in the same format as training. Each vote row gives two album indices in the first reviewer's left-to-right order, then two grade-and-choice replies. L and R refer to the displayed sides for each reviewer and T is a tie. The second reviewer saw reversed sides. The replay verifies the sample, presentation order within each pair, score order, disjoint choices, all grades and the criteria above. Separately, a full enumeration of all 83,520 possible candidate pairs across both rankings reproduced the archived flags and all 5,760 replies were checked against their assignments.
+
+```sh
+uv run --offline --frozen python -m evals.selection.repeat_check
+```
