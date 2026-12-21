@@ -66,3 +66,27 @@ The offline model processed all 43,000 photos. Of 552,704 predicted tokens, none
 ```sh
 uv run --offline --frozen python -m evals.selection.caption_pairs
 ```
+
+## Does this recover the right pictures?
+
+**The best caption transfer result found 20 more exact choices and displaced 29.** Even the strongest of the 60 variations, using a picture representation from the encoder, came up three short of the current app on the 142 development trips. None passed the [criteria for a new trial](ALTERNATIVES.md#how-to-check-a-candidate). Leave the app and its downloads unchanged.
+
+The opening comparison reorders the same 30 photos and counts exact matches at five and ten. Its unmodified [control](ALTERNATIVES.md) has 678 of 1,420 at five and 1,431 of 2,840 at ten. The coverage comparison keeps the first fifteen fixed. Its control is [the release](COVERAGE.md), with 2,410 of 2,840, 155 edits reaching nine and 53 trips reaching nine on both edits.
+
+Each row shows the setting with the most matches at five and separately the setting with the most at 30. The columns from “Thirty” on describe that second setting. The last two columns check it on the other 288 training trips, with the corresponding region withheld. Those trips have 5,760 reference choices and 576 edits. The setting names give the input, the [target combination](CONTACT.md#results--21-december-2026) and the weight.
+
+| Measurements | Opening setting | Five / ten | Coverage setting | Thirty (first + repeat) | Gained / lost | Edits at nine | Trips twice | Other trips at 30 | Other edits at nine |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Caption summaries | `basic-focus-0.06` | 664 / 1,426 | `basic-focus-0.06` | 2,396 (1,205 + 1,191) | 23 / 37 | 149 | 53 | 4,868 | 301 |
+| Transfer | `transfer-focus-0.06` | 658 / 1,428 | `transfer-short-0.06` | 2,401 (1,211 + 1,190) | 20 / 29 | 150 | 50 | 4,888 | 317 |
+| Summaries and transfer | `both-focus-0.06` | 659 / 1,428 | `both-short-0.06` | 2,400 (1,209 + 1,191) | 25 / 35 | 148 | 49 | 4,879 | 308 |
+| Image and encoder vectors | `encoder-tall-0.06` | 674 / 1,426 | `encoder-tall-0.06` | 2,407 (1,211 + 1,196) | 24 / 27 | 150 | 51 | 4,885 | 312 |
+| Decoder and word vectors | `words-tall-0.06` | 665 / 1,436 | `content-focus-0.06` | 2,402 (1,213 + 1,189) | 20 / 28 | 144 | 47 | 4,878 | 306 |
+
+The mean word embedding reached 1,436 exact matches at ten, five more than the opening control. It gave up thirteen at five. The best setting for five matched 341 and 333 strongest choices, compared with the opening control's 342 and 336. The count at 30 ranged from 2,364 to 2,407. Every variant lost matches on the first edit. Together they recovered six of the [206 recurring misses](PERSISTENT-MISSES.md) at least once, five from below rank 40 and none of the six with four votes.
+
+The fitted correction matched its numerical check within 0.00001 on the verification inputs. An independent tally checked the complete 60 decisions at each budget. Recompute the [eight settings](captions-orders.json) appearing in the table from the saved rankings.
+
+```sh
+uv run --offline --frozen python -m evals.selection.validation_screen --paired evals/selection/captions-orders.json
+```
