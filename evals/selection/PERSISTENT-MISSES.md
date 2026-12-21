@@ -51,3 +51,18 @@ The comparison uses exact choices and the two original edits throughout. It does
 ### Reproduce
 
 Run `uv run --offline --frozen python -m evals.selection.miss_audit`. It checks every paired order, then reports the counts, exact pool sizes and distribution of missed votes by number of studies recovering them. An independent calculation with binary membership arrays and all 100 ranks reproduced the counts. The per-position breakdown above requires those local ranks.
+
+## Follow-up plan before fitting · Can we learn to rescue a surprising choice?
+
+Two hundred of the recurring misses ranked below 40. Train the original [album networks](TRAIN-COVERAGE.md#what-is-learned) to pay more attention to picks a first model underestimated, while still allowing any of the hundred frames to move. Keep all original labels and the 430 trips. Do not feed any information from the preceding miss audit into training. Continue to exclude Amsterdam as a fitting example, complete held folds, all test collections and personal photos.
+
+Use the [nested inputs](NESTED.md#splits) for all estimates of how hard a choice is to predict. Use the alternative opening estimate for the strongest five, the nested combination of linear and network scores for ten, and the standardized average of the three networks’ third outputs for the thirty-photo votes. For each of these estimates fit one intercept and slope against the corresponding original training votes. As before, each training example's estimates come from a fit excluding its own fold and the evaluation fold. Only the outer training sample enters calibration.
+
+Reproduce the original fit, then compare four variants, all with the same three seeds, 22 passes, input masks, task weights and optimizer as the release.
+
+1. Give the network the calibrated log odds as a fixed offset. Start the bias for the learned correction at zero. Use ordinary logistic loss on the sum.
+2. With the same offset, give weight 0.2 to each photograph inside the initial budget, 1.8 to each one outside it, and normalize to mean one per task. The budgets are five for the strongest choices and thirty for both remaining objectives. Weight the two outcomes equally for each photo.
+3. With the same offset, give positives weight `w = min(4, sqrt(0.30 / p))` with a lower limit of one, where `p` is the first model's calibrated probability. Add `log(w)` to the log odds **only for computing training loss**. This adjustment keeps the population optimum at the original probability. Normalize the loss by mean expected weight on training inputs. Verify this property by differentiating examples at their known probabilities.
+4. As a separate comparison, use the original network with no offset and a focal loss. Multiply each positive's logistic loss by the squared predicted probability of a negative, and vice versa. Apply this before averaging votes. Check derivatives of all four objectives against independent numerical calculations.
+
+For each alternative use the sum of the correction and its offset, or the direct output for focal loss. Substitute the three standardized predictions at full weight and at half weight with the released networks. Keep the two existing linear scores, scene costs and [original decisions](ALTERNATIVES.md#how-to-check-a-candidate). Test the sequential and exhaustive openings without changing 30-photo membership. For coverage leave the released fifteen untouched. Count exact hits, gains, losses and the number of the 206 recurring misses recovered by each change. Keep the original references and denominators. No new test or app change without a qualifying result.
