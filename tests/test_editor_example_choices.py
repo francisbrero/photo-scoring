@@ -87,3 +87,26 @@ def test_cancel_common_photo_evidence_and_respect_both_controls():
     assert not advance("forward", 500, 75, 325, 332)
     assert not advance("correct", 351, 39, 300, 310)
     assert advance("difference", 288, 40, 273, 268)
+
+
+def test_examples_pilot_matches_the_frozen_orders_and_both_controls():
+    from evals.selection.example_choices import replay
+
+    rows = replay()
+    expected = {
+        "app": (134, 313, 542, 0, 0),
+        "alone": (36, 109, 290, 35, 287),
+        "forward": (41, 141, 321, 41, 262),
+        "reverse": (55, 143, 318, 41, 265),
+        "correct": (48, 146, 335, 41, 248),
+        "inverted": (46, 146, 326, 44, 260),
+        "difference": (27, 104, 253, 33, 322),
+    }
+    assert set(rows["30"]) == expected.keys()
+    for name, (five, ten, thirty, gain, lost) in expected.items():
+        assert rows["5"][name]["hits"] == five
+        assert rows["10"][name]["hits"] == ten
+        hit = rows["30"][name]
+        assert (hit["hits"], hit["gain"], hit["lost"]) == (thirty, gain, lost)
+        assert not hit["qualifies"]
+        assert hit["passes"] == (31 if name == "app" else 0)

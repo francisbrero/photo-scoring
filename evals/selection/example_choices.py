@@ -1,7 +1,12 @@
 """Choose and exchange examples without querying the album being predicted."""
 
+import json
 from collections.abc import Mapping, Sequence
+from pathlib import Path
+
 import numpy as np
+
+from .highlight_model import compare_pilot
 from .rival_pilot import qualifies
 
 METHODS = ("app", "alone", "forward", "reverse", "correct", "inverted", "difference")
@@ -104,3 +109,23 @@ def advance(method: str, hits: int, gain: int, alone: int, inverted: int) -> boo
         and qualifies(hits, gain)
         and hits >= max(alone, inverted) + 15
     )
+
+
+def replay() -> dict:
+    """Compare all 32 trips against the two original edits using the same baseline."""
+    path = Path(__file__).with_name("example-orders.json")
+    results = compare_pilot(json.loads(path.read_text(encoding="utf-8")), METHODS)
+    at30 = results["30"]
+    for name, row in at30.items():
+        row["qualifies"] = advance(
+            name,
+            row["hits"],
+            row["gain"],
+            at30["alone"]["hits"],
+            at30["inverted"]["hits"],
+        )
+    return results
+
+
+if __name__ == "__main__":
+    print(json.dumps(replay(), indent=2))
