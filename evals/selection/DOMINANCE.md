@@ -47,3 +47,32 @@ With all signals and all slots open, on three trips each edit could reach nine a
 ### Checks
 
 The [counting code](dominance.py) returns counts only. We [checked every valid permutation](../../tests/test_editor_dominance.py) in 60 small examples with varying ties, budgets and fixed openings. A separate program enumerated 169,115,648 subsets of the reference choices across 6,880 comparisons, agreeing on all 27,520 reported limits. The app-only rows exactly reproduced both the original numbers of matches and the individual ranks of the ninth choices. The local input and result manifest has SHA-256 `c731aec891d5a441b167407ad985d58069560d28fbf426f28882d47d1e435e75`.
+
+## Replay the saved development scores
+
+From the repository root, use the standard library for the regular comparison. Each trip has 100 photos, so `--top 5` means five photos per trip. The reference stays at ten. At that budget at most five of those ten can be recovered. The last command requires NumPy and reproduces the hindsight limits above.
+
+```sh
+python3 -S -m evals.selection.signal_replay
+python3 -S -m evals.selection.signal_replay --top 5 --json
+python3 -m evals.selection.signal_replay --limits
+```
+
+[The reader](signal_replay.py) checks the saved file before yielding any values. The unmodified [answer manifest](frozen.sha256) protects the separate source edits. Missing or changed inputs stop the replay. Restore the original records from Git and save new trials separately. The [tests](../../tests/test_editor_signal_replay.py) exercise a minimal copy of the comparison without the application, models or databases.
+
+### File contents
+
+[The score archive](signal-scores.jsonl.gz) contains only public development and training numbers. Each line in the gzip file is a JSON object with `trip`, `fold` and `values`. The 100 entries of each column follow file digest order. Entry zero refers to photo 1 in the edits. Except for `position`, larger scores rank first. Break ties in digest order. No photograph, filename, reference pick, model or private folder is included.
+
+| Column | Meaning |
+| --- | --- |
+| `position` | Exact withheld Scene coverage order, from 1 to 100. |
+| `coverage` | Learned estimate before the opening and repetition rules. |
+| `linear`, `network` | The two component estimates defined above, centered on the exact coverage score. |
+| `rating` | The individual AestheticSigLIP rating. |
+| `siglip`, `qwen`, `pe`, `fgaesq` | Learned projections of each visual representation. |
+| `five`, `ten`, `thirty` | Saved prior log odds for inclusion at each edit size. |
+
+The archive is 4,343,173 bytes, with SHA-256 `b29f99c87f313396b26f9597f065b18cb956fe24c3ee278aabb5bd236ed89f75`. We verified all 516,000 entries and their sorted positions against the earlier local numerical records, plus results at 1, 5, 10, 30 and 100.
+
+**Use these scores for replay and fixed comparisons.** Each learned prediction excludes the current trip’s region. An example in another region may come from a fit that included this trip. For fitting a second model, use [nested exclusions](NESTED.md#splits) that also withhold the evaluation region from every training example. The archive alone cannot supply those additional predictions. Amsterdam is for evaluation only. The 103 test trips stay entirely separate.

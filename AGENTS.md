@@ -8,7 +8,7 @@ Photo Scoring is a monorepo for analyzing photo collections using vision models 
 
 **Core principle**: Inference once, score many times. Vision model inference is cached; scoring/explanation logic runs instantly from cached attributes.
 
-**Selection benchmarks** use fixed answer keys. Reuse the saved AI picks, scores and rankings for the same photographs. Do not send them to Codex, another reviewer or a scoring API again for a replay. Run `python3 -m evals.selection.frozen_inputs` to check the records, then use `evals.selection.joint_audit` for the twelve-trip comparison or `evals.selection.travel_regression --frozen` for the earlier 91 trips. For engine checks, use `--saved-only` or **Use saved reviews**. A missing measurement should be reported explicitly. Keep new experiments in separate files.
+**Selection benchmarks** use fixed answer keys. Reuse the saved AI picks, scores and rankings for the same photographs. Do not send them to Codex, another reviewer or a scoring API again for a replay. Run `python3 -m evals.selection.frozen_inputs` to check the records, then use `evals.selection.joint_audit` for the twelve-trip comparison or `evals.selection.travel_regression --frozen` for the earlier 91 trips. For engine checks, use `--saved-only` or **Use saved reviews**. A missing measurement should be reported explicitly. For public development score comparisons use `python3 -S -m evals.selection.signal_replay` and the [fixed columns](evals/selection/DOMINANCE.md#file-contents). Keep new experiments in separate files.
 
 **Cost**: ~$0.005 per image (7 API calls).
 
