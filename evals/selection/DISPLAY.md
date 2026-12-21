@@ -1,6 +1,6 @@
 # Which decisions follow the photo when it moves on a sheet?
 
-## Plan before examining positions · 21 December 2026
+## Plan before the 512-trip comparison · 21 December 2026
 
 [Two independent editors](VOTES.md) recovered 94% of one another's choices with matching display order and 90% across different orders. Both the reviewer and sometimes the order changed. Check whether there is a reusable position effect before treating the whole difference as variation in taste.
 
@@ -9,3 +9,38 @@
 - For a photo that appears on different pages, tally whether the editor chose it only on page one, only on page two, both times or neither time. Count the same contrasts for top row, bottom row, left edge, right edge, outer border and four corners of each page. Include a negative control that assigns matching arbitrary layouts to each pair of decisions via a third, independent permutation for each layout. Report selection rates and differences. The main contrast is first page versus second at ten. Resample whole trips 20,000 times with seed 20261221 for intervals. Treat the other contrasts as exploratory.
 - Measure whether learning where an image appeared on the sheet could explain the differences. Among decisions on the same photo where exactly one reviewer chose it, estimate the conditional probability of choosing the first occurrence using a logistic regression on differences in one-hot page, row and column. Compare an intercept-free model for the 100 different cells. Give each trip the same total potential weight as one pair of editors and use a ridge penalty of 10 on each coefficient. Fit only on the 288 trips. Compare with an even chance on the 224 other trips. Check agreement between the fitted direction and the decision for non-tied predictions. Also test the independent layout control.
 - The placement of a picture on a particular answer sheet is never an input to an app ranking. Keep all existing edits and success criteria unchanged. Any subsequent attempt to reduce the effect of presentation in training needs a separate evaluation against both original edits.
+
+## What changed when the same frame moved
+
+**The second page had an advantage.** On the 224 later trips the same photo made the final ten 8.70% of the time on page one and 10.93% on page two. In the 822 cases with only one vote, it was picked on the second page 536 times (65%). For the 691 cases chosen both times, and the 9,711 chosen neither time, page made no difference to the decision.
+
+Each row below compares the same photos across two edits. A change of page is required. The 288 trips contribute up to five comparisons per photo. The later 224 contribute one. The final column is the difference in percentage points, first page minus second, with paired 95% resampling intervals.
+
+| Trips | Choices | Comparisons | Only on first | Only on second | Both | Difference |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 288 | 5 | 72,094 | 1,238 | 1,666 | 2,138 | −0.59 [−0.81, −0.38] |
+| 288 | 10 | 72,094 | 2,348 | 3,516 | 4,278 | −1.62 [−1.92, −1.33] |
+| 288 | 30 | 72,094 | 5,457 | 6,594 | 15,426 | −1.58 [−2.02, −1.13] |
+| 224 | 5 | 11,224 | 148 | 278 | 328 | −1.16 [−1.53, −0.78] |
+| 224 | 10 | 11,224 | 286 | 536 | 691 | −2.23 [−2.74, −1.71] |
+| 224 | 30 | 11,224 | 682 | 1,075 | 2,451 | −3.50 [−4.25, −2.76] |
+
+At ten choices the top row also did better (+0.97 and +0.95 points). The far right column did worse (−2.30 and −2.04 points). The border overall gave little difference (−0.08 and 0.00). The control using unrelated permutations gave page differences of −0.04 and +0.16 points. We used the digest prefix `display-control-v1/` followed by the layout name (`original`, `repeat-1` or `more-edits-v1`), a slash, the trip key, another slash and the zero-based photo index. The earlier exploratory check on just 96 of the 288 training trips had already suggested a page and right-edge effect. The 224-trip group does not include those trips.
+
+### Can we tell which of two reviewers would pick a photo from its location alone?
+
+Each example here has exactly one vote. Fit on 288 trips and predict on the other 224. Tied predictions count for log loss and are left out of accuracy. Even odds give log loss 0.6931. Both models estimate a single log odds difference between the two cells. The penalty is `10 × sum(coefficients²) / 2`.
+
+| Choices | Disagreements | Correct using page, row and column | Log loss | Correct using individual cells | Log loss | Control, page, row and column |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 5 | 852 | 511/847 | 0.6616 | 485/847 | 0.6796 | 402/848 |
+| 10 | 1,640 | 955/1,633 | 0.6631 | 936/1,633 | 0.6737 | 793/1,626 |
+| 30 | 3,464 | 2,009/3,426 | 0.6704 | 2,024/3,426 | 0.6660 | 1,709/3,440 |
+
+We checked every permutation against the 1,600 original blinded replies, counted the crossings again directly and verified the model estimates with an independent optimizer. Changing layout changes neighbors and numbers as well. This experiment cannot isolate those causes or establish why any particular selection changed. The accuracy in the table measures differences between two reviewers of **one** photograph. The app still has to choose among **all** photographs.
+
+Recompute the page, row, edge and corner comparisons and both models without photos or downloads.
+
+```sh
+uv run --offline --frozen python -m evals.selection.display
+```
