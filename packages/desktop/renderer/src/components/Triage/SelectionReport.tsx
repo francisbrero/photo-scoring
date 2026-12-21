@@ -4,7 +4,7 @@ import { ChartNoAxesColumn, X } from 'lucide-react';
 export type ShortlistPreviews = 'ready' | 'pending' | 'failed' | 'empty';
 
 interface Props {
-  replay?: boolean;
+  replay?: 'history' | 'twelve';
   summary?: () => {
     primary: string;
     counts: string;
@@ -20,7 +20,7 @@ interface Props {
   };
 }
 
-export function SelectionReport({ summary, replay = false }: Props) {
+export function SelectionReport({ summary, replay }: Props) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -59,7 +59,9 @@ export function SelectionReport({ summary, replay = false }: Props) {
         onClick={() => setOpen(true)}
       >
         <ChartNoAxesColumn size={15} />
-        {summary ? 'Explore results' : replay ? 'Replay 91 trips' : 'Selection benchmarks'}
+        {summary ? 'Explore results' : replay
+          ? `Replay ${replay === 'twelve' ? 12 : 91} trips`
+          : 'Selection benchmarks'}
       </button>
       {open && (
         <dialog
@@ -89,7 +91,7 @@ export function SelectionReport({ summary, replay = false }: Props) {
               className="w-full flex-1 border-0 bg-[#f7f7f2]"
               title="Selection results"
               sandbox="allow-scripts"
-              src={replay ? './selection-report.html#history' : './selection-report.html'}
+              src={replay ? `./selection-report.html#${replay}` : './selection-report.html'}
               onLoad={(event) => {
                 // A sandboxed frame has an opaque origin. Pass only counts
                 // and settings, never a photo, identifier, rank or path.

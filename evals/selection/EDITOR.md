@@ -6,13 +6,15 @@ For each unseen collection, show at most **30%** of its distinct photos and reco
 
 ## Testing the current app
 
+Open **Check my picks → Replay 12 trips** in desktop 0.6.16 or run `photo-score replay --travel-edit all`. It works offline in a fresh installation. Both read the [same aggregate counts](../../photo_score/triage/_twelve.json). The [reproduction script](joint_snapshot.py) uses the frozen positions to reconstruct this file. The [tests](../../tests/test_travel_replay.py) check every ranking, editor, ten-pick recall curve, pairwise overlap and union at all 20 budgets. No inference or connection to a library is needed.
+
 The 90% goal remains open. On [twelve new trips](JOINT-OPENING.md#twelve-new-trips--21-december-2026), 0.6.15 matched 102/120 independent picks within 30 reviews per trip. Eight trips reached nine. Five together matched 30 of the 60 strongest choices in five slots, compared with 29 for Scene coverage. The set of 30 is identical with grouping off. This measures agreement with an independent AI edit. It cannot tell us which personal memories someone would keep.
 
 **Replay without rescoring.** Run `python3 -m evals.selection.frozen_inputs` to verify the archived choices and rankings, then `uv run --offline --frozen python -m evals.selection.joint_audit` for the twelve-trip results. Neither command needs photos, model weights, an API key or a fresh judgment. Keep the records fixed and save new rankings separately. Choose **Use saved reviews** or `--saved-only` for a test of the actual ranking code using existing measurements.
 
 In **Check my picks** choose **All three AI edits → Load sample trips**. Use **Travel editor · Scene coverage** with 30% per trip and grouping off. Click **Start Triage** or **Use saved reviews**. The first AI edit determines the result. The other two help diagnose misses. Use **Compare edits** to see where the lists disagree. Revealing an additional photo counts against the review limit. See [the sample and the CLI equivalent](COVERAGE.md#checking-all-three-ai-edits-in-0613).
 
-| Question | What the first edit shows on 15 new trips |
+| Question | What the first edit shows on the 15 Scene coverage trips |
 | --- | --- |
 | Would we publish the same opening five? | 30 of the 75 strongest frames agree (40%). |
 | Would we choose the same ten? | 77 of 150 agree (51.3%). |

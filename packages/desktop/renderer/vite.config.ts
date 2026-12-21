@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'path';
 
 // Keep the report independent of the renderer's privileges and sidecar.
@@ -13,8 +14,14 @@ function selectionReport(): Plugin {
       '\r\n',
       '\n',
     );
-  const render = () =>
-    read('report.template.html')
+  const render = () => {
+    const fixed = '../../photo_score/triage/_twelve';
+    const records = read(fixed + '.json');
+    if (createHash('sha256').update(records).digest('hex') !== read(fixed + '.sha256').trim()) {
+      throw new Error('The fixed travel comparison changed.');
+    }
+    return read('report.template.html')
+      .replace('__TWELVE__', () => records.trim().replaceAll('<', '\\u003c'))
       .replace('__COMPARISONS__', () => read('comparisons.mjs'))
       .replace('__TRAVEL__', () => read('editor-results.json').trim().replaceAll('<', '\\u003c'))
       .replace('__RESERVE__', () => read('reserve-results.json').trim().replaceAll('<', '\\u003c'))
@@ -26,6 +33,7 @@ function selectionReport(): Plugin {
       .replace('__BENCHMARK__', () =>
         JSON.stringify(JSON.parse(read('results.json'))).replaceAll('<', '\\u003c'),
       );
+  };
   return {
     name: 'selection-report',
     configureServer(server) {

@@ -2,13 +2,15 @@
 
 Turn a folder of photos into a shortlist. Review the strongest frames, inspect six ratings and change the balance between aesthetics and technical quality without repeating the analysis.
 
-**Test the app against independent AI picks.** In desktop 0.6.13 or later choose **Check my picks → All three AI edits → Load sample trips**. The [optional sample](#run-the-15-trip-test) has 1,500 public photos. Choose **Travel editor · Scene coverage**, **30%** per folder and grouping off. Click **Start Triage** to rank the photos once. The first AI edit sets the target. You can compare the same shortlist with the other two edits and jump to a trip where it missed a photo all three editors chose. No uploads or account are required.
+**See the results without scoring a photo.** In desktop 0.6.16 choose **Check my picks → Replay 12 trips**, or run `photo-score replay`. The app and CLI read the same fixed counts. On [12 trips](evals/selection/JOINT-OPENING.md#twelve-new-trips--21-december-2026), Five together found **102 of 120** original AI picks (85%) in 30 reviews per trip. Eight trips reached nine. Try other budgets and editors offline, even with no photos, models or saved reviews on your machine.
+
+**Run the app on sample photos.** Choose **Check my picks → All three AI edits → Load sample trips**. The [optional sample](#run-the-15-trip-test) has 1,500 public photos. Choose **Travel editor · Scene coverage**, **30%** per folder and grouping off. Click **Use saved reviews** to require existing measurements. **Start Triage** can compute missing measurements locally. The first AI edit sets the target. Compare the same shortlist with the other edits and inspect missed photos.
 
 **Seeing the same scene twice?** In desktop 0.6.14, choose **Compare similar picks** in the results of Apple Vision or Travel editor · Scene coverage. [Inspect pairs side by side](packages/desktop/README.md#changes-in-0614) and choose which frames to keep for export. The comparison uses only photos already in the shortlist.
 
 **Testing a shoot for the first time?** In the [desktop app](packages/desktop/README.md#check-a-shortlist-against-your-picks), choose **Check my picks** before scoring the folder. Supply exact copies of your keepers or mark them blind. A 30% shortlist missed many of the photographers’ choices on our [public tests](evals/selection/REPORT.md#four-new-shoots). Keep the originals and use **Create shortlist** for a first pass.
 
-For a test that needs no personal labels, open **Selection benchmarks → AI travel edits**. On [15 new trips](evals/selection/COVERAGE.md#fresh-result--20-december-2026), **Travel editor · Scene coverage** in 0.6.7 found **126 of 150** independent AI choices in the first 30 of 100 photographs per trip. Eight trips reached nine exact matches. With five slots each, the app and editor shared 30 of 75 strongest choices. At ten they shared 77 of 150. Keep the originals.
+For a test that needs no personal labels, open **Selection benchmarks → AI travel edits**. On [15 earlier trips](evals/selection/COVERAGE.md#fresh-result--20-december-2026), **Travel editor · Scene coverage** in 0.6.7 found **126 of 150** independent AI choices in the first 30 of 100 photographs per trip. Eight trips reached nine exact matches. With five slots each, the app and editor shared 30 of 75 strongest choices. At ten they shared 77 of 150. Keep the originals.
 
 Choose **Selection benchmarks → Replay 91 trips** in desktop 0.6.8 to compare three independent AI edits against the same rankings. The [historical replay](evals/selection/COVERAGE.md#replaying-all-91-trips) includes the same 15 trips plus 76 earlier ones. Scene coverage found **770 of 910** original choices and reached nine on **46 of 91** trips. Run `uv run --offline --frozen python -m evals.selection.travel_regression --frozen` in a prepared environment to recalculate the counts without photos or model downloads.
 
@@ -160,7 +162,7 @@ Use **Open test folder** or pass `-i` the folder that contains `Photos` and the 
 
 In desktop 0.6.6 or later, choose **Check my picks → Browse → AI edit → Create sheets**. Save the new test folder outside the originals. Give a fresh assistant only the `sheets` folder, and ask it to follow `BRIEF.md`. These local previews omit filenames, metadata and scores. The photos can still identify people and places. Photo Scorer does not send them anywhere.
 
-Paste the first answer into **Editor’s reply** and choose **Save and use reply**. Before scoring, select **Travel editor · Scene coverage**, turn grouping off and set **30%** to match the latest benchmark. The comparison uses the initial ranking. Opening extra photos cannot improve the reported recall.
+Paste the first answer into **Editor’s reply** and choose **Save and use reply**. Before scoring, select **Travel editor · Scene coverage**, turn grouping off and set **30%** to match the Scene coverage benchmark. The comparison uses the initial ranking. Opening extra photos cannot improve the reported recall.
 
 New AI edits and travel test exports keep the strongest group in `.photo-score-strongest.json` inside the keeper folder. Copy the whole folder to retain it. This small file binds the group to the exact input and keeper sets. It contains photo hashes and no rankings from the app. Older folders without the file still show full-edit recall and equal-size overlap. File names never determine editorial preference.
 
@@ -170,11 +172,18 @@ The [CLI instructions](evals/selection/EDITOR.md#preparing-an-independent-edit-o
 
 **Five together** in 0.6.15 selects a set of five within Scene coverage’s opening pool. Choose **5 photos** for exactly five or **Top 5%** for a percentage. With grouping off, the 30% shortlist is unchanged. On [12 new trips](evals/selection/JOINT-OPENING.md#twelve-new-trips--21-december-2026), Five together found 30 of the 60 strongest picks in the first five. Scene coverage found 29. Both recovered 102/120 at 30%, and eight trips reached nine.
 
-To check the [frozen records](evals/selection/frozen.sha256) and replay the comparison without processing any pictures, use the first two commands. The third runs Five together on a previously analyzed folder. It stops if any measurements are missing.
+The [fixed comparison](evals/selection/EDITOR.md#testing-the-current-app) includes five rankings, three AI edits and review budgets from 5% to 100% in steps of five. These commands show the overall comparison, the 5% result on one trip, and the original source checks.
 
 ```sh
+photo-score replay --travel-edit all
+photo-score replay --top 5% --trip 87 --json
 python3 -m evals.selection.frozen_inputs
 uv run --offline --frozen python -m evals.selection.joint_audit
+```
+
+To run Five together on a previously analyzed folder, use `--saved-only`. It stops if any measurements are missing.
+
+```sh
 uv run --offline --frozen photo-score triage -i ./photos -o ./five --backend apple-five --top 5 --saved-only
 ```
 

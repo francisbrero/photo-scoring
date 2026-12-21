@@ -10,6 +10,7 @@ import {
   type TravelEdit,
   type TravelTest,
 } from '../../services/sidecar';
+import { SelectionReport } from './SelectionReport';
 
 interface Props {
   directory: string | null;
@@ -56,10 +57,14 @@ export function ReferenceOptions({
           </button>
         </div>
         <section className="mt-4 border-t border-gray-700 pt-3" aria-label="Travel test">
-          <h3 className="font-medium">Travel test</h3>
+          <div className="flex flex-wrap gap-2 items-center">
+            <h3 className="font-medium mr-auto">Travel test</h3>
+            <SelectionReport replay="twelve" />
+            <span className="text-sm text-gray-400">Saved results · No downloads</span>
+          </div>
           <p className="mt-1 text-gray-300 leading-5">
-            Try the ranker on sample photos with an independent AI edit. The goal is
-            to find 9 of 10 picks in 30 reviews on each trip.
+            See how five rankings compare against the same AI picks, or load sample
+            photos to run your own test. The goal is 9 of 10 picks in 30 reviews per trip.
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <select

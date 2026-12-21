@@ -368,7 +368,7 @@ test('desktop opens a folder, scores locally and shows the full review', async (
       for (let attempt = 0; attempt < 3; attempt++) {
         await replayButton.click();
         await expect(replay.locator('#hits')).toContainText('770 of 910');
-        await replay.getByRole('button', { name: /New edit · Shuffled/ }).click();
+        await replay.getByRole('button', { name: /Saved edit · Shuffled/ }).click();
         if (attempt === 0) {
           await window.keyboard.down('Escape');
           await expect(report).toBeVisible();
@@ -595,10 +595,10 @@ test('the 91-trip replay holds rankings fixed when the editor changes', async ()
     await expect(report.locator('#collections tr')).toHaveCount(91);
     await expect(report.locator('#verdict')).toContainText('46 of 91');
     await window.screenshot({ path: test.info().outputPath('ai-edits-history.png'), scale: 'css' });
-    await report.getByRole('button', { name: /New edit · Same order/ }).click();
+    await report.getByRole('button', { name: /Saved edit · Same order/ }).click();
     await expect(report.locator('#hits')).toContainText('759 of 910');
     await expect(report.locator('#verdict')).toContainText('48 of 91');
-    await report.getByRole('button', { name: /New edit · Shuffled/ }).click();
+    await report.getByRole('button', { name: /Saved edit · Shuffled/ }).click();
     await expect(report.locator('#hits')).toContainText('752 of 910');
     await expect(report.locator('#verdict')).toContainText('39 of 91');
     await expect(report.locator('#method')).toHaveValue('Scene coverage');
@@ -626,6 +626,10 @@ test('AI travel edits compare the opening photos and keep earlier studies separa
     const window = await app.firstWindow();
     await window.getByRole('button', { name: 'Selection benchmarks' }).click({ timeout: 30000 });
     const report = window.frameLocator('iframe[title="Selection results"]');
+    await expect(report.locator('#album option:checked')).toHaveText('All 12 trips');
+    await expect(report.locator('#method')).toHaveValue('Five together');
+    await expect(report.locator('#hits')).toHaveText('102 of 120 found · 18 missed');
+    await report.getByRole('button', { name: 'AI travel edits' }).click();
     await expect(report.locator('#album')).toHaveValue('coverage');
     await expect(report.locator('#album option:checked')).toHaveText('0.6.7 · Trips 69–83');
     await expect(report.locator('#album optgroup[label="Earlier studies"] option')).toHaveText([

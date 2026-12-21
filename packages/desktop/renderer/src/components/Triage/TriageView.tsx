@@ -822,12 +822,13 @@ export function TriageView({
                     alone.
                   </p>
                 ) : fiveTogether ? (
-                  <p className="-mt-2 text-sm leading-5 text-gray-300">
+                  <div className="-mt-2 text-sm leading-5 text-gray-300">
                     Chooses the first five photos as a set. It can reorder only the first 30
                     photos or 30% of the folder, whichever is smaller. With grouping off, the
                     30% shortlist contains the same photos as Scene coverage. Folders under
-                    20 photos keep the Scene coverage order.
-                  </p>
+                    20 photos keep the Scene coverage order.{' '}
+                    {(!testing || comparison) && <SelectionReport replay="twelve" />}
+                  </div>
                 ) : travelMode && (
                   <p className="-mt-2 text-sm leading-5 text-gray-300">
                     The first 5% favors different scenes and moments. As you review more,
@@ -1125,11 +1126,11 @@ export function TriageView({
                 {sceneCoverage && (
                   <div className="-mt-3 text-gray-300 leading-5">
                     <p className="mb-2">
-                      In the latest 15 test trips, reviewing 30% with grouping off found 126 of
+                      On the 15 Scene coverage test trips, reviewing 30% with grouping off found 126 of
                       150 independent AI picks (84%). Eight trips reached 9 of 10.
                       The first five matched 30 of the editor’s 75 strongest picks.
                     </p>
-                    <SelectionReport replay />
+                    <SelectionReport replay="history" />
                   </div>
                 )}
               </fieldset>

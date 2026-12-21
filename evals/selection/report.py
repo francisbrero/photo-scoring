@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from hashlib import sha256
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -10,6 +11,17 @@ HERE = Path(__file__).parent
 def render(data: dict) -> str:
     template = (HERE / "report.template.html").read_text(encoding="utf-8")
     comparisons = (HERE / "comparisons.mjs").read_text(encoding="utf-8")
+    # Keep this builder usable with only the Python standard library.
+    fixed = HERE.parents[1] / "photo_score" / "triage" / "_twelve.json"
+    records = fixed.read_bytes().replace(b"\r\n", b"\n")
+    if (
+        sha256(records).hexdigest()
+        != fixed.with_suffix(".sha256").read_text(encoding="ascii").strip()
+    ):
+        raise ValueError("The fixed travel comparison changed.")
+    template = template.replace(
+        "__TWELVE__", records.decode().strip().replace("<", r"\u003c")
+    )
     for token, name in (
         ("__TRAVEL__", "editor"),
         ("__RESERVE__", "reserve"),

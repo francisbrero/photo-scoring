@@ -4,6 +4,14 @@ Work directly with folders, review a shortlist and copy full-resolution original
 
 With a [local Mac package](#local-apple-silicon-package), open `packages/release/Photo Scorer.app`. For a first pass, choose [Create shortlist](#triage-a-folder). For a test, choose [Check my picks](#check-a-shortlist-against-your-picks) **before** scoring. On macOS 15+ you can try Apple Vision at 30% with no model download. Keep the rest of the shoot. [Public tests](../../evals/selection/REPORT.md) show that every ranking can miss important frames.
 
+## Changes in 0.6.16
+
+Choose **Check my picks → Replay 12 trips** before loading any photos. **Selection benchmarks** on the welcome screen and in Settings opens on the same results. The [12 public trips](../../evals/selection/JOINT-OPENING.md#twelve-new-trips--21-december-2026) have five rankings, each judged against the same three AI edits. Select a trip, change the budget or compare the saved edits. The app reads only packaged counts. It needs no sample files, model downloads, photo library or credentials.
+
+At 5%, look at both numbers. Five together recovered 37 of the 120 original picks. Of the 60 strongest picks, 30 appeared in the first five. At 30%, it found 102 of 120 and reached nine on eight of twelve trips. The primary edit sets the target. The two other edits each scored 100 of 120. Grouping was off in this comparison.
+
+`photo-score replay --travel-edit all` prints the same results. Use `--trip 87` for one trip, `--top 5%` to change the budget, and `--json` to export counts. **Use saved reviews** still runs the ranking code on your own folder using its stored measurements.
+
 ## Changes in 0.6.15
 
 Under **Triage mode** choose **Travel editor · Five together**. Use **5 photos** for an exact count or **Top 5%** for a fraction of the collection. With grouping off, this option selects five as a set and reorders the opening within Scene coverage's first 30 photos or 30%, whichever is smaller. It leaves the rest of the shortlist alone. In folders under 20 photos it uses the Scene coverage order. **Compare similar picks** also works in this mode.
@@ -171,7 +179,7 @@ Choose a row in **Review by folder** to inspect that shortlist. Open every folde
 
 ### Check a shortlist against your picks
 
-Open **Selection benchmarks → AI travel edits** for the [latest 15 trips](../../evals/selection/COVERAGE.md#fresh-result--20-december-2026). **Scene coverage** recovered 126 of 150 independent AI choices in 30 of 100 reviews per trip. Eight trips reached nine. **SigLIP + Qwen** found 123 with six trips at nine. At ten slots both shared 77 of 150 with the editor. Switch **Ranking** for other methods and **Collection** for earlier studies. The counts ship with the app and require no model download.
+Open **Selection benchmarks → AI travel edits** for the [15 Scene coverage trips](../../evals/selection/COVERAGE.md#fresh-result--20-december-2026). **Scene coverage** recovered 126 of 150 independent AI choices in 30 of 100 reviews per trip. Eight trips reached nine. **SigLIP + Qwen** found 123 with six trips at nine. At ten slots both shared 77 of 150 with the editor. Switch **Ranking** for other methods and **Collection** for earlier studies. The counts ship with the app and require no model download.
 
 The [automated benchmark](../../docs/plans/keeper-recall.md) compares the app with an independent AI editor. You can also measure agreement with your own choices. Run this optional check before looking at the app’s suggestions. Click **Check my picks** next to **Triage** in the top right, on the welcome screen or in your library. The test starts with the open folder. Use **Browse** to select a different collection. Choose how to supply the reference directly below the folder.
 

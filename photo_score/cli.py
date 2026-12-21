@@ -37,6 +37,33 @@ blind_app = typer.Typer(
 app.add_typer(blind_app, name="blind")
 
 
+@app.command()
+def replay(
+    top: Annotated[
+        str, typer.Option("--top", help="Review 5% through 100% in steps of 5%.")
+    ] = "30%",
+    travel_edit: Annotated[
+        str, typer.Option("--travel-edit", help="Use primary, same, shuffled or all.")
+    ] = "primary",
+    trip: Annotated[
+        Optional[int], typer.Option(help="Show one trip from 84 to 95.")
+    ] = None,
+    as_json: Annotated[
+        bool, typer.Option("--json", help="Print machine-readable counts.")
+    ] = False,
+) -> None:
+    """Compare five rankings on 12 fixed trips offline, without photos or inference."""
+    import json
+
+    from photo_score.triage import replay as fixed
+
+    try:
+        result = fixed.compare(top, travel_edit, trip)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    typer.echo(json.dumps(result) if as_json else fixed.table(result))
+
+
 @blind_app.command("prepare")
 def prepare_edit(
     source: Path,
