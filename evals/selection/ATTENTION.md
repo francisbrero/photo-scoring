@@ -20,3 +20,41 @@ For a fourth comparison keep the same eight values and change how the network re
 Use the [same training data and exclusions](TRAIN-COVERAGE.md), the original labels, five held folds, three seeds, 22 epochs and existing dropout masks. Exclude Amsterdam from fitting. Do not use any test trips, personal data or new album annotations. For the first three trials verify predictions with a zero projection before learning, and verify derivatives, invariance to adding a constant per row, album permutations and a single-image case. Compare a repeat of the original training run against its saved weights. Independently recompute the held predictions from all trained weights.
 
 For each of the four trials, use the result alone and averaged equally with the original networks after standardization. Retain the same linear estimates and costs. Change only positions 16 to 30 when comparing coverage. Separately test the opening with sequential and [exhaustive](FIVE.md) selection among the original 30. Report the two original edits, the [recurring misses](PERSISTENT-MISSES.md), the other 288 trips and log loss for membership in ten. Require the [same evidence](ALTERNATIVES.md#how-to-check-a-candidate) to justify another independent trial. These experiments run on cached inputs and need no extra image encoder.
+
+## Results
+
+No setting increased the number of exact choices in 30 slots. The balanced network changed 202 of 4,260 review places. It found 40 choices and lost 41. The version that tied the original combined count changed 38 places, with nine choices gained and nine lost. It lost two passing edits. Neither it nor any of the other variants recovered a single one of the 206 recurring misses.
+
+The sequential and exhaustive methods compete for the opening five places within the same 30. The control uses the [alternative opening](ALTERNATIVES.md) or its [exhaustive search](FIVE.md). For the independent decision at 30 the control uses the released order. “+ control” averages the network estimates. There are 1,420 strongest choices in five slots and 2,840 choices at ten or thirty slots. The separate comparison on the remaining 288 training albums has 5,760 choices.
+
+| Network | Sequential 5 | In 10 | Exhaustive 5 | First + repeat at 5 | In 10 | In 30 | First + repeat at 30 | Found / lost | Edits at nine | Trips twice | Other trips in 30 | Recurring found |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control | 678 | 1,431 | 684 | 343 + 341 | 1,433 | 2,410 | 1,216 + 1,194 | 0 / 0 | 155 | 53 | 4,879 | 0 |
+| Rivals | 668 | 1,429 | 666 | 335 + 331 | 1,430 | 2,403 | 1,212 + 1,191 | 11 / 18 | 151 | 51 | 4,871 | 0 |
+| Rivals + control | 670 | 1,431 | 670 | 338 + 332 | 1,431 | 2,410 | 1,214 + 1,196 | 9 / 9 | 153 | 51 | 4,878 | 0 |
+| Incoming | 661 | 1,428 | 666 | 333 + 333 | 1,426 | 2,401 | 1,209 + 1,192 | 15 / 24 | 151 | 53 | 4,883 | 0 |
+| Incoming + control | 671 | 1,429 | 677 | 339 + 338 | 1,429 | 2,403 | 1,211 + 1,192 | 9 / 16 | 149 | 50 | 4,883 | 0 |
+| Both | 657 | 1,430 | 658 | 332 + 326 | 1,430 | 2,402 | 1,208 + 1,194 | 14 / 22 | 150 | 51 | 4,869 | 0 |
+| Both + control | 666 | 1,431 | 670 | 337 + 333 | 1,430 | 2,403 | 1,209 + 1,194 | 10 / 17 | 150 | 50 | 4,873 | 0 |
+| Balanced | 667 | 1,428 | 670 | 333 + 337 | 1,429 | 2,409 | 1,210 + 1,199 | 40 / 41 | 151 | 53 | 4,868 | 0 |
+| Balanced + control | 670 | 1,429 | 677 | 338 + 339 | 1,431 | 2,406 | 1,215 + 1,191 | 18 / 22 | 151 | 51 | 4,876 | 0 |
+
+All four changes increased log loss when predicting membership in the first ten. The control retained an advantage on the additional albums, even though the incoming attention feature recovered four more choices there in 30 slots.
+
+| Network | First 142 | Other 288 |
+| --- | ---: | ---: |
+| Control | 0.239583 | 0.235076 |
+| Rivals | 0.240173 | 0.236255 |
+| Incoming | 0.240307 | 0.235206 |
+| Both | 0.240409 | 0.235371 |
+| Balanced | 0.240647 | 0.238161 |
+
+### Verification
+
+The 288 derivatives in the small numerical checks matched to within 0.00000008. The repeated control run gave exactly the same weights and predictions. We checked the region exclusions, rebuilt all predictions across 60 new networks and 15 controls with independent NumPy calculations, and found maximum logit differences below 0.000004. Neither the sequential nor the exhaustive selection reached the five-photo criteria.
+
+Replay both decisions for the [eight sequential alternatives](attention-orders.json). No model or image is needed.
+
+```sh
+uv run --offline --frozen python -m evals.selection.validation_screen --paired evals/selection/attention-orders.json
+```
