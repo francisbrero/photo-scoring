@@ -55,3 +55,27 @@ Keep the original [album training](TRAIN-COVERAGE.md#what-is-learned) and answer
 4. Use the first method's learned effects assigned to the **unrelated** control positions. This holds the magnitude of the corrections fixed and breaks the link with what was shown.
 
 The predicted log odds at selection time never use any layout, numbers, file order or editor identity. Check the original fit with zero offsets and compare derivatives to computing a separate logistic loss per vote. Measure the alternative five-photo opening both sequentially and [as a set](FIVE.md). For coverage keep the first fifteen slots. Test full and half weight on the new networks with the two current linear predictors. Compare the original two reference edits, gains, losses and the [206 recurring misses](PERSISTENT-MISSES.md) without ever identifying these cases to the model.
+
+### Adjusting the votes in training
+
+**Knowing the source of a bias did little to improve the shortlist.** The individual cell adjustment found 11 new matches across 54 changed slots and lost eight. It gained four on the first edit and lost one on the repeat. None of the eight proposals found a single one of the 206 recurring misses. The strongest observed opening came from the unrelated positions. We have no evidence for using placement when deciding which photos to show.
+
+The opening tests retain all 30 frames. The test at 30 retains the released 15 and changes the next 15. Blend means equal shares of the original and new network estimates. The base networks use the [alternative opening](ALTERNATIVES.md) at five and the released ordering at 30.
+
+| Training adjustment | Sequential five | Exhaustive five | In 30 | First + repeat | Recovered / lost | Edits at nine | Trips twice |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Base networks | 678 | 684 | 2,410 | 1,216 + 1,194 | 0 / 0 | 155 | 53 |
+| Page, row, column | 672 | 672 | 2,410 | 1,218 + 1,192 | 11 / 11 | 156 | 53 |
+| Same, blend | 676 | 676 | 2,409 | 1,217 + 1,192 | 5 / 6 | 155 | 53 |
+| Half offsets | 672 | 680 | 2,409 | 1,217 + 1,192 | 6 / 7 | 152 | 51 |
+| Same, blend | 673 | 680 | 2,411 | 1,217 + 1,194 | 5 / 4 | 154 | 52 |
+| Individual cells | 672 | 676 | 2,413 | 1,220 + 1,193 | 11 / 8 | 156 | 53 |
+| Same, blend | 673 | 681 | 2,412 | 1,217 + 1,195 | 6 / 4 | 155 | 52 |
+| Unrelated positions | 672 | 675 | 2,401 | 1,211 + 1,190 | 12 / 21 | 152 | 50 |
+| Same, blend | 680 | 685 | 2,405 | 1,214 + 1,191 | 6 / 11 | 155 | 53 |
+
+For the first 29 eligible trips we reconstructed the original shuffle using the two-digit trial number. Later trips used the saved trip key. The extra sheet was one of three or five eligible votes depending on the trip and budget. We checked all weights for the zero-offset control, reproduced the 60 new and 15 baseline prediction sets with a separate NumPy calculation to within 0.000006 and verified the training derivatives against individual votes to within 0.0000001. No test photos or models are needed for the sequential and coverage replay.
+
+```sh
+uv run --offline --frozen python -m evals.selection.validation_screen --paired evals/selection/display-orders.json
+```
