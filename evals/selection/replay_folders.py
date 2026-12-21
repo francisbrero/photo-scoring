@@ -21,6 +21,7 @@ GROUPS = {
 }
 OPENING = {"trips_46_to_57": "Trips 46-57", "trips_58_to_68": "Trips 58-68"}
 COVERAGE = {"trips_69_to_83": "Trips 69-83"}
+JOINT = {"trips_84_to_95": "Trips 84-95"}
 ANSWERS = EDIT_FOLDERS
 METHODS = {
     visual_audit.CANDIDATE: "apple-siglip-qwen",
@@ -83,14 +84,15 @@ def write(
     if output.exists() or output.is_symlink():
         raise FileExistsError("Choose a new folder for the private replay.")
     # The first option should reproduce the newest study, as in the gallery.
-    labels = COVERAGE | OPENING | GROUPS
+    labels = JOINT | COVERAGE | OPENING | GROUPS
     modes = METHODS if methods is None else methods
     if set(modes.values()) not in (
         set(METHODS.values()),
         set(METHODS.values()) | {"apple-scenes"},
+        set(METHODS.values()) | {"apple-scenes", "apple-five"},
     ) or len(modes) != len(set(modes.values())):
         raise ValueError(
-            "Expected the three original methods and optional scene ranking."
+            "Expected the three original methods and optional scene rankings."
         )
     if not groups or not groups.keys() <= labels.keys() | {"all"}:
         raise ValueError("Expected known travel tests.")

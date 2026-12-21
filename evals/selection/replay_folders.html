@@ -73,15 +73,23 @@ footer{padding:20px 0 0;font-size:14px}
 <main>
 <article class="panel">
 <h2>1. Open Check my picks</h2>
+<div id="allEdits" hidden>
+<p>In Photo Scorer 0.6.15, select <strong>All three AI edits</strong> and <strong>Open test folder</strong>. Press ⇧⌘G, paste this path and open the folder.</p>
+<label for="batch">Test folder</label>
+<div class="path"><input readonly id="batch"><button data-copy="batch">Copy path</button></div>
+</div>
+<div id="separate">
 <p>In Photo Scorer, select <strong>Browse</strong>. In the Mac folder picker press ⇧⌘G, paste the first path and open that folder. Repeat with <strong>Choose keeper folder</strong> and the second path.</p>
 <label for="photos">Browse</label>
 <div class="path"><input readonly id="photos"><button data-copy="photos">Copy path</button></div>
 <label for="keepers">Choose keeper folder</label>
 <div class="path"><input readonly id="keepers"><button data-copy="keepers">Copy path</button></div>
+</div>
 <p id="counts"></p>
 <h2>2. Set the same limits</h2>
 <p>Select <strong id="mode"></strong> and <strong>Top 30%</strong>. Turn on <strong>Rank each folder separately</strong>. Leave burst grouping off.</p>
 <p id="models"></p>
+<p id="joint" hidden>For the short edit, switch to <strong>5 photos</strong>. Five together changes the order inside the 30. With grouping off it keeps the same 30 photos as Scene coverage.</p>
 <p>Start triage. Compare each folder’s hit count with the replay. A different reference should leave the ranking unchanged.</p>
 <p role="status" id="notice"></p>
 </article>
@@ -97,7 +105,7 @@ footer{padding:20px 0 0;font-size:14px}
 <p>Use the project root after installing the local models. The command creates a new temporary output folder and prints its path.</p>
 <code id="command"></code><button data-copy="command">Copy command</button>
 </details>
-<footer>These public test photos have previously recorded choices. Reruns measure reproducibility. Trips 33–45 tested the combined model. Trips 46–68 tested a change to the opening five. Trips 69–83 test Scene coverage after the first 15. Keep each page together with its local copies.</footer>
+<footer>These public test photos have previously recorded choices. Reruns measure reproducibility. Trips 33–45 tested the combined model. Trips 46–68 tested a change to the opening five. Trips 69–83 tested Scene coverage after the first 15. Trips 84–95 tested Five together. Keep each page together with its local copies.</footer>
 <script>
 const results=__RESULTS__
 const byId=id=>document.getElementById(id)
@@ -110,12 +118,21 @@ if(Object.values(results).every(set=>Object.values(set).every(row=>'apple-scenes
   method.add(new Option('Travel editor · Scene coverage','apple-scenes'),0)
   method.value='apple-scenes'
 }
+const joint=Object.values(results).every(set=>Object.values(set).every(row=>'apple-five' in row))
+if(joint){
+  method.add(new Option('Travel editor · Five together','apple-five'),0)
+  method.value='apple-five'
+  byId('allEdits').hidden=false
+  byId('separate').hidden=true
+}
 function render(){
   const rows=Object.entries(results[group.value])
   const folder=base+group.value+'/'
+  byId('batch').value=folder
+  byId('joint').hidden=method.value!=='apple-five'
   byId('photos').value=folder+'Photos'
   byId('keepers').value=folder+reference.value
-  for(const name of ['photos','keepers']){
+  for(const name of ['photos','keepers','batch']){
     const field=byId(name)
     field.title=field.value
     field.scrollLeft=field.scrollWidth
@@ -123,6 +140,7 @@ function render(){
   setText('mode',method.selectedOptions[0].textContent)
   setText('notice','')
   const setup={'apple-siglip':'SigLIP','apple-siglip-qwen':'SigLIP and Qwen Vision','apple-scenes':'SigLIP, Qwen Vision and Scene models'}
+  setup['apple-five']=setup['apple-scenes']
   setText('models',method.value==='apple'?'Apple Vision runs on macOS 15 or later.':'Install '+setup[method.value]+' once on Apple silicon with macOS 15 or later. Saved reviews can also replay a complete run.')
   setText('context',reference.selectedIndex===0?'The original ten choices were locked before ranking.':'A second editor selected ten photos independently'+(reference.selectedIndex===2?' after a shuffle.':' in the same display order.'))
   const fmt=n=>n.toLocaleString('en-US')

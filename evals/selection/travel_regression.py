@@ -16,6 +16,7 @@ from . import (
     editor_gallery,
     expansion,
     expansion_albums,
+    frozen_inputs,
     opening_audit,
     repeatability,
     visual_audit,
@@ -188,6 +189,8 @@ def run(
         raise ValueError("Export the report curves separately from private files.")
     if frozen or curves:
         coverage = True
+    if frozen:
+        frozen_inputs.verify()
     if coverage:
         if controls:
             raise ValueError("Scene coverage compares four fixed travel methods.")

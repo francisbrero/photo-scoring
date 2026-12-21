@@ -2,9 +2,8 @@
 
 import json
 from collections import Counter
-from pathlib import Path
 
-from . import folder_sizes, opening_audit, repeatability, scale, seasons
+from . import folder_sizes, frozen_inputs, opening_audit, repeatability, scale, seasons
 
 BASELINE = "Scene coverage"
 CANDIDATE = "Five together"
@@ -13,8 +12,7 @@ MODEL_SHA256 = "cd83b2278113e9d276c8b9cfae18c39af4428d4bff747a3807af16eb55f6a49e
 
 
 def _read(name: str) -> dict:
-    file = Path(__file__).with_name(f"joint-{name}.json")
-    return json.loads(file.read_text(encoding="utf-8"))
+    return json.loads(frozen_inputs.read(f"joint-{name}.json"))
 
 
 def manifest() -> dict:

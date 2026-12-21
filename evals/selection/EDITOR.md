@@ -6,7 +6,9 @@ For each unseen collection, show at most **30%** of its distinct photos and reco
 
 ## Testing the current app
 
-The 90% goal remains open. Version 0.6.14 uses the ranking introduced in 0.6.7. The test measures agreement with an independent AI edit. It needs no personal keepers, feedback or owner ratings. It also cannot tell us which personal memories someone would keep.
+The 90% goal remains open. On [twelve new trips](JOINT-OPENING.md#twelve-new-trips--21-december-2026), 0.6.15 matched 102/120 independent picks within 30 reviews per trip. Eight trips reached nine. Five together matched 30 of the 60 strongest choices in five slots, compared with 29 for Scene coverage. The set of 30 is identical with grouping off. This measures agreement with an independent AI edit. It cannot tell us which personal memories someone would keep.
+
+**Replay without rescoring.** Run `python3 -m evals.selection.frozen_inputs` to verify the archived choices and rankings, then `uv run --offline --frozen python -m evals.selection.joint_audit` for the twelve-trip results. Neither command needs photos, model weights, an API key or a fresh judgment. Keep the records fixed and save new rankings separately. Choose **Use saved reviews** or `--saved-only` for a test of the actual ranking code using existing measurements.
 
 In **Check my picks** choose **All three AI edits → Load sample trips**. Use **Travel editor · Scene coverage** with 30% per trip and grouping off. Click **Start Triage** or **Use saved reviews**. The first AI edit determines the result. The other two help diagnose misses. Use **Compare edits** to see where the lists disagree. Revealing an additional photo counts against the review limit. See [the sample and the CLI equivalent](COVERAGE.md#checking-all-three-ai-edits-in-0613).
 

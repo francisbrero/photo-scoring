@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="x-dns-prefetch-control" content="off">
+  <title>Travel edits · Photo Scorer</title>
+  <style>
+    :root {
+      --paper: #f7f6f1;
+      --ink: #1c2927;
+      --soft: #5e6864;
+      --line: #d3d6cc;
+      --hit: #086451;
+      --miss: #a53d28;
+      --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+      --serif: Georgia, "Times New Roman", serif;
+    }
+    * {box-sizing:border-box}
+    [hidden] {display:none!important}
+    body {margin:0; color:var(--ink); background:var(--paper); font:14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-variant-numeric:tabular-nums}
+    main {max-width:1500px; margin:auto; padding:0 clamp(16px,3vw,46px) 25px}
+    h1,h2,p {margin:0}
+    h1,h2 {font:normal clamp(24px,2.6vw,36px)/1.1 var(--serif); letter-spacing:-.035em}
+    h2 {font-size:clamp(20px,1.8vw,26px)}
+    button,select {font:inherit; cursor:pointer; color:inherit; border:1px solid var(--line); background:transparent; padding:7px 12px; border-radius:6px}
+    select {max-width:100%; background:#fff}
+    button:hover,select:hover {border-color:var(--hit)}
+    :focus-visible {outline:3px solid #418bcb; outline-offset:3px}
+    header,.row,footer,.controls,label,#changes,#summary,#budget {display:flex; align-items:center; flex-wrap:wrap; gap:12px}
+    header,.row,footer {justify-content:space-between}
+    header {padding:19px 0}
+    .brand {display:flex; gap:8px; align-items:center; font-weight:650; letter-spacing:-.01em}
+    .brand svg {color:var(--hit)}
+    .brand::after {content:""; height:22px; border-left:1px solid var(--line); margin:0 6px}
+    .controls {gap:22px}
+    label,.label {font-weight:550; gap:8px}
+    #budget {gap:2px; padding:2px; background:#e9e9e2; border-radius:8px}
+    #budget button {font-weight:600; padding:5px 12px; min-width:42px; border-color:transparent}
+    #budget button:hover {border-color:var(--hit)}
+    button[aria-pressed=true] {background:var(--ink); color:#fff; border-color:var(--ink)}
+    #summary {border-block:1px solid var(--line); padding:12px 0; gap:clamp(15px,3vw,48px)}
+    #summary p {display:flex; align-items:baseline; gap:10px}
+    #summary strong {font-size:clamp(18px,1.65vw,24px); letter-spacing:-.035em; line-height:1.15; white-space:nowrap}
+    #summary span,#context,footer {color:var(--soft); font-size:13px}
+    #allStats {margin-left:auto; display:flex; flex-wrap:wrap; align-items:center; gap:7px 12px}
+    #unanimous {color:var(--miss); font-weight:600; padding:6px 10px; font-size:13px; border-color:#d6b3a5; background:#fff}
+    #unanimous:hover {border-color:var(--miss)}
+    #trips {display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:5px; margin:15px 0 0}
+    #trips button {display:grid; justify-items:center; gap:3px; padding:7px 0 6px; background:#fff}
+    #trips b {font:600 13px var(--mono)}
+    #trips span {font-size:12px; font-weight:550}
+    #trips [aria-pressed=true] {background:var(--hit); border-color:var(--hit)}
+    .hit {color:var(--hit)}
+    .miss {color:var(--miss)}
+    #trips [aria-pressed=true] span {color:inherit}
+    #tripBar {margin:17px 0 14px}
+    #changes {gap:6px 17px; font-size:13px}
+    #changes p {display:flex; align-items:baseline; flex-wrap:wrap; gap:4px}
+    .jump {padding:1px 3px; border:none; font:600 13px var(--mono); text-decoration:underline; text-decoration-color:#aab1a9; text-underline-offset:3px}
+    .jump:hover {color:var(--hit); text-decoration-color:currentColor}
+    #browse {background:#fff; font-weight:550; font-size:13px; display:flex; gap:7px; align-items:center; white-space:nowrap}
+    #compare {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(15px,2.1vw,36px)}
+    .group {border-top:2px solid var(--ink)}
+    .group .row {gap:6px; padding:12px 0; align-items:baseline}
+    .group .score {font-weight:650; font-size:16px; letter-spacing:-.025em}
+    #target,.caption {color:var(--soft); font-size:13px}
+    .photos {display:grid; gap:9px; grid-template-columns:repeat(2,minmax(0,1fr))}
+    .frame {display:block; min-width:0; border:0; border-radius:0; padding:0; cursor:zoom-in; text-align:left}
+    .frame img {display:block; width:100%; aspect-ratio:1.56; object-fit:contain; background:#1b201f; border-radius:4px}
+    .frame>span {display:flex; align-items:baseline; justify-content:space-between; gap:2px; padding:4px 1px 0; font-size:12px; font-weight:550}
+    .frame b {font:500 12px var(--mono); color:var(--soft)}
+    .frame em {font-style:normal; font-weight:650}
+    .frame.related img,.frame:hover img {outline:2px solid var(--hit); outline-offset:2px}
+    #compare[data-size="5"] .frame:first-child {grid-column:1/-1}
+    #compare[data-size="5"] .frame:first-child img {aspect-ratio:2.08}
+    #compare[data-size="30"] .group:first-child {align-self:start}
+    #compare[data-size="30"] .group:not(:first-child) .photos {grid-template-columns:repeat(3,minmax(0,1fr))}
+    .caption {margin:10px 0 0}
+    .caption:empty {display:none}
+    #contact .row {padding-top:12px; border-top:2px solid var(--ink); margin-bottom:13px}
+    #sheet {grid-template-columns:repeat(10,minmax(0,1fr))}
+    #sheet .frame img {aspect-ratio:1.25}
+    footer {margin-top:24px; padding-top:14px; border-top:1px solid var(--line)}
+    a {color:inherit; text-underline-offset:3px}
+    dialog {color:#f7f6f1; background:#171d1c; padding:16px 20px; width:min(940px,96vw); max-width:96vw; max-height:96dvh; border:none; border-radius:9px}
+    dialog::backdrop {background:#09100fe8}
+    body:has(dialog[open]) {overflow:hidden}
+    dialog button {color:inherit; border-color:#55625f; min-width:40px}
+    dialog button:hover {border-color:#fff}
+    #large {display:block; width:100%; height:clamp(120px,calc(92dvh - 200px),670px); object-fit:contain; margin:12px 0; background:#0b0f0f}
+    #votes,#position,#photoCredit {color:#bdc7c3; font-size:13px}
+    #ranks {font-weight:600; font-size:16px}
+    #votes,#photoCredit {margin-top:5px}
+    @media (max-width:1100px) {
+      #summary {gap:10px 21px}
+      #allStats {margin-left:0}
+      #compare[data-size="30"] .group:not(:first-child) .photos {grid-template-columns:repeat(2,minmax(0,1fr))}
+      #sheet {grid-template-columns:repeat(7,minmax(0,1fr))}
+      .group .row {flex-direction:column; gap:3px}
+      #target,.group .score {font-size:14px}
+    }
+    @media (max-width:870px) {
+      .controls {gap:8px 18px}
+      #trips {grid-template-columns:repeat(6,minmax(0,1fr))}
+      #changes {flex:1}
+      #compare {grid-template-columns:repeat(2,minmax(0,1fr))}
+      #compare .group:first-child {grid-column:1/-1}
+      #compare .group:first-child .photos {grid-template-columns:repeat(5,minmax(0,1fr))}
+      #compare[data-size="5"] .group:first-child .frame:first-child {grid-column:auto}
+      #compare[data-size="5"] .group:first-child .frame:first-child img {aspect-ratio:1.56}
+      .group .row {flex-direction:row; gap:6px}
+      #sheet {grid-template-columns:repeat(5,minmax(0,1fr))}
+    }
+    @media (max-width:620px) {
+      .brand::after {margin:0 2px}
+      header {padding:14px 0}
+      .controls {width:100%; justify-content:space-between; font-size:13px}
+      #budget button {min-width:33px; padding:6px}
+      select {padding:7px 5px}
+      #summary {display:grid; grid-template-columns:1fr 1fr}
+      #summary .label,#allStats {grid-column:1/-1}
+      #summary p {flex-direction:column; gap:3px}
+      #changes {flex:auto}
+      #tripBar {margin:14px 0; gap:9px}
+      #trips {gap:4px}
+      #trips b {font-family:inherit; font-size:12px}
+      #trips span {font-size:11px}
+      #compare {gap:14px}
+      #compare .group:first-child .photos {grid-template-columns:repeat(3,minmax(0,1fr))}
+      .group:not(:first-child) .row {flex-direction:column; gap:4px}
+      h2 {font-size:19px}
+      .photos {gap:7px}
+      #compare .photos,#compare[data-size="30"] .group:not(:first-child) .photos {grid-template-columns:minmax(0,1fr)}
+      #compare[data-size="5"] .frame:first-child img {aspect-ratio:1.56}
+      #sheet {grid-template-columns:repeat(3,minmax(0,1fr))}
+      .frame>span,.frame b {font-size:11px}
+      dialog {padding:13px}
+      #large {height:clamp(115px,calc(92dvh - 260px),520px)}
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="row">
+        <span class="brand">
+          <svg width="26" height="26" viewBox="0 0 26 26" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true">
+            <circle cx="13" cy="13" r="11"/><path d="M3 9h13l6 10m-3-15-6 10H2m4 8 6-10L7 4m15 6-7 12M9 22l-5-9"/>
+          </svg>
+          Photo Scorer
+        </span>
+        <h1>Travel edits</h1>
+      </div>
+      <div class="controls">
+        <label>AI edit
+          <select id="editor">
+            <option value="primary">Original</option>
+            <option value="same">Same order</option>
+            <option value="shuffled">Shuffled</option>
+          </select>
+        </label>
+        <div class="row">
+          <span class="label">Photos</span>
+          <div id="budget" role="group" aria-label="Photos to review">
+            <button data-size="5" aria-pressed="true">5</button>
+            <button data-size="10" aria-pressed="false">10</button>
+            <button data-size="30" aria-pressed="false">30</button>
+          </div>
+        </div>
+      </div>
+    </header>
+    <section id="summary" aria-label="All trips" aria-live="polite">
+      <b class="label">Exact matches · 12 trips</b>
+      <p><span>Scene coverage</span><strong id="before"></strong></p>
+      <p><span>Five together</span><strong id="after"></strong></p>
+      <div id="allStats">
+        <span id="context"></span>
+        <button id="unanimous" hidden></button>
+      </div>
+    </section>
+    <nav id="trips" aria-label="Trip matches from Scene coverage to Five together"></nav>
+    <div class="row" id="tripBar">
+      <div id="changes" aria-live="polite"></div>
+      <button id="browse" aria-controls="contact" aria-expanded="false">
+        <svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" aria-hidden="true">
+          <path d="M1 1h5v5H1zM9 1h5v5H9zM1 9h5v5H1zM9 9h5v5H9z"/>
+        </svg>
+        <span>All 100 photos</span>
+      </button>
+    </div>
+    <div id="compare">
+      <section class="group" aria-labelledby="editName">
+        <div class="row"><h2 id="editName"></h2><span id="target"></span></div>
+        <div class="photos" id="reference"></div>
+      </section>
+      <section class="group" aria-labelledby="sceneName">
+        <div class="row"><h2 id="sceneName">Scene coverage</h2><span class="score"></span></div>
+        <div class="photos" id="scene"></div>
+        <p class="caption"></p>
+      </section>
+      <section class="group" aria-labelledby="fiveName">
+        <div class="row"><h2 id="fiveName">Five together</h2><span class="score"></span></div>
+        <div class="photos" id="five"></div>
+        <p class="caption"></p>
+      </section>
+    </div>
+    <section id="contact" hidden>
+      <div class="row">
+        <div><h2>All 100 photos</h2><p class="caption">Ranks in Scene coverage → Five together. A check marks an AI pick.</p></div>
+        <label>Sort by
+          <select id="sort">
+            <option value="">Photo number</option>
+            <option>Scene coverage</option>
+            <option>Five together</option>
+          </select>
+        </label>
+      </div>
+      <div id="sheet" class="photos"></div>
+    </section>
+    <footer>
+      <p>Photos by <a id="owner" target="_blank" rel="noopener noreferrer"></a> · <span id="license"></span> · Resized previews</p>
+      <p>Open a numbered photo to see both ranks and all three independent AI edits.</p>
+    </footer>
+  </main>
+  <dialog id="detail" aria-labelledby="photo">
+    <div class="row">
+      <h2 id="photo"></h2>
+      <button id="close" autofocus>Close</button>
+    </div>
+    <img id="large" alt="">
+    <div class="row">
+      <div aria-live="polite">
+        <p id="ranks"></p><p id="votes"></p>
+        <p id="photoCredit">
+          <a id="photoOwner" target="_blank" rel="noopener noreferrer"></a> · <span id="photoLicense"></span>
+        </p>
+      </div>
+      <div class="controls">
+        <button id="prev" aria-label="Previous photo">←</button>
+        <span id="position"></span>
+        <button id="next" aria-label="Next photo">→</button>
+      </div>
+    </div>
+  </dialog>
+  __DATA__
+  <script>
+    "use strict";
+    const byId = id => document.getElementById(id);
+    const {methods, trips, totals} = JSON.parse(byId("study").textContent);
+    const [scene, five] = methods;
+    const editor = byId("editor");
+    const detail = byId("detail");
+    const number = id => String(id).padStart(3, "0");
+    const tripName = trip => "Trip " + Number(trip.id.slice(1));
+    const allIDs = Array.from({length:100}, (_, i) => i + 1);
+    const agreed = trips.flatMap((trip, index) => trip.edits.primary
+      .filter(id => trip.edits.same.includes(id) && trip.edits.shuffled.includes(id))
+      .map(id => ({index, id})));
+    const misses = agreed.filter(({index, id}) => methods.every(method =>
+      !trips[index].orders[method].slice(0, 30).includes(id)));
+    let size = 5, active = 0, contact = false;
+    let previews, sequence, position, returnFocus;
+
+    function element(tag, text, style = "") {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      node.className = style;
+      return node;
+    }
+
+    function rank(method, id, trip = trips[active]) {
+      return trip.orders[method].indexOf(id) + 1;
+    }
+
+    function ranks(id, trip = trips[active]) {
+      return methods.map(method => method + " #" + rank(method, id, trip)).join("   ·   ");
+    }
+
+    function credit(trip, link, license) {
+      link.href = trip.credit;
+      link.textContent = trip.credit.split("/").at(-2) + " on Flickr ↗";
+      license.textContent = trip.license;
+    }
+
+    function selection(trip) {
+      const picks = trip.edits[editor.value].slice(0, Math.min(size, 10));
+      const lists = methods.map(method => trip.orders[method].slice(0, size));
+      const hits = lists.map(list => picks.filter(id => list.includes(id)).length);
+      return {picks, lists, hits};
+    }
+
+    function summary(rows) {
+      const metric = {5:"five_best_in_five", 10:"hits_in_ten", 30:"hits"}[size];
+      const count = trips.length * rows[0].picks.length;
+      const scores = methods.map(method => totals[method][editor.value]);
+      byId("before").textContent = scores[0][metric] + " / " + count;
+      byId("after").textContent = scores[1][metric] + " / " + count;
+      byId("unanimous").hidden = size !== 30 || !misses.length;
+      if (size === 30) {
+        byId("context").textContent = scores[1].passed + " / " + trips.length +
+          " trips reached nine · " + (agreed.length - misses.length) + " / " + agreed.length +
+          " unanimous picks found";
+      } else {
+        const gains = rows.filter(({hits:[a,b]}) => b > a).length;
+        const losses = rows.filter(({hits:[a,b]}) => b < a).length;
+        byId("context").textContent = gains + " trips improved · " +
+          (trips.length - gains - losses) + " tied · " + losses + " declined";
+      }
+      rows.forEach(({hits:[a,b]}, i) => {
+        const button = byId("trips").children[i];
+        button.setAttribute("aria-pressed", i === active);
+        button.title = tripName(trips[i]) + " · " + scene + " " + a + " · " + five + " " + b;
+        button.setAttribute("aria-label", button.title);
+        button.lastChild.textContent = a + " → " + b;
+        button.lastChild.className = b > a ? "hit" : b < a ? "miss" : "";
+      });
+    }
+
+    function changes({picks, lists:[before, after]}) {
+      const area = byId("changes");
+      area.replaceChildren(element("b", tripName(trips[active])));
+      const added = after.filter(id => !before.includes(id));
+      const removed = before.filter(id => !after.includes(id));
+      const missed = picks.filter(id => !before.includes(id) && !after.includes(id));
+      const changed = [...added, ...removed, ...missed];
+      function group(label, ids, style = "") {
+        const line = element("p", label, style);
+        ids.forEach(id => {
+          const button = element("button", number(id), "jump");
+          button.dataset.id = id;
+          button.title = ranks(id);
+          button.onclick = () => openPhoto(button, changed, id);
+          line.append(button);
+        });
+        area.append(line);
+      }
+      if (added.length) {
+        group("Five together adds", added);
+        group("Drops", removed);
+      } else {
+        area.append(element("p", "Both select the same " + size + " photos"));
+      }
+      if (missed.length) group("Both miss", missed, "miss");
+    }
+
+    function frame(id, ids, label, status, style) {
+      const button = element("button", "", "frame " + style);
+      button.dataset.id = id;
+      button.title = "Photo " + number(id) + " · " + ranks(id);
+      button.setAttribute("aria-label", label + " · " + button.title + " · " + status);
+      const image = new Image();
+      image.alt = "";
+      image.loading = "lazy";
+      image.src = previews[id - 1];
+      const caption = document.createElement("span");
+      caption.append(element("b", number(id)), element("em", status));
+      button.append(image, caption);
+      button.onclick = () => openPhoto(button, ids, id);
+      return button;
+    }
+
+    function compare({picks, lists, hits}) {
+      const editName = editor.selectedOptions[0].textContent + " AI edit";
+      byId("editName").textContent = editName;
+      byId("target").textContent = size === 5 ? "Strongest five" : "All ten picks";
+      byId("compare").dataset.size = size;
+      byId("reference").replaceChildren(...picks.map(id => {
+        const [a,b] = lists.map(list => list.includes(id));
+        const status = a && b ? "Both" : a ? "Scene only" : b ? "Five only" : "Missed";
+        return frame(id, picks, editName, status, a || b ? "hit" : "miss");
+      }));
+      lists.forEach((list, i) => {
+        const grid = byId(i ? "five" : "scene");
+        const score = grid.parentElement.querySelector(".score");
+        const missed = picks.length - hits[i];
+        score.textContent = hits[i] + " / " + picks.length + " matched";
+        grid.replaceChildren(...list.map((id, index) => {
+          const unique = !lists[1 - i].includes(id);
+          const hit = picks.includes(id);
+          const status = [unique ? (i ? "In" : "Out") : "", hit ? "✓ Match" : ""]
+            .filter(Boolean).join(" · ");
+          return frame(id, list, methods[i] + " rank " + (index + 1), status, hit ? "hit" : "");
+        }));
+        const caption = grid.nextElementSibling;
+        caption.textContent = missed + " missed";
+        if (size === 30) {
+          const ninth = picks.map(id => rank(methods[i], id)).sort((a,b) => a - b)[8];
+          caption.textContent += " · Ninth match at rank " + ninth;
+        }
+      });
+    }
+
+    function sheet({picks}) {
+      const ids = trips[active].orders[byId("sort").value] || allIDs;
+      byId("sheet").replaceChildren(...ids.map(id => {
+        const hit = picks.includes(id);
+        const status = (hit ? "✓ " : "") + rank(scene, id) + " → " + rank(five, id);
+        return frame(id, ids, "All photos", status, hit ? "hit" : "");
+      }));
+    }
+
+    function render() {
+      const trip = trips[active];
+      const rows = trips.map(selection);
+      summary(rows);
+      changes(rows[active]);
+      byId("compare").hidden = contact;
+      byId("contact").hidden = !contact;
+      byId("browse").setAttribute("aria-expanded", contact);
+      byId("browse").querySelector("span").textContent = contact ? "Back to comparison" : "All 100 photos";
+      if (contact) sheet(rows[active]);
+      else {
+        byId("sheet").replaceChildren();
+        compare(rows[active]);
+      }
+      credit(trip, byId("owner"), byId("license"));
+    }
+
+    const readPreviews = i => JSON.parse(byId("previews-" + i).textContent);
+    const url = data => "data:image/jpeg;base64," + data;
+
+    function loadTrip(i) {
+      active = i;
+      previews = readPreviews(i).map(url);
+      render();
+    }
+
+    function showPhoto(step) {
+      position = (position + step + sequence.length) % sequence.length;
+      const {index, id} = sequence[position];
+      const trip = trips[index];
+      const title = tripName(trip) + " · Photo " + number(id);
+      byId("photo").textContent = title + (sequence === misses ? " · Unanimous miss" : "");
+      byId("large").alt = title;
+      byId("large").src = index === active ? previews[id - 1] : url(readPreviews(index)[id - 1]);
+      byId("ranks").textContent = ranks(id, trip);
+      credit(trip, byId("photoOwner"), byId("photoLicense"));
+      byId("position").textContent = position + 1 + " / " + sequence.length;
+      byId("prev").disabled = byId("next").disabled = sequence.length < 2;
+      byId("votes").textContent = Array.from(editor.options, option => {
+        const index = trip.edits[option.value].indexOf(id);
+        return option.textContent + (index < 0 ? " —" : index < 5 ? " · strongest five" : " · next five");
+      }).join("     /     ");
+    }
+
+    function openDialog(button, frames, start) {
+      returnFocus = button;
+      sequence = frames;
+      position = start;
+      showPhoto(0);
+      detail.showModal();
+    }
+
+    function openPhoto(button, ids, id) {
+      openDialog(button, ids.map(id => ({index:active, id})), ids.indexOf(id));
+    }
+
+    byId("unanimous").textContent = "See " + misses.length + " unanimous misses";
+    byId("unanimous").onclick = event => openDialog(event.currentTarget, misses, 0);
+    byId("prev").onclick = () => showPhoto(-1);
+    byId("next").onclick = () => showPhoto(1);
+    byId("close").onclick = () => detail.close();
+    detail.onkeydown = event => {
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        showPhoto(event.key === "ArrowLeft" ? -1 : 1);
+      }
+    };
+    detail.onclose = () => {
+      byId("large").removeAttribute("src");
+      returnFocus.focus({preventScroll:true});
+    };
+
+    function highlight(event) {
+      const id = event.target.closest("[data-id]")?.dataset.id;
+      document.querySelectorAll("#compare .frame").forEach(frame => {
+        frame.classList.toggle("related", !!id && frame.dataset.id === id);
+      });
+    }
+    byId("compare").onpointerover = byId("changes").onpointerover = highlight;
+    byId("compare").onpointerleave = byId("changes").onpointerleave = highlight;
+    byId("compare").onfocusin = byId("changes").onfocusin = highlight;
+    byId("compare").onfocusout = byId("changes").onfocusout = () => {
+      document.querySelectorAll(".related").forEach(frame => frame.classList.remove("related"));
+    };
+    trips.forEach((trip, i) => {
+      const button = document.createElement("button");
+      button.append(element("b", tripName(trip)), element("span", ""));
+      button.onclick = () => loadTrip(i);
+      byId("trips").append(button);
+    });
+    byId("budget").onclick = event => {
+      if (!event.target.dataset.size) return;
+      size = Number(event.target.dataset.size);
+      for (const button of byId("budget").children) {
+        button.setAttribute("aria-pressed", button === event.target);
+      }
+      render();
+    };
+    byId("browse").onclick = () => {
+      contact = !contact;
+      render();
+    };
+    editor.onchange = render;
+    byId("sort").onchange = render;
+    loadTrip(0);
+  </script>
+</body>
+</html>

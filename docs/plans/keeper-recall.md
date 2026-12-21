@@ -20,6 +20,12 @@ The earlier [frozen SigLIP test](../../evals/selection/EDITOR.md) reached 9/10 i
 
 The earlier studies below measure agreement with photographers. Keep their results separate. A successful match to an AI editor would still leave personal preference unmeasured.
 
+## Fixed answers and measurements · 21 December 2026
+
+The first blind edit remains the target. Preserve all earlier answers, including the independent checks. No new Codex judgments on these photographs. Do not refresh scores when changing the budget, trying a different ordering or running a regression test. A replay reads the [locked files](../../evals/selection/frozen.sha256). A desktop or CLI verification should use saved measurements. Treat missing data as a gap to report. Save a genuinely different ranking separately from the baseline.
+
+On [twelve more trips](../../evals/selection/JOINT-OPENING.md#twelve-new-trips--21-december-2026), 0.6.15 recovered 102/120 in 30 slots, with eight trips reaching nine. The optional Five together edit raised agreement on the opening five by one picture. The goal remains open. Keep all 103 test trips out of training and model selection. Use the existing development edits and cached measurements for further comparisons.
+
 ## What remains after 0.6.7
 
 The [development summary](../../evals/selection/EDITOR.md#where-the-shortlist-falls-short) groups the evidence on repeated scenes, missed moments and the reliability of AI edits. Keep those comparisons separate from the [tests on new trips](../../evals/selection/EDITOR.md#testing-the-current-app).

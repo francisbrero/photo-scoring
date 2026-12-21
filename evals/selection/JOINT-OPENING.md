@@ -85,3 +85,57 @@ All twelve contributors yielded 100 photographs. The [manifest](joint-trips.json
 | Shuffled order | 37 / 60 | 83 / 120 | 56 / 60 | 107 / 120 | 7 / 12 |
 
 The same-order editor reached exactly 90% pooled. Four individual trips each fell one choice short. The shuffled editor reached 89.2% pooled. All three top tens shared 61 frames. This is a comparison of independent edits, with no use of either ranking. It illustrates the difficulty of the per-trip goal. The app still has to find the original ten on its own.
+
+## Twelve new trips · 21 December 2026
+
+**The app found 102 of my 120 exact choices (85%) in 30 slots per trip. Eight trips reached nine.** Both methods kept the same 30 on every trip. Neither met the 90% requirement. The car show on trip 87 was the hardest, with six matches. A uniform budget of 36 would reach 90% pooled. It would take 48 on every trip to pass all twelve.
+
+| Offline method | Strongest five in five | Ten in ten | Ten in 30 | Trips at nine |
+| --- | ---: | ---: | ---: | ---: |
+| Apple Vision | 5 / 60 | 24 / 120 | 47 / 120 | 0 / 12 |
+| SigLIP | 29 / 60 | 62 / 120 | 98 / 120 | 7 / 12 |
+| SigLIP + Qwen | 29 / 60 | 61 / 120 | 99 / 120 | 7 / 12 |
+| Scene coverage | 29 / 60 | 61 / 120 | 102 / 120 | 8 / 12 |
+| Five together | 30 / 60 | 62 / 120 | 102 / 120 | 8 / 12 |
+
+Each arrow goes from Scene coverage to Five together. The final two columns give matches in 30 and the rank of the ninth match against that editor's own ten. Both methods have identical counts and ninth ranks in these columns.
+
+| Trip | Five | Ten | Primary in 30 | Ninth rank | Same order | Shuffled |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 84 | 3 → 4 | 7 → 7 | 9 | 15 | 9 / 24 | 9 / 24 |
+| 85 | 3 → 3 | 6 → 6 | 9 | 25 | 8 / 44 | 9 / 25 |
+| 86 | 1 → 1 | 4 → 3 | 9 | 30 | 7 / 37 | 7 / 45 |
+| 87 | 2 → 2 | 3 → 3 | 6 | 46 | 6 / 54 | 6 / 41 |
+| 88 | 4 → 4 | 7 → 8 | 10 | 16 | 9 / 20 | 9 / 20 |
+| 89 | 2 → 1 | 3 → 3 | 10 | 20 | 9 / 17 | 10 / 20 |
+| 90 | 2 → 2 | 5 → 5 | 9 | 26 | 9 / 29 | 9 / 26 |
+| 91 | 2 → 2 | 6 → 6 | 8 | 38 | 8 / 40 | 8 / 38 |
+| 92 | 3 → 2 | 7 → 6 | 9 | 19 | 9 / 19 | 10 / 16 |
+| 93 | 3 → 4 | 7 → 7 | 9 | 16 | 9 / 22 | 9 / 24 |
+| 94 | 2 → 2 | 2 → 4 | 7 | 40 | 8 / 32 | 6 / 47 |
+| 95 | 2 → 3 | 4 → 4 | 7 | 48 | 9 / 30 | 8 / 36 |
+
+- At five, three trips improved, seven tied and two declined. The change was +1.67 percentage points (paired 95% interval −5.00 to +8.33). At ten the counts were two, eight and two, +0.83 points (−3.33 to +5.00). The intervals include zero. Among **all ten** choices, the first five contained 37 instead of 38. The slight gain depends on counting the strongest five as specified in advance.
+- Within 30, both found 57/60 of my strongest five and 45/60 of the others. They missed five of the 61 unanimous choices. Trip 86 photo 75 ranked 54th. Trip 87 photos 60 and 14 ranked 41st and 54th. Trip 90 photo 66 ranked 53rd and trip 95 photo 4 ranked 36th. The only close pair at five under the predeclared rule, trip 95 photos 17 and 87, remained in both. The optional **Compare similar picks** tool uses a [different test](REPEATS.md).
+- Against the second editor the opening changed from 30 to 30 and ten from 63 to 67. Against the shuffled editor those counts changed from 26 to 28 and 53 to 59. Each had 100/120 at 30 and seven passing trips. Neither replaces the target.
+- We checked all 2,400 [ranking positions](joint-orders.json), every budget from 30 to 100, all 720 reference ranks across both methods and all three editors, and 240 pairs. No image was unscored. The [other three orders](joint-controls.json) are separate controls. Five together passed the short-edit criteria. It is optional in 0.6.15. Scene coverage remains the sample default.
+
+### Verify without scoring
+
+The first command verifies the [frozen records](frozen.sha256) using only Python's standard library. The second runs the paired comparison from the saved IDs and ranks with the project dependencies. Neither opens photos, creates new choices or runs an image model.
+
+```sh
+python3 -m evals.selection.frozen_inputs
+uv run --offline --frozen python -m evals.selection.joint_audit
+```
+
+The CLI and the Mac app from the 0.6.15 ZIP each used a separate copy of the same cache with no installed models in the test profile. We ran nine configurations on twelve trips. Both scene methods ran with 5, 10 and 30 slots. The other three ran with 30. All 2,160 exported links matched desktop membership. All desktop positions matched the frozen orders. The 127 flagged pairs matched by position, photo and independent recalculation. All 7,200 inference records, including timestamps and row IDs, stayed byte-for-byte identical. The initial local measurements were made once for each required model output per file. No API calls were made.
+
+To create the offline visual comparison or a portable desktop test with photos, use the local source albums and an unused output path. The tools copy or render the photos and read the same fixed answers and orders.
+
+```sh
+uv run --offline --frozen python -m evals.selection.joint_gallery --out five-together.html
+uv run --offline --frozen python -m evals.selection.joint_replay --out twelve-trips
+```
+
+Open `START.html` to see frozen counts for any editor and method. To run the desktop engine, choose **Check my picks → All three AI edits → Open test folder** and open `Trips 84-95`. Select **Travel editor · Five together** with grouping off. **Use saved reviews** requires complete measurements. A new profile can obtain missing measurements locally with **Start Triage**. The first run with older Scene coverage data needs extra scene details for eligible albums. Existing scores and the three reference lists remain unchanged.
