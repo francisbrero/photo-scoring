@@ -40,3 +40,23 @@ Keep all six remaining groups separate. Each uses two fresh reviewers, the same 
 - From the 32 activated units of the image projection, add linear predictions with biases for the five reasons and three impact grades. Start new parameters at zero. Train a reason-only variant and an impact-only variant, each with a weight of 0.08 on the new categorical loss. Also use both at 0.08 each. Each additional loss is averaged over 24 possible photos per trip in the whole batch. A trip with no grades contributes zero. Average the two votes equally including when they disagree.
 - Test whether the reasons can change how a photograph is evaluated. Add a separate linear adjustment from the 32 units to each of the three original logits for each reason. Weight the five adjustments by the predicted reason probabilities and add the resulting three numbers to the original outputs. Fit with both auxiliary losses and separately with neither, to distinguish the effect of extra parameters. Initialize adjustments to zero. Verify identical initial scores, numerical gradients and absence of any loss on ungraded frames.
 - Report grade prediction on withheld training trips, log loss at ten and recovery in both the [alternative opening](ALTERNATIVES.md) and [thirty-photo comparison](COVERAGE.md). Also include a half weight on the original predictions and repeat the [exact five-photo search](FIVE.md). Check the original release and all five variants on the same 142 development trips. No fresh test unless an offline candidate passes the original criteria.
+
+## Independent reviews of all 6,912 training photos
+
+The other twelve reviewers agreed on **5,337/6,336** main reasons (84.2%, kappa 0.802) and on **5,244/6,336** impact grades (82.8%, with three two-grade discrepancies). Each pair saw different orders. Across the pilot and these six groups combined, **5,814/6,912** reasons matched (84.1%, kappa 0.800), as did **5,716/6,912** grades (82.7%). Average impact by number of original first-ten votes rose from 0.380 to 0.795, 0.878, 0.976 and 1.131. A high level of agreement with another instance of the same AI does not establish that a photographer shares that opinion.
+
+| Main reason across all groups | A | B | C | D | E |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 1,258 | 75 | 16 | 26 | 84 |
+| B | 52 | 1,367 | 61 | 38 | 70 |
+| C | 31 | 92 | 906 | 52 | 71 |
+| D | 24 | 38 | 44 | 953 | 65 |
+| E | 63 | 85 | 54 | 57 | 1,330 |
+
+| Impact across all groups | 0 | 1 | 2 |
+| --- | ---: | ---: | ---: |
+| 0 | 1,928 | 412 | 3 |
+| 1 | 329 | 3,202 | 276 |
+| 2 | 0 | 176 | 586 |
+
+I checked all 432 sheet assignments and 13,824 judgments against the [anonymized answers](reason-reviews.json), including the exact 11,520 first-ten votes used for sampling. To reconstruct each sample and both matrices offline run `uv run --offline --frozen python -m evals.selection.reasons`. Each row for a trip holds the one-based frame number in content digest order, then the two independent answers.
