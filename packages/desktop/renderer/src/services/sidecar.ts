@@ -677,6 +677,23 @@ export async function getTriageResults(jobId: string): Promise<TriageResults> {
   return response.json();
 }
 
+export async function getSimilarPicks(
+  jobId: string,
+  folder: number | undefined,
+  signal: AbortSignal,
+): Promise<[string, string][]> {
+  const query = folder === undefined ? '' : `?folder=${folder}`;
+  const base = await getBaseUrl();
+  const response = await fetch(`${base}/api/triage/${jobId}/similar-picks${query}`, {
+    method: 'POST',
+    signal,
+  });
+  if (response.status === 404) throw new Error('Run triage again to compare these picks.');
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || 'Could not compare these picks.');
+  return data;
+}
+
 export async function skipComparisons(jobId: string): Promise<void> {
   const base = await getBaseUrl();
   const response = await fetch(`${base}/api/triage/${jobId}/skip-comparisons`, {

@@ -240,3 +240,89 @@ test('compare three AI edits without increasing the budget until a missed pick i
     await app.close();
   }
 });
+
+test('compare similar picks only within the visible trip and keep the original budget', async () => {
+  test.skip(process.platform !== 'darwin', 'Apple Vision requires macOS.');
+  test.setTimeout(120000);
+  const info = test.info();
+  await createTravelTest(info.outputPath('profile', '.photo_score', 'examples', 'travel-15'));
+  const app = await launchDesktop(info);
+  try {
+    const win = await app.firstWindow();
+    const errors: string[] = [];
+    const requests: string[] = [];
+    win.on('pageerror', error => errors.push(error.message));
+    win.on('request', request => {
+      if (/\/(similar-picks|extras)\b/.test(request.url())) {
+        requests.push(request.method() + ' ' + request.url().split('/').pop());
+      }
+    });
+    await win.getByRole('button', { name: 'Check my picks' }).click({ timeout: 20000 });
+    const modal = win.getByRole('dialog', { name: 'Photo Triage' });
+    await modal.getByRole('button', { name: 'Load sample trips' }).click();
+    await expect(modal.getByText('Testing against AI picks')).toBeVisible();
+    test.skip(!await modal.locator('option[value="apple"]').count(), 'Apple Vision unavailable.');
+    await modal.getByLabel('Triage mode').selectOption('apple');
+    await modal.getByRole('button', { name: 'Start Triage' }).click();
+    const section = modal.getByRole('region', { name: 'Possible repeats' });
+    const open = section.getByRole('button', { name: 'Compare similar picks' });
+    await expect(open).toBeVisible({ timeout: 60000 });
+    const report = modal.getByRole('region', { name: 'Keeper test' });
+    await expect(report).toContainText('30% to review');
+    const before = await report.textContent();
+    expect(requests).toEqual([]);
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(800, 600));
+    await open.click();
+    await expect(section).toContainText('Pair 1 of 5', { timeout: 15000 });
+    await expect(section.getByRole('button', { name: 'Previous pair' })).toBeDisabled();
+    await expect(section.locator('img')).toHaveCount(2);
+    const keep = section.getByRole('button', { name: /^Keep rank 1 · 1-/ });
+    await expect(keep).toHaveAttribute('aria-pressed', 'true');
+    const name = (await keep.getAttribute('aria-label'))!.split(' · ')[1];
+    const card = modal.getByRole('button', { name, exact: true });
+    await expect(card).toHaveAttribute('aria-pressed', 'true');
+    await win.screenshot({ path: info.outputPath('pairs.png'), scale: 'css' });
+    const fits = await section.evaluate(el => {
+      const area = el.getBoundingClientRect();
+      return area.top >= 0 && area.bottom <= window.innerHeight && el.scrollWidth <= el.clientWidth &&
+        [...el.querySelectorAll('button')].every(button => {
+          const {x, y, width, height} = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        });
+    });
+    expect(fits).toBe(true);
+    await keep.click();
+    await expect(card).toHaveAttribute('aria-pressed', 'false');
+    await expect(modal).toContainText('59 of 60 selected');
+    await section.getByRole('button', { name: /^Inspect rank 1 ·/ }).click();
+    const detail = win.getByRole('dialog', { name: 'Inspect photo' });
+    await expect(detail.getByRole('img', { name })).toBeVisible();
+    await expect(detail.getByText('1 of 2', { exact: true })).toBeVisible();
+    await win.keyboard.press('Space');
+    await expect(detail.getByRole('button', { name: 'Selected · Space' })).toHaveAttribute('aria-pressed', 'true');
+    await win.keyboard.press('ArrowRight');
+    await expect(detail.getByRole('button', { name: 'Next photo' })).toBeDisabled();
+    await win.keyboard.press('Escape');
+    await expect(keep).toHaveAttribute('aria-pressed', 'true');
+    await expect(modal).toContainText('60 of 60 selected');
+    const next = section.getByRole('button', { name: 'Next pair' });
+    for (let i = 2; i <= 5; i++) {
+      await next.click();
+      await expect(section).toContainText(`Pair ${i} of 5`);
+    }
+    await expect(next).toBeDisabled();
+    await section.getByRole('button', { name: 'Close pairs' }).click();
+    await open.click();
+    await expect(section).toContainText('Pair 5 of 5');
+    expect(await report.textContent()).toBe(before);
+    await modal.getByRole('button', { name: /^Trip 2/ }).click();
+    await expect(section.locator('img')).toHaveCount(0);
+    await open.click();
+    await expect(section).toContainText('Pair 1 of 5', { timeout: 15000 });
+    await expect(section.getByRole('button', { name: /^Keep rank 1 · 2-/ })).toBeVisible();
+    expect(requests).toEqual(['POST similar-picks?folder=0', 'POST similar-picks?folder=1']);
+    expect(errors).toEqual([]);
+  } finally {
+    await app.close();
+  }
+});

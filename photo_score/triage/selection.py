@@ -179,9 +179,10 @@ def saved_scene(image_id: str, cache: Cache) -> apple.Scene | None:
     return None
 
 
-def _scene(
+def scene_prediction(
     record: ImageRecord, cache: Cache, *, saved_only: bool
 ) -> tuple[apple.Scene, bool]:
+    """Read or calculate one Apple feature print, independently of the rating."""
     previous = saved_scene(record.image_id, cache)
     if previous is not None:
         return previous, True
@@ -294,7 +295,7 @@ def keeper_ratings(
             }
             scene_hit = True
             if mode in TRAVEL_MODES:
-                scenes[record.image_id], scene_hit = _scene(
+                scenes[record.image_id], scene_hit = scene_prediction(
                     record, cache, saved_only=saved_only
                 )
         except InvalidReview:

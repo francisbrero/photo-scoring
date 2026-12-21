@@ -6,7 +6,7 @@ For each unseen collection, show at most **30%** of its distinct photos and reco
 
 ## Testing the current app
 
-The 90% goal remains open. Version 0.6.13 uses the ranking introduced in 0.6.7. The test measures agreement with an independent AI edit. It needs no personal keepers, feedback or owner ratings. It also cannot tell us which personal memories someone would keep.
+The 90% goal remains open. Version 0.6.14 uses the ranking introduced in 0.6.7. The test measures agreement with an independent AI edit. It needs no personal keepers, feedback or owner ratings. It also cannot tell us which personal memories someone would keep.
 
 In **Check my picks** choose **All three AI edits → Load sample trips**. Use **Travel editor · Scene coverage** with 30% per trip and grouping off. Click **Start Triage** or **Use saved reviews**. The first AI edit determines the result. The other two help diagnose misses. Use **Compare edits** to see where the lists disagree. Revealing an additional photo counts against the review limit. See [the sample and the CLI equivalent](COVERAGE.md#checking-all-three-ai-edits-in-0613).
 
@@ -18,6 +18,8 @@ In **Check my picks** choose **All three AI edits → Load sample trips**. Use *
 | Would a larger review solve this on the sample? | It would take 37 reviews a trip for 90% in aggregate, 57 for every trip to pass. Both exceed budget. |
 
 These are [the same 15 trips](COVERAGE.md#every-trip) as in the result below. The [91-trip replay](COVERAGE.md#replaying-all-91-trips) includes them. At the same limit it finds 770 of 910 choices, with 46 trips reaching nine. Open **Selection benchmarks → Replay 91 trips** to check this without installing photos or weights.
+
+Use **Compare similar picks** to check [possible repeats](REPEATS.md) in the original shortlist. It opens no new photos. This is separate from **Compare edits**, which can reveal a reference pick that the app missed. Export choices never count as a ranking improvement.
 
 ## Where the shortlist falls short
 

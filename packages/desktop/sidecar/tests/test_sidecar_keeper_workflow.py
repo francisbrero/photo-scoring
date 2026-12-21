@@ -397,6 +397,11 @@ def test_visual_passes_and_replay_of_the_same_edit(
                 worker, "status", lambda: pytest.fail("Unexpected setup check")
             )
         saved = _run(client, album, saved_only=True, **opts)
+        comparison = client.post(f"{BASE}/{saved['job_id']}/similar-picks")
+        if with_scenes:
+            assert comparison.status_code == 200 and comparison.json() == []
+        else:
+            assert comparison.status_code == 400
         if with_scenes:
             split = _run(
                 client,
@@ -2027,3 +2032,80 @@ def test_keeper_features_never_permit_a_cloud_job(client, album, tmp_path, mode)
         response = client.post(BASE + "/start", json={**config, **options})
         assert response.status_code == 400
     assert not triage._triage_jobs
+
+
+def test_compare_only_delivered_picks_in_one_folder(client, album, monkeypatch):
+    _nested_album(album)
+    calls = []
+
+    def scene(path):
+        calls.append(path)
+        return apple.Scene(
+            embedding=b64encode(apple.FEATURE_PRINT.pack(*([1.0] * 768))),
+            people=0,
+            second=None,
+        )
+
+    monkeypatch.setattr(apple, "scene", scene)
+    monkeypatch.setattr(
+        apple, "assess", lambda _: apple.VisionRating(score=0.7, utility=False)
+    )
+    config = {
+        "mode": "apple",
+        "directory": str(album),
+        "target": "2",
+        "per_folder": True,
+    }
+    job = client.post(BASE + "/start", json=config).json()["job_id"]
+    url = f"{BASE}/{job}"
+    compare = url + "/similar-picks"
+    assert client.post(compare, params={"folder": 0}).status_code == 409
+    before = client.get(url + "/results").json()
+    assert len(before["folders"]) == 4
+    for suffix in ["", "?folder=-1", "?folder=4"]:
+        assert client.post(compare + suffix).status_code == 400
+    assert not calls
+    for i, folder in enumerate(before["folders"]):
+        picks = [
+            p for p in before["selected_photos"] if p["image_id"] in folder["image_ids"]
+        ]
+        expected = [[p["image_id"] for p in picks]]
+        assert len(picks) == 2
+        for _ in range(2):
+            assert client.post(compare, params={"folder": i}).json() == expected
+        assert calls[-2:] == [Path(p["file_path"]) for p in picks]
+    assert len(calls) == 8
+    after = client.get(url + "/results").json()
+    for field in ("selected_photos", "remaining_photos", "folders", "alternatives"):
+        assert after[field] == before[field]
+    Path(before["selected_photos"][0]["file_path"]).write_bytes(b"changed")
+    assert client.post(compare, params={"folder": 0}).status_code == 409
+    client.delete(url)
+    assert client.post(compare, params={"folder": 0}).status_code == 404
+
+
+def test_comparison_respects_saved_only_and_cancellation(client, album, monkeypatch):
+    monkeypatch.setattr(
+        apple, "assess", lambda _: apple.VisionRating(score=0.7, utility=False)
+    )
+    monkeypatch.setattr(
+        apple, "scene", lambda _: pytest.fail("No scene inference expected")
+    )
+
+    def run(**kwargs):
+        data = _run(client, album, target="3", group_similar=False, **kwargs)
+        return f"{BASE}/{data['job_id']}/similar-picks"
+
+    assert client.post(run(mode="quick")).status_code == 400
+    url = run(mode="apple")
+    assert client.post(url + "?folder=0").status_code == 400
+    url = run(mode="apple", saved_only=True)
+    missing = client.post(url)
+    assert missing.status_code == 409 and "scene details" in missing.json()["detail"]
+
+    def cancel(*args, **kwargs):
+        triage._triage_jobs.clear()
+        return []
+
+    monkeypatch.setattr(triage.repeats, "compare_picks", cancel)
+    assert client.post(url).status_code == 404

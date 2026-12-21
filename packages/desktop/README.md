@@ -4,6 +4,14 @@ Work directly with folders, review a shortlist and copy full-resolution original
 
 With a [local Mac package](#local-apple-silicon-package), open `packages/release/Photo Scorer.app`. For a first pass, choose [Create shortlist](#triage-a-folder). For a test, choose [Check my picks](#check-a-shortlist-against-your-picks) **before** scoring. On macOS 15+ you can try Apple Vision at 30% with no model download. Keep the rest of the shoot. [Public tests](../../evals/selection/REPORT.md) show that every ranking can miss important frames.
 
+## Changes in 0.6.14
+
+After triage with **Apple Vision** or **Travel editor · Scene coverage**, choose **Compare similar picks** above the grid. It appears when the current shortlist has at least two photos. For separate folder budgets, open the folder you want to check. The app shows up to five pairs. Click a photo to inspect the two originals. Toggle **Selected** under either photo to change what you favorite or copy. You can keep both.
+
+Every pair comes from that folder’s original shortlist. No other photos are opened and no reviews are added. Your choices leave the ranking, test result and source files unchanged. Some pairs show different moments and some repeats can be missed. The [blind check](../../evals/selection/REPEATS.md) explains how the app chooses comparisons. **Show one per burst first** is a separate option that can change the ranking before triage.
+
+Scene coverage reuses existing local measurements. Apple Vision can calculate missing scene details on the shortlisted photos when you ask to compare. If an Apple Vision run used **Use saved reviews** and those details are missing, run **Start Triage** and choose **Compare similar picks** again. The CLI equivalent is `--compare-similar`.
+
 ## Changes in 0.6.13
 
 Open **Check my picks** and choose **All three AI edits** in the Travel test menu. Choose **Load sample trips** or open a test folder with `Photos`, `AI picks`, `Second edit` and `Shuffled edit`. The app checks each edit for ten matching photos per trip before ranking. Choose **Start Triage** or **Use saved reviews**.

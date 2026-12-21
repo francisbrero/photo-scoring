@@ -25,7 +25,7 @@ from photo_score.scoring.pipeline import ScoringPipeline
 from photo_score.scoring.reducer import ScoringReducer
 from photo_score.storage.cache import Cache, TestIssue
 from photo_score.storage.models import ImageRecord, PhotoChangedError
-from photo_score.triage import blind, travel
+from photo_score.triage import blind, repeats, travel
 from photo_score.triage.collections import (
     Collection,
     collections,
@@ -569,6 +569,7 @@ class Job:
     comparison_notes: list[str] = field(default_factory=list)
     unscored: list[ImageRecord] = field(default_factory=list)
     alternatives: dict[str, list[ImageRecord]] = field(default_factory=dict)
+    comparison_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     def record_exposure(self) -> TestIssue | None:
         # If all reviews failed, an ordinary result just identifies the files
@@ -1331,6 +1332,45 @@ def export_summary(job_id: str, request: SummaryRequest):
             failed=request.failed,
         )
     }
+
+
+@router.post("/{job_id}/similar-picks", response_model=list[tuple[str, str]])
+async def similar_picks(job_id: str, folder: int | None = None):
+    """Compare only previously delivered picks from one ranked collection."""
+    job = _get_job(job_id, completed=True)
+    if not job.delivered:
+        raise HTTPException(409, "Open the completed shortlist first.")
+    if job.config.mode not in repeats.RULES:
+        raise HTTPException(
+            400, "Select Apple Vision or Scene coverage to compare picks."
+        )
+    if job.config.per_folder:
+        if folder is None or not 0 <= folder < len(job.folders):
+            raise HTTPException(400, "Select a folder by its zero-based index.")
+    elif folder is not None:
+        raise HTTPException(400, "This shortlist has a single review budget.")
+
+    async with job.comparison_lock:
+        checked = await _review_job(job_id)
+        picks = checked.picks
+        if folder is not None:
+            ids = set(checked.folders[folder].image_ids)
+            picks = [photo for photo in picks if photo.image_id in ids]
+
+        def compare() -> list[tuple[str, str]]:
+            return repeats.compare_picks(
+                picks,
+                Cache(),
+                mode=checked.config.mode,
+                saved_only=checked.config.saved_only,
+            )
+
+        try:
+            pairs = await asyncio.to_thread(compare)
+        except LocalInferenceError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        _get_job(job_id, completed=True)  # A new triage may have superseded this one.
+        return pairs
 
 
 @router.get("/{job_id}/comparison", response_model=list[ComparisonRow])

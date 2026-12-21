@@ -2,7 +2,9 @@
 
 Turn a folder of photos into a shortlist. Review the strongest frames, inspect six ratings and change the balance between aesthetics and technical quality without repeating the analysis.
 
-**Test the app against independent AI picks.** In desktop 0.6.13 choose **Check my picks → All three AI edits → Load sample trips**. The [optional sample](#run-the-15-trip-test) has 1,500 public photos. Choose **Travel editor · Scene coverage**, **30%** per folder and grouping off. Click **Start Triage** to rank the photos once. The first AI edit sets the target. You can compare the same shortlist with the other two edits and jump to a trip where it missed a photo all three editors chose. No uploads or account are required.
+**Test the app against independent AI picks.** In desktop 0.6.13 or later choose **Check my picks → All three AI edits → Load sample trips**. The [optional sample](#run-the-15-trip-test) has 1,500 public photos. Choose **Travel editor · Scene coverage**, **30%** per folder and grouping off. Click **Start Triage** to rank the photos once. The first AI edit sets the target. You can compare the same shortlist with the other two edits and jump to a trip where it missed a photo all three editors chose. No uploads or account are required.
+
+**Seeing the same scene twice?** In desktop 0.6.14, choose **Compare similar picks** in the results of Apple Vision or Travel editor · Scene coverage. [Inspect pairs side by side](packages/desktop/README.md#changes-in-0614) and choose which frames to keep for export. The comparison uses only photos already in the shortlist.
 
 **Testing a shoot for the first time?** In the [desktop app](packages/desktop/README.md#check-a-shortlist-against-your-picks), choose **Check my picks** before scoring the folder. Supply exact copies of your keepers or mark them blind. A 30% shortlist missed many of the photographers’ choices on our [public tests](evals/selection/REPORT.md#four-new-shoots). Keep the originals and use **Create shortlist** for a first pass.
 
@@ -147,6 +149,8 @@ uv run --offline --frozen --extra siglip photo-score triage \
 With `--travel-edit all` the first edit sets the target. The same 450 review slots recover **126/150** of that edit, **131/150** of the second and **131/150** of the shuffled edit. All three chose 88 photographs in common. The app found 81 of them. That smaller group helps identify consistent misses. Every first-edit choice still counts toward the goal.
 
 The optional `--compare-edits` flag prints relative filenames, app ranks and membership in the main comparison. It marks picks common to all three edits when using `all`. It also works with `--keepers` and `--check-blind`. Leave it out to omit the extra list. The shareable test summary excludes filenames.
+
+Add `--compare-similar` to a triage command using `--backend apple` or `--backend apple-scenes` to list up to five pairs of possible repeats per shortlist. This also works without a reference. All selected files are still linked. No extra review slots are needed. Apple Vision measures scene similarity locally on the shortlisted photos the first time you request it. With `--saved-only`, the command stops before export if any needed measurements are missing.
 
 Choose **First AI edit** or `--travel-edit primary` for the recorded test. **Second edit** (`same`) and **Shuffled edit** (`shuffled`) check how different edits of the same photographs affect recall. Use separate output folders. Rankings can be reused with **Use saved reviews** or `--saved-only` once all required measurements have been cached. Repeating the test checks the implementation. A new performance claim requires new trips and independent choices.
 

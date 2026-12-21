@@ -14,17 +14,19 @@ export function ReviewImage({
   base,
   photo,
   large = false,
+  fit = false,
   onPreview,
   inspect,
 }: {
   base: string;
   photo: TriagePhoto;
   large?: boolean;
+  fit?: boolean;
   onPreview?: (ready: boolean) => void;
   inspect?: (point: Point) => void;
 }) {
   const [failed, setFailed] = useState(false);
-  const size = large ? 'h-full' : 'aspect-[4/3] max-h-[44vh]';
+  const size = large || fit ? 'h-full' : 'aspect-[4/3] max-h-[44vh]';
   return (
     <div className={`w-full ${size} bg-gray-950 flex items-center justify-center`}>
       {failed ? (

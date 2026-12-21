@@ -546,6 +546,7 @@ export function TriageView({
                 </p>
                 <Shortlist
                   draft={draft}
+                  mode={mode}
                   results={results}
                   compareLibrary={mode !== 'library' || groupSimilar ? currentScores : undefined}
                   target={target}

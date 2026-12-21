@@ -54,3 +54,11 @@ A separate descriptive check against the [two previous album edits](SEASONS.md) 
 ```sh
 uv run --offline --frozen python -m evals.selection.repeat_check
 ```
+
+## Using the comparison in 0.6.14
+
+Choose **Compare similar picks** after ranking with Apple Vision or Travel editor · Scene coverage. In the CLI, add `--compare-similar`. The comparison uses the original shortlist for the selected folder, even when some photos have since been unchecked or extra photos inspected. Each photo occurs in at most one pair. Other frames and reference choices cannot affect the flags. Apple Vision can add missing feature prints on demand. Saved-only runs and Scene coverage read existing measurements. The app never removes a photo on the strength of this signal.
+
+The [implementation](../../photo_score/triage/repeats.py) uses a strip of the similarity matrix at a time. Before the fifth comparison at most eight endpoints can have been taken, so retaining the nine best later partners per row preserves the exact greedy result. The [tests](../../tests/test_triage_repeats.py) compare this with an exhaustive search, including tied scores, the exact threshold and multiple blocks. Replaying all 384 lists on the 96 trips from their measured features matched every precomputed pair in order.
+
+For a separate integration check, the packaged app and native CLI ranked all 15 [sample trips](COVERAGE.md#every-trip) at 30%, grouping off. Every one of the 900 chosen positions across both methods matched the saved orders. Both programs produced the same 56 pairs for Scene coverage and 67 for Apple Vision. Independent recomputation from the 7,500 saved measurements gave the same results. Inspecting pairs added no reviews, and selecting and deselecting a photo left the measured matches unchanged at 126/150 and 52/150 respectively. These are replay checks on earlier trips.

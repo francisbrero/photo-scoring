@@ -672,6 +672,13 @@ def triage(
             help="Show one per burst first. Compare similar frames and nearby reframes.",
         ),
     ] = False,
+    compare_similar: Annotated[
+        bool,
+        typer.Option(
+            "--compare-similar",
+            help="List up to five possible repeats within each shortlist. Works with apple and apple-scenes. Keeps all picks.",
+        ),
+    ] = False,
     keepers: Annotated[
         Path | None,
         typer.Option(
@@ -780,6 +787,7 @@ def triage(
         read_strongest,
         reference_for,
     )
+    from photo_score.triage.repeats import RULES, compare_picks
     from photo_score.triage.selection import (
         KEEPER_MODES,
         QWEN_VISION_MODES,
@@ -795,6 +803,10 @@ def triage(
     if backend not in ("quick", "local", *KEEPER_MODES, "cloud"):
         raise typer.BadParameter(
             "Choose quick, local, apple, apple-highlights, apple-editor, apple-siglip, apple-siglip-qwen, apple-scenes, apple-curator, curator or cloud."
+        )
+    if compare_similar and backend not in RULES:
+        raise typer.BadParameter(
+            "--compare-similar requires --backend apple or apple-scenes."
         )
     if saved_only and backend not in ("local", *KEEPER_MODES):
         raise typer.BadParameter(
@@ -923,6 +935,7 @@ def triage(
                 "No folder has a review slot. Choose a larger --top value."
             )
     reports = []
+    comparisons = []
     reference = None
     other_edits = None
     primary = None
@@ -1022,6 +1035,13 @@ def triage(
             )
             primary = trial_hash(shortlists, method, label, group_similar)
             chosen = [photo for row in shortlists for photo in row.picks]
+            if compare_similar:
+                # Fail before creating any links if a requested comparison is unavailable.
+                for row in shortlists:
+                    pairs = compare_picks(
+                        row.picks, cache, mode=backend, saved_only=saved_only
+                    )
+                    comparisons.append((row.scope.name, row.picks, pairs))
             for record in images:
                 if record.image_id not in ratings:
                     typer.echo(f"Could not score: {record.relative_path}", err=True)
@@ -1097,6 +1117,8 @@ def triage(
         typer.echo(f"  Grids processed: {result.grids_processed}")
         typer.echo(f"  API calls: {result.api_calls}")
         typer.echo(f"  Output: {output_dir} ({created} symlinks)")
+        for folder, picks, pairs in comparisons:
+            _print_similar(picks, pairs, folder if per_folder else None)
     else:
         if reports:
             record_exposure()
@@ -1172,6 +1194,30 @@ def triage(
                 typer.echo(f"Could not save the test summary: {exc}", err=True)
                 raise typer.Exit(1) from exc
             typer.echo("Saved keeper test summary.")
+
+
+def _print_similar(
+    picks: list[ImageRecord], pairs: list[tuple[str, str]], folder: str | None
+) -> None:
+    """Keep local paths out of exported keeper test summaries."""
+
+    def safe(text: str) -> str:
+        return text if text.isprintable() else repr(text)
+
+    heading = "Possible repeats" + (f" · {safe(folder)}" if folder else "")
+    if len(picks) < 2:
+        typer.echo(f"{heading} · Fewer than two picks to compare.")
+        return
+    if not pairs:
+        typer.echo(f"{heading} · None flagged. Some may be missed.")
+        return
+    typer.echo(f"{heading} · {len(pairs)} · All picks kept")
+    labels = {
+        photo.image_id: f"Rank {i} · {safe(photo.relative_path)}"
+        for i, photo in enumerate(picks, 1)
+    }
+    for a, b in pairs:
+        typer.echo(f"  {labels[a]}  ↔  {labels[b]}")
 
 
 def _print_equal_edits(

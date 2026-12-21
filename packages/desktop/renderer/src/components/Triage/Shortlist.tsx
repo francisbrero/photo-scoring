@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FolderReview } from './FolderReview';
 import { EditorAgreement, TravelAgreement } from './EditorAgreement';
 import { CompareEdits } from './CompareEdits';
+import { SimilarPicks } from './SimilarPicks';
 import { libraryModels, libraryOverlap } from '../../libraryScores';
 import { keeperVerdict, percent, previewState } from './target';
 import {
@@ -18,6 +19,7 @@ import {
   getBaseUrl,
   keeperSummary,
   type LibraryScores,
+  type TriageConfig,
   type TriagePhoto,
   type TriageResults,
 } from '../../services/sidecar';
@@ -34,6 +36,7 @@ import { useReviewExtras } from './useReviewExtras';
 
 interface Props {
   draft?: ReviewDraft;
+  mode: TriageConfig['mode'];
   results: TriageResults;
   compareLibrary?: LibraryScores;
   target: string;
@@ -67,6 +70,7 @@ function folderResults(all: TriageResults, index: number, ids: Set<string> | nul
 
 export function Shortlist({
   draft,
+  mode,
   results: all,
   compareLibrary,
   target,
@@ -368,6 +372,18 @@ export function Shortlist({
         failed={failed}
         actions={actions}
       />
+      {(mode === 'apple' || mode === 'apple-scenes') && results.selected_photos.length > 1 && (
+        <SimilarPicks
+          key={`${all.job_id}/${folder}`}
+          jobId={all.job_id}
+          folder={scope ? folder : undefined}
+          picks={results.selected_photos}
+          base={base}
+          selected={selected}
+          toggle={toggle}
+          inspect={setDetail}
+        />
+      )}
       {overlap && compareLibrary && (
         <section
           aria-label="Library comparison"
