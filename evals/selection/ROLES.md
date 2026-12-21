@@ -17,3 +17,25 @@ Find the denominator from the coefficient of `xᵃyᵇ` in the product of `1 + x
 - Test five places for each group and one versus nine. Compare a model with no distinction between groups and one using the prior alone. Minimize summed negative log likelihood with equal weight on the four edits of a trip, plus half the sum of squared learned parameters times 30 or 300. Check the gradient of every fit. None of the observed reference choices goes into the evaluation ranking.
 - Protect app positions 1–15. Try the remaining frames in order of inclusion probability, then separately adjust the app scores by the change in log odds from the prior-only model, divided by the saved ten-choice calibration slope. For the adjustment keep both original sequential penalties. The main comparison uses five and five, penalty 30 and the adjustment. For the app control require zero adjustment to reproduce the original order.
 - Lock orders before counting matches. Check hits in the first 30, including exchanges, the two original edits and the other 288 trips. Compare likelihoods separately. Apply the [unchanged development criteria](ALTERNATIVES.md#how-to-check-a-candidate).
+
+## Results
+
+The main comparison recovered **35 picks and displaced 44** in 217 changed slots. It found 1,214 and 1,187 choices, a total of 2,401 out of 2,840. Sixteen trips improved, 104 tied and 22 worsened. The changes by region were −6, −3, −1, +1 and 0. No new method reached the app’s 2,410.
+
+Allowing two roles and using a stronger penalty improved the likelihood of an unseen set in both groups. That did not translate into better shortlists. None of the changes recovered one of the [181 choices missed by every earlier comparison](PERSISTENT-MISSES.md#all-frozen-comparisons--21-december-2026).
+
+Each loss is the average negative log probability of a whole ten-photo edit. Lower is better. Direct and adjusted count matches out of 2,840. Both nine columns refer to the adjusted method. The final three columns use the additional 288 trips with 5,760 choices. Applying a zero adjustment gives the app control.
+
+| Roles and penalty | Loss | Direct | Adjusted | Edits at nine | Both at nine | Other loss | Other direct | Other adjusted |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Prior only | 20.037 | 2,378 | 2,410 | 155 | 53 | 19.901 | 4,870 | 4,879 |
+| One role, 30 | 20.002 | 2,389 | 2,402 | 150 | 51 | 19.853 | 4,891 | 4,886 |
+| One role, 300 | 20.008 | 2,387 | 2,405 | 153 | 52 | 19.854 | 4,877 | 4,884 |
+| 5 + 5, 30 | 20.017 | 2,382 | 2,401 | 145 | 48 | 19.858 | 4,873 | 4,887 |
+| 5 + 5, 300 | 19.994 | 2,377 | 2,399 | 148 | 50 | 19.805 | 4,889 | 4,879 |
+| 1 + 9, 30 | 20.015 | 2,386 | 2,393 | 142 | 46 | 19.881 | 4,868 | 4,883 |
+| 1 + 9, 300 | 19.995 | 2,390 | 2,408 | 150 | 51 | 19.848 | 4,875 | 4,870 |
+
+### Checks
+
+The [calculation](roles.py) agrees with [direct enumeration and numerical differentiation](../../tests/test_editor_roles.py) on small examples, including zero quotas and interchanging the roles. An independent calculation using forward and reverse products verified all 30 fits and the prior. It agreed on the probabilities within 2 × 10⁻¹⁵ and on the training derivatives within 8 × 10⁻¹¹. The largest absolute gradient component at termination was below 0.002. The local manifest was frozen before counting at SHA-256 `d2f33a0e26b8c340ec9413a6bf27c56533a1e8d1eaee2feaea396e6734b0cd47`. We verified 602,000 positions and 120,400 comparisons with the original choices.
