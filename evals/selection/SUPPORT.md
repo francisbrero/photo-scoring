@@ -82,3 +82,24 @@ Check all eight pairs of [proposed orders](support-orders.json) without the imag
 ```sh
 uv run --offline --frozen python -m evals.selection.validation_screen --paired evals/selection/support-orders.json
 ```
+
+## Which misses would another editor have put in 30?
+
+The two additional edits give us an independent check at the app's review budget. Both editors locked ten favorites before extending their own shortlists to 30. One saw the original layout and one saw a different order. Set aside Amsterdam, which lacks this pair. Keep the two original ten-photo edits as the only targets. A frame on both reference edits contributes two choices. This counts exact frames.
+
+| Independent lists of 30 containing the frame | Reference choices | App found | App missed | Of those, strongest five | Distinct missed photos |
+|---|---:|---:|---:|---:|---:|
+| Neither | 80 | 29 | 51 | 6 | 50 |
+| One | 325 | 206 | 119 | 28 | 105 |
+| Both | 2,415 | 2,155 | 260 | 62 | 211 |
+| Total | 2,820 | 2,390 | 430 | 96 | 366 |
+
+**Both independent editors would have reviewed 260 of the 430 misses.** Of those 260, both placed 78 in their own first ten, one placed 97 there and neither placed 85 there. A photograph can be a sensible candidate for review even if few editors would put it among their favorites. The two other lists both recovered nine or more on 59 of the 129 reference edits where the app fell short. On 55 of these edits one did so, on 15 neither did.
+
+A separate check of the saved development ranks places 122 of the 260 in positions 31–40, 66 in 41–50 and 72 below 50. Only 27 would rank in the first 30 by the unadjusted coverage score. In the [earlier comparison](PERSISTENT-MISSES.md#all-frozen-comparisons--21-december-2026), 91 of the 181 misses outside every shortlist were in both independent lists of 30.
+
+Reproduce the table from seven fixed position files with the Python standard library. The [test](../../tests/test_editor_edit_tiers.py) independently verifies the inputs against the existing development loaders.
+
+```sh
+python3 -S -m evals.selection.edit_tiers
+```
