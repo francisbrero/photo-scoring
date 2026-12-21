@@ -153,3 +153,12 @@ def test_same_weight_is_shared_when_two_trips_have_opposite_optima():
     b = wr.Span(h, 1, False, True)
     result = wr.shared_maxima([[(a, (10,)), (b, (7,))], [(a, (8,)), (b, (10,))]])
     assert result == [wr.Maximum(Fraction(0), (18,))]
+
+
+def test_empty_opening_starts_with_no_penalty_and_handles_pure_cost_tie():
+    score = np.array([0.5, 2.0, 1.0])
+    zeros = np.zeros(3)
+    result = list(wr.paths(score, zeros, np.eye(3), np.eye(3), [], 2, vary_cost=True))
+    assert result == [(wr.Span(0, 1, True, False), (1, 2)), (wr.Span(1, 1), (0, 1))]
+    with pytest.raises(ValueError):
+        list(wr.paths(score, zeros, np.eye(3), np.eye(3), [], 0))

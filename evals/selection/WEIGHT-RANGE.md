@@ -51,3 +51,25 @@ The [interval calculation](weight_range.py) reproduced all 12,900 app positions 
 Do any of the first fifteen take up slots needed by stronger candidates? Check every protected prefix length from 0 through 15 at the released repetition strength. For each, fill the rest of the 30 by the usual coverage estimate minus the two live penalties at each position. The first unprotected pick with an empty prefix has zero cost. Use the same numeric records and rounding. Count the choices displaced as well as recovered. Report the first five and ten as well as thirty. The specified alternative protects ten, keeping both shorter edits exactly the same.
 
 At prefix lengths zero, five and ten, also sweep the entire repetition range as above. Reuse the earlier sweep for fifteen. Compare the best shared setting at each length with the more optimistic choice of any of these four lengths and a repetition setting per trip or per edit. Keep the 288 training trips separate. Report the shared upper bound at thirty even if the opening would get worse. Only a fixed rule with acceptable performance at the smaller budgets can pass the [development screen](ALTERNATIVES.md#how-to-check-a-candidate). Keep new rankings separate from all earlier decisions.
+
+### Opening results
+
+Protecting ten photos changed 31 of 4,260 review slots. Four new matches came in and eight were lost. The first edit stayed at 1,216, the repeat fell to 1,190. A further 64 slots changed on the 288 other training trips, with seven gains and eight losses. No shorter opening improved the thirty-photo result.
+
+| Reserved | Strongest in 5 / 1,420 | In 10 / 2,840 | In 30 / 2,840 | Edits ≥9 | Both | Changed slots | Gained / lost |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| None | 669 | 1434 | 2406 | 150 | 51 | 31 | +4 / −8 |
+| 5 | 657 | 1431 | 2406 | 150 | 51 | 31 | +4 / −8 |
+| 9 | 657 | 1442 | 2406 | 150 | 51 | 31 | +4 / −8 |
+| 10 (specified) | 657 | 1419 | 2406 | 150 | 51 | 31 | +4 / −8 |
+| 11 | 657 | 1419 | 2407 | 152 | 52 | 28 | +3 / −6 |
+| 12 | 657 | 1419 | 2409 | 154 | 52 | 23 | +2 / −3 |
+| 13 | 657 | 1419 | 2409 | 154 | 52 | 20 | +1 / −2 |
+| 14 | 657 | 1419 | 2409 | 154 | 52 | 15 | +1 / −2 |
+| 15 (current) | 657 | 1419 | 2410 | 155 | 53 | 0 | 0 / 0 |
+
+All lengths from zero through ten produced 2,406 at thirty. Without a protected opening the first five improved over the Scene coverage baseline but fell short of [Five together](RANK-FUSION.md).
+
+**With a freely chosen repetition weight**, protecting zero, five or ten reached at most 2,412 each with one shared setting, compared with 2,415 at fifteen. Even allowing any of these four lengths and any common penalty multiplier **on each trip separately** could recover at most 2,513/2,840. At most 190 edits could reach nine and at most 71 trips could do so twice. A different length and multiplier for every reference would still reach only 2,537 choices and at most 193 passing edits. On the other 288 trips the corresponding trip and edit ceilings were 5,102 and 5,147 of 5,760.
+
+The three additional sweeps produced 347,411 intervals. The separate integer verifier checked every new interval plus all 6,880 fixed openings, covering 8,982,670 unprotected decisions. A separate count verified both the short budgets and the aggregate maxima. The SHA-256 of the new interval manifest was `171a741f5f47342b92b36dcb2a6a5adfef00ff6e755b25835f713bec2c7b770c`.

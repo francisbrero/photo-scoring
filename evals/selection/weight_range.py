@@ -110,10 +110,10 @@ def paths(
         or vision.shape != (n, n)
         or not all(np.isfinite(v).all() for v in (score, change, costs, vision))
         or np.any(costs < 0)
-        or not 0 < len(start) <= limit <= n
+        or not 0 < limit <= n
+        or len(start) > limit
         or len(set(start)) != len(start)
-        or min(start) < 0
-        or max(start) >= n
+        or any(i < 0 or i >= n for i in start)
         or units <= 0
     ):
         raise ValueError("Invalid ranking inputs, prefix or limit.")
@@ -140,7 +140,8 @@ def paths(
             )
 
     selected = list(start)
-    yield from visit(Span(), start, costs[selected].sum(0), vision[selected].max(0))
+    nearby = vision[selected].max(0) if selected else np.zeros(n)
+    yield from visit(Span(), start, costs[selected].sum(0), nearby)
 
 
 @dataclass(frozen=True)
