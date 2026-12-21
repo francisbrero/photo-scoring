@@ -1,0 +1,22 @@
+# Which details support a choice between ten pictures?
+
+## Plan before collecting the internal vectors · 21 December 2026
+
+The [pilot](RIVALS.md) tested how much a photo influenced the local model on 32 training trips. It discarded most of the information about *what* was in the frame. A separate [study of intermediate representations](https://arxiv.org/abs/2610.12707) used a frozen Qwen model for a different task. Here we will use the same local forward passes as the [opponent comparison](EVIDENCE.md) and ask whether extra weight on a few patches encodes a detail that separates two similar photographs.
+
+Use the same 430 public trips, two layouts in both directions, identical question branches, photo preprocessing, verification and exclusions as in that comparison. Add read-only measurements in language blocks 7, 12, 20 and 28, numbered from one. Preserve all pilot attention and letter measurements. No answer, earlier score or decision enters the model. The hidden states at the photo and its end marker cannot see the question because that text comes later in the prompt.
+
+### Four summaries of each picture in each block
+
+1. **Picture.** Average the twenty hidden states for this photo at the output of the block.
+2. **End.** Use the hidden state of the vision end marker immediately following this photo.
+3. **Focus.** For the final query token of each question, restrict each attention head to the twenty tokens of this picture and normalize to sum to one there. Compute the weighted mean of their values. Subtract the uniform mean of the same values. Flatten all sixteen heads to retain 2,048 coordinates. Average the results for the two questions.
+4. **Difference.** Subtract the cut result from the keep result before taking any average over presentations. A head paying uniform attention gives zero in both comparisons.
+
+For each of the four summaries remove the mean at each letter within a presentation and average the four presentations by photo. Normalize each result to unit length, leaving a zero vector unchanged. Apply the same [block storage](REGIONS.md#measurements) as for spatial cells. Check decoding error. Compare the measurements with separate causal passes on the original pilot examples. Test artificial position preferences, identical questions, uniform attention, repeated frames and permutations. Verify the pilot measurements of the other study stay unchanged.
+
+### How to compare the results
+
+Use the [same five regional exclusions](EVIDENCE.md) and keep Amsterdam out of fitting. Fit each of the sixteen groups separately. In addition fit a concatenation of the four layers for each summary, and one using all four summaries in the final block. In each input center the vectors within the trip and scale the rows to unit root mean square length. Give each constituent group the same weight. Use all three target combinations and both weights from the same one-step comparison. This gives 126 settings. The primary proposal is the four layers of focus together at weight 0.06 with the combination for five and ten in the short edit and ten and thirty in the full edit.
+
+Report both fixed-budget decisions, reference counts, passes, changes and [recurring misses](PERSISTENT-MISSES.md) on the 142 trips. Report separately the results on the 288 training trips, including the pilot, each predicted outside its own fold. No image, test or personal information is required to replay the retained rankings. Keep the existing [criteria for trying a new method](ALTERNATIVES.md#how-to-check-a-candidate).
