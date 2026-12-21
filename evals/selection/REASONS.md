@@ -60,3 +60,43 @@ The other twelve reviewers agreed on **5,337/6,336** main reasons (84.2%, kappa 
 | 2 | 0 | 176 | 586 |
 
 I checked all 432 sheet assignments and 13,824 judgments against the [anonymized answers](reason-reviews.json), including the exact 11,520 first-ten votes used for sampling. To reconstruct each sample and both matrices offline run `uv run --offline --frozen python -m evals.selection.reasons`. Each row for a trip holds the one-based frame number in content digest order, then the two independent answers.
+
+## Does learning to recognize the reasons improve recall?
+
+**None of the settings qualified.** The joint model correctly predicted 9,972 of 13,824 independent reason judgments (72.1%) and 9,872 impact grades (71.4%) on trips excluded from its training. Its inclusion probabilities improved. At the actual 30-photo limit it found 2,395 choices, down 15 from Scene coverage. It recovered six of the 25 [unanimous misses](SUPPORT.md) and lost eleven previously recovered unanimous choices.
+
+| Model trained with | Reason correct | Impact correct | Reason log loss | Impact log loss |
+| --- | ---: | ---: | ---: | ---: |
+| Reason | 9,932 | — | 0.73462 | — |
+| Impact | — | 9,794 | — | 0.64818 |
+| Both | 9,972 | 9,872 | 0.73600 | 0.63403 |
+| Both with adjustments | 9,945 | 9,820 | 0.73638 | 0.63338 |
+
+The 30-photo and shorter tests use the same two independent changes as in [the vote study](VOTES.md). The last two columns report the other 288 trips. “+ control” averages the predictions with those of the original networks. “Adjustment alone” has the extra parameters without either auxiliary training label.
+
+| Trial | In 5 | Editors at 5 | In 10 | In 30 | Editors at 30 | Edits at nine | Trips twice | Other trips in 5 | Other trips in 30 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 678 | 342 + 336 | 1,431 | 2,410 | 1,216 + 1,194 | 155 | 53 | 1,309 | 4,879 |
+| Reason | 652 | 331 + 321 | 1,429 | 2,394 | 1,206 + 1,188 | 141 | 48 | 1,318 | 4,896 |
+| Reason + control | 659 | 335 + 324 | 1,429 | 2,396 | 1,211 + 1,185 | 146 | 49 | 1,311 | 4,900 |
+| Impact | 663 | 337 + 326 | 1,430 | 2,395 | 1,202 + 1,193 | 150 | 52 | 1,306 | 4,893 |
+| Impact + control | 668 | 338 + 330 | 1,426 | 2,401 | 1,210 + 1,191 | 149 | 50 | 1,309 | 4,878 |
+| Both | 668 | 338 + 330 | 1,431 | 2,395 | 1,203 + 1,192 | 138 | 45 | 1,324 | 4,895 |
+| Both + control | 671 | 337 + 334 | 1,429 | 2,399 | 1,209 + 1,190 | 145 | 48 | 1,307 | 4,883 |
+| With adjustments | 664 | 336 + 328 | 1,431 | 2,394 | 1,203 + 1,191 | 142 | 47 | 1,303 | 4,920 |
+| With adjustments + control | 671 | 340 + 331 | 1,430 | 2,392 | 1,209 + 1,183 | 145 | 46 | 1,311 | 4,889 |
+| Adjustment alone | 668 | 339 + 329 | 1,434 | 2,393 | 1,204 + 1,189 | 148 | 51 | 1,308 | 4,875 |
+| Adjustment alone + control | 676 | 343 + 333 | 1,431 | 2,399 | 1,209 + 1,190 | 151 | 51 | 1,310 | 4,871 |
+
+| Log loss at ten | 142 development trips | 288 other training trips |
+| --- | ---: | ---: |
+| Original | 0.239583 | 0.235076 |
+| Reason | 0.231746 | 0.228591 |
+| Impact | 0.235763 | 0.231790 |
+| Both | 0.230175 | 0.226790 |
+| With adjustments | 0.231124 | 0.227075 |
+| Adjustment alone | 0.239769 | 0.235639 |
+
+The strongest improvement in log loss at ten came from predicting both grades. It reduced that loss by 0.00941 (paired 95% interval 0.00651–0.01233). The exhaustive five-photo search scored at most 677 of 1,420, below 684 in the unmodified comparison. The additional reason-specific adjustments with both labels helped on the other 288 trips (+41 choices in 30), but the same model lost 16 on the prespecified 142. Those other 288 supplied the annotated examples for this study, with regional exclusions maintained for each prediction.
+
+I reproduced the unmodified fit, checked the numerical gradients and masks, then verified the training labels and held-fold predictions for all 75 fits. The [saved orders](reasons-orders.json) contain only anonymized positions. Repeat the two main comparisons with `uv run --offline --frozen python -m evals.selection.validation_screen --paired evals/selection/reasons-orders.json`.
