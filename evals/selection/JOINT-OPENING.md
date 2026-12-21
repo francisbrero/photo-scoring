@@ -31,3 +31,31 @@ To bound memory on larger folders, use every photo for the original ranking and 
 Using the saved merits and original estimates, the [offline search](../../photo_score/triage/joint_opening.py) reproduced all 43,000 positions on 430 trips. Recalculating the estimates for positions six to ten with the app’s actual cached vectors also preserved every position. The largest differences in the two underlying estimates were 0.002833 and 0.000286.
 
 The [offline ensemble](../../photo_score/triage/opening_ensemble.py) with uncompressed parameters reproduced every position in all 3,870 family orders from the training feature store. The largest absolute score difference was below `5.30e-7`. [Compressing](pack_joint.py) the 90 additional image matrices reduced uncompressed numeric data from 102,878,304 to 53,700,504 bytes. Six of those family orders exchanged two positions each. Both versions gave **identical final median scores for all 43,000 photographs**. This compares the network term alone. Deployment also requires checking the complete ranking including both linear terms and the app’s native measurements.
+
+## Which five would the reviewers publish?
+
+**On 104 changed development trips, both independent AI reviewers preferred the new selection on 45 and the released five on 36. They split on 23.** The other 38 development trips kept the same five. Agreement about repetitions also favored the candidate, though it still included a near substitute.
+
+Twelve independent AI reviewers in six pairs each saw 52 anonymous comparisons from the 312 changed trips. Each comparison showed two rows of five photographs from the same trip. The second reviewer saw the reverse row order and a different shuffle inside each row. Neither saw the exact-frame answer keys or knew which ranking produced a row. A reviewer could prefer either edit or give a tie. Independently of preference, reviewers marked at most one pair per row that told much the same story, including a separate grade for near substitutes.
+
+| Trips | Same five | Changed | Both prefer released | Both prefer trial | Split | Both tied |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Development | 38 | 104 | 36 | 45 | 23 | 0 |
+| Other training trips with each region held out | 80 | 208 | 70 | 91 | 46 | 1 |
+
+On development trips the individual votes were 46 and 49 for the released five and 58 and 55 for the trial. The two rows received 103 and 105 votes by presentation order. On the other trips the released five received 92 and 94 votes and the trial received 115 and 113. Each reviewer group registered one tie on the same trip. No exact frame was added or removed from the reference edits by this comparison.
+
+| Changed sets with a repeat | Released | Trial |
+| --- | ---: | ---: |
+| Development, either reviewer | 14 | 12 |
+| Development, both | 12 | 6 |
+| Development, both graded a near substitute | 1 | 1 |
+| Other training trips, either reviewer | 38 | 29 |
+| Other training trips, both | 24 | 18 |
+| Other training trips, both graded a near substitute | 0 | 0 |
+
+When both reviewers reported repetition they named the same exact pair in all 18 development cases and 38 of the 42 other cases. This is a set-level check on **changed openings only**. It measures neither all possible pairs nor the prevalence of repeats across all trips. The [full record](joint-review.json) stores both openings in ranking order using photo IDs numbered by ascending file digest. Reviews encode preference (0 released, 1 trial, −1 tie), each opening’s grade with frame IDs when flagged, and which edit appeared first. Unchanged sets have no reviews. Check the [replay](joint_review.py) without any photos or models.
+
+```sh
+uv run --offline --frozen python -m evals.selection.joint_review
+```
