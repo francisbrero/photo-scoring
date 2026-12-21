@@ -26,3 +26,30 @@ The primary decision uses these order averages. Check a second decision using th
 For a partial set, adding a photograph cannot decrease the expected penalty of any member when the unfilled slots in a uniform ordering are treated as empty. A bound on the best completion can therefore ignore some future charges. Use an exact search, pruning only with valid bounds, and resolve utility ties in ascending file digest order. Do not silently truncate to the highest-ranked candidates. Report any unresolved trips separately and withhold a result that is missing a trip.
 
 Check expected costs by enumerating actual orders on small examples, including exact ties and overlap with a fixed prefix. Verify the bounds, winners and controls independently. Report all candidates, gains and losses and [recurring misses](PERSISTENT-MISSES.md) on 142 trips. Check the original two votes on the 288 additional training trips separately. Use the [existing decision criteria](ALTERNATIVES.md#how-to-check-a-candidate) to decide whether to test an opening or a full selection on new trips.
+
+## Result
+
+**The decision to choose one frame at a time explains very little of the shortfall at thirty.** On the two original edits, the primary rule replaced 46 of the released second-fifteen slots, recovered 12 missed choices and displaced 14. It cost three passing edits. Neither it nor either comparison recovered any of the 206 choices missing from [all the earlier proposals](PERSISTENT-MISSES.md). These findings apply to these scores and penalties. They do not rule out a better score for a group of photos.
+
+For the first five, the search using the average over orders found three more choices than the [sequential alternative](ALTERNATIVES.md) but three fewer than the [simpler pair sum](FIVE.md). Each new opening has 16 similar pairs, all previously present. No rule meets the [criteria for a new test](ALTERNATIVES.md#how-to-check-a-candidate). Keep the app unchanged.
+
+At five the target is each edit’s strongest five, 1,420 choices. At ten and thirty it is all ten, 2,840 choices. The two searches change different parts of the order and are evaluated separately. The last two columns repeat the measurements on the 288 additional training trips, with 2,880 and 5,760 choices respectively.
+
+| Rule | In 5 | Editors at 5 | In 10 | In 30 | Editors at 30 | Found / lost at 30 | Edits at nine | Twice | Other in 5 | Other in 30 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Released | 657 | 329 + 328 | 1,419 | 2,410 | 1,216 + 1,194 | — | 155 | 53 | 1,267 | 4,879 |
+| Pairs | 684 | 343 + 341 | 1,433 | 2,407 | 1,210 + 1,197 | 9 / 12 | 153 | 53 | 1,300 | 4,880 |
+| Power of mean | 684 | 344 + 340 | 1,433 | 2,408 | 1,212 + 1,196 | 12 / 14 | 152 | 53 | 1,297 | 4,879 |
+| Mean of powers | 681 | 342 + 339 | 1,431 | 2,408 | 1,214 + 1,194 | 12 / 14 | 152 | 52 | 1,302 | 4,880 |
+
+### How the search was verified
+
+[The optimizer](order_average.py) bounds the remaining gains using a lower bound on each pair’s cost. For a given number of predecessors, the sum of the largest available overlaps bounds any possible total. Between the fixed prefix and that limit, a chord lies below the concave power. Charge for the overlap on that chord, weighted by the probability of seeing that partner earlier. For a maximum, the smallest possible contribution of a partner follows from its lowest possible position among the selected improvements. Ignore the remaining costs between unchosen photos. A branch can be skipped only when even that optimistic total is worse than a known solution.
+
+[Small problems](../../tests/test_editor_order_average.py) enumerate actual orders, check every bound and compare the optimum with enumeration. The paired opening control matched all 430 previous winning sets. A separate verifier split candidates into included and excluded branches. It bounded the overlap conditional on one particular partner already being among the predecessors. For each competitive set it enumerated subsets of nonzero overlaps by size and counted the ways each partner could provide the maximum. All 2,580 winners were unique and matched the original calculation within `10⁻⁹`. No trips were truncated.
+
+Replay the [three pairs of decisions](order-average-orders.json) with no photos or model downloads.
+
+```sh
+uv run --offline --frozen python -m evals.selection.validation_screen --paired evals/selection/order-average-orders.json
+```
