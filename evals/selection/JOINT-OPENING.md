@@ -1,0 +1,18 @@
+# Choosing the first five together
+
+## Implementation plan · 21 December 2026
+
+The [median ranking](RANK-FUSION.md#development-results--21-december-2026) qualified for a new short-edit test on development data. Only the opening qualified. Every run starts with the unchanged ungrouped [Scene coverage](COVERAGE.md) ranking. Permute only the first 30 photos or the first 30% rounded down, whichever is smaller. Skip the change if fewer than six are eligible. Compare the same two fixed references at the same five, ten and thirty slots as before. No budget or answer key enters the ranking.
+
+### Scoring
+
+- Use every [family](ENSEMBLE.md#membership), 31 variants with three fits each. Each fit estimates support at five on every photo. Standardize the scores across the album before averaging seeds, standardize again before averaging variants within a family, then standardize each family. Combine the nine orders by median rank. A tie occupies its mean rank. Give the resulting places the release family's score distribution, averaging scores over tied positions. Standardize that result. This component supplies half of each photo’s merit.
+- Give one quarter to a [five-choice fit](fit_joint.py) with per-trip centering, 453 columns and regularization 6,400. Give one quarter to a second fit using the same fields rounded to single precision and 255 more measurements from intermediate representations of the two installed scene models. Standardize those 255 within the trip and clip to ±4. Fit the five original targets together with regularization 1,600. Average the standardized predictions for five, ten and the original two editors' ten. Standardize this average and the first fit separately.
+- Evaluate [every set of five](FIVE.md) in the pool. Use the same costs for subject overlap, close frames and repeated scenes as in development. Disallow new pairs above 0.80 in the first five. Use the accompanying sequential ranking through position ten to order the winning set and the remaining places. Keep later photos in release order. At 100 photos there are 142,506 sets to check. The release five always supply a feasible set.
+- Repeat on the same five regional folds. For the final fit train on 429 albums using their out-of-fold inputs. Never fit Amsterdam or use previous test regions, personal photos or seasonal extensions. No inference-time votes. Keep this method separate from the existing model until verified.
+
+### Numerical and product decisions before testing
+
+First replay the search on stored numbers, then the whole pipeline on cached album features. Check the original three fits against the released weights. Try storing the other 90 image projection matrices as per-column signed 16-bit differences from the corresponding release seed. Use the largest absolute difference in each column divided by 32,767 as its step and round to nearest. Keep the smaller parameters at their original precision. Check full precision and this representation against each other on all 430 trips. Use the smaller files only if they keep **every set of five and ten** and do not change the development decision. Otherwise retain full precision. Neither path may change membership at any budget from 30 onwards on any trial trip. Report score and position changes even for a passing implementation.
+
+Recheck the [development requirements](../../docs/plans/keeper-recall.md#what-remains-after-067) on the implemented method. A fresh comparison requires a frozen implementation, model, sampling plan and decision before opening new trips. Do not select settings using those trips. Count exact matches of the strongest five at five, ten at ten, and all ten at 30. A short-edit gain cannot satisfy the main goal of at least nine exact matches per trip in 30.
