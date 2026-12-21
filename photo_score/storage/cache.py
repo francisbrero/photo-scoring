@@ -4,7 +4,8 @@ import hashlib
 import json
 import os
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal, Optional
@@ -501,6 +502,26 @@ class Cache:
                     )
 
             conn.commit()
+
+    @contextmanager
+    def review_slot(
+        self, image_id: str, model_name: str, model_version: str
+    ) -> Iterator[None]:
+        """Coordinate cold reviews between threads, CLI processes and the desktop."""
+        # Never hold a transaction on the real cache during an inference request.
+        # SQLite provides portable, crash-released locks on bounded, empty files.
+        # Collisions can only cause a wait. The caller rechecks the full key.
+        db = self.db_path.resolve()
+        folder = db.with_name(f".{db.name}.locks")
+        folder.mkdir(mode=0o700, exist_ok=True)
+        key = json.dumps([image_id, model_name, model_version]).encode()
+        slot = hashlib.sha256(key).digest()[0] % 64
+        with closing(sqlite3.connect(folder / f"{slot}.lock", timeout=120)) as conn:
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+            except sqlite3.OperationalError as exc:
+                raise OSError("Review busy or unavailable. Please retry.") from exc
+            yield
 
     def get_inference(
         self, image_id: str, model_name: str, model_version: str

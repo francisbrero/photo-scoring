@@ -265,14 +265,15 @@ def openrouter_score(request: ScoreRequest):
         raise HTTPException(401, "Add your OpenRouter key in Settings.")
     try:
         with OpenRouterClient() as client:
-            review = ScoringPipeline(_defaults(), cache, client).process(image)
+            pipeline = ScoringPipeline(_defaults(), cache, client)
+            review = pipeline.process(image)
     except OpenRouterError as exc:
         raise HTTPException(502, str(exc)) from exc
     except (OSError, ValueError, Image.DecompressionBombError) as exc:
         raise HTTPException(422, "Unable to process this photo") from exc
     if review is None:
         raise HTTPException(502, "No review returned")
-    return _result(path, review.attributes, cache, request, cached=False)
+    return _result(path, review.attributes, cache, request, cached=bool(pipeline.hits))
 
 
 @router.post("/score", response_model=ScoreResponse)

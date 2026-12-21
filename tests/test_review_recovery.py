@@ -1,7 +1,9 @@
 """An interrupted normalization must never trigger a second review."""
 
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timezone
+from threading import Barrier
 from unittest.mock import Mock, patch
 
 import pytest
@@ -68,6 +70,58 @@ def test_retry_recovers_original_ratings_and_time_after_interruption(saved):
     assert db.get_attributes(*key) == result.attributes
     assert db.get_inference(*key) == original
     client.analyze_photo.assert_called_once()
+
+
+def test_two_cold_lookups_share_one_review_and_leave_other_cache_writes_free(saved):
+    db, image = saved
+    cold = Barrier(2, timeout=5)
+
+    class ConcurrentCache(cache.Cache):
+        first = True
+
+        def get_attributes(self, *key):
+            stored = super().get_attributes(*key)
+            if self.first:
+                self.first = False
+                assert stored is None
+                cold.wait()
+            return stored
+
+    def analyze(image_id, path, version):
+        db.store_inference("other", "other", "other", {})
+        return REVIEW.attributes(image_id, DEFAULT_VISION_MODEL, version), REVIEW
+
+    client = Mock(model_name=DEFAULT_VISION_MODEL, model_version=CLI_REVISION)
+    client.analyze_photo.side_effect = analyze
+    pipelines = [
+        ScoringPipeline(get_default_config(), ConcurrentCache(db.db_path), client)
+        for _ in range(2)
+    ]
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(lambda p: p.process(image), pipelines))
+    assert results[0] == results[1]
+    client.analyze_photo.assert_called_once()
+    assert sorted((p.hits, p.misses) for p in pipelines) == [(0, 1), (1, 0)]
+    assert db.get_inference("other", "other", "other")
+    with patch.object(cache.Cache, "review_slot", side_effect=AssertionError):
+        assert pipelines[0].process(image) == results[0]
+
+
+def test_failed_attempt_releases_the_review_lock(saved):
+    db, image = saved
+    key = image.image_id, DEFAULT_VISION_MODEL, CLI_REVISION
+    client = Mock(model_name=key[1], model_version=key[2])
+    client.analyze_photo.side_effect = [
+        OSError("no response"),
+        (REVIEW.attributes(*key), REVIEW),
+    ]
+    pipeline = ScoringPipeline(get_default_config(), db, client)
+    with pytest.raises(OSError, match="no response"):
+        pipeline.process(image)
+    assert not db.get_inference(*key)
+    assert pipeline.process(image).critique == REVIEW.critique
+    assert pipeline.process(image).critique == REVIEW.critique
+    assert client.analyze_photo.call_count == 2
 
 
 def test_only_the_original_response_survived(saved):

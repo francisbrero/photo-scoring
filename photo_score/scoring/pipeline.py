@@ -87,37 +87,65 @@ class ScoringPipeline:
         self.version = client.model_version if client else config.model.version
         self.hits = self.misses = 0
 
+    def _attributes(self, image: ImageRecord) -> NormalizedAttributes | None:
+        key = (image.image_id, self.name, self.version)
+        needs_review_lock = isinstance(self.client, ReviewClient)
+        if needs_review_lock:
+            try:
+                attrs = self.cache.get_attributes(*key)
+            except ValueError:
+                # Check the original response under the lock before any repair.
+                attrs = None
+        else:
+            attrs = saved_attributes(self.cache, *key)
+        if attrs is not None:
+            self.hits += 1
+            return attrs
+
+        if needs_review_lock:
+            with self.cache.review_slot(*key):
+                # Another process may have completed the review while we waited.
+                image.require_current()
+                attrs = saved_attributes(self.cache, *key, repair=True)
+                if attrs is not None:
+                    self.hits += 1
+                    return attrs
+                return self._new_attributes(image)
+        return self._new_attributes(image)
+
+    def _new_attributes(self, image: ImageRecord) -> NormalizedAttributes | None:
+        self.misses += 1
+        if self.client is None:
+            return None
+        if isinstance(self.client, ReviewClient):
+            attrs, review = self.client.analyze_photo(
+                image.image_id, image.file_path, self.version
+            )
+            image.require_current()
+            self.cache.store_inference(
+                image.image_id, self.name, self.version, review.model_dump()
+            )
+            self._save_metadata(image, review)
+        else:
+            attrs = self.client.analyze_image(
+                image.image_id, image.file_path, self.version
+            )
+        attrs.scored_at = datetime.now(timezone.utc)
+        image.require_current()
+        self.cache.store_attributes(attrs)
+        return attrs
+
     def process(self, image: ImageRecord) -> ScoringResult | None:
         image.require_current()
-        key = (image.image_id, self.name, self.version)
-        attrs = saved_attributes(self.cache, *key, repair=self.client is not None)
+        attrs = self._attributes(image)
         if attrs is None:
-            self.misses += 1
-            if self.client is None:
-                return None
-            if isinstance(self.client, ReviewClient):
-                attrs, review = self.client.analyze_photo(
-                    image.image_id, image.file_path, self.version
-                )
-                # Retain feedback and metadata under the exact prompt revision.
-                image.require_current()
-                self.cache.store_inference(*key, review.model_dump())
-                self._save_metadata(image, review)
-            else:
-                attrs = self.client.analyze_image(
-                    image.image_id, image.file_path, self.version
-                )
-            attrs.scored_at = datetime.now(timezone.utc)
-            image.require_current()
-            self.cache.store_attributes(attrs)
-        else:
-            self.hits += 1
+            return None
 
         result = self.reducer.compute_scores(image.image_id, image.relative_path, attrs)
         result.explanation = self.explainer.generate(
             attrs, result.contributions, result.final_score
         )
-        stored = saved_review(self.cache, *key)
+        stored = saved_review(self.cache, image.image_id, self.name, self.version)
         if stored:
             result.critique = stored.critique
             result.tip = stored.tip
