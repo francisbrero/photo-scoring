@@ -22,3 +22,28 @@ Run each calculation both with the app’s first 15 fixed and with all slots ope
 Including one pick requires all remaining frames strictly ahead of it on every signal. For any proposed subset of the answers, take the union of those requirements. A union that fits can always be extended to a full shortlist by taking remaining frames in app order. Count the two edits separately, so a frame on both earns two matches for one slot.
 
 Report the largest total number of hits in 30 slots shared by the two edits, whether each edit could reach nine on its own and how many slots it would take to reach nine on both simultaneously. Verify small cases by enumeration and cross-check with a second implementation. Only a limit **below** a target rules out these combinations. Higher values do not demonstrate that a usable model exists.
+
+## Results
+
+**Even a perfect choice among disagreements between the app and its two learned components would fall short.** With all positions open it could recover at most 2,527 of 2,840 choices (89.0%) in thirty slots per trip. It could reach nine on at most 102 of the first edits. The other 288 trips also fell short in aggregate with these three signals, at most 5,160 of 5,760 (89.6%).
+
+The individual rating adds information that these comparisons often lack. Including it raised the ceiling from 2,527 to 2,647, yet nine was still out of reach on 14 of the 142 first edits. Even the widest comparison was short on **three first edits and five repeat edits**. Meeting both targets together would take up to 45 places on one trip. Each number is a separate best case using the answers. These are limits on the listed signals, not measured gains or a limit on the contents of the images.
+
+All rows include app position. Fixed and open give total matches out of 2,840 with the first 15 reserved or with all 30 places open. The next three columns count trips out of 142 that can reach nine with all slots open. The last two show the open limits on the other 288 trips and their 5,760 choices.
+
+| Additional signals | Fixed | Open | First | Repeat | Both | Other matches | Other both |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| App only | 2,410 | 2,410 | 83 | 72 | 53 | 4,879 | 107 |
+| Coverage score | 2,444 | 2,452 | 89 | 82 | 60 | 4,977 | 126 |
+| Individual rating | 2,553 | 2,579 | 110 | 117 | 92 | 5,244 | 182 |
+| Two components | 2,515 | 2,527 | 102 | 96 | 75 | 5,160 | 169 |
+| Components and rating | 2,629 | 2,647 | 128 | 125 | 115 | 5,412 | 234 |
+| Four visual estimates | 2,654 | 2,672 | 129 | 129 | 117 | 5,449 | 242 |
+| Components, rating and visual estimates | 2,717 | 2,736 | 139 | 136 | 133 | 5,582 | 268 |
+| All of the above plus nested estimates | 2,718 | 2,740 | 139 | 137 | 134 | 5,588 | 268 |
+
+With all signals and all slots open, on three trips each edit could reach nine alone but no single admissible 30 could satisfy both. The four visual estimates are the learned projections from SigLIP, Qwen, PE-Core and FGAesQ. The individual rating is AestheticSigLIP. The two components are the production score plus and minus half the difference between the archived network and linear estimates.
+
+### Checks
+
+The [counting code](dominance.py) returns counts only. We [checked every valid permutation](../../tests/test_editor_dominance.py) in 60 small examples with varying ties, budgets and fixed openings. A separate program enumerated 169,115,648 subsets of the reference choices across 6,880 comparisons, agreeing on all 27,520 reported limits. The app-only rows exactly reproduced both the original numbers of matches and the individual ranks of the ninth choices. The local input and result manifest has SHA-256 `c731aec891d5a441b167407ad985d58069560d28fbf426f28882d47d1e435e75`.
